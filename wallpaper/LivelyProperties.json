@@ -1,0 +1,83 @@
+{
+  "sefira": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Sefira (Laag 0 Kern)",
+    "items": [
+      "Afwisselend · Bliksemreis (alle 11 Sefirot)",
+      "I · Keter (De Kroon)",
+      "II · Chokmah (Wijsheid)",
+      "III · Binah (Begrip)",
+      "Ø · Da'at (De Poort)",
+      "IV · Chesed (Genade)",
+      "V · Gevurah (Kracht)",
+      "VI · Tiferet (Schoonheid)",
+      "VII · Netzach (Eeuwigheid)",
+      "VIII · Hod (Luister)",
+      "IX · Yesod (Fundament)",
+      "X · Malkuth (Koninkrijk)"
+    ]
+  },
+  "periferie": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Legendarische Periferie (Laag 2)",
+    "items": [
+      "Afwisselend (I Tjing → Sri Yantra → Girih → Indra → Alle 4)",
+      "I Tjing · 64 Hexagrammen (Q6)",
+      "Sri Yantra · Meru Chakra",
+      "Isfahan · Girih-Koepel",
+      "Indra's Net · Juwelen-Hologram",
+      "Alle 4 gelaagd",
+      "Uit (alleen Sefirot + Yantras)"
+    ]
+  },
+  "horizon": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Buitenste Horizon (Laag 3)",
+    "items": [
+      "Afwisselend (Kosmos → Naraka & Tijger → Vajra Mandala)",
+      "Diepe Nacht (puur Sefirot-licht)",
+      "Naraka & Tijger (Tibetaans Thangka)",
+      "Vajra Mandala (Mahakala & Yamantaka)"
+    ]
+  },
+  "wisselSec": {
+    "type": "slider",
+    "min": 8,
+    "max": 60,
+    "step": 2,
+    "value": 16,
+    "text": "Wisseltempo per Sefira (seconden)"
+  },
+  "helderheid": {
+    "type": "slider",
+    "min": 35,
+    "max": 125,
+    "step": 5,
+    "value": 85,
+    "text": "Helderheid (%)"
+  },
+  "snelheid": {
+    "type": "slider",
+    "min": 20,
+    "max": 160,
+    "step": 5,
+    "value": 65,
+    "text": "Bewegingstempo (%)"
+  },
+  "parallax": {
+    "type": "slider",
+    "min": 0,
+    "max": 100,
+    "step": 5,
+    "value": 60,
+    "text": "Muis-parallax (%)"
+  },
+  "toonNaam": {
+    "type": "checkbox",
+    "value": true,
+    "text": "Toon subtiele Sefira-naam rechtsonder"
+  }
+}

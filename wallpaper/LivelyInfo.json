@@ -1,0 +1,14 @@
+{
+  "AppVersion": "2.1.0.0",
+  "Title": "Etz Chaim · Sefirot Hologram",
+  "Thumbnail": "tibet_naraka_tijger.webp",
+  "Preview": "tibet_naraka_tijger.webp",
+  "Desc": "Levende 60fps WebGL2 Sefirot (Etz Chaim) met 24 hoogdimensionale yantras, 4 legendarische geometrieen, 3-laags SIREN neuraal veld en live muis-parallax.",
+  "Author": "Piet Baudoin",
+  "License": "MIT",
+  "Contact": "https://yantra-nalicht.vercel.app/sefirot/",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": "",
+  "IsAbsolutePath": false
+}

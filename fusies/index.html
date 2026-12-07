@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#05060a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Neurale Yantra-Fusies &amp; Hologram Studio | Nalicht</title>
+<meta property="og:title" content="Neurale Yantra-Fusies &amp; Hologram Studio | Nalicht" />
+<meta property="og:image" content="/og-preview.jpg" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306070a'/%3E%3Cpolygon points='32,8 54,48 10,48' fill='none' stroke='%23f5d68f' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='35' r='10' fill='none' stroke='%23daaf6c' stroke-width='2'/%3E%3C/svg%3E" />
+<style>
+@font-face{font-family:Bodoni;font-style:normal;font-weight:400;font-display:block;src:url(data:font/woff2;base64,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)}
+:root {
+  --bg: #05060a;
+  --fg: #ffffff;
+  --accent: #f5d68f;
+  --e-sat: #ffffff;
+  --e-chit: #f0c97a;
+  --e-ananda: #6ad8ff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: ui-monospace, Consolas, "Segoe UI", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#opstart {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  isolation: isolate;
+  overflow: hidden;
+  touch-action: none;
+}
+#glcanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.brand {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 2.6vmin, 26px);
+  pointer-events: none;
+  opacity: 0;
+  padding: 24px;
+}
+.logo-eye {
+  width: clamp(114px, 13.5vmin, 156px);
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 8px 28px rgba(0, 0, 0, .72));
+  will-change: transform, opacity;
+}
+.eye-outer {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.eye-inner {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  opacity: 0;
+}
+.iris-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.45;
+  opacity: 0;
+}
+.iris-ticks {
+  stroke: var(--accent);
+  stroke-width: 0.95;
+  stroke-linecap: round;
+  transform-origin: 120px 78px;
+  opacity: 0;
+}
+.eye-pole {
+  fill: var(--accent);
+  opacity: 0;
+}
+.eye-i {
+  fill: var(--fg);
+  stroke: rgba(4, 5, 10, .92);
+  stroke-width: 6.5;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  transform-origin: 120px 78px;
+  opacity: 0;
+}
+.eye-bindu {
+  fill: var(--accent);
+  opacity: 0;
+}
+
+.word {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  font-family: Bodoni, Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(28px, 4.4vw, 56px);
+  line-height: 1;
+  letter-spacing: .24em;
+  padding-left: .24em;
+  color: var(--fg);
+  text-shadow: 0 4px 28px rgba(0, 0, 0, .82);
+  white-space: nowrap;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.spec-e {
+  display: inline-block;
+  width: .56em;
+  height: .68em;
+  margin-right: .24em;
+  vertical-align: baseline;
+  overflow: visible;
+  transform: translateY(.01em);
+}
+.spec-e .e-sat,
+.spec-e .e-chit,
+.spec-e .e-ananda {
+  opacity: 0;
+  transition: opacity 160ms linear;
+}
+.spec-e .e-sat { fill: var(--e-sat); }
+.spec-e .e-chit { fill: var(--e-chit); }
+
+#meta-tag {
+  position: absolute;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 210px);
+  text-align: center;
+  font-size: 9.5px;
+  letter-spacing: .24em;
+  color: rgba(244, 238, 228, .88);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .95);
+  pointer-events: none;
+  opacity: 0;
+  padding: 5px 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#opstart[data-versie="hologram"] #meta-tag,
+#opstart[data-versie="sefirot"] #meta-tag,
+#opstart[data-versie="itjing"] #meta-tag,
+#opstart[data-versie="sriyantra"] #meta-tag,
+#opstart[data-versie="girih"] #meta-tag,
+#opstart[data-versie="indrasnet"] #meta-tag,
+#opstart[data-versie="oogwording"] #meta-tag,
+#opstart[data-versie="naraka"] #meta-tag,
+#opstart[data-versie="vajra"] #meta-tag {
+  background: rgba(5, 6, 10, .68);
+  border: 1px solid rgba(245, 214, 143, .28);
+  backdrop-filter: blur(8px);
+}
+
+#top-nav {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(22px, env(safe-area-inset-right));
+  z-index: 30;
+  display: flex;
+  gap: 8px;
+}
+.top-link {
+  background: rgba(8, 10, 16, .66);
+  border: 1px solid rgba(245, 214, 143, .32);
+  color: #f5d68f;
+  padding: 7px 13px;
+  font: 11px/1 ui-monospace, Consolas, monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  text-decoration: none;
+  backdrop-filter: blur(8px);
+  opacity: .84;
+  transition: opacity .2s, border-color .2s;
+}
+.top-link:hover { opacity: 1; border-color: #f5d68f; }
+
+#studio-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  background: rgba(4, 5, 10, .52);
+  backdrop-filter: blur(2px);
+}
+#studio-backdrop.open { display: none; }
+
+/* Subtiele Studio-knop en glazen versiekiezer */
+#studio-toggle {
+  position: fixed;
+  left: max(22px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  z-index: 30;
+  background: rgba(8, 10, 16, .62);
+  border: 1px solid rgba(245, 214, 143, .28);
+  color: rgba(236, 230, 220, .78);
+  padding: 7px 12px;
+  font: 11px/1 ui-monospace, Consolas, monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  opacity: .55;
+  transition: opacity .2s, border-color .2s, color .2s;
+}
+#studio-toggle:hover,
+#studio-toggle[aria-expanded="true"] {
+  opacity: 1;
+  border-color: rgba(245, 214, 143, .75);
+  color: #f5d68f;
+}
+
+#studio-panel {
+  position: fixed;
+  left: max(22px, env(safe-area-inset-left));
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 40px);
+  width: min(364px, calc(100vw - 44px));
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  z-index: 32;
+  background: rgba(8, 10, 16, .92);
+  border: 1px solid rgba(245, 214, 143, .30);
+  backdrop-filter: blur(14px);
+  padding: 14px;
+  color: #ece6dc;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .75);
+}
+#studio-panel[hidden] { display: none; }
+.sp-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(245, 214, 143, .18);
+}
+.sp-head-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#studio-close {
+  display: none;
+  background: rgba(245, 214, 143, .12);
+  border: 1px solid rgba(245, 214, 143, .32);
+  color: #f5d68f;
+  border-radius: 7px;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.sp-head h2 {
+  font-size: 11px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: #f5d68f;
+  font-weight: 600;
+}
+.sp-head span { font-size: 10px; color: #9a9082; }
+#version-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.v-group {
+  grid-column: 1 / -1;
+  font-size: 9.5px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: rgba(245, 214, 143, .72);
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(245, 214, 143, .10);
+}
+.v-group:first-child { margin-top: 0; border-top: none; padding-top: 0; }
+.v-btn {
+  width: 100%;
+  text-align: left;
+  background: rgba(255, 255, 255, .03);
+  border: 1px solid rgba(255, 255, 255, .08);
+  color: #ece6dc;
+  padding: 6px 8px;
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  transition: border-color .15s, background .15s;
+}
+.v-btn:hover { background: rgba(245, 214, 143, .08); border-color: rgba(245, 214, 143, .35); }
+.v-btn.active { background: rgba(245, 214, 143, .16); border-color: rgba(245, 214, 143, .75); }
+.v-btn strong { font-size: 11px; color: #fff; font-weight: 600; line-height: 1.25; }
+.v-btn.active strong { color: #f5d68f; }
+.v-btn span {
+  font-size: 9.5px;
+  color: #a79e90;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sp-sec {
+  border-top: 1px solid rgba(245, 214, 143, .16);
+  padding-top: 9px;
+  margin-top: 9px;
+  display: grid;
+  gap: 7px;
+}
+.sp-title {
+  font-size: 9.5px;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+  color: rgba(245, 214, 143, .78);
+  font-weight: 600;
+}
+.sp-sec label {
+  font-size: 10.5px;
+  color: #b4aa9a;
+  display: grid;
+  gap: 3px;
+}
+.sp-check {
+  display: flex !important;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  color: #ddd4c6 !important;
+  font-size: 11px !important;
+}
+.sp-check input { accent-color: #f5d68f; cursor: pointer; }
+.sp-lrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.sp-lrow span:last-child {
+  color: #f5d68f;
+  font-variant-numeric: tabular-nums;
+}
+.sp-sec select {
+  background: #0d1018;
+  color: #ece6dc;
+  border: 1px solid rgba(245, 214, 143, .25);
+  padding: 5px 7px;
+  font-size: 11px;
+  width: 100%;
+}
+.sp-det summary {
+  cursor: pointer;
+  font-size: 10.5px;
+  color: rgba(245, 214, 143, .82);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  padding: 2px 0;
+}
+.sp-det[open] summary { margin-bottom: 7px; }
+.sp-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sp-act {
+  flex: 1;
+  background: rgba(245, 214, 143, .1);
+  border: 1px solid rgba(245, 214, 143, .32);
+  color: #ece6dc;
+  padding: 7px 9px;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sp-act:hover { background: rgba(245, 214, 143, .22); color: #f5d68f; }
+.sp-act.prim { background: rgba(245, 214, 143, .24); color: #f5d68f; font-weight: 600; }
+#save-status { font-size: 10.5px; color: #8ae8ff; min-height: 14px; }
+input[type="range"] { width: 100%; accent-color: #f5d68f; }
+
+@media (max-width: 780px) {
+  .brand { padding: 16px; gap: clamp(12px, 3vw, 20px); }
+  .logo-eye { width: clamp(92px, 28vw, 124px); }
+  .word { font-size: clamp(23px, 7.8vw, 36px); letter-spacing: .18em; padding-left: .18em; }
+  #top-nav {
+    top: max(12px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    justify-content: space-between;
+  }
+  .top-link {
+    padding: 9px 13px;
+    font-size: 11px;
+    border-radius: 8px;
+    min-height: 38px;
+    display: inline-flex;
+    align-items: center;
+  }
+  #meta-tag {
+    font-size: 8.5px;
+    letter-spacing: .12em;
+    max-width: calc(100vw - 24px);
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px);
+    padding: 5px 10px;
+    border-radius: 8px;
+  }
+  #studio-toggle {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(14px, env(safe-area-inset-bottom));
+    padding: 11px 18px;
+    min-height: 42px;
+    border-radius: 99px;
+    font-size: 11.5px;
+    opacity: .92;
+    color: #f5d68f;
+    background: rgba(8, 10, 16, .82);
+    border-color: rgba(245, 214, 143, .45);
+    white-space: nowrap;
+  }
+  #studio-toggle[aria-expanded="true"] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  #studio-backdrop.open { display: block; }
+  #studio-close { display: inline-flex; align-items: center; justify-content: center; }
+  #studio-panel {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 74dvh;
+    border-radius: 16px 16px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+  }
+  #version-list { gap: 7px; }
+  .v-btn { padding: 9px 10px; border-radius: 8px; }
+  .v-btn strong { font-size: 12px; }
+  .v-btn span { font-size: 10.5px; }
+  .sp-sec label { font-size: 11.5px; gap: 5px; }
+  .sp-sec select { padding: 9px 10px; font-size: 13px; border-radius: 7px; min-height: 40px; }
+  .sp-check { font-size: 12.5px !important; padding: 3px 0; }
+  .sp-check input { width: 18px; height: 18px; }
+  input[type="range"] { height: 24px; }
+  .sp-act { min-height: 40px; font-size: 12px; border-radius: 8px; }
+}
+</style>
+</head>
+<body>
+<section id="opstart" aria-label="Identity opent" role="img">
+  <canvas id="glcanvas" aria-hidden="true"></canvas>
+
+  <div class="brand">
+    <svg class="logo-eye" viewBox="0 0 240 156" aria-hidden="true">
+      <path class="eye-outer" d="M 16 78 A 120 120 0 0 1 224 78 A 120 120 0 0 1 16 78 Z"/>
+      <path class="eye-inner" d="M 28 78 A 106 106 0 0 1 212 78 A 106 106 0 0 1 28 78 Z"/>
+      <circle class="eye-pole" cx="16" cy="78" r="2.4"/>
+      <circle class="eye-pole" cx="224" cy="78" r="2.4"/>
+      <circle class="iris-ring" cx="120" cy="78" r="42"/>
+      <g class="iris-ticks"><line x1="151.50" y1="78.00" x2="159.50" y2="78.00"/><line x1="149.88" y1="95.25" x2="154.21" y2="97.75"/><line x1="137.25" y1="107.88" x2="139.75" y2="112.21"/><line x1="120.00" y1="109.50" x2="120.00" y2="117.50"/><line x1="102.75" y1="107.88" x2="100.25" y2="112.21"/><line x1="90.12" y1="95.25" x2="85.79" y2="97.75"/><line x1="88.50" y1="78.00" x2="80.50" y2="78.00"/><line x1="90.12" y1="60.75" x2="85.79" y2="58.25"/><line x1="102.75" y1="48.12" x2="100.25" y2="43.79"/><line x1="120.00" y1="46.50" x2="120.00" y2="38.50"/><line x1="137.25" y1="48.12" x2="139.75" y2="43.79"/><line x1="149.88" y1="60.75" x2="154.21" y2="58.25"/></g>
+      <path class="eye-i" d="M 102 42 H 138 V 49.5 H 125.5 V 106.5 H 138 V 114 H 102 V 106.5 H 114.5 V 49.5 H 102 Z"/>
+      <circle class="eye-bindu" cx="120" cy="78" r="2.3"/>
+    </svg>
+
+    <h1 class="word" aria-label="IDENTITY">
+      <span>ID</span><svg class="spec-e" viewBox="0 0 56 68" aria-hidden="true">
+        <defs>
+          <linearGradient id="anandaGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--e-sat)"/>
+            <stop offset="48%" stop-color="var(--e-ananda)"/>
+            <stop offset="100%" stop-color="var(--e-ananda)" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <rect class="e-ananda" x="0" y="2" width="52" height="5.5" fill="url(#anandaGrad)"/>
+        <g class="e-chit">
+          <rect x="0" y="31" width="11" height="6"/>
+          <rect x="14.5" y="31" width="11" height="6"/>
+          <rect x="29" y="31" width="10" height="6"/>
+          <rect x="42" y="31" width="5" height="6" opacity=".68"/>
+        </g>
+        <rect class="e-sat" x="0" y="60.5" width="56" height="7.5"/>
+      </svg><span>NTITY</span>
+    </h1>
+  </div>
+
+  <div id="meta-tag" aria-hidden="true"></div>
+</section>
+
+<nav id="top-nav" aria-label="Galerijmodus">
+  <a class="top-link" href="../">← 24 Yantra's</a>
+  <a class="top-link" href="../sefirot/">Sefirot →</a>
+</nav>
+<div id="studio-backdrop" aria-hidden="true"></div>
+<button id="studio-toggle" type="button" aria-expanded="false" aria-controls="studio-panel" title="Kies openingsversie of stel het hologram bij">Hologram &amp; Versies</button>
+<aside id="studio-panel" hidden aria-label="Identity Opening Studio">
+  <div class="sp-head">
+    <div class="sp-head-meta">
+      <h2>Opening Studio</h2>
+      <span>Hologram · 14 Versies</span>
+    </div>
+    <button id="studio-close" type="button" aria-label="Sluit studio">✕</button>
+  </div>
+  <div id="version-list"></div>
+
+  <div class="sp-sec">
+    <div class="sp-title">Hiërarchie &amp; Sefirot Bijstellen</div>
+    <label>Laag 0 · Actieve Sefira (Kern)
+      <select id="sel-sefira"></select>
+    </label>
+    <div class="sp-row">
+      <label class="sp-check"><input id="chk-bliksem" type="checkbox"><span>Bliksemreis (Keter → Malkuth)</span></label>
+      <label class="sp-check"><input id="chk-logo" type="checkbox" checked><span>IDENTITY logo</span></label>
+    </div>
+    <label>Laag 2 · Legendarische Periferie
+      <select id="sel-perif">
+        <option value="itjing">I Tjing · 64 Hexagrammen (Q6)</option>
+        <option value="sriyantra">Sri Yantra · Meru Chakra</option>
+        <option value="girih">Isfahan · Girih-Koepel</option>
+        <option value="indrasnet">Indra's Net · Juwelen-Hologram</option>
+        <option value="alle4">Alle 4 legendarische lagen samen</option>
+        <option value="uit">Uit (alleen Sefirot + Yantras)</option>
+      </select>
+    </label>
+    <label>Laag 3 · Buitenste Horizon
+      <select id="sel-horizon">
+        <option value="naraka">Naraka &amp; Tijger (Tibetaans Thangka)</option>
+        <option value="vajra">Vajra Mandala (Mahakala &amp; Yamantaka)</option>
+        <option value="schilderij">Ogen-Schilderij (Licht wordt Verf)</option>
+        <option value="uit">Uit (puur sterrenveld)</option>
+      </select>
+    </label>
+
+    <label>
+      <span class="sp-lrow"><span>Laag 0 · Sefirot Kern</span><span id="val-sefirot">108%</span></span>
+      <input id="sl-sefirot" type="range" min="0" max="1.5" step="0.02" value="1.08">
+    </label>
+    <label>
+      <span class="sp-lrow"><span>Laag 1 · Yantra &amp; 4D Duoprisma</span><span id="val-yantra">86%</span></span>
+      <input id="sl-yantra" type="range" min="0" max="1.5" step="0.02" value="0.86">
+    </label>
+    <label>
+      <span class="sp-lrow"><span>Laag 2 · Legendarische Periferie</span><span id="val-perif">96%</span></span>
+      <input id="sl-perif" type="range" min="0" max="1.5" step="0.02" value="0.96">
+    </label>
+    <label>
+      <span class="sp-lrow"><span>Laag 3 · Horizon-laag</span><span id="val-horizon">74%</span></span>
+      <input id="sl-horizon" type="range" min="0" max="1" step="0.02" value="0.74">
+    </label>
+    <label>
+      <span class="sp-lrow"><span>Neurale SIREN-interferentie</span><span id="val-neural">88%</span></span>
+      <input id="sl-neural" type="range" min="0" max="1" step="0.02" value="0.88">
+    </label>
+    <label>
+      <span class="sp-lrow"><span>Hologram Parallax &amp; Diepte</span><span id="val-parallax">65%</span></span>
+      <input id="sl-parallax" type="range" min="0" max="1" step="0.02" value="0.65">
+    </label>
+    <label>
+      <span class="sp-lrow"><span>Tempo</span><span id="val-tempo">1.0×</span></span>
+      <input id="sl-tempo" type="range" min="0.2" max="2.0" step="0.1" value="1.0">
+    </label>
+  </div>
+
+  <details class="sp-sec sp-det">
+    <summary>Vrije 24 × 24 Yantra-combinatie</summary>
+    <label>Yantra A
+      <select id="sel-a"></select>
+    </label>
+    <label>Yantra B
+      <select id="sel-b"></select>
+    </label>
+  </details>
+
+  <div class="sp-sec">
+    <div class="sp-row">
+      <button id="btn-pause" class="sp-act" type="button">Pauze</button>
+      <button id="btn-replay" class="sp-act" type="button">Herhaal</button>
+      <button id="btn-reset" class="sp-act" type="button">Reset</button>
+      <button id="btn-orig" class="sp-act" type="button">Origineel</button>
+    </div>
+    <div class="sp-row">
+      <button id="btn-save" class="sp-act prim" type="button">Zet als standaard</button>
+      <button id="btn-rotate" class="sp-act" type="button">Rouleer</button>
+    </div>
+    <div id="save-status" role="status"></div>
+  </div>
+</aside>
+
+<script type="module" src="opening-nieuw.js"></script>
+</body>
+</html>
