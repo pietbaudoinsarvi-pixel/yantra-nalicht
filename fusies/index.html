@@ -169,57 +169,182 @@ html, body {
 .top-link:hover { opacity: 1; border-color: #f5d68f; }
 
 #studio-backdrop {
-  display: none;
   position: fixed;
   inset: 0;
   z-index: 29;
-  background: rgba(4, 5, 10, .48);
+  background: rgba(4, 5, 10, .34);
   backdrop-filter: blur(2px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .34s ease, visibility .34s ease;
 }
-#studio-backdrop.open { display: none; }
+#studio-backdrop.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+@media (min-width: 781px) {
+  #studio-backdrop { display: none; }
+}
 
+/* Geanimeerde Heilige-Geometrie Hamburger Knop (Desktop + Mobiel) */
 #studio-toggle {
   position: fixed;
   left: max(22px, env(safe-area-inset-left));
   bottom: max(22px, env(safe-area-inset-bottom));
-  z-index: 30;
-  background: rgba(8, 10, 16, .72);
-  border: 1px solid rgba(245, 214, 143, .34);
-  color: rgba(236, 230, 220, .86);
-  padding: 8px 13px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(8, 10, 16, .78);
+  border: 1px solid rgba(245, 214, 143, .36);
+  color: rgba(236, 230, 220, .90);
+  padding: 7px 14px 7px 10px;
   font: 11px/1 ui-monospace, Consolas, monospace;
   letter-spacing: .12em;
   text-transform: uppercase;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  opacity: .76;
-  transition: opacity .2s, border-color .2s, color .2s;
+  backdrop-filter: blur(12px);
+  opacity: .84;
+  transition: opacity .22s ease, border-color .25s ease, color .25s ease, transform .28s cubic-bezier(.34,1.56,.64,1), box-shadow .3s ease;
 }
 #studio-toggle:hover,
 #studio-toggle[aria-expanded="true"] {
   opacity: 1;
   border-color: var(--cat-accent);
   color: var(--cat-accent);
+  box-shadow: 0 0 24px rgba(245, 214, 143, .18);
 }
+#studio-toggle:active { transform: scale(.93); }
+
+.ham-ico {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ham-svg {
+  width: 24px;
+  height: 24px;
+  overflow: visible;
+}
+.ham-ring {
+  fill: none;
+  stroke: var(--cat-accent);
+  stroke-width: 1;
+  stroke-dasharray: 3.5 4.2;
+  opacity: .52;
+  transform-origin: 12px 12px;
+  transition: transform .62s cubic-bezier(.34,1.56,.64,1), opacity .32s ease, stroke-dasharray .4s ease;
+}
+.ham-bar {
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  transform-origin: 12px 12px;
+  transition: transform .46s cubic-bezier(.34,1.56,.64,1), opacity .24s ease;
+}
+.ham-b1 { transform: translateY(-5px); }
+.ham-b2 { transform: scaleX(1); }
+.ham-b3 { transform: translateY(5px); }
+.ham-bindu {
+  fill: var(--cat-accent);
+  transform-origin: 12px 12px;
+  transform: scale(0);
+  opacity: 0;
+  transition: transform .44s cubic-bezier(.34,1.56,.64,1) .08s, opacity .3s ease .08s;
+}
+.ham-pulse {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid var(--cat-accent);
+  opacity: 0;
+  pointer-events: none;
+}
+#studio-toggle.pulsing .ham-pulse {
+  animation: hamRipple .58s cubic-bezier(.16,1,.3,1) forwards;
+}
+@keyframes hamRipple {
+  0% { transform: scale(.75); opacity: .85; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+@keyframes binduPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.38); opacity: .72; }
+}
+#studio-toggle[aria-expanded="true"] .ham-ring {
+  transform: rotate(135deg) scale(1.12);
+  opacity: .92;
+  stroke-dasharray: 6 3;
+}
+#studio-toggle[aria-expanded="true"] .ham-b1 {
+  transform: translateY(0) rotate(45deg);
+}
+#studio-toggle[aria-expanded="true"] .ham-b2 {
+  transform: scaleX(0);
+  opacity: 0;
+}
+#studio-toggle[aria-expanded="true"] .ham-b3 {
+  transform: translateY(0) rotate(-45deg);
+}
+#studio-toggle[aria-expanded="true"] .ham-bindu {
+  transform: scale(1);
+  opacity: 1;
+  animation: binduPulse 2.4s ease-in-out .45s infinite;
+}
+
+/* Mobiele snelle bediening (onzichtbaar op desktop) */
+#mob-cam-bar,
+#mob-world-dock,
+.sp-grab,
+#sp-mob-nav { display: none; }
 
 #studio-panel {
   position: fixed;
   left: max(22px, env(safe-area-inset-left));
-  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 42px);
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 48px);
   width: min(392px, calc(100vw - 44px));
-  max-height: calc(100dvh - 112px);
+  max-height: calc(100dvh - 116px);
   display: flex;
   flex-direction: column;
-  z-index: 32;
+  z-index: 35;
   background: rgba(7, 9, 15, .93);
   border: 1px solid rgba(245, 214, 143, .28);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(18px);
   color: #ece6dc;
   font-family: "Segoe UI", system-ui, sans-serif;
   box-shadow: 0 24px 64px rgba(0, 0, 0, .78);
   overscroll-behavior: contain;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(18px) scale(.975);
+  transform-origin: bottom left;
+  transition: transform .36s cubic-bezier(.22,1,.36,1), opacity .26s ease, visibility .36s ease;
+  will-change: transform, opacity;
 }
-#studio-panel[hidden] { display: none; }
+#studio-panel.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+#studio-panel .sp-tabs,
+#studio-panel .sp-body {
+  opacity: 0;
+  transform: translateY(7px);
+  transition: opacity .28s ease .06s, transform .34s cubic-bezier(.22,1,.36,1) .06s;
+}
+#studio-panel.open .sp-tabs,
+#studio-panel.open .sp-body {
+  opacity: 1;
+  transform: translateY(0);
+}
 
 .sp-head {
   padding: 12px 14px 9px;
@@ -478,7 +603,39 @@ html, body {
   font-size: 11px !important;
 }
 .sp-check input { accent-color: var(--cat-accent); cursor: pointer; }
-input[type="range"] { width: 100%; accent-color: var(--cat-accent); cursor: pointer; }
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--cat-accent);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  background: rgba(245, 214, 143, .20);
+  border-radius: 99px;
+  outline: none;
+  margin: 5px 0;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--cat-accent);
+  border: 2px solid #07090f;
+  box-shadow: 0 0 8px rgba(245, 214, 143, .55);
+  cursor: pointer;
+  transition: transform .15s ease;
+}
+input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.18); }
+input[type="range"]::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--cat-accent);
+  border: 2px solid #07090f;
+  box-shadow: 0 0 8px rgba(245, 214, 143, .55);
+  cursor: pointer;
+}
 
 .sp-row { display: flex; gap: 5px; flex-wrap: wrap; }
 .sp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
@@ -542,33 +699,191 @@ input[type="range"] { width: 100%; accent-color: var(--cat-accent); cursor: poin
   .brand { padding: 16px; gap: clamp(12px, 3vw, 20px); }
   .logo-eye { width: clamp(92px, 28vw, 124px); }
   .word { font-size: clamp(23px, 7.8vw, 36px); letter-spacing: .18em; padding-left: .18em; }
-  #cam-hud { display: none; }
-  #top-nav {
-    top: max(12px, env(safe-area-inset-top));
-    left: max(12px, env(safe-area-inset-left));
-    right: max(12px, env(safe-area-inset-right));
-    justify-content: space-between;
-  }
-  .top-link { padding: 9px 13px; font-size: 11px; border-radius: 8px; min-height: 38px; display: inline-flex; align-items: center; }
-  #meta-tag {
-    font-size: 8.5px; letter-spacing: .11em; max-width: calc(100vw - 24px);
-    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px); padding: 5px 10px; border-radius: 8px;
-  }
+  #cam-hud, #top-nav { display: none; }
+
+  /* Zwevende ronde Heilige-Geometrie Hamburger rechtsboven (altijd bereikbaar!) */
   #studio-toggle {
-    left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom));
-    padding: 11px 20px; min-height: 42px; border-radius: 99px; font-size: 11.5px; opacity: .94;
-    color: #f5d68f; background: rgba(8, 10, 16, .84); border-color: rgba(245, 214, 143, .45); white-space: nowrap;
+    left: auto;
+    bottom: auto;
+    top: max(14px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border-radius: 50%;
+    justify-content: center;
+    background: rgba(8, 10, 16, .82);
+    border: 1px solid rgba(245, 214, 143, .44);
+    color: #f5d68f;
+    opacity: .96;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, .58);
   }
-  #studio-toggle[aria-expanded="true"] { opacity: 0; pointer-events: none; }
-  #studio-backdrop.open { display: block; }
+  #studio-toggle .ham-label { display: none; }
+  #studio-toggle .ham-ico,
+  #studio-toggle .ham-svg { width: 26px; height: 26px; }
+  #studio-toggle[aria-expanded="true"] {
+    background: rgba(14, 16, 26, .95);
+    border-color: var(--cat-accent);
+    box-shadow: 0 0 24px rgba(245, 214, 143, .32);
+  }
+
+  /* Compacte 3D-camera pills linksboven op mobiel */
+  #mob-cam-bar {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top));
+    left: max(14px, env(safe-area-inset-left));
+    z-index: 30;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .mob-pill {
+    height: 40px;
+    padding: 0 13px;
+    border-radius: 99px;
+    background: rgba(8, 10, 16, .76);
+    border: 1px solid rgba(245, 214, 143, .30);
+    color: rgba(240, 234, 224, .92);
+    font: 10.5px/1 ui-monospace, Consolas, monospace;
+    letter-spacing: .10em;
+    text-transform: uppercase;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    backdrop-filter: blur(12px);
+    transition: border-color .2s, color .2s, background .2s, transform .18s;
+  }
+  .mob-pill:active { transform: scale(.93); }
+  .mob-pill.active {
+    border-color: var(--cat-accent);
+    color: var(--cat-accent);
+    background: rgba(245, 214, 143, .14);
+  }
+
+  /* Onderste slanke wereld-switcher + naam (éénhandig bladeren door 52 werelden!) */
+  #meta-tag { display: none; }
+  #mob-world-dock {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(14px, env(safe-area-inset-bottom));
+    z-index: 28;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    max-width: calc(100vw - 24px);
+    padding: 4px;
+    border-radius: 99px;
+    background: rgba(7, 9, 15, .78);
+    border: 1px solid rgba(245, 214, 143, .28);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+    transition: opacity .28s ease, transform .32s cubic-bezier(.22,1,.36,1);
+  }
+  body.studio-open #mob-world-dock {
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 16px);
+  }
+  .mob-step {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(245, 214, 143, .08);
+    border: 1px solid rgba(245, 214, 143, .22);
+    color: #f5d68f;
+    font-size: 16px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .mob-step:active { transform: scale(.9); background: rgba(245, 214, 143, .22); }
+  #mob-world-btn {
+    background: transparent;
+    border: none;
+    color: rgba(245, 239, 229, .94);
+    padding: 6px 10px;
+    font: 10px/1.2 ui-monospace, Consolas, monospace;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: calc(100vw - 128px);
+    cursor: pointer;
+  }
+
+  /* Mobiele bottom-sheet Studio lade met veer-animatie & sleep-greep */
   #studio-panel {
-    left: 0; right: 0; bottom: 0; width: 100%; max-height: 76dvh;
-    border-radius: 16px 16px 0 0; border-left: none; border-right: none; border-bottom: none;
+    left: 0; right: 0; bottom: 0; width: 100%;
+    max-height: 74dvh;
+    border-radius: 20px 20px 0 0;
+    border-left: none; border-right: none; border-bottom: none;
     padding-bottom: env(safe-area-inset-bottom);
+    transform: translateY(104%) scale(.98);
+    transform-origin: bottom center;
+    transition: transform .42s cubic-bezier(.22,1,.36,1), opacity .3s ease, visibility .42s ease;
   }
-  .sp-tab { padding: 10px 3px; font-size: 9.5px; }
-  .sp-pane select { padding: 8px 9px; font-size: 12.5px; min-height: 38px; }
-  .sp-act { min-height: 36px; font-size: 11.5px; }
+  #studio-panel.dragging-sheet { transition: none; }
+  #studio-panel.open { transform: translateY(0) scale(1); }
+
+  .sp-grab {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 10px 0 4px;
+    cursor: grab;
+    touch-action: none;
+    flex-shrink: 0;
+  }
+  .sp-grab::before {
+    content: "";
+    width: 42px;
+    height: 4px;
+    border-radius: 99px;
+    background: rgba(245, 214, 143, .38);
+  }
+  #sp-mob-nav {
+    display: flex;
+    gap: 6px;
+    padding: 0 13px 9px;
+    border-bottom: 1px solid rgba(245, 214, 143, .14);
+    flex-shrink: 0;
+  }
+  .sp-mob-link {
+    flex: 1;
+    text-align: center;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(245, 214, 143, .08);
+    border: 1px solid rgba(245, 214, 143, .26);
+    color: #f5d68f;
+    font: 10.5px/1 ui-monospace, Consolas, monospace;
+    letter-spacing: .10em;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+
+  #cat-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  #cat-chips::-webkit-scrollbar { display: none; }
+  .cat-chip { flex: 0 0 auto; padding: 8px 12px; font-size: 11px; border-radius: 99px; }
+
+  .sp-tab { padding: 11px 3px; font-size: 10px; }
+  .sp-pane select { padding: 9px 10px; font-size: 13px; min-height: 40px; border-radius: 8px; }
+  .sp-act { min-height: 38px; font-size: 11.5px; border-radius: 6px; }
+  input[type="range"] { height: 6px; margin: 8px 0; }
+  input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; }
+  input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
 }
 </style>
 </head>
@@ -625,10 +940,38 @@ input[type="range"] { width: 100%; accent-color: var(--cat-accent); cursor: poin
   <a class="top-link" href="../sefirot/">Sefirot →</a>
 </nav>
 
-<div id="studio-backdrop" aria-hidden="true"></div>
-<button id="studio-toggle" type="button" aria-expanded="false" aria-controls="studio-panel" title="Open Yantra Nalicht 3D Studio">Studio · 6 Categorieën</button>
+<div id="mob-cam-bar" aria-label="Snelle mobiele 3D camera">
+  <button class="mob-pill" id="btn-mob-view" type="button" title="Wissel 3D-standpunt">3D · Iso</button>
+  <button class="mob-pill" id="btn-mob-orbit" type="button" title="Draai 3D automatisch">↻ Baan</button>
+</div>
 
-<aside id="studio-panel" hidden aria-label="Yantra Nalicht 3D Studio">
+<div id="mob-world-dock" aria-label="Snelle wereldkeuze">
+  <button class="mob-step" id="btn-mob-prev" type="button" aria-label="Vorige wereld">‹</button>
+  <button id="mob-world-btn" type="button" title="Open Studio menu">Yantra Nalicht</button>
+  <button class="mob-step" id="btn-mob-next" type="button" aria-label="Volgende wereld">›</button>
+</div>
+
+<div id="studio-backdrop" aria-hidden="true"></div>
+<button id="studio-toggle" type="button" aria-expanded="false" aria-controls="studio-panel" aria-label="Open Studio menu" title="Open Yantra Nalicht 3D Studio">
+  <span class="ham-ico" aria-hidden="true">
+    <span class="ham-pulse"></span>
+    <svg class="ham-svg" viewBox="0 0 24 24">
+      <circle class="ham-ring" cx="12" cy="12" r="10.5"/>
+      <line class="ham-bar ham-b1" x1="6.5" y1="12" x2="17.5" y2="12"/>
+      <line class="ham-bar ham-b2" x1="5.5" y1="12" x2="18.5" y2="12"/>
+      <line class="ham-bar ham-b3" x1="6.5" y1="12" x2="17.5" y2="12"/>
+      <circle class="ham-bindu" cx="12" cy="12" r="2.1"/>
+    </svg>
+  </span>
+  <span class="ham-label">Studio · 6 Categorieën</span>
+</button>
+
+<aside id="studio-panel" aria-label="Yantra Nalicht 3D Studio" aria-hidden="true">
+  <div class="sp-grab" id="sp-grab" aria-hidden="true"></div>
+  <div id="sp-mob-nav" aria-label="Andere galerijen">
+    <a class="sp-mob-link" href="../">← 24 Yantra's</a>
+    <a class="sp-mob-link" href="../sefirot/">Sefirot →</a>
+  </div>
   <div class="sp-head">
     <div class="sp-head-meta">
       <div class="sp-head-kicker" id="sp-cat-kicker">STUDIO · 45 WERELDEN</div>

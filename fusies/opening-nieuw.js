@@ -1240,6 +1240,12 @@ const btnOrig = document.getElementById('btn-orig');
 const btnPrev = document.getElementById('btn-prev');
 const btnNext = document.getElementById('btn-next');
 const btnHudOrbit = document.getElementById('btn-hud-orbit');
+const btnMobView = document.getElementById('btn-mob-view');
+const btnMobOrbit = document.getElementById('btn-mob-orbit');
+const btnMobPrev = document.getElementById('btn-mob-prev');
+const btnMobNext = document.getElementById('btn-mob-next');
+const mobWorldBtn = document.getElementById('mob-world-btn');
+const spGrab = document.getElementById('sp-grab');
 const saveStatus = document.getElementById('save-status');
 
 function rgbCss(arr) {
@@ -1689,20 +1695,88 @@ function initStudioUI() {
     location.href = 'origineel.html?start=1';
   };
 
-  function setStudioOpen(open) {
+  function triggerHamPulse() {
+    studioToggle.classList.remove('pulsing');
+    void studioToggle.offsetWidth;
+    studioToggle.classList.add('pulsing');
+  }
+
+  function setStudioOpen(open, { pulse = false } = {}) {
     studioOpen = open;
     holdLoop = isStudio || studioOpen;
-    studioPanel.hidden = !studioOpen;
+    studioPanel.style.transform = '';
+    studioPanel.classList.remove('dragging-sheet');
+    studioPanel.classList.toggle('open', studioOpen);
+    studioPanel.setAttribute('aria-hidden', String(!studioOpen));
     studioToggle.setAttribute('aria-expanded', String(studioOpen));
+    studioToggle.setAttribute('aria-label', studioOpen ? 'Sluit Studio menu' : 'Open Studio menu');
     studioBackdrop?.classList.toggle('open', studioOpen);
+    document.body.classList.toggle('studio-open', studioOpen);
+    if (pulse) triggerHamPulse();
     if (studioOpen) ensureLoopRunning();
     window.__TAURI_INTERNALS__.invoke('opening_studio', { open: studioOpen }).catch(() => {});
   }
 
-  studioToggle.onclick = ev => { ev.stopPropagation(); setStudioOpen(!studioOpen); };
-  if (studioClose) studioClose.onclick = ev => { ev.stopPropagation(); setStudioOpen(false); };
-  if (studioBackdrop) studioBackdrop.onclick = ev => { ev.stopPropagation(); setStudioOpen(false); };
+  studioToggle.onclick = ev => { ev.stopPropagation(); setStudioOpen(!studioOpen, { pulse: true }); };
+  if (studioClose) studioClose.onclick = ev => { ev.stopPropagation(); setStudioOpen(false, { pulse: true }); };
+  if (studioBackdrop) studioBackdrop.onclick = ev => { ev.stopPropagation(); setStudioOpen(false, { pulse: true }); };
   studioPanel.addEventListener('click', ev => ev.stopPropagation());
+
+  // Mobiele 3D-camera cycler, baan-knop, wereld-dock & sleep-om-te-sluiten lade
+  const mobViews = [
+    { key: 'iso', label: '3D · Iso' },
+    { key: 'tempel', label: '3D · Tempel' },
+    { key: 'kathedraal', label: '3D · Gewelf' },
+    { key: 'mandala', label: '2D · Mandala' },
+  ];
+  let mobViewIdx = 0;
+  if (btnMobView) {
+    btnMobView.onclick = ev => {
+      ev.stopPropagation();
+      mobViewIdx = (mobViewIdx + 1) % mobViews.length;
+      const mv = mobViews[mobViewIdx];
+      btnMobView.textContent = mv.label;
+      startCamTween(CAM_PRESETS[mv.key], 640);
+    };
+  }
+  if (btnMobOrbit) {
+    btnMobOrbit.onclick = ev => {
+      ev.stopPropagation();
+      cam.orbitSpeed = cam.orbitSpeed > 0.05 ? 0 : 0.42;
+      updateSpaceUI();
+      requestRender();
+    };
+  }
+  if (btnMobPrev) btnMobPrev.onclick = ev => { ev.stopPropagation(); btnPrev.click(); };
+  if (btnMobNext) btnMobNext.onclick = ev => { ev.stopPropagation(); btnNext.click(); };
+  if (mobWorldBtn) mobWorldBtn.onclick = ev => { ev.stopPropagation(); setStudioOpen(true, { pulse: true }); };
+
+  if (spGrab) {
+    let sheetDragY = null;
+    let sheetDeltaY = 0;
+    spGrab.addEventListener('pointerdown', ev => {
+      sheetDragY = ev.clientY;
+      sheetDeltaY = 0;
+      studioPanel.classList.add('dragging-sheet');
+      try { spGrab.setPointerCapture(ev.pointerId); } catch {}
+    });
+    spGrab.addEventListener('pointermove', ev => {
+      if (sheetDragY === null) return;
+      sheetDeltaY = Math.max(0, ev.clientY - sheetDragY);
+      studioPanel.style.transform = `translateY(${sheetDeltaY}px)`;
+    });
+    const finishSheetDrag = () => {
+      if (sheetDragY === null) return;
+      const shouldClose = sheetDeltaY > 72;
+      sheetDragY = null;
+      sheetDeltaY = 0;
+      studioPanel.classList.remove('dragging-sheet');
+      studioPanel.style.transform = '';
+      if (shouldClose) setStudioOpen(false, { pulse: true });
+    };
+    spGrab.addEventListener('pointerup', finishSheetDrag);
+    spGrab.addEventListener('pointercancel', finishSheetDrag);
+  }
 
   // 13. 3D Orbit, Pinch-Zoom & Scroll op #opstart (raakt nooit #studio-panel!)
   stage.addEventListener('pointerdown', ev => {
@@ -1918,6 +1992,7 @@ function updateSpaceUI() {
   chkDimFlow.checked = cam.dimFlow;
   slParallax.value = String(holo.parallax); valParallax.textContent = Math.round(holo.parallax * 100) + '%';
   if (btnHudOrbit) btnHudOrbit.classList.toggle('active', cam.orbitSpeed > 0.05);
+  if (btnMobOrbit) btnMobOrbit.classList.toggle('active', cam.orbitSpeed > 0.05);
 }
 
 function updateFxUI() {
@@ -1949,6 +2024,7 @@ function updateStudioUI() {
   const catObj = CATEGORIEEN.find(c => c.id === actieveVersie.cat) || CATEGORIEEN[0];
   spCatKicker.textContent = `${catObj.naam.toUpperCase()} · ${VERSIES.length} WERELDEN`;
   spWorldTitle.textContent = actieveVersie.naam;
+  if (mobWorldBtn) mobWorldBtn.textContent = actieveVersie.naam;
   const kernTxt = eff.kern === 'uit' ? 'Geen kern' : eff.kern === 'bindu' ? 'Bindu' : vindSefira(eff.kern).naam;
   const perifTxt = PERIF_LABELS[eff.periferie] || eff.periferie;
   const horTxt = HORIZON_LABELS[eff.horizon] || eff.horizon;
