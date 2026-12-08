@@ -42,6 +42,35 @@ fn curve(p: &mut Projector3D, n: usize, closed: bool, w: f64, f: impl Fn(f64) ->
         line(p, prev, first, w)
     }
 }
+fn ellipsoid(p: &mut Projector3D, center: Point, radii: Point, ribs: usize, w: f64) {
+    for j in 0..ribs {
+        let (s, c) = (PI * j as f64 / ribs as f64).sin_cos();
+        ring(
+            p,
+            center,
+            [radii[0] * c, radii[1] * s, 0.0],
+            [0.0, 0.0, radii[2]],
+            w,
+            40,
+        );
+    }
+    for z in [-0.65_f64, -0.32, 0.0, 0.32, 0.65] {
+        let r = (1.0 - z * z).sqrt();
+        ring(
+            p,
+            add(center, [0.0, 0.0, radii[2] * z]),
+            [radii[0] * r, 0.0, 0.0],
+            [0.0, radii[1] * r, 0.0],
+            w * 0.8,
+            40,
+        );
+    }
+}
+
+fn torus_point(major: f64, minor: f64, a: f64, b: f64) -> Point {
+    polar(major + minor * b.cos(), a, minor * b.sin())
+}
+
 struct Leaf {
     inner: f64,
     outer: f64,
@@ -199,6 +228,49 @@ fn brahman(p: &mut Projector3D, t: f64) {
             ring(p, [0.0; 3], mul(u, r), mul(v, r), 0.28, 64)
         }
     }
+    let ico = icosa_vertices(PHI_CONST);
+    let solids = SOLIDS.get_or_init(ico_dual);
+    for radius in [0.40, 0.67, 0.86] {
+        for &(i, j) in &solids.edges {
+            line(
+                p,
+                mul(ico[i], radius * breath),
+                mul(ico[j], radius * breath),
+                0.34,
+            );
+        }
+    }
+    for (j, &axis) in ico.iter().enumerate() {
+        let (u, v) = frame(axis);
+        let phase = angle(j, ico.len());
+        for rib in 0..3 {
+            curve(p, 14, false, 0.48 + 0.17 * (phase - t).cos(), |s| {
+                let twist = angle(rib, 3) + phase + TAU * s;
+                let flare = 0.067 * (PI * s).sin();
+                add(
+                    mul(axis, breath * (0.25 + 0.66 * s)),
+                    add(mul(u, flare * twist.cos()), mul(v, flare * twist.sin())),
+                )
+            });
+        }
+    }
+    for axis in 0..3 {
+        for sign in [-1.0, 1.0] {
+            let mut direction = [0.0; 3];
+            direction[axis] = sign;
+            let (u, v) = frame(direction);
+            for j in 0..3 {
+                curve(p, 14, false, 0.39, |s| {
+                    let a = TAU * s + angle(j, 3) + 0.20 * t;
+                    let r = 0.048 * (PI * s).sin();
+                    add(
+                        mul(direction, breath * (0.32 + 0.59 * s)),
+                        add(mul(u, r * a.cos()), mul(v, r * a.sin())),
+                    )
+                });
+            }
+        }
+    }
     for stroke in om_curves() {
         p.poly3(stroke, 1.65, false)
     }
@@ -226,57 +298,79 @@ impl Stroke {
 fn shiva(p: &mut Projector3D, t: f64, m: MathParams) {
     static BODY: OnceLock<Vec<Stroke>> = OnceLock::new();
     for stroke in BODY.get_or_init(|| {
-        let drum = |v: f64, a: f64| {
-            let r = 0.55 * 0.12 * (v / 0.12).cosh();
-            [-0.31 + r * a.cos(), 0.15 + 0.55 * v, r * a.sin()]
+        let drum = |s: f64, a: f64| {
+            let v = 2.0 * s - 1.0;
+            let r = 0.052 * (1.85 * v).cosh();
+            [-0.31 + r * a.cos(), 0.17 + 0.19 * v, r * a.sin()]
         };
         let mut body = Vec::new();
-        for j in 0..16 {
-            body.push(Stroke {
-                points: path(40, |s| drum(0.48 * s - 0.24, angle(j, 16))),
-                w: 0.48,
-                closed: false,
-            })
-        }
         for j in 0..10 {
-            body.push(Stroke {
-                points: (0..56)
-                    .map(|i| drum(0.48 * j as f64 / 9.0 - 0.24, angle(i, 56)))
-                    .collect(),
-                w: 0.4,
-                closed: true,
-            })
+            let a = angle(j, 10);
+            for twist in [-0.64, 0.64] {
+                body.push(Stroke {
+                    points: path(18, |s| drum(s, a + twist * (2.0 * s - 1.0))),
+                    w: 0.60,
+                    closed: false,
+                });
+            }
         }
-        for j in 0..8 {
+        for j in 0..7 {
             body.push(Stroke {
-                points: path(48, |s| {
-                    let r = 0.18 * (PI * s).sin();
-                    let a = angle(j, 8);
-                    [r * a.cos(), 0.38 * (PI * s).cos(), r * a.sin()]
-                }),
-                w: 0.68,
-                closed: false,
-            })
+                points: (0..32)
+                    .map(|i| drum(j as f64 / 6.0, angle(i, 32)))
+                    .collect(),
+                w: 0.50,
+                closed: true,
+            });
         }
         body
     }) {
-        stroke.draw(p)
+        stroke.draw(p);
     }
-    for r in [0.73, 0.76, 0.79] {
-        p.ring_xy(0.0, 0.0, 0.0, r, 0.46, 96, 0.0)
-    }
-    let n = sym(m, 24);
-    for j in 0..n {
-        let theta = angle(j, n);
-        Leaf {
-            inner: 0.76,
-            outer: 0.914,
-            theta,
-            beta: 1.56 / n as f64,
-            z: 0.0,
-            height: 0.07,
+
+    // One fire torus frames the dance; the second runs from front to back.
+    let hinge = polar(1.0, PI / 4.0, 0.0);
+    for tilt in [0.0_f64, PI * 0.47] {
+        let (s, c) = tilt.sin_cos();
+        let tilt_ring = |v: Point| {
+            add(
+                add(mul(v, c), mul(cross(hinge, v), s)),
+                mul(hinge, dot(hinge, v) * (1.0 - c)),
+            )
+        };
+        for j in 0..5 {
+            curve(p, 80, true, 0.50, |u| {
+                tilt_ring(torus_point(
+                    0.71,
+                    0.077,
+                    TAU * u,
+                    angle(j, 5) + 6.0 * TAU * u - 0.7 * t,
+                ))
+            });
         }
-        .draw(p, 32, 0.60 + 0.38 * (theta - 0.6 * t).cos())
+        let count = sym(m, 24).min(24);
+        for j in 0..count {
+            let a = angle(j, count);
+            for side in [-1.0, 1.0] {
+                curve(p, 10, false, 0.63 + 0.22 * (a - 0.6 * t).cos(), |u| {
+                    let bend = (PI * u).sin();
+                    let depth = 0.11 * (3.0 * a + PI * u - t).sin();
+                    tilt_ring(polar(
+                        0.73 + 0.19 * u,
+                        a + 0.11 * u * u + side * 0.53 * TAU / count as f64 * bend,
+                        depth + side * 0.048 * bend,
+                    ))
+                });
+            }
+        }
+    }
+    ellipsoid(p, [0.03, -0.08, 0.0], [0.16, 0.33, 0.17], 4, 0.37);
+    for strand in 0..3 {
+        curve(p, 108, false, 0.51, |u| {
+            let a = 2.5 * TAU * u + angle(strand, 3) + 0.15 * t;
+            let r = 0.19 + 0.17 * (PI * u).sin();
+            [r * a.cos(), 0.61 - 1.22 * u, r * a.sin()]
+        });
     }
 }
 
@@ -448,19 +542,63 @@ fn shakti(p: &mut Projector3D, t: f64, m: MathParams) {
     let scale = 0.735;
     let (s, c) = (0.065 * (t * 0.22).sin()).sin_cos();
     let lift = |[x, y, _]: Point, z| [scale * (x * c - y * s), scale * (x * s + y * c), z];
-    let heights = [0.0, 0.06, 0.14, 0.23, 0.33, 0.45];
+    let heights = [0.0, 0.07, 0.16, 0.27, 0.40, 0.56];
     for (k, layer) in meru.layers.iter().enumerate() {
         for tri in layer {
-            let floor = tri.map(|v| lift(v, heights[k]));
-            let roof = tri.map(|v| lift(v, heights[k + 1]));
-            p.poly3(&floor, 0.30, true);
-            p.poly3(&roof, 0.96, true);
-            for i in 0..3 {
-                line(p, floor[i], roof[i], 0.52)
+            for sign in [1.0, -0.625] {
+                let tier = |v, z| {
+                    let point = lift(v, sign * z);
+                    let taper = 1.0 - z * 0.55;
+                    [point[0] * taper, point[1] * taper, point[2]]
+                };
+                let floor = tri.map(|v| tier(v, heights[k]));
+                let roof = tri.map(|v| tier(v, heights[k + 1]));
+                p.poly3(&floor, 0.30, true);
+                p.poly3(&roof, if sign > 0.0 { 0.96 } else { 0.64 }, true);
+                for i in 0..3 {
+                    line(p, floor[i], roof[i], 0.52);
+                }
             }
         }
     }
-    mark(p, lift(meru.incenter, 0.50), 0.012, 1.4);
+    let lower_apex = lift(meru.incenter, -0.35);
+    for [apex, base, half_width] in SRI_ROWS {
+        let triangle = [
+            [0.0, apex - 0.5, 0.0],
+            [-half_width, base - 0.5, 0.0],
+            [half_width, base - 0.5, 0.0],
+        ];
+        let terrace = |v: Point, level: usize| {
+            let u = level as f64 / 9.0;
+            lift(
+                add(mul(v, 1.0 - 0.84 * u), mul(meru.incenter, 0.84 * u)),
+                0.64 * u,
+            )
+        };
+        for level in 0..9 {
+            let lower = triangle.map(|v| terrace(v, level));
+            let upper = triangle.map(|v| terrace(v, level + 1));
+            p.poly3(&upper, 0.32, true);
+            for i in 0..3 {
+                line(p, lower[i], upper[i], 0.39);
+            }
+        }
+        let rim = triangle.map(|v| lift(v, 0.0));
+        for fraction in [0.34, 0.68] {
+            let section = rim.map(|v| add(mul(v, 1.0 - fraction), mul(lower_apex, fraction)));
+            p.poly3(&section, 0.40, true);
+        }
+        for (i, &v) in rim.iter().enumerate() {
+            line(p, v, lower_apex, 0.61);
+            let midpoint = mul(add(v, rim[(i + 1) % 3]), 0.5);
+            line(p, midpoint, add(mul(v, 0.44), mul(lower_apex, 0.56)), 0.34);
+        }
+    }
+    let peak = lift(meru.incenter, 0.72);
+    for &corner in &meru.layers[4][0] {
+        line(p, lift(mul(corner, 0.6), 0.56), peak, 0.82);
+    }
+    mark(p, peak, 0.012, 1.4);
     let split = 0.51 + 0.29 / (1.0 + m.phi.powf(0.45));
     for (count, inner, outer, z) in [
         (sym(m, 8), 0.51, split, -0.015),
@@ -475,11 +613,11 @@ fn shakti(p: &mut Projector3D, t: f64, m: MathParams) {
                 z,
                 height: 0.052,
             }
-            .draw(p, 36, 0.63)
+            .draw(p, 18, 0.63)
         }
     }
     for r in [0.50, split, 0.81] {
-        p.ring_xy(0.0, 0.0, -0.04, scale * r, 0.38, 80, 0.0)
+        p.ring_xy(0.0, 0.0, -0.04, scale * r, 0.38, 48, 0.0)
     }
     for i in 0..3 {
         let i = i as f64;
@@ -500,7 +638,8 @@ fn gcd(mut a: u32, mut b: u32) -> u32 {
     a
 }
 fn shesha_curve(s: f64) -> Point {
-    polar(0.32 + 0.08 * s, 5.0 * PI * s, -0.52 + 0.96 * s)
+    let r = 0.25 + 0.37 * (PI * s).sin();
+    polar(r, 2.75 * TAU * s, -0.628 + 1.248 * s)
 }
 fn vishnu(p: &mut Projector3D, t: f64, m: MathParams) {
     let n = sym(m, 24);
@@ -508,20 +647,41 @@ fn vishnu(p: &mut Projector3D, t: f64, m: MathParams) {
     let rotation = 0.12 * t;
     for j in 0..n {
         let a = rotation + j as f64 * delta;
-        p.poly3(
-            &[
-                polar(0.66, a, 0.0),
-                polar(0.80, a + 0.28 * delta, 0.07),
-                polar(0.918, a + 0.76 * delta, 0.01),
-                polar(0.70, a + 0.84 * delta, -0.05),
-                polar(0.66, a + delta, 0.0),
-            ],
-            0.82,
-            false,
-        )
+        let face = |sign: f64| {
+            [
+                polar(0.65, a - sign * 0.18 * delta, sign * 0.18),
+                polar(0.81, a + (0.25 - sign * 0.18) * delta, sign * 0.26),
+                polar(0.91, a + (0.52 - sign * 0.18) * delta, sign * 0.15),
+                polar(0.87, a + (0.83 - sign * 0.18) * delta, sign * 0.12),
+                polar(0.65, a + (1.0 - sign * 0.18) * delta, sign * 0.18),
+            ]
+        };
+        let upper = face(1.0);
+        let lower = face(-1.0);
+        p.poly3(&upper, 0.90, false);
+        p.poly3(&lower, 0.74, false);
+        for i in [0, 1, 2, 3] {
+            line(p, upper[i], lower[i], 0.55);
+        }
     }
-    for r in [0.38, 0.52, 0.66] {
-        p.ring_xy(0.0, 0.0, 0.0, r, 0.58, 96, 0.0)
+    for sign in [-1.0, 1.0] {
+        for (r, z) in [(0.23, 0.22), (0.44, 0.29), (0.65, 0.18)] {
+            p.ring_xy(0.0, 0.0, sign * z, r, 0.58, 64, rotation);
+        }
+        for j in 0..12 {
+            let a = angle(j, 12) + rotation;
+            p.poly3(
+                &[
+                    [0.0, 0.0, sign * 0.68],
+                    polar(0.10, a, sign * 0.48),
+                    polar(0.23, a + 0.08, sign * 0.22),
+                    polar(0.44, a + 0.15, sign * 0.29),
+                    polar(0.65, a + 0.23, sign * 0.18),
+                ],
+                0.57,
+                false,
+            );
+        }
     }
     let div = gcd(m.harmonic_p, m.harmonic_q);
     let k = ((m.harmonic_p + m.harmonic_q) / div) as f64;
@@ -534,30 +694,28 @@ fn vishnu(p: &mut Projector3D, t: f64, m: MathParams) {
         [
             size * (k * cq - q * ck),
             size * (k * sq - q * sk),
-            0.028 * (m.harmonic_p as f64 * u).sin(),
+            0.14 * (m.harmonic_p as f64 * u).sin(),
         ]
     });
     static SHESHA: OnceLock<Vec<TubeFrame>> = OnceLock::new();
     let frames =
-        SHESHA.get_or_init(|| tube_frames(128, shesha_curve, |s| 0.045 * (1.0 - 0.35 * s)));
-    draw_tube(p, frames, 16);
-    let tip = &frames[128];
+        SHESHA.get_or_init(|| tube_frames(128, shesha_curve, |s| 0.034 * (1.0 - 0.38 * s)));
+    draw_tube(p, frames, 12);
+    let tip = frames[128].p;
     for j in 0..5 {
-        let leaf = Leaf {
-            inner: 0.0,
-            outer: 0.22,
-            theta: PI / 2.0 + (j as f64 - 2.0) * 65.0 * PI / 360.0,
-            beta: 0.24,
-            z: 0.0,
-            height: 0.025,
-        };
-        curve(p, 40, true, 0.76, |s| {
-            let [x, y, z] = leaf.point(s);
+        let spread = (j as f64 - 2.0) * 0.39;
+        curve(p, 28, true, 0.76, |s| {
+            let arch = (PI * s).sin();
+            let a = 0.75 * PI + spread + 0.23 * (TAU * s).sin();
             add(
-                tip.p,
-                add(mul(tip.u, x), add(mul(tip.v, y), mul(tip.tangent, z))),
+                tip,
+                polar(
+                    0.17 * arch,
+                    a,
+                    (0.066 - 0.015 * spread.abs()) * arch - 0.01 * arch * arch,
+                ),
             )
-        })
+        });
     }
     mark(p, shesha_curve(((t * 0.16 % 1.0) + 1.0) % 1.0), 0.018, 1.3);
 }
@@ -573,39 +731,75 @@ fn project4([x, y, z, w]: [f64; 4], a: f64, b: f64, scale: f64) -> Point {
 }
 fn brahma(p: &mut Projector3D, t: f64, m: MathParams) {
     let vertices: [Point; 16] = array::from_fn(|i| {
-        project4(
+        let [x, y, z] = project4(
             array::from_fn(|j| if i & (1 << j) != 0 { 0.35 } else { -0.35 }),
             0.19 * t + 0.3,
             0.12 * t + 0.2,
-            1.0,
-        )
+            1.08,
+        );
+        [x, y, z * 1.15]
     });
     for (i, &v) in vertices.iter().enumerate() {
         for j in 0..4 {
             let other = i ^ (1 << j);
             if i < other {
-                line(p, v, vertices[other], 0.88)
+                line(p, v, vertices[other], 0.88);
             }
         }
     }
     for j in 0..4 {
-        let (sa, ca) = angle(j, 4).sin_cos();
-        curve(p, 64, true, 0.85, |s| {
-            let u = TAU * s;
-            let r = 0.35 + 0.045 * (2.0 * u).cos();
-            let e = 0.14 * u.cos() * (1.0 + 0.15 * u.sin());
-            [r * ca - e * sa, r * sa + e * ca, 0.20 * u.sin()]
-        })
+        let a = angle(j, 4);
+        let radial = polar(1.0, a, 0.0);
+        let lateral = polar(1.0, a + PI / 2.0, 0.0);
+        let portal = |u: f64, depth: f64| {
+            let e = 0.16 * u.cos() * (1.0 + 0.15 * u.sin());
+            let r = 0.37 + depth + 0.065 * (2.0 * u).cos();
+            add(
+                add(mul(radial, r), mul(lateral, e)),
+                [0.0, 0.0, 0.25 * u.sin() + 0.04],
+            )
+        };
+        for depth in [-0.08, 0.0, 0.09] {
+            curve(p, 52, true, 0.68, |s| portal(TAU * s, depth));
+        }
+        for k in 0..12 {
+            let u = angle(k, 12);
+            line(p, portal(u, -0.08), portal(u, 0.09), 0.58);
+        }
+        for side in [-1.0, 1.0] {
+            ring(
+                p,
+                add(
+                    mul(radial, 0.535),
+                    [lateral[0] * side * 0.063, lateral[1] * side * 0.063, 0.105],
+                ),
+                mul(lateral, 0.040),
+                [0.0, 0.0, 0.023],
+                0.91,
+                24,
+            );
+        }
+    }
+    for j in 0..12 {
+        Leaf {
+            inner: 0.16,
+            outer: 0.67,
+            theta: angle(j, 12),
+            beta: 0.17,
+            z: 0.26,
+            height: 0.39,
+        }
+        .draw(p, 22, 0.56);
     }
     static SEEDS: OnceLock<Vec<[f64; 4]>> = OnceLock::new();
     let seeds = SEEDS.get_or_init(|| {
-        (0..1000)
+        (0..530)
             .map(|j| {
-                let s = (j as f64 + 0.5) / 1000.0;
+                let s = (j as f64 + 0.5) / 530.0;
                 let r = 0.61 * s.sqrt();
-                let slope = -0.40 * r / 0.61_f64.powi(2);
+                let slope = -0.56 * r / 0.61_f64.powi(2);
                 let width = 0.012 * 3.0_f64.sqrt() / (2.0 * 1.0_f64.hypot(slope));
-                [r, 0.30 + 0.20 * (1.0 - s), width, width * slope]
+                [r, 0.32 + 0.28 * (1.0 - s), width, width * slope]
             })
             .collect()
     });
@@ -625,37 +819,52 @@ fn brahma(p: &mut Projector3D, t: f64, m: MathParams) {
     }
 }
 fn kali(p: &mut Projector3D, t: f64, m: MathParams) {
-    let vortex = |s: f64, phase: f64| {
-        let a = 0.82;
+    let vortex = |s: f64, phase: f64, sign: f64| {
+        let spin = 0.82;
         let r = 2.2 + 3.0 * s;
-        let delta = r * r - 2.0 * r + a * a;
-        let omega = 2.0 * a * r / ((r * r + a * a).powi(2) - a * a * delta);
-        polar(
-            0.22 + 0.62 * s,
-            phase + 1.4 * PI * s + 2.6 * t * omega,
-            0.44 - 0.78 * s,
-        )
+        let delta = r * r - 2.0 * r + spin * spin;
+        let omega = 2.0 * spin * r / ((r * r + spin * spin).powi(2) - spin * spin * delta);
+        let a = phase + sign * (1.1 * PI * s + 2.6 * t * omega);
+        polar(0.21 + 0.64 * s.powf(1.45), a, sign * 0.55 * s.sqrt())
     };
+    let n = sym(m, 15).clamp(10, 22);
+    for sign in [-1.0, 1.0] {
+        for j in 0..n {
+            curve(p, 32, false, 0.54, |s| vortex(s, angle(j, n), sign));
+        }
+        for s in [0.17_f64, 0.37, 0.62, 0.83, 1.0] {
+            p.ring_xy(
+                0.0,
+                0.0,
+                sign * 0.55 * s.sqrt(),
+                0.21 + 0.64 * s.powf(1.45),
+                0.40,
+                64,
+                0.0,
+            );
+        }
+        for j in 0..6 {
+            curve(p, 38, false, 0.71, |s| {
+                let r = (0.026 + 0.12 * s * s) * (1.0 - 0.55 * s);
+                polar(
+                    r,
+                    angle(j, 6) + sign * (2.2 * TAU * s - t),
+                    sign * (0.13 + 0.55 * s),
+                )
+            });
+        }
+    }
     for j in 0..5 {
-        let s = j as f64 / 4.0;
-        let tri: [Point; 3] = array::from_fn(|i| vortex(s, -PI / 2.0 + angle(j, 15) + angle(i, 3)));
-        p.poly3(&tri, 1.0, true);
-        p.ring_xy(0.0, 0.0, 0.44 - 0.78 * s, 0.22 + 0.62 * s, 0.26, 96, 0.0)
+        curve(p, 104, true, 0.67, |s| {
+            let a = TAU * s;
+            let b = 3.0 * a + angle(j, 5) - 0.35 * t;
+            let latitude = 0.94 * b.sin();
+            polar(0.36 * latitude.cos(), a, 0.31 * latitude.sin())
+        });
     }
-    let n = sym(m, 15);
-    for j in 0..n {
-        let a = angle(j, n);
-        curve(p, 80, false, 0.48, |s| vortex(s, a))
-    }
-    let phase = 0.18 * t;
-    for j in 0..50 {
-        let a = angle(j, 50);
-        mark(
-            p,
-            polar(0.226, a + phase, 0.458 + 0.014 * (3.0 * a - phase).sin()),
-            0.0065,
-            0.85 + 0.25 * (2.0 * a - phase).cos(),
-        )
+    for j in 0..42 {
+        let a = angle(j, 42) + 0.18 * t;
+        mark(p, polar(0.213, a, 0.026 * (3.0 * a).sin()), 0.0065, 0.85);
     }
 }
 fn vastu() -> Vec<Point> {
@@ -700,6 +909,43 @@ fn ganesha(p: &mut Projector3D, t: f64, m: MathParams) {
             }
         }
     }
+    let base: [Point; 8] = array::from_fn(|i| {
+        let r = if i & 4 == 0 { 0.39 } else { 0.31 };
+        [
+            if i & 1 == 0 { -r } else { r },
+            if i & 2 == 0 { -r } else { r },
+            if i & 4 == 0 { -0.61 } else { -0.29 },
+        ]
+    });
+    let vertices = [[0.0, 0.0, -0.70], [0.0, 0.0, -0.12]];
+    let corners = std::array::from_fn::<_, 4, _>(|j| polar(0.47, angle(j, 4), -0.40));
+    p.poly3(&corners, 0.70, true);
+    for point in corners {
+        for apex in vertices {
+            line(p, point, apex, 0.71);
+        }
+    }
+    for (i, &v) in base.iter().enumerate() {
+        for mask in [1, 2, 4] {
+            if i & mask == 0 {
+                line(p, v, base[i ^ mask], 0.77);
+            }
+        }
+        line(p, v, vertices[i >> 2], 0.48);
+    }
+    for j in 0..4 {
+        let a = angle(j, 4) + PI / 4.0;
+        for side in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+            curve(p, 26, false, 0.67 - 0.17 * (1.0 - side * side), |u| {
+                let arch = (PI * u).sin();
+                polar(
+                    0.13 + 0.55 * u,
+                    a + 0.62 * side * arch,
+                    -0.28 + 0.54 * u * u + 0.11 * side * side * arch,
+                )
+            });
+        }
+    }
     // Phi is continuous. Retain only the most recent trunk per rendering thread.
     thread_local! {static TRUNK:RefCell<(f64,Vec<TubeFrame>)>=const{RefCell::new((0.0,Vec::new()))};}
     let tip = TRUNK.with_borrow_mut(|(phi, frames)| {
@@ -709,7 +955,11 @@ fn ganesha(p: &mut Projector3D, t: f64, m: MathParams) {
                 |s| {
                     let u = TAU * s;
                     let r = 0.34 * m.phi.powf(-4.0 * s);
-                    [r * u.cos() - 0.10, r * u.sin() - 0.20, 0.09 + 0.08 * u]
+                    [
+                        r * u.cos() - 0.10 + 0.14 * (PI * s).sin(),
+                        r * u.sin() - 0.15 - 0.30 * s * s,
+                        0.04 + 0.61 * s + 0.09 * (TAU * s).sin(),
+                    ]
                 },
                 |s| 0.045 - 0.033 * s,
             );
@@ -730,7 +980,7 @@ fn ganesha(p: &mut Projector3D, t: f64, m: MathParams) {
                 z: -0.01,
                 height: 0.09,
             };
-            curve(p, 48.min(950 / n), true, 0.50, |s| {
+            curve(p, 36.min(660 / n), true, 0.50, |s| {
                 let [x, y, z] = leaf.point(s);
                 [sign * (0.24 + x), y + 0.04, z]
             })
@@ -801,49 +1051,69 @@ fn saraswati(p: &mut Projector3D, t: f64, m: MathParams) {
     let l = m.harmonic_q as usize;
     let order = l.min((m.harmonic_p - 1) as usize);
     let data = nodes(l, order);
-    let r = 0.48;
+    let r = 0.55;
     for &z in &data.roots {
-        p.ring_xy(0.0, 0.0, r * z, r * (1.0 - z * z).sqrt(), 0.82, 56, 0.0)
+        p.ring_xy(0.0, 0.0, r * z, r * (1.0 - z * z).sqrt(), 0.75, 38, 0.0);
     }
     for j in 0..2 * order {
         let a = PI * (j as f64 + 0.5) / order as f64;
-        curve(p, 36, false, 0.78, |s| {
+        curve(p, 22, false, 0.66, |s| {
             polar(r * (PI * s).sin(), a, r * (PI * s).cos())
-        })
+        });
     }
     let pulse = (0.9 * t).cos();
-    for j in 0..12 {
-        let a = angle(j, 12);
-        let azimuth = (order as f64 * a).cos();
-        let points: [Point; 55] = array::from_fn(|i| {
-            let (s, z) = (PI * (i as f64 / 54.0)).sin_cos();
-            let y = data.profile[i] * azimuth / data.max;
-            let rr = r * (1.0 + 0.12 * y * pulse);
-            polar(rr * s, a, rr * z)
-        });
-        p.poly3(&points, 0.36, false)
+    for axis in 0..3 {
+        for j in 0..4 {
+            let a = angle(j, 4) + axis as f64 * PI / 8.0;
+            let azimuth = (order as f64 * a).cos();
+            let points: [Point; 28] = array::from_fn(|i| {
+                let index = 2 * i;
+                let (s, z) = (PI * (index as f64 / 54.0)).sin_cos();
+                let y = data.profile[index] * azimuth / data.max;
+                let rr = r * (1.0 + 0.12 * y * pulse);
+                let pt = polar(rr * s, a, rr * z);
+                array::from_fn(|k| pt[(k + axis) % 3])
+            });
+            p.poly3(&points, 0.43, false);
+        }
     }
-    for rr in [0.36, 0.36 * 6.380161895923984 / 9.76102312998167] {
-        p.ring_xy(0.0, 0.0, -0.28, rr, 0.55, 96, 0.0)
-    }
-    for j in 0..6 {
-        line(
-            p,
-            [0.0, 0.0, -0.28],
-            polar(0.36, PI / 6.0 + j as f64 * PI / 3.0, -0.28),
-            0.56,
-        )
-    }
+
+    // The veena runs across the chamber with a gourd at either end of its neck.
+    ellipsoid(p, [-0.46, 0.08, -0.19], [0.27, 0.21, 0.25], 5, 0.50);
+    ellipsoid(p, [0.47, 0.08, -0.10], [0.18, 0.16, 0.19], 4, 0.39);
     for j in 1..=7 {
         let j = j as f64;
         let pulse = (0.6 * j * t).cos();
-        curve(p, 60, false, 0.81, |s| {
+        curve(p, 36, false, 0.81, |s| {
             [
-                -0.58 + 1.16 * s,
-                0.055 * (j - 4.0),
-                0.24 + 0.024 * (j * PI * s).sin() * pulse,
+                -0.65 + 1.28 * s,
+                0.08 + 0.027 * (j - 4.0) + 0.047 * (PI * s).sin(),
+                0.02 + 0.085 * s + 0.015 * (j * PI * s).sin() * pulse,
             ]
-        })
+        });
+    }
+    for i in 0..11 {
+        let s = i as f64 / 11.0;
+        let x = -0.36 + 0.75 * s;
+        let y = 0.08 + 0.047 * (PI * s).sin();
+        line(
+            p,
+            [x, y - 0.10, 0.027 + 0.047 * s],
+            [x, y + 0.10, 0.055 + 0.047 * s],
+            0.55,
+        );
+    }
+    for side in [-1.0, 1.0] {
+        for feather in 0..7 {
+            let f = feather as f64 / 6.0;
+            curve(p, 25, false, 0.53, |s| {
+                [
+                    side * (0.06 + (0.71 - 0.14 * f) * s),
+                    -0.29 - (0.21 + 0.19 * f) * (PI * s * 0.70).sin(),
+                    -0.32 + (0.96 - 0.34 * f) * s + 0.16 * (PI * s).sin(),
+                ]
+            });
+        }
     }
 }
 fn lakshmi(p: &mut Projector3D, t: f64, m: MathParams) {
@@ -864,22 +1134,37 @@ fn lakshmi(p: &mut Projector3D, t: f64, m: MathParams) {
             ring(p, point, u, v, 0.96, 16)
         }
     }
-    let n = sym(m, 8);
-    let steps = 64.min(2400 / (3 * n));
-    for k in 0..3 {
-        let k = k as f64;
-        let outer = 0.56 + 0.26 * (k / 2.0).powf(m.phi / PHI_CONST);
+    let n = sym(m, 8).min(16);
+    for (tier, (inner, outer, base, lift)) in [
+        (0.23, 0.84, -0.12, -0.35),
+        (0.17, 0.74, -0.09, 0.36),
+        (0.12, 0.49, -0.08, 0.70),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         for j in 0..n {
-            Leaf {
-                inner: 0.18 + 0.06 * k,
-                outer,
-                theta: angle(j, n) + k * PI / (2 * n) as f64,
-                beta: 1.6 / n as f64,
-                z: -0.08 * k,
-                height: 0.22 - 0.04 * k,
+            let a = angle(j, n) + tier as f64 * PI / (2 * n) as f64;
+            for side in [-1.0, 0.0, 1.0] {
+                curve(p, 16, false, if side == 0.0 { 0.42 } else { 0.75 }, |s| {
+                    let fold = (PI * s).sin();
+                    polar(
+                        inner + (outer - inner) * s,
+                        a + side * 0.76 * PI / n as f64 * fold,
+                        base + lift * s.powf(1.0 + 0.65 * m.phi / PHI_CONST)
+                            + 0.11 * fold * fold
+                            + side * side * 0.055 * fold,
+                    )
+                });
             }
-            .draw(p, steps, 0.64)
         }
+    }
+    for j in 0..7 {
+        curve(p, 66, true, 0.55 + 0.14 * (angle(j, 7) - t).cos(), |s| {
+            let mut pt = torus_point(0.29, 0.18, TAU * s, 2.0 * TAU * s + angle(j, 7) - 0.28 * t);
+            pt[2] *= 2.85;
+            pt
+        });
     }
     for j in 0..144 {
         let s = (j as f64 + 0.5) / 144.0;
@@ -896,156 +1181,189 @@ fn lakshmi(p: &mut Projector3D, t: f64, m: MathParams) {
     }
 }
 fn surya(p: &mut Projector3D, t: f64, m: MathParams) {
-    let n = sym(m, 12);
-    let r = 0.72;
-    for rr in [0.16, 0.69, 0.78, 0.82] {
-        p.ring_xy(0.0, 0.0, 0.0, rr, 0.55, 96, 0.0)
-    }
-    for j in 0..n {
-        let a = angle(j, n);
-        line(p, polar(0.16, a, 0.0), polar(0.82, a, 0.0), 0.85)
-    }
-    let carrier = 1 + m.harmonic_q.abs_diff(5);
-    let overtone = carrier + (m.harmonic_p - 1).max(1);
-    let div = gcd(carrier, overtone);
-    let inner = (carrier / div) as f64;
-    let outer = (overtone / div) as f64;
-    let steps = 144.min(2304 / n);
-    let mut section = [[0.0; 2]; 144];
-    for (i, v) in section[..steps].iter_mut().enumerate() {
-        let u = angle(i, steps);
-        let (si, ci) = (inner * u).sin_cos();
-        let (so, co) = (outer * u).sin_cos();
-        *v = [
-            r * (outer * ci - inner * co) / (inner + outer),
-            r * (outer * si - inner * so) / (inner + outer),
-        ]
-    }
-    for j in 0..n {
-        let (s, c) = (PI * j as f64 / n as f64).sin_cos();
-        let point = |[x, y]: [f64; 2]| [x, y * c, y * s];
-        for i in 0..steps {
-            line(p, point(section[i]), point(section[(i + 1) % steps]), 0.46)
+    ellipsoid(p, [0.0; 3], [0.57; 3], 12, 0.53);
+    for (j, axis) in icosa_vertices(PHI_CONST).into_iter().enumerate() {
+        let (u, v) = frame(axis);
+        let base = mul(axis, 0.56);
+        let tip = mul(axis, 0.94);
+        let pulse = 0.13 * (angle(j, 12) - 0.45 * t).cos();
+        ring(p, base, mul(u, 0.13), mul(v, 0.13), 0.57, 28);
+        ring(p, mul(axis, 0.76), mul(u, 0.076), mul(v, 0.076), 0.42, 24);
+        for k in 0..7 {
+            let a = angle(k, 7);
+            curve(p, 9, false, 0.71 + pulse, |s| {
+                let b = a + 0.65 * s;
+                let r = 0.13 * (1.0 - s);
+                add(
+                    add(mul(base, 1.0 - s), mul(tip, s)),
+                    add(mul(u, r * b.cos()), mul(v, r * b.sin())),
+                )
+            });
         }
     }
-    for j in 0..2 * n {
-        let a = TAU * (j as f64 + 0.5) / (2 * n) as f64;
-        let (s, c) = a.sin_cos();
-        let direction = c.signum();
-        let hit = [r * c, r * s, 0.0];
-        let reflected = [
-            direction * (1.0 - 2.0 * c * c),
-            -2.0 * direction * c * s,
-            0.0,
-        ];
-        let light = 0.40 + 0.18 * (a - 0.45 * t).cos();
-        line(p, add(hit, [-0.18 * direction, 0.0, 0.0]), hit, light);
-        line(
-            p,
-            hit,
-            add(hit, mul(reflected, 0.68 * r * c.abs())),
-            light + 0.12,
-        )
+
+    let spokes = sym(m, 12);
+    let wave = 2.0 + (m.harmonic_p % 5) as f64;
+    let twist = 2.0 + (m.harmonic_q % 5) as f64;
+    for j in 0..7 {
+        let longitude = angle(j, 7);
+        let normal_z = 0.12 + 0.13 * j as f64;
+        let (u, v) = frame(polar(
+            (1.0 - normal_z * normal_z).sqrt(),
+            longitude,
+            normal_z,
+        ));
+        let axis = cross(u, v);
+        curve(p, 132, true, 0.58, |s| {
+            let a = TAU * s;
+            let r = 0.71 + 0.08 * (wave * a - 0.21 * t + longitude).cos();
+            let h = 0.10 * (twist * a + longitude + 0.29 * t).sin();
+            add(add(mul(u, r * a.cos()), mul(v, r * a.sin())), mul(axis, h))
+        });
+    }
+    for j in 0..spokes {
+        let a = angle(j, spokes) + 0.1 * t;
+        mark(p, polar(0.55, a, 0.15 * (3.0 * a).sin()), 0.012, 0.67);
     }
 }
 
-fn feather() -> Vec<Vec<Point>> {
-    let plume = |s: f64| [0.22 * s, 1.18 * s - 0.56, 0.12 * (PI * s).sin()];
-    let mut curves = vec![path(64, plume)];
-    for j in 1..=16 {
-        for sign in [-1.0, 1.0] {
-            let s = j as f64 / 18.0;
-            let span = sign * (PI * s).sin();
-            let a = plume(s);
-            let b = add(a, [0.18 * span, 0.0, 0.11]);
-            let c = add(plume(s + 0.09), [0.23 * span, 0.0, 0.07]);
-            curves.push(path(24, |u| {
-                array::from_fn(|i| {
-                    (1.0 - u).powi(2) * a[i] + 2.0 * (1.0 - u) * u * b[i] + u * u * c[i]
-                })
-            }))
-        }
-    }
-    curves
-}
 fn krishna(p: &mut Projector3D, t: f64, m: MathParams) {
-    let n = sym(m, 16);
-    let steps = 112.min(2200 / n);
-    let hp = 1 + m.harmonic_p.abs_diff(3);
-    let hq = 1 + m.harmonic_q.abs_diff(5);
-    let div = gcd(hp, hq) as f64;
+    let n = sym(m, 12).clamp(7, 16);
+    let hp = (2 + m.harmonic_p.abs_diff(3)) as f64;
+    let hq = (3 + m.harmonic_q.abs_diff(5)) as f64;
     for j in 0..n {
         let phase = angle(j, n);
-        let (b, a) = (0.62 + 0.10 * phase.sin()).sin_cos();
-        let point = |u: f64| {
-            let ua = hp as f64 * u / div;
-            let ub = hq as f64 * u / div + phase;
-            let (s, c) = ub.sin_cos();
-            let f = 0.28 / (1.0 - b * s);
-            polar(f * a, ua, f * b * c)
+        curve(p, 80, true, 0.54 + 0.20 * (phase - 0.6 * t).cos(), |s| {
+            let a = TAU * s;
+            let y = (hq * a - 0.32 * phase).sin();
+            let envelope = (1.0 - 0.74 * y * y).sqrt();
+            let x = 0.53 * envelope * (hp * a + 0.26 * phase.sin()).sin();
+            let z = 0.47 * envelope * ((hp + hq) * a + 0.38 * phase.cos()).cos();
+            [x + 0.10 * z, 0.45 * y - 0.15, z]
+        });
+    }
+
+    // The shafts spread across a dome, with the feather eyes on its curved face.
+    for j in 0..9 {
+        let a = (j as f64 - 4.0) * 0.21;
+        let (s, c) = a.sin_cos();
+        let shaft = |u: f64| {
+            [
+                0.78 * s * u,
+                0.81 * c * u - 0.12,
+                0.33 * (PI * u / 2.0).sin() - 0.39 * s * s * u,
+            ]
         };
-        let mut prev = point(0.0);
-        for k in 1..=steps {
-            let u = angle(k, steps);
-            let next = point(u);
-            line(
-                p,
-                prev,
-                next,
-                0.29 + 0.65 * ((1.0 + (u - 0.6 * t - phase).cos()) / 2.0).powi(5),
-            );
-            prev = next
+        curve(p, 20, false, 0.83, shaft);
+        for k in 0..5 {
+            let u = 0.29 + 0.09 * k as f64;
+            for side in [-1.0, 1.0] {
+                curve(p, 8, false, 0.44, |v| {
+                    let bend = side * (0.03 + 0.041 * u) * v;
+                    add(
+                        shaft(u + 0.15 * v),
+                        [c * bend, -s * bend, 0.047 * (PI * v).sin()],
+                    )
+                });
+            }
+        }
+        let eye = shaft(0.90);
+        for r in [0.029, 0.054, 0.078] {
+            curve(p, 20, true, 0.77, |u| {
+                let b = TAU * u;
+                add(
+                    eye,
+                    [
+                        r * (c * b.cos() + 1.35 * s * b.sin()),
+                        r * (1.35 * c * b.sin() - s * b.cos()),
+                        r * (0.52 * b.sin() + 0.22 * (2.0 * b).cos()),
+                    ],
+                )
+            });
         }
     }
-    static FEATHER: OnceLock<Vec<Vec<Point>>> = OnceLock::new();
-    for (i, curve) in FEATHER.get_or_init(feather).iter().enumerate() {
-        p.poly3(curve, if i == 0 { 1.04 } else { 0.59 }, false)
+
+    for j in 0..6 {
+        curve(p, 72, true, 0.55 + 0.16 * (angle(j, 6) - t).cos(), |s| {
+            let [x, z, y] =
+                torus_point(0.55, 0.16, TAU * s, 3.0 * TAU * s + angle(j, 6) - 0.32 * t);
+            [x, -0.26 + 1.12 * y, z]
+        });
     }
 }
 fn durga(p: &mut Projector3D, t: f64, m: MathParams) {
-    let n = sym(m, 9);
-    let rays = sym(m, 10);
-    let skip = if n == 4 { 1 } else { 2 };
-    let mut layers = [[[0.0; 3]; 32]; 3];
-    for (k, (r, z)) in [(0.78, -0.18), (0.70, 0.0), (0.58, 0.22)]
-        .into_iter()
-        .enumerate()
-    {
-        for (j, v) in layers[k][..n].iter_mut().enumerate() {
-            *v = polar(r, angle(j, n), z)
-        }
-        for j in 0..n {
-            line(p, layers[k][j], layers[k][(j + skip) % n], 0.74);
-            if k > 0 {
-                line(p, layers[k][j], layers[k - 1][j], 0.56)
-            }
+    let ico = icosa_vertices(PHI_CONST);
+    let solids = SOLIDS.get_or_init(ico_dual);
+    for &(a, b) in &solids.edges {
+        for r in [0.36, 0.55] {
+            line(p, mul(ico[a], r), mul(ico[b], r), 0.62);
         }
     }
-    for &[x, y, z] in &layers[0][..n] {
-        for (i, r) in [0.060, 0.049, 0.036].into_iter().enumerate() {
-            p.ring_xy(
-                x,
-                y,
-                z + i as f64 * 0.045,
-                r,
-                0.59,
-                48.min(1500 / (3 * n)),
-                0.0,
+    for (j, axis) in ico.into_iter().enumerate() {
+        if j == 0 || j == 9 {
+            continue;
+        }
+        let (u, v) = frame(axis);
+        let point = |a: f64, s: f64| {
+            let r = 0.16 * (1.0 - s);
+            let b = a + 0.7 * s;
+            add(
+                mul(axis, 0.43 + 0.51 * s),
+                add(mul(u, r * b.cos()), mul(v, r * b.sin())),
             )
+        };
+        for k in 0..5 {
+            curve(p, 10, false, 0.72, |s| point(angle(k, 5), s));
+        }
+        for s in [0.0, 0.42] {
+            curve(p, 20, true, 0.47, |a| point(TAU * a, s));
         }
     }
-    for j in 0..rays {
-        for sign in [-1.0, 1.0] {
-            curve(p, 32.min(1152 / (2 * rays)), false, 0.76, |s| {
-                let f = (PI * s).sin();
-                polar(
-                    0.12 + 0.78 * s,
-                    angle(j, rays) + 0.06 * t + sign * 0.045 * f,
-                    0.12 + 0.15 * f,
+
+    let spear_x = 0.38;
+    let shaft = |s: f64| [spear_x + 0.05 * s * s, 0.29, -0.70 + 1.18 * s];
+    for j in 0..6 {
+        curve(p, 32, false, 0.67, |s| {
+            let a = angle(j, 6) + 4.0 * TAU * s - 0.44 * t;
+            add(shaft(s), polar(0.026 + 0.014 * (PI * s).sin(), a, 0.0))
+        });
+    }
+    for tine in [-1.0_f64, 0.0, 1.0] {
+        let prong = |s: f64| {
+            [
+                spear_x + 0.05 + tine * 0.22 * (PI * 0.63 * s).sin(),
+                0.29 + 0.10 * tine.abs() * (PI * s).sin(),
+                0.37 + (0.48 - 0.12 * tine.abs()) * s,
+            ]
+        };
+        for j in 0..6 {
+            curve(p, 24, false, 0.84, |s| {
+                add(
+                    prong(s),
+                    polar(0.042 * (1.0 - s), angle(j, 6) + 1.2 * s, 0.0),
                 )
-            })
+            });
+        }
+        let [x, y, z] = prong(0.31);
+        p.ring_xy(x, y, z, 0.029, 0.69, 24, 0.0);
+    }
+
+    let tufts = sym(m, 18).clamp(12, 24);
+    for j in 0..tufts {
+        let a = angle(j, tufts);
+        for side in [-1.0, 1.0] {
+            curve(p, 18, false, 0.56, |u| {
+                let b = a + 0.11 * u + side * 0.12 * (PI * u).sin();
+                let r = 0.27 + 0.44 * u;
+                [
+                    r * b.cos() - 0.08,
+                    -0.13 - 0.47 * (1.0 - u).powi(2) + 0.13 * (3.0 * a).cos() * u,
+                    0.97 * r * b.sin() - 0.09,
+                ]
+            });
         }
     }
+    ellipsoid(p, [-0.08, -0.42, -0.17], [0.24, 0.24, 0.27], 4, 0.48);
 }
 
 struct Solids {
@@ -1053,6 +1371,7 @@ struct Solids {
     faces: Vec<[usize; 3]>,
     dual: Vec<(usize, usize)>,
 }
+static SOLIDS: OnceLock<Solids> = OnceLock::new();
 fn ico_dual() -> Solids {
     let ico = icosa_vertices(PHI_CONST);
     let dist = ico[1..]
@@ -1124,20 +1443,19 @@ fn integrate_prana(j: usize) -> Stream {
     Stream { points, arc }
 }
 fn hanuman(p: &mut Projector3D, t: f64, m: MathParams) {
-    static SOLIDS: OnceLock<Solids> = OnceLock::new();
     static STREAMS: OnceLock<[Stream; 18]> = OnceLock::new();
     let solids = SOLIDS.get_or_init(ico_dual);
     let vertices = icosa_vertices(m.phi);
-    let shell = vertices.map(|v| mul(v, 0.91));
+    let shell = vertices.map(|v| mul(v, 0.87));
     let centers: [Point; 20] = array::from_fn(|i| {
         let [a, b, c] = solids.faces[i];
-        mul(unit(add(add(vertices[a], vertices[b]), vertices[c])), 0.70)
+        mul(unit(add(add(vertices[a], vertices[b]), vertices[c])), 0.66)
     });
     for &(a, b) in &solids.edges {
-        line(p, shell[a], shell[b], 0.82)
+        line(p, shell[a], shell[b], 0.41);
     }
     for &(a, b) in &solids.dual {
-        line(p, centers[a], centers[b], 0.59)
+        line(p, centers[a], centers[b], 0.35);
     }
     for (j, s) in STREAMS
         .get_or_init(|| array::from_fn(integrate_prana))
@@ -1145,17 +1463,70 @@ fn hanuman(p: &mut Projector3D, t: f64, m: MathParams) {
         .enumerate()
     {
         let len = s.arc[s.arc.len() - 1];
-        for i in 1..s.points.len() {
-            let phase = TAU
-                * ((s.arc[i] + s.arc[i - 1]) / (2.0 * len) - 0.25 * t * m.prime_clock
-                    + j as f64 / 18.0);
+        for i in (4..s.points.len()).step_by(4) {
+            let phase = TAU * (s.arc[i] / len - 0.25 * t * m.prime_clock + j as f64 / 18.0);
             line(
                 p,
-                s.points[i - 1],
+                s.points[i - 4],
                 s.points[i],
-                0.22 + 0.94 * ((1.0 + phase.cos()) / 2.0).powi(9),
-            )
+                0.20 + 0.72 * ((1.0 + phase.cos()) / 2.0).powi(9),
+            );
         }
+    }
+    let leap = |u: f64, v: f64| {
+        let x = 0.53 * u + 0.18 * v;
+        let z = 0.15 * u + 0.56 * v;
+        [x, -0.14 + 0.49 * u * u - 0.34 * v * v + 0.16 * u, z]
+    };
+    for j in 0..11 {
+        let fixed = j as f64 / 5.0 - 1.0;
+        curve(p, 24, false, 0.55, |s| leap(2.0 * s - 1.0, fixed));
+        curve(p, 24, false, 0.48, |s| leap(fixed, 2.0 * s - 1.0));
+    }
+
+    let mountain = |a: f64, s: f64| {
+        let r = (0.30 + 0.045 * (5.0 * a).cos() + 0.025 * (7.0 * a).sin()) * (1.0 - s);
+        [
+            -0.32 + r * a.cos() + 0.13 * s * s,
+            0.30 + 0.47 * s + 0.095 * (4.0 * a).sin() * (PI * s).sin(),
+            0.19 + r * a.sin() - 0.10 * s,
+        ]
+    };
+    for j in 0..18 {
+        let a = angle(j, 18);
+        curve(p, 16, false, 0.76, |s| mountain(a, s));
+        curve(p, 8, false, 0.54, |s| {
+            let mut pt = mountain(a, 0.0);
+            pt[0] = -0.32 + (pt[0] + 0.32) * (1.0 - s);
+            pt[1] -= 0.14 * s;
+            pt[2] = 0.19 + (pt[2] - 0.19) * (1.0 - s);
+            pt
+        });
+    }
+    for s in [0.0, 0.28, 0.51, 0.76] {
+        curve(p, 64, true, 0.61, |u| mountain(TAU * u, s));
+    }
+
+    let head = [0.37, -0.53, 0.16];
+    ellipsoid(p, head, [0.21, 0.22, 0.21], 10, 0.70);
+    let handle = unit([-0.60, 0.50, -0.53]);
+    let (u, v) = frame(handle);
+    for j in 0..6 {
+        curve(p, 24, false, 0.67, |s| {
+            let a = angle(j, 6) + TAU * s;
+            add(
+                add(head, mul(handle, 0.19 + 0.53 * s)),
+                add(mul(u, 0.036 * a.cos()), mul(v, 0.036 * a.sin())),
+            )
+        });
+    }
+    for j in 0..4 {
+        curve(p, 108, false, 0.54, |s| {
+            let a = 2.7 * TAU * s + angle(j, 4) + 0.14 * t;
+            let r = 0.47 + 0.34 * (PI * s).sin();
+            let [x, z, y] = polar(r, a, -0.66 + 1.32 * s + 0.14 * (a + s).cos());
+            [x, y, z]
+        });
     }
 }
 fn indra_net() -> Vec<Stroke> {
@@ -1195,31 +1566,65 @@ fn indra_net() -> Vec<Stroke> {
 fn indra(p: &mut Projector3D, t: f64, m: MathParams) {
     static NET: OnceLock<Vec<Stroke>> = OnceLock::new();
     for stroke in NET.get_or_init(indra_net) {
-        stroke.draw(p)
+        stroke.draw(p);
     }
-    let n = sym(m, 5) - 1;
-    let steps = 64.min(1984 / (2 * n));
+
+    ellipsoid(p, [0.0; 3], [0.15, 0.16, 0.15], 6, 0.66);
+    let rotation = 0.12 * t;
     for sign in [-1.0, 1.0] {
-        line(p, [0.0, sign * 0.09, 0.0], [0.0, sign * 0.73, 0.0], 0.95);
-        for j in 0..n {
-            let (s, c) = (angle(j, n) + 0.12 * t).sin_cos();
-            curve(p, steps, false, 0.85, |u| {
-                let r = 0.055 * (1.0 - u) + 0.20 * (PI * u).sin();
-                [r * c, sign * (0.09 + 0.64 * u), r * s]
-            })
+        line(p, [0.0, sign * 0.09, 0.0], [0.0, sign * 0.78, 0.0], 0.95);
+        for j in 0..4 {
+            let a = angle(j, 4) + rotation;
+            let claw = |s: f64, rib: f64| {
+                let (sa, ca) = (a + 0.48 * s).sin_cos();
+                let r = 0.075 * (1.0 - s) + 0.34 * (PI * s).sin();
+                let width = 0.048 * (PI * s).sin();
+                [
+                    r * ca + width * rib * sa,
+                    sign * (0.13 + 0.65 * s),
+                    r * sa - width * rib * ca,
+                ]
+            };
+            for rib in [-1.0_f64, 0.0, 1.0] {
+                curve(p, 22, false, 0.87 - 0.19 * rib.abs(), |s| claw(s, rib));
+            }
+            for s in [0.23, 0.45, 0.64, 0.82] {
+                line(p, claw(s, -1.0), claw(s, 1.0), 0.61);
+            }
         }
     }
-    for y in [-0.07, 0.0, 0.07] {
-        ring(
-            p,
-            [0.0, y, 0.0],
-            [0.085, 0.0, 0.0],
-            [0.0, 0.0, 0.085],
-            0.79,
-            48,
-        )
+
+    let n = sym(m, 12).clamp(8, 24);
+    let ico = icosa_vertices(PHI_CONST);
+    for j in 0..n {
+        let axis = ico[j % ico.len()];
+        let (u, v) = frame(axis);
+        let phase = angle(j, n) + 0.56 * t;
+        let (s, c) = phase.sin_cos();
+        let normal = add(mul(u, c), mul(v, s));
+        let spark = |r, bend| add(mul(axis, r), mul(normal, bend));
+        let branch = spark(0.54, 0.055);
+        p.poly3(
+            &[
+                spark(0.29, 0.0),
+                spark(0.45, -0.070),
+                branch,
+                spark(0.68, -0.042),
+                spark(0.79, 0.027),
+            ],
+            0.68,
+            false,
+        );
+        p.poly3(&[branch, spark(0.60, 0.17), spark(0.71, 0.13)], 0.54, false);
+        let center = spark(0.82, 0.027);
+        if j < ico.len() {
+            for k in 0..3 {
+                let (a, b) = (ico[(j + k) % ico.len()], ico[(j + k + 1) % ico.len()]);
+                let jewel = |direction| mul(direction, 0.028);
+                ring(p, center, jewel(a), jewel(unit(cross(a, b))), 0.75, 12);
+            }
+        }
     }
-    line(p, [0.0, -0.09, 0.0], [0.0, 0.09, 0.0], 0.76);
 }
 
 /// id:
@@ -1251,5 +1656,89 @@ pub fn bouw_god(
         12 => hanuman(&mut p, t, m),
         13 => indra(&mut p, t, m),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bloemen::bouw_bloem;
+
+    #[test]
+    fn catalogus_behoudt_diepte_en_segmentbudget() {
+        let mut buf = GeomBuf::new();
+        let cam = CamState {
+            persp: 0.0,
+            ..CamState::default()
+        };
+        let opts = ProjOpts::default();
+        for sym_override in [0, 3, 32] {
+            for recursion in [1, 5] {
+                let math = MathParams {
+                    sym_override,
+                    recursion,
+                    ..MathParams::default()
+                };
+                for (build, count, label) in [
+                    (
+                        bouw_god as fn(u32, f64, &mut GeomBuf, CamState, MathParams, ProjOpts),
+                        14,
+                        "god",
+                    ),
+                    (bouw_bloem, 6, "bloem"),
+                ] {
+                    for id in 0..count {
+                        for t in [0.0, 7.3] {
+                            build(id, t, &mut buf, cam, math, opts);
+                            assert!(
+                                (1200..=3200).contains(&buf.seg_count),
+                                "{label} {id}: {} segmenten",
+                                buf.seg_count
+                            );
+                            assert_eq!(buf.verloren, 0, "{label} {id}");
+                            let (low, high) = world_bounds(&buf, cam);
+                            let span: Point = array::from_fn(|i| high[i] - low[i]);
+                            let min = span.into_iter().fold(f64::INFINITY, f64::min);
+                            let max = span.into_iter().fold(0.0_f64, f64::max);
+                            assert!(min >= 0.45 * max, "{label} {id}: {span:?}");
+                            if label == "bloem" {
+                                assert!(
+                                    low[2] <= -0.5799 && high[2] >= 0.6199,
+                                    "{label} {id}: {low:?} {high:?}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn world_bounds(buf: &GeomBuf, cam: CamState) -> (Point, Point) {
+        let mut spare = GeomBuf::new();
+        let projector =
+            Projector3D::new(&mut spare, cam, MathParams::default(), ProjOpts::default());
+        let depth_scale = 0.5 - projector.proj_view(0.0, 0.0, 1.0)[2];
+        let mut low = [f64::INFINITY; 3];
+        let mut high = [f64::NEG_INFINITY; 3];
+        for (seg, depth) in buf.seg[..5 * buf.seg_count]
+            .chunks_exact(5)
+            .zip(buf.seg_depth.chunks_exact(2))
+        {
+            for i in 0..2 {
+                let z = (0.5 - f64::from(depth[i])) / depth_scale;
+                let scale = projector.proj_view(1.0, 0.0, z)[0];
+                let point = [
+                    f64::from(seg[2 * i]) / scale,
+                    f64::from(seg[2 * i + 1]) / scale,
+                    z,
+                ];
+                for (axis, coordinate) in point.into_iter().enumerate() {
+                    low[axis] = low[axis].min(coordinate);
+                    high[axis] = high[axis].max(coordinate);
+                }
+            }
+        }
+        (low, high)
     }
 }

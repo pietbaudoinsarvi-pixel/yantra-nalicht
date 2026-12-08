@@ -93,12 +93,14 @@ html, body {
 .spec-e .e-sat { fill: var(--e-sat); }
 .spec-e .e-chit { fill: var(--e-chit); }
 
+/* De meta-regel hoort bij de ingebedde opening; in de Studio draagt de naam-pil onderaan de vormnaam. */
 #meta-tag {
+  display: none;
   position: absolute;
   bottom: max(22px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100vw - 240px);
+  max-width: calc(100vw - 48px);
   text-align: center;
   font-size: 9.5px;
   letter-spacing: .20em;
@@ -112,66 +114,228 @@ html, body {
   text-overflow: ellipsis;
   background: rgba(5, 6, 10, .64);
   border: 1px solid rgba(245, 214, 143, .24);
+  border-radius: 99px;
   backdrop-filter: blur(8px);
 }
+html.ingebed #meta-tag { display: block; }
 
-#cam-hud {
+/* ============================================================
+   STAND A · HOOFDMENU (alle 52 vormen, één logische structuur)
+   ============================================================ */
+#home-menu {
   position: fixed;
-  top: max(18px, env(safe-area-inset-top));
-  left: max(22px, env(safe-area-inset-left));
-  z-index: 28;
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  opacity: .72;
-  transition: opacity .2s;
+  inset: 0;
+  z-index: 50;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background:
+    radial-gradient(120% 80% at 50% -10%, rgba(245, 214, 143, .07), transparent 60%),
+    rgba(5, 6, 11, .92);
+  backdrop-filter: blur(22px) saturate(1.1);
+  -webkit-backdrop-filter: blur(22px) saturate(1.1);
+  color: #ece6dc;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 214, 143, .28) transparent;
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+  transition: opacity .42s ease, transform .52s cubic-bezier(.22,1,.36,1), visibility .52s ease;
 }
-#cam-hud:hover { opacity: 1; }
-.cam-pill {
-  background: rgba(8, 10, 16, .66);
-  border: 1px solid rgba(245, 214, 143, .24);
-  color: rgba(236, 230, 220, .86);
-  padding: 5px 9px;
-  font: 10px/1 ui-monospace, Consolas, monospace;
+#home-menu.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(1.025);
+}
+.hm-inner {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 0 max(28px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
+  transition: transform .52s cubic-bezier(.22,1,.36,1);
+}
+#home-menu.hidden .hm-inner { transform: translateY(14px); }
+
+.hm-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -28px;
+  padding: max(26px, env(safe-area-inset-top)) 28px 14px;
+  background: linear-gradient(180deg, rgba(5, 6, 11, .97) 0%, rgba(5, 6, 11, .94) 78%, rgba(5, 6, 11, 0) 100%);
+}
+.hm-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.hm-brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.hm-mark { width: 40px; height: 40px; flex-shrink: 0; overflow: visible; filter: drop-shadow(0 0 10px rgba(245, 214, 143, .22)); }
+.hm-mark .hm-ring { fill: none; stroke: rgba(245, 214, 143, .55); stroke-width: .9; }
+.hm-mark .hm-dot { fill: rgba(245, 214, 143, .7); }
+.hm-mark .hm-up { fill: none; stroke: #f5d68f; stroke-width: 1.1; stroke-linejoin: round; }
+.hm-mark .hm-down { fill: none; stroke: #e2b56a; stroke-width: 1.1; stroke-linejoin: round; }
+.hm-mark .hm-bindu { fill: #fff3cf; }
+#hm-title {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  font-size: clamp(22px, 2.6vw, 30px);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #fff;
+  line-height: 1.1;
+}
+.hm-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #a69d8f;
+  letter-spacing: .02em;
+  line-height: 1.4;
+}
+.hm-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.hm-links { display: flex; gap: 14px; }
+.hm-links a {
+  color: rgba(245, 214, 143, .78);
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  padding: 6px 0;
+  border-bottom: 1px solid transparent;
+  transition: color .2s, border-color .2s;
+}
+.hm-links a:hover { color: #f5d68f; border-bottom-color: rgba(245, 214, 143, .5); }
+#btn-home-resume {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px 0 18px;
+  border-radius: 99px;
+  background: rgba(245, 214, 143, .14);
+  border: 1px solid rgba(245, 214, 143, .5);
+  color: #f5d68f;
+  font: 600 11.5px/1 "Segoe UI", system-ui, sans-serif;
   letter-spacing: .10em;
   text-transform: uppercase;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: border-color .15s, color .15s, background .15s;
+  transition: background .2s, box-shadow .25s, transform .2s;
 }
-.cam-pill:hover, .cam-pill.active {
-  border-color: var(--cat-accent);
-  color: var(--cat-accent);
-  background: rgba(245, 214, 143, .12);
+#btn-home-resume[hidden] { display: none; }
+#btn-home-resume:hover { background: rgba(245, 214, 143, .24); box-shadow: 0 0 22px rgba(245, 214, 143, .2); }
+#btn-home-resume:active { transform: scale(.96); }
+
+.hm-cats { margin-top: 20px; display: grid; gap: 8px; }
+#cat-subtitle {
+  font-size: 12px;
+  color: #a9a092;
+  line-height: 1.45;
+  min-height: 17px;
 }
 
-#top-nav {
+/* ============================================================
+   STAND B · DE GEOPENDE VORM (alleen drie stille hoek-elementen)
+   ============================================================ */
+.vw-chrome { transition: opacity .32s ease, visibility .32s ease, transform .32s cubic-bezier(.22,1,.36,1); }
+#home-menu:not(.hidden) ~ .vw-chrome {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+#btn-open-menu {
   position: fixed;
   top: max(18px, env(safe-area-inset-top));
-  right: max(22px, env(safe-area-inset-right));
+  left: max(18px, env(safe-area-inset-left));
+  z-index: 30;
+  height: 40px;
+  padding: 0 16px 0 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 99px;
+  background: rgba(8, 10, 16, .62);
+  border: 1px solid rgba(245, 214, 143, .26);
+  color: rgba(240, 234, 224, .92);
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .42);
+  opacity: .86;
+}
+#btn-open-menu svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+#btn-open-menu:hover { opacity: 1; border-color: rgba(245, 214, 143, .6); color: #f5d68f; }
+#btn-open-menu:active { transform: scale(.95); }
+
+#viewer-dock {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
   z-index: 30;
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 32px);
+  padding: 4px;
+  border-radius: 99px;
+  background: rgba(7, 9, 15, .60);
+  border: 1px solid rgba(245, 214, 143, .20);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  opacity: .82;
 }
-.top-link {
-  background: rgba(8, 10, 16, .66);
-  border: 1px solid rgba(245, 214, 143, .32);
+#viewer-dock:hover { opacity: 1; }
+.vd-step {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid transparent;
   color: #f5d68f;
-  padding: 7px 13px;
-  font: 11px/1 ui-monospace, Consolas, monospace;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  text-decoration: none;
-  backdrop-filter: blur(8px);
-  opacity: .84;
-  transition: opacity .2s, border-color .2s;
+  font-size: 17px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background .18s, border-color .18s;
 }
-.top-link:hover { opacity: 1; border-color: #f5d68f; }
+.vd-step:hover { background: rgba(245, 214, 143, .10); border-color: rgba(245, 214, 143, .28); }
+.vd-step:active { transform: scale(.9); }
+#viewer-title {
+  background: transparent;
+  border: none;
+  color: rgba(245, 239, 229, .94);
+  padding: 6px 12px;
+  font: 600 10.5px/1.2 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(420px, calc(100vw - 120px));
+  cursor: pointer;
+}
+#viewer-title:hover { color: #f5d68f; }
+html.ingebed #btn-open-menu,
+html.ingebed #viewer-dock { display: none; }
 
 #studio-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 29;
+  z-index: 33;
   background: rgba(4, 5, 10, .34);
   backdrop-filter: blur(2px);
   opacity: 0;
@@ -188,151 +352,137 @@ html, body {
   #studio-backdrop { display: none; }
 }
 
-/* Geanimeerde Heilige-Geometrie Hamburger Knop (Desktop + Mobiel) */
+/* ============================================================
+   SETTINGS-KNOP · kleine gouden Sri Yantra rechtsboven
+   ============================================================ */
 #studio-toggle {
   position: fixed;
-  left: max(22px, env(safe-area-inset-left));
-  bottom: max(22px, env(safe-area-inset-bottom));
+  top: max(18px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
   z-index: 40;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  background: rgba(8, 10, 16, .78);
-  border: 1px solid rgba(245, 214, 143, .36);
-  color: rgba(236, 230, 220, .90);
-  padding: 7px 14px 7px 10px;
-  font: 11px/1 ui-monospace, Consolas, monospace;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  cursor: pointer;
-  backdrop-filter: blur(12px);
-  opacity: .84;
-  transition: opacity .22s ease, border-color .25s ease, color .25s ease, transform .28s cubic-bezier(.34,1.56,.64,1), box-shadow .3s ease;
-}
-#studio-toggle:hover,
-#studio-toggle[aria-expanded="true"] {
-  opacity: 1;
-  border-color: var(--cat-accent);
-  color: var(--cat-accent);
-  box-shadow: 0 0 24px rgba(245, 214, 143, .18);
-}
-#studio-toggle:active { transform: scale(.93); }
-
-.ham-ico {
-  position: relative;
-  width: 24px;
-  height: 24px;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(26, 22, 14, .88), rgba(7, 8, 13, .86) 70%);
+  border: 1px solid rgba(245, 214, 143, .40);
+  color: #f5d68f;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .55);
+  opacity: .92;
+  transition: opacity .22s ease, border-color .3s ease, box-shadow .35s ease, transform .28s cubic-bezier(.34,1.56,.64,1);
 }
-.ham-svg {
-  width: 24px;
-  height: 24px;
+#studio-toggle:hover {
+  opacity: 1;
+  border-color: rgba(245, 214, 143, .78);
+  box-shadow: 0 0 22px rgba(245, 214, 143, .30), 0 8px 26px rgba(0, 0, 0, .55);
+}
+#studio-toggle[aria-expanded="true"] {
+  opacity: 1;
+  border-color: var(--cat-accent);
+  box-shadow: 0 0 30px rgba(245, 214, 143, .40), inset 0 0 12px rgba(245, 214, 143, .12);
+}
+#studio-toggle:active { transform: scale(.92); }
+#studio-toggle:focus-visible { outline: 2px solid rgba(245, 214, 143, .8); outline-offset: 3px; }
+
+.sri-svg {
+  width: 36px;
+  height: 36px;
   overflow: visible;
+  shape-rendering: geometricPrecision;
+  pointer-events: none;
 }
-.ham-ring {
-  fill: none;
-  stroke: var(--cat-accent);
-  stroke-width: 1;
-  stroke-dasharray: 3.5 4.2;
-  opacity: .52;
-  transform-origin: 12px 12px;
-  transition: transform .62s cubic-bezier(.34,1.56,.64,1), opacity .32s ease, stroke-dasharray .4s ease;
+.sri-svg g,
+.sri-svg circle {
+  transform-box: view-box;
+  transform-origin: 24px 24px;
 }
-.ham-bar {
-  stroke: currentColor;
-  stroke-width: 1.65;
-  stroke-linecap: round;
-  transform-origin: 12px 12px;
-  transition: transform .46s cubic-bezier(.34,1.56,.64,1), opacity .24s ease;
+.sri-halo { fill: none; stroke: rgba(245, 214, 143, .62); stroke-width: .8; }
+.sri-petals circle { fill: rgba(245, 214, 143, .78); }
+.sri-inner { fill: none; stroke: rgba(245, 214, 143, .34); stroke-width: .6; }
+.sri-shiva path { fill: none; stroke: #f8dfa0; stroke-width: 1.15; stroke-linejoin: round; }
+.sri-shakti path { fill: none; stroke: #dcae62; stroke-width: 1.15; stroke-linejoin: round; }
+.sri-bindu { fill: #fff4d2; filter: drop-shadow(0 0 2px rgba(255, 226, 150, .95)); }
+
+.sri-outer,
+.sri-shiva,
+.sri-shakti {
+  transition: transform .78s cubic-bezier(.34,1.36,.64,1);
 }
-.ham-b1 { transform: translateY(-5px); }
-.ham-b2 { transform: scaleX(1); }
-.ham-b3 { transform: translateY(5px); }
-.ham-bindu {
-  fill: var(--cat-accent);
-  transform-origin: 12px 12px;
-  transform: scale(0);
-  opacity: 0;
-  transition: transform .44s cubic-bezier(.34,1.56,.64,1) .08s, opacity .3s ease .08s;
+.sri-bindu { transition: transform .5s cubic-bezier(.34,1.56,.64,1); }
+
+@media (hover: hover) {
+  #studio-toggle:hover .sri-lotus { animation: sriSpin 16s linear infinite; }
 }
-.ham-pulse {
+#studio-toggle[aria-expanded="true"] .sri-outer  { transform: rotate(60deg); }
+#studio-toggle[aria-expanded="true"] .sri-shiva  { transform: rotate(30deg); }
+#studio-toggle[aria-expanded="true"] .sri-shakti { transform: rotate(-30deg); }
+#studio-toggle[aria-expanded="true"] .sri-bindu  { animation: sriBindu 2.2s ease-in-out .5s infinite; }
+
+.sri-pulse {
   position: absolute;
-  inset: -4px;
+  inset: -1px;
   border-radius: 50%;
   border: 1.5px solid var(--cat-accent);
   opacity: 0;
   pointer-events: none;
 }
-#studio-toggle.pulsing .ham-pulse {
-  animation: hamRipple .58s cubic-bezier(.16,1,.3,1) forwards;
+#studio-toggle.pulsing .sri-pulse {
+  animation: sriRipple .72s cubic-bezier(.16,1,.3,1) forwards;
 }
-@keyframes hamRipple {
-  0% { transform: scale(.75); opacity: .85; }
-  100% { transform: scale(1.85); opacity: 0; }
-}
-@keyframes binduPulse {
+@keyframes sriSpin { to { transform: rotate(360deg); } }
+@keyframes sriBindu {
   0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.38); opacity: .72; }
+  50% { transform: scale(1.55); opacity: .78; }
 }
-#studio-toggle[aria-expanded="true"] .ham-ring {
-  transform: rotate(135deg) scale(1.12);
-  opacity: .92;
-  stroke-dasharray: 6 3;
-}
-#studio-toggle[aria-expanded="true"] .ham-b1 {
-  transform: translateY(0) rotate(45deg);
-}
-#studio-toggle[aria-expanded="true"] .ham-b2 {
-  transform: scaleX(0);
-  opacity: 0;
-}
-#studio-toggle[aria-expanded="true"] .ham-b3 {
-  transform: translateY(0) rotate(-45deg);
-}
-#studio-toggle[aria-expanded="true"] .ham-bindu {
-  transform: scale(1);
-  opacity: 1;
-  animation: binduPulse 2.4s ease-in-out .45s infinite;
+@keyframes sriRipple {
+  0% { transform: scale(.9); opacity: .9; }
+  100% { transform: scale(1.9); opacity: 0; }
 }
 
-/* Mobiele snelle bediening (onzichtbaar op desktop) */
-#mob-cam-bar,
-#mob-world-dock,
-.sp-grab,
-#sp-mob-nav { display: none; }
+/* Sleepgreep alleen op mobiel */
+.sp-grab { display: none; }
 
+/* ============================================================
+   SETTINGS-LADE · desktop: zwevend glas rechts onder de Sri Yantra
+   ============================================================ */
 #studio-panel {
   position: fixed;
-  left: max(22px, env(safe-area-inset-left));
-  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 48px);
-  width: min(392px, calc(100vw - 44px));
-  max-height: calc(100dvh - 116px);
+  top: calc(max(18px, env(safe-area-inset-top)) + 54px);
+  right: max(18px, env(safe-area-inset-right));
+  width: min(380px, calc(100vw - 36px));
+  max-height: calc(100dvh - 94px);
   display: flex;
   flex-direction: column;
   z-index: 35;
-  background: rgba(7, 9, 15, .93);
-  border: 1px solid rgba(245, 214, 143, .28);
-  backdrop-filter: blur(18px);
+  overflow: hidden;
+  border-radius: 16px;
+  background: rgba(7, 9, 15, .90);
+  border: 1px solid rgba(245, 214, 143, .26);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   color: #ece6dc;
   font-family: "Segoe UI", system-ui, sans-serif;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, .78);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .72);
   overscroll-behavior: contain;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transform: translateY(18px) scale(.975);
-  transform-origin: bottom left;
-  transition: transform .36s cubic-bezier(.22,1,.36,1), opacity .26s ease, visibility .36s ease;
+  transform: translate(10px, -10px) scale(.96);
+  transform-origin: top right;
+  transition: transform .4s cubic-bezier(.22,1,.36,1), opacity .26s ease, visibility .4s ease;
   will-change: transform, opacity;
 }
 #studio-panel.open {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transform: translateY(0) scale(1);
+  transform: translate(0, 0) scale(1);
 }
 #studio-panel .sp-tabs,
 #studio-panel .sp-body {
@@ -347,15 +497,31 @@ html, body {
 }
 
 .sp-head {
-  padding: 12px 14px 9px;
+  padding: 13px 14px 10px 16px;
   border-bottom: 1px solid rgba(245, 214, 143, .16);
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
 }
-.sp-head-meta { min-width: 0; }
+.sp-head-meta { min-width: 0; flex: 1; }
+.sp-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+#btn-switch-world {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 99px;
+  background: rgba(245, 214, 143, .08);
+  border: 1px solid rgba(245, 214, 143, .28);
+  color: #f5d68f;
+  font: 600 10px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .18s, border-color .18s;
+}
+#btn-switch-world:hover { background: rgba(245, 214, 143, .2); border-color: rgba(245, 214, 143, .6); }
 .sp-head-kicker {
   font-size: 9.5px;
   letter-spacing: .18em;
@@ -364,7 +530,7 @@ html, body {
   font-weight: 600;
 }
 #sp-world-title {
-  font-family: Bodoni, Georgia, serif;
+  font-family: Georgia, "Times New Roman", serif;
   font-size: 18px;
   font-weight: 400;
   letter-spacing: .04em;
@@ -389,17 +555,18 @@ html, body {
   color: #f5d68f;
   width: 28px;
   height: 28px;
+  border-radius: 50%;
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1;
   cursor: pointer;
 }
 #studio-close:hover { background: rgba(245, 214, 143, .22); }
 
-/* 5 hoofd-tabs */
+/* 4 instellingen-tabs */
 .sp-tabs {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   border-bottom: 1px solid rgba(245, 214, 143, .16);
   flex-shrink: 0;
 }
@@ -445,75 +612,105 @@ html, body {
 .sp-pane { display: none; }
 .sp-pane.active { display: grid; gap: 9px; }
 
-/* Categorie-chips */
+/* Categorie-balk in het hoofdmenu */
 #cat-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 8px;
 }
 .cat-chip {
-  flex: 1 1 auto;
-  background: rgba(255, 255, 255, .03);
-  border: 1px solid rgba(255, 255, 255, .10);
-  color: #bdb4a5;
-  padding: 5px 8px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: .05em;
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .035);
+  border: 1px solid rgba(255, 255, 255, .11);
+  color: #c4bbac;
+  font: 600 12px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .04em;
+  white-space: nowrap;
   cursor: pointer;
-  text-align: center;
-  transition: border-color .15s, color .15s, background .15s;
+  transition: border-color .18s, color .18s, background .18s, box-shadow .2s;
 }
-.cat-chip:hover { color: #fff; border-color: rgba(245, 214, 143, .36); }
+.cat-chip:hover { color: #fff; border-color: rgba(245, 214, 143, .40); }
 .cat-chip.active {
   color: #fff;
-  background: rgba(245, 214, 143, .15);
+  background: color-mix(in srgb, var(--chip-accent, #f5d68f) 16%, transparent);
   border-color: var(--chip-accent, #f5d68f);
-  box-shadow: inset 0 -2px 0 var(--chip-accent, #f5d68f);
-}
-#cat-subtitle {
-  font-size: 10.5px;
-  color: #a9a092;
-  line-height: 1.3;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--chip-accent, #f5d68f) 22%, transparent);
 }
 
+/* Alle vormen als ademend kaartenraster */
 #version-list {
+  margin-top: 10px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
 }
 .v-group {
   grid-column: 1 / -1;
-  font-size: 9px;
-  letter-spacing: .14em;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .18em;
   text-transform: uppercase;
-  color: rgba(245, 214, 143, .72);
-  margin-top: 5px;
-  padding-top: 4px;
-  border-top: 1px solid rgba(245, 214, 143, .10);
+  color: rgba(245, 214, 143, .80);
 }
-.v-group:first-child { margin-top: 0; border-top: none; padding-top: 0; }
+.v-group::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(245, 214, 143, .24), transparent);
+}
+.v-group:first-child { margin-top: 4px; }
 .v-btn {
   width: 100%;
+  min-height: 98px;
   text-align: left;
-  background: rgba(255, 255, 255, .028);
-  border: 1px solid rgba(255, 255, 255, .08);
+  align-content: start;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .040), rgba(255, 255, 255, .014));
+  border: 1px solid rgba(255, 255, 255, .085);
+  border-radius: 12px;
   color: #ece6dc;
-  padding: 6px 8px;
+  padding: 14px 15px 13px;
   cursor: pointer;
   display: grid;
-  gap: 2px;
-  transition: border-color .15s, background .15s;
+  gap: 7px;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  transition: transform .22s cubic-bezier(.22,1,.36,1), border-color .2s, background .2s, box-shadow .25s;
 }
-.v-btn:hover { background: rgba(245, 214, 143, .08); border-color: rgba(245, 214, 143, .36); }
-.v-btn.active { background: rgba(245, 214, 143, .15); border-color: var(--cat-accent); }
-.v-btn-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
-.v-btn strong { font-size: 11px; color: #fff; font-weight: 600; line-height: 1.2; }
+@media (hover: hover) {
+  .v-btn:hover {
+    transform: translateY(-2px);
+    background: linear-gradient(180deg, rgba(245, 214, 143, .09), rgba(245, 214, 143, .03));
+    border-color: rgba(245, 214, 143, .42);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(245, 214, 143, .08);
+  }
+}
+.v-btn:active { transform: scale(.98); }
+.v-btn:focus-visible { outline: 2px solid rgba(245, 214, 143, .7); outline-offset: 2px; }
+.v-btn.active {
+  background: linear-gradient(180deg, rgba(245, 214, 143, .16), rgba(245, 214, 143, .06));
+  border-color: var(--cat-accent);
+  box-shadow: 0 0 0 1px rgba(245, 214, 143, .18), 0 0 26px rgba(245, 214, 143, .12);
+}
+.v-btn-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.v-btn strong {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: .02em;
+  color: #fff;
+  line-height: 1.25;
+}
 .v-btn.active strong { color: var(--cat-accent); }
-.v-dots { display: inline-flex; gap: 2px; flex-shrink: 0; }
-.v-dots i { width: 5px; height: 5px; border-radius: 50%; display: block; }
-.v-btn span {
-  font-size: 9.5px; color: #a79e90; line-height: 1.25;
+.v-dots { display: inline-flex; gap: 3px; flex-shrink: 0; margin-top: 5px; }
+.v-dots i { width: 7px; height: 7px; border-radius: 50%; display: block; box-shadow: 0 0 6px rgba(0, 0, 0, .6); }
+.v-btn > span {
+  font-size: 11.5px; color: #a79e90; line-height: 1.45;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 
@@ -638,6 +835,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .sp-row { display: flex; gap: 5px; flex-wrap: wrap; }
+.sp-cam-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.sp-cam-row .sp-act { border-radius: 99px; }
 .sp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .sp-act {
   flex: 1;
@@ -699,128 +898,63 @@ input[type="range"]::-moz-range-thumb {
   .brand { padding: 16px; gap: clamp(12px, 3vw, 20px); }
   .logo-eye { width: clamp(92px, 28vw, 124px); }
   .word { font-size: clamp(23px, 7.8vw, 36px); letter-spacing: .18em; padding-left: .18em; }
-  #cam-hud, #top-nav { display: none; }
-
-  /* Zwevende ronde Heilige-Geometrie Hamburger rechtsboven (altijd bereikbaar!) */
-  #studio-toggle {
-    left: auto;
-    bottom: auto;
-    top: max(14px, env(safe-area-inset-top));
-    right: max(14px, env(safe-area-inset-right));
-    width: 48px;
-    height: 48px;
-    padding: 0;
-    border-radius: 50%;
-    justify-content: center;
-    background: rgba(8, 10, 16, .82);
-    border: 1px solid rgba(245, 214, 143, .44);
-    color: #f5d68f;
-    opacity: .96;
-    box-shadow: 0 8px 26px rgba(0, 0, 0, .58);
+  /* Hoofdmenu: rustig 2-koloms raster, chips horizontaal scrollbaar */
+  .hm-inner { padding: 0 max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .hm-top { margin: 0 -16px; padding: max(18px, env(safe-area-inset-top)) 16px 10px; }
+  .hm-head { gap: 12px; }
+  .hm-brand { gap: 11px; }
+  .hm-mark { width: 32px; height: 32px; }
+  #hm-title { font-size: 20px; letter-spacing: .14em; }
+  .hm-sub { font-size: 11px; }
+  .hm-actions { width: 100%; justify-content: space-between; gap: 10px; }
+  #btn-home-resume { order: 2; height: 36px; padding: 0 14px; font-size: 10.5px; }
+  .hm-links { order: 1; gap: 16px; }
+  .hm-cats { margin-top: 14px; gap: 6px; }
+  #cat-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 0 16px 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
   }
-  #studio-toggle .ham-label { display: none; }
-  #studio-toggle .ham-ico,
-  #studio-toggle .ham-svg { width: 26px; height: 26px; }
-  #studio-toggle[aria-expanded="true"] {
-    background: rgba(14, 16, 26, .95);
-    border-color: var(--cat-accent);
-    box-shadow: 0 0 24px rgba(245, 214, 143, .32);
-  }
+  #cat-chips::-webkit-scrollbar { display: none; }
+  .cat-chip { height: 38px; padding: 0 15px; font-size: 12px; scroll-snap-align: start; }
+  #cat-subtitle { font-size: 11px; }
+  #version-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .v-group { margin-top: 14px; font-size: 10px; }
+  .v-btn { min-height: 92px; padding: 12px 12px 11px; gap: 6px; border-radius: 12px; }
+  .v-btn strong { font-size: 13.5px; }
+  .v-btn > span { font-size: 10.5px; line-height: 1.4; }
 
-  /* Compacte 3D-camera pills linksboven op mobiel */
-  #mob-cam-bar {
-    position: fixed;
+  /* Hoek-elementen: iets compacter, duimvriendelijk */
+  #btn-open-menu {
     top: max(14px, env(safe-area-inset-top));
     left: max(14px, env(safe-area-inset-left));
-    z-index: 30;
-    display: flex;
-    gap: 6px;
-    align-items: center;
+    height: 42px;
   }
-  .mob-pill {
-    height: 40px;
-    padding: 0 13px;
-    border-radius: 99px;
-    background: rgba(8, 10, 16, .76);
-    border: 1px solid rgba(245, 214, 143, .30);
-    color: rgba(240, 234, 224, .92);
-    font: 10.5px/1 ui-monospace, Consolas, monospace;
-    letter-spacing: .10em;
-    text-transform: uppercase;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    cursor: pointer;
-    backdrop-filter: blur(12px);
-    transition: border-color .2s, color .2s, background .2s, transform .18s;
+  #studio-toggle {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
   }
-  .mob-pill:active { transform: scale(.93); }
-  .mob-pill.active {
-    border-color: var(--cat-accent);
-    color: var(--cat-accent);
-    background: rgba(245, 214, 143, .14);
-  }
-
-  /* Onderste slanke wereld-switcher + naam (éénhandig bladeren door 52 werelden!) */
-  #meta-tag { display: none; }
-  #mob-world-dock {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
+  #viewer-dock {
     bottom: max(14px, env(safe-area-inset-bottom));
-    z-index: 28;
-    display: flex;
-    align-items: center;
-    gap: 4px;
     max-width: calc(100vw - 24px);
-    padding: 4px;
-    border-radius: 99px;
-    background: rgba(7, 9, 15, .78);
-    border: 1px solid rgba(245, 214, 143, .28);
-    backdrop-filter: blur(14px);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
-    transition: opacity .28s ease, transform .32s cubic-bezier(.22,1,.36,1);
   }
-  body.studio-open #mob-world-dock {
+  .vd-step { width: 38px; height: 38px; }
+  #viewer-title { max-width: calc(100vw - 120px); padding: 8px 10px; }
+  body.studio-open #viewer-dock {
     opacity: 0;
     pointer-events: none;
     transform: translate(-50%, 16px);
   }
-  .mob-step {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    background: rgba(245, 214, 143, .08);
-    border: 1px solid rgba(245, 214, 143, .22);
-    color: #f5d68f;
-    font-size: 16px;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-  }
-  .mob-step:active { transform: scale(.9); background: rgba(245, 214, 143, .22); }
-  #mob-world-btn {
-    background: transparent;
-    border: none;
-    color: rgba(245, 239, 229, .94);
-    padding: 6px 10px;
-    font: 10px/1.2 ui-monospace, Consolas, monospace;
-    letter-spacing: .12em;
-    text-transform: uppercase;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: calc(100vw - 128px);
-    cursor: pointer;
-  }
 
-  /* Mobiele bottom-sheet Studio lade met veer-animatie & sleep-greep */
+  /* Settings-lade als bottom-sheet met sleepgreep */
   #studio-panel {
+    top: auto;
     left: 0; right: 0; bottom: 0; width: 100%;
-    max-height: 74dvh;
+    max-height: 70dvh;
     border-radius: 20px 20px 0 0;
     border-left: none; border-right: none; border-bottom: none;
     padding-bottom: env(safe-area-inset-bottom);
@@ -847,43 +981,31 @@ input[type="range"]::-moz-range-thumb {
     border-radius: 99px;
     background: rgba(245, 214, 143, .38);
   }
-  #sp-mob-nav {
-    display: flex;
-    gap: 6px;
-    padding: 0 13px 9px;
-    border-bottom: 1px solid rgba(245, 214, 143, .14);
-    flex-shrink: 0;
-  }
-  .sp-mob-link {
-    flex: 1;
-    text-align: center;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: rgba(245, 214, 143, .08);
-    border: 1px solid rgba(245, 214, 143, .26);
-    color: #f5d68f;
-    font: 10.5px/1 ui-monospace, Consolas, monospace;
-    letter-spacing: .10em;
-    text-transform: uppercase;
-    text-decoration: none;
-  }
+  .sp-head { padding-top: 6px; }
+  #btn-switch-world { height: 32px; }
+  #studio-close { width: 32px; height: 32px; }
 
-  #cat-chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 4px;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-  }
-  #cat-chips::-webkit-scrollbar { display: none; }
-  .cat-chip { flex: 0 0 auto; padding: 8px 12px; font-size: 11px; border-radius: 99px; }
-
-  .sp-tab { padding: 11px 3px; font-size: 10px; }
+  .sp-tab { padding: 11px 3px; font-size: 10.5px; }
   .sp-pane select { padding: 9px 10px; font-size: 13px; min-height: 40px; border-radius: 8px; }
   .sp-act { min-height: 38px; font-size: 11.5px; border-radius: 6px; }
   input[type="range"] { height: 6px; margin: 8px 0; }
   input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; }
   input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
+}
+
+@media (max-width: 360px) {
+  #version-list { grid-template-columns: 1fr; }
+  .v-btn { min-height: 0; }
+  #btn-open-menu .bom-label { display: none; }
+  #btn-open-menu { width: 42px; padding: 0; justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #home-menu, .hm-inner, .vw-chrome, #studio-panel, .v-btn,
+  .sri-outer, .sri-shiva, .sri-shakti, .sri-bindu { transition: none !important; }
+  #studio-toggle .sri-lotus,
+  #studio-toggle .sri-bindu,
+  #studio-toggle .sri-pulse { animation: none !important; }
 }
 </style>
 </head>
@@ -927,78 +1049,130 @@ input[type="range"]::-moz-range-thumb {
   <div id="meta-tag" aria-hidden="true"></div>
 </section>
 
-<div id="cam-hud" aria-label="Snelle 3D standpunten">
-  <button class="cam-pill" data-cam="mandala" type="button" title="Recht van boven (Mandala)">Mandala</button>
-  <button class="cam-pill" data-cam="iso" type="button" title="Isometrisch 3D">Iso 3D</button>
-  <button class="cam-pill" data-cam="tempel" type="button" title="Zijaanzicht elevatie">Tempel</button>
-  <button class="cam-pill" data-cam="kathedraal" type="button" title="Van onderen omhoog">Gewelf</button>
-  <button class="cam-pill" id="btn-hud-orbit" type="button" title="Draai 3D automatisch">Baan</button>
+<!-- ============================================================
+     STAND A · HOOFDMENU: alle vormen, één logische structuur
+     ============================================================ -->
+<div id="home-menu" role="dialog" aria-modal="true" aria-labelledby="hm-title">
+  <div class="hm-inner">
+    <div class="hm-top">
+      <header class="hm-head">
+        <div class="hm-brand">
+          <svg class="hm-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+            <circle class="hm-ring" cx="24" cy="24" r="22.4"/>
+            <circle class="hm-dot" cx="44.2" cy="24" r="1.1"/><circle class="hm-dot" cx="38.28" cy="38.28" r="1.1"/><circle class="hm-dot" cx="24" cy="44.2" r="1.1"/><circle class="hm-dot" cx="9.72" cy="38.28" r="1.1"/><circle class="hm-dot" cx="3.8" cy="24" r="1.1"/><circle class="hm-dot" cx="9.72" cy="9.72" r="1.1"/><circle class="hm-dot" cx="24" cy="3.8" r="1.1"/><circle class="hm-dot" cx="38.28" cy="9.72" r="1.1"/>
+            <path class="hm-down" d="M11 15 L37 15 L24 39 Z M14.5 19.5 L33.5 19.5 L24 35.5 Z M18.5 21.5 L29.5 21.5 L24 30 Z"/>
+            <path class="hm-up" d="M24 9 L37 33 L11 33 Z M24 13.5 L33.5 30 L14.5 30 Z"/>
+            <circle class="hm-bindu" cx="24" cy="24" r="1.8"/>
+          </svg>
+          <div>
+            <h2 id="hm-title">Yantra Nalicht</h2>
+            <p class="hm-sub">52 driedimensionale vormen in Rust WebAssembly · Kies een vorm om te verkennen</p>
+          </div>
+        </div>
+        <div class="hm-actions">
+          <nav class="hm-links" aria-label="Andere galerijen">
+            <a href="../">24 Yantra's</a>
+            <a href="../sefirot/">Sefirot</a>
+          </nav>
+          <button id="btn-home-resume" type="button" hidden>Terug naar vorm <span aria-hidden="true">›</span></button>
+        </div>
+      </header>
+
+      <div class="hm-cats">
+        <div id="cat-chips" role="group" aria-label="Categorieën"></div>
+        <div id="cat-subtitle"></div>
+      </div>
+    </div>
+
+    <div id="version-list"></div>
+  </div>
 </div>
+<script>
+  /* Beginstand van het hoofdmenu, vóór de eerste tekening: met ?versie= of ?t= opent direct de vorm,
+     en als ingebedde opening (iframe zonder ?studio=1) verschijnt het menu nooit. */
+  (function () {
+    var p = new URLSearchParams(location.search);
+    var ingebed = window.parent !== window && p.get('studio') !== '1';
+    if (ingebed) document.documentElement.classList.add('ingebed');
+    if (ingebed || p.has('versie') || p.has('t')) {
+      document.getElementById('home-menu').classList.add('hidden');
+      document.getElementById('btn-home-resume').hidden = false;
+    }
+  })();
+</script>
 
-<nav id="top-nav" aria-label="Galerijmodus">
-  <a class="top-link" href="../">← 24 Yantra's</a>
-  <a class="top-link" href="../sefirot/">Sefirot →</a>
-</nav>
-
-<div id="mob-cam-bar" aria-label="Snelle mobiele 3D camera">
-  <button class="mob-pill" id="btn-mob-view" type="button" title="Wissel 3D-standpunt">3D · Iso</button>
-  <button class="mob-pill" id="btn-mob-orbit" type="button" title="Draai 3D automatisch">↻ Baan</button>
-</div>
-
-<div id="mob-world-dock" aria-label="Snelle wereldkeuze">
-  <button class="mob-step" id="btn-mob-prev" type="button" aria-label="Vorige wereld">‹</button>
-  <button id="mob-world-btn" type="button" title="Open Studio menu">Yantra Nalicht</button>
-  <button class="mob-step" id="btn-mob-next" type="button" aria-label="Volgende wereld">›</button>
-</div>
-
-<div id="studio-backdrop" aria-hidden="true"></div>
-<button id="studio-toggle" type="button" aria-expanded="false" aria-controls="studio-panel" aria-label="Open Studio menu" title="Open Yantra Nalicht 3D Studio">
-  <span class="ham-ico" aria-hidden="true">
-    <span class="ham-pulse"></span>
-    <svg class="ham-svg" viewBox="0 0 24 24">
-      <circle class="ham-ring" cx="12" cy="12" r="10.5"/>
-      <line class="ham-bar ham-b1" x1="6.5" y1="12" x2="17.5" y2="12"/>
-      <line class="ham-bar ham-b2" x1="5.5" y1="12" x2="18.5" y2="12"/>
-      <line class="ham-bar ham-b3" x1="6.5" y1="12" x2="17.5" y2="12"/>
-      <circle class="ham-bindu" cx="12" cy="12" r="2.1"/>
-    </svg>
-  </span>
-  <span class="ham-label">Studio · 6 Categorieën</span>
+<!-- ============================================================
+     STAND B · DE GEOPENDE VORM: alleen drie stille hoek-elementen
+     (moeten ná #home-menu staan: ze verbergen zich via #home-menu:not(.hidden) ~ .vw-chrome)
+     ============================================================ -->
+<button id="btn-open-menu" class="vw-chrome" type="button" aria-controls="home-menu" title="Terug naar het hoofdmenu met alle vormen">
+  <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><rect x="1" y="1" width="5" height="5" rx="1"/><rect x="8" y="1" width="5" height="5" rx="1"/><rect x="1" y="8" width="5" height="5" rx="1"/><rect x="8" y="8" width="5" height="5" rx="1"/></svg>
+  <span class="bom-label">Menu</span>
 </button>
 
-<aside id="studio-panel" aria-label="Yantra Nalicht 3D Studio" aria-hidden="true">
+<div id="viewer-dock" class="vw-chrome" role="group" aria-label="Blader door de vormen">
+  <button class="vd-step" id="viewer-prev" type="button" aria-label="Vorige vorm">‹</button>
+  <button id="viewer-title" type="button" title="Open het hoofdmenu">Yantra Nalicht</button>
+  <button class="vd-step" id="viewer-next" type="button" aria-label="Volgende vorm">›</button>
+</div>
+
+<div id="studio-backdrop" class="vw-chrome" aria-hidden="true"></div>
+<button id="studio-toggle" class="vw-chrome" type="button" aria-expanded="false" aria-controls="studio-panel" aria-label="Open instellingen" title="Instellingen van deze vorm">
+  <span class="sri-pulse" aria-hidden="true"></span>
+  <svg class="sri-svg" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <g class="sri-outer">
+      <g class="sri-lotus">
+        <circle class="sri-halo" cx="24" cy="24" r="22.4"/>
+        <g class="sri-petals">
+          <circle cx="44.2" cy="24" r="1.15"/>
+          <circle cx="38.28" cy="38.28" r="1.15"/>
+          <circle cx="24" cy="44.2" r="1.15"/>
+          <circle cx="9.72" cy="38.28" r="1.15"/>
+          <circle cx="3.8" cy="24" r="1.15"/>
+          <circle cx="9.72" cy="9.72" r="1.15"/>
+          <circle cx="24" cy="3.8" r="1.15"/>
+          <circle cx="38.28" cy="9.72" r="1.15"/>
+        </g>
+      </g>
+    </g>
+    <circle class="sri-inner" cx="24" cy="24" r="17.4"/>
+    <g class="sri-shakti">
+      <path d="M11 15 L37 15 L24 39 Z"/>
+      <path d="M14.5 19.5 L33.5 19.5 L24 35.5 Z"/>
+      <path d="M18.5 21.5 L29.5 21.5 L24 30 Z"/>
+    </g>
+    <g class="sri-shiva">
+      <path d="M24 9 L37 33 L11 33 Z"/>
+      <path d="M24 13.5 L33.5 30 L14.5 30 Z"/>
+    </g>
+    <circle class="sri-bindu" cx="24" cy="24" r="1.9"/>
+  </svg>
+</button>
+
+<aside id="studio-panel" class="vw-chrome" aria-label="Instellingen van deze vorm" aria-hidden="true">
   <div class="sp-grab" id="sp-grab" aria-hidden="true"></div>
-  <div id="sp-mob-nav" aria-label="Andere galerijen">
-    <a class="sp-mob-link" href="../">← 24 Yantra's</a>
-    <a class="sp-mob-link" href="../sefirot/">Sefirot →</a>
-  </div>
   <div class="sp-head">
     <div class="sp-head-meta">
-      <div class="sp-head-kicker" id="sp-cat-kicker">STUDIO · 45 WERELDEN</div>
+      <div class="sp-head-kicker" id="sp-cat-kicker">Instellingen</div>
       <div id="sp-world-title">Hiërarchisch Hologram</div>
       <div id="sp-world-summary">Tiferet · I Tjing Q6 · Naraka &amp; Tijger</div>
     </div>
-    <button id="studio-close" type="button" aria-label="Sluit studio">✕</button>
+    <div class="sp-head-actions">
+      <button id="btn-switch-world" type="button" aria-controls="home-menu" title="Kies een andere vorm in het hoofdmenu">Andere vorm</button>
+      <button id="studio-close" type="button" aria-label="Sluit instellingen">✕</button>
+    </div>
   </div>
 
   <div class="sp-tabs" role="tablist">
-    <button class="sp-tab active" data-tab="wereld" role="tab" type="button">Wereld</button>
-    <button class="sp-tab" data-tab="lagen" role="tab" type="button">Lagen</button>
+    <button class="sp-tab active" data-tab="lagen" role="tab" type="button">Lagen</button>
     <button class="sp-tab" data-tab="wiskunde" role="tab" type="button">Wiskunde</button>
     <button class="sp-tab" data-tab="ruimte" role="tab" type="button">Ruimte</button>
     <button class="sp-tab" data-tab="smidse" role="tab" type="button">Smidse</button>
   </div>
 
   <div class="sp-body">
-    <!-- TAB 1: WERELD (5 CATEGORIEËN) -->
-    <div class="sp-pane active" data-pane="wereld">
-      <div id="cat-chips"></div>
-      <div id="cat-subtitle"></div>
-      <div id="version-list"></div>
-    </div>
-
-    <!-- TAB 2: LAGEN (UNIVERSELE 4-LAAGS MENGTAFEL VOOR ALLE CATEGORIEËN!) -->
-    <div class="sp-pane" data-pane="lagen">
+    <!-- TAB 1: LAGEN (UNIVERSELE 4-LAAGS MENGTAFEL VOOR ALLE CATEGORIEËN) -->
+    <div class="sp-pane active" data-pane="lagen">
       <div class="sp-row" style="justify-content:space-between;align-items:center">
         <span class="sp-hint">Alle vier lagen werken in elke categorie.</span>
         <label class="sp-check" title="Houd jouw gekozen Kern, Periferie en Horizon vast wanneer je een andere wereld kiest"><input id="chk-lock-layers" type="checkbox"><span>Vergrendel</span></label>
@@ -1116,7 +1290,7 @@ input[type="range"]::-moz-range-thumb {
       </div>
     </div>
 
-    <!-- TAB 3: WISKUNDE & GROOTHEDEN-MENGER (NIEUW!) -->
+    <!-- TAB 2: WISKUNDE & GROOTHEDEN-MENGER -->
     <div class="sp-pane" data-pane="wiskunde">
       <div class="sp-sec">
         <div class="sp-title">
@@ -1208,15 +1382,16 @@ input[type="range"]::-moz-range-thumb {
       </div>
     </div>
 
-    <!-- TAB 4: RUIMTE (3D CAMERA, DIEPTE & 4D/∞D HYPERROTATIE) -->
+    <!-- TAB 3: RUIMTE (3D-STANDPUNTEN, DIEPTE & 4D/∞D HYPERROTATIE) -->
     <div class="sp-pane" data-pane="ruimte">
       <div class="sp-hint">Sleep op het beeld om 3D te draaien · scroll om te zoomen · dubbeltik voor Mandala.</div>
-      <div class="sp-row">
-        <button class="sp-act" data-cam="mandala" type="button">Mandala</button>
-        <button class="sp-act" data-cam="iso" type="button">Iso 3D</button>
-        <button class="sp-act" data-cam="tempel" type="button">Tempel</button>
-        <button class="sp-act" data-cam="kathedraal" type="button">Gewelf</button>
-        <button class="sp-act" data-cam="reset" type="button">Reset</button>
+      <div class="sp-cam-row" role="group" aria-label="3D-standpunten">
+        <button class="sp-act" data-cam="mandala" type="button" title="Recht van boven">Mandala</button>
+        <button class="sp-act" data-cam="iso" type="button" title="Isometrisch 3D">Iso 3D</button>
+        <button class="sp-act" data-cam="tempel" type="button" title="Zijaanzicht">Tempel</button>
+        <button class="sp-act" data-cam="kathedraal" type="button" title="Van onderen omhoog">Gewelf</button>
+        <button class="sp-act" id="btn-hud-orbit" type="button" title="Draai 3D automatisch">Baan</button>
+        <button class="sp-act" data-cam="reset" type="button" title="Standaard standpunt">Reset</button>
       </div>
       <div class="sp-sec">
         <label>
@@ -1269,7 +1444,7 @@ input[type="range"]::-moz-range-thumb {
       </div>
     </div>
 
-    <!-- TAB 5: SMIDSE (5E CATEGORIE · ALLE NIEUWE COMBINEERBARE FACTOREN!) -->
+    <!-- TAB 4: SMIDSE (ALLE COMBINEERBARE FACTOREN VAN DE LICHTSMIDSE) -->
     <div class="sp-pane" data-pane="smidse">
       <div class="sp-hint">Leg de wetten van de Lichtsmidse op elke tempel, god, oneindigheid of fusie. Recept-chips laden alleen de factoren.</div>
       <div id="fx-recipe-chips" class="sp-row"></div>

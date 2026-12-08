@@ -17,8 +17,8 @@ export const MATH_DEFAULTS = {
 };
 
 export const CAM_DEFAULTS = {
-  yaw: 0, pitch: 0, roll: 0, zoom: 1.0, persp: 0.55, relief: 1.0,
-  dof: 0.28, focusZ: 0.45, orbitSpeed: 0.0, hyperW: 0.0, hyperPlane: 'xw', dimFlow: false,
+  yaw: 0, pitch: 0, roll: 0, zoom: 1.0, persp: 0.78, relief: 1.0,
+  dof: 0.28, focusZ: 0.36, orbitSpeed: 0.0, hyperW: 0.0, hyperPlane: 'xw', dimFlow: false,
 };
 
 export const CAM_PRESETS = {
@@ -100,6 +100,13 @@ export const GOD_IDS = {
 export const BLOEM_IDS = {
   lotus4d: 0, orchidee: 1, 'roos-cy': 2, zonnebloem: 3, passie: 4, 'dahlia-inf': 5,
 };
+export const BRON_3D_IDS = {
+  itjing: 0, sriyantra: 1, girih: 2, indrasnet: 3,
+};
+export const SEFIRA_IDS = {
+  keter: 0, chokhmah: 1, binah: 2, daat: 3, chesed: 4, gevurah: 5,
+  tiferet: 6, netzach: 7, hod: 8, yesod: 9, malkuth: 10,
+};
 
 export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
   let instance;
@@ -175,8 +182,9 @@ export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
     return v;
   }
 
-  // Upload een JS 2D-buffer (bijv. 24 Yantra's of Sefirot) in SLOT_IN_2D en lift hem in Rust naar dstSlot!
-  function lift2DToSlot(jsBuf, dstSlot, { zPlane = 0, domeLift = 0, radialInnerMask = 0, torsionRad = 0, hyperAngle = 0 } = {}) {
+  // Upload een JS 2D-buffer (bijv. 24 Yantra's) in SLOT_IN_2D en beeldhouw hem in Rust tot echte 3D!
+  // mode: 0 = Meru-kristal, 1 = Riemann-sfeer, 2 = 3D Clifford-torus, 3 = 3D Kroon, 4 = Kathedraalgewelf
+  function lift2DToSlot(jsBuf, dstSlot, { mode = 0, reliefAmp = 0, zPlane = 0, radialInnerMask = 0, torsionRad = 0, hyperAngle = 0 } = {}) {
     ensureViews();
     const sc = Math.min(jsBuf.segCount || 0, maxSegs);
     const cc = Math.min(jsBuf.cirCount || 0, maxCirs);
@@ -184,7 +192,7 @@ export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
     if (sc > 0) stage.segBuf.set(jsBuf.segBuf.subarray(0, sc * 5));
     if (cc > 0) stage.cirBuf.set(jsBuf.cirBuf.subarray(0, cc * 4));
     ex.wasm_set_slot_counts(SLOT_IN_2D, sc, cc, 0);
-    ex.wasm_lift_2d(SLOT_IN_2D, dstSlot, zPlane, domeLift, radialInnerMask, torsionRad, hyperAngle);
+    ex.wasm_lift_2d_volumetric(SLOT_IN_2D, dstSlot, mode, reliefAmp, zPlane, radialInnerMask, torsionRad, hyperAngle);
     return view(dstSlot);
   }
 
@@ -243,6 +251,14 @@ export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
     },
     bouwBindu(slot, t, { weight = 1, torsionRad = 0, hyperAngle = 0 } = {}) {
       ex.wasm_bouw_bindu(slot, t, weight, torsionRad, hyperAngle);
+      return view(slot);
+    },
+    bouwSefirot3D(slot, sefiraId, bliksem, t, { scale = 1, weight = 1, zOffset = 0, torsionRad = 0, hyperAngle = 0 } = {}) {
+      ex.wasm_bouw_sefirot_3d(slot, SEFIRA_IDS[sefiraId] ?? 6, bliksem, t, scale, weight, zOffset, torsionRad, hyperAngle);
+      return view(slot);
+    },
+    bouwBron3D(slot, kindId, t, { peripheryMode = false, append = false, scale = 1, weight = 1, zOffset = 0, torsionRad = 0, hyperAngle = 0 } = {}) {
+      ex.wasm_bouw_bron_3d(slot, BRON_3D_IDS[kindId] ?? 0, t, peripheryMode ? 1 : 0, append ? 1 : 0, scale, weight, zOffset, torsionRad, hyperAngle);
       return view(slot);
     },
     lift2DToSlot,

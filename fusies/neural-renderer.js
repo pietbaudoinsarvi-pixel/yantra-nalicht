@@ -98,16 +98,18 @@ void main() {
 
   // Per-fragment geïnterpoleerde 3D-diepte + energie-behoudende scherptediepte (DoF) + 1/12 subpixel-integratie
   float vz = mix(vDepth.x, vDepth.y, t);
-  float defocus = uDofPx * abs(vz - uFocusZ);
-  float s1Sq = uS1 * uS1 + defocus * defocus + 0.083333;
+  float vzCl = clamp(vz, 0.0, 1.0);
+  float s1z = uS1 * mix(1.16, 0.84, vzCl);
+  float defocus = uDofPx * abs(vzCl - uFocusZ);
+  float s1Sq = s1z * s1z + defocus * defocus + 0.083333;
   float s2Sq = uS2 * uS2 + defocus * defocus * 1.55 + 0.083333;
-  float peak1 = uS1 / sqrt(s1Sq);
+  float peak1 = s1z / sqrt(s1Sq);
   float peak2 = uS2 / sqrt(s2Sq);
 
   float k = mix(0.93, 0.985, uSharpMix) * peak1 * exp(-d2 / (2.0 * s1Sq))
           + mix(0.07, 0.015, uSharpMix) * peak2 * exp(-d2 / (2.0 * s2Sq));
-  // Diepte-sfeerperspectief: voorgrond iets stralender, verre achtergrond subtiel zachter
-  float depthAtten = mix(1.12, 0.72, clamp(vz, 0.0, 1.0));
+  // Diepte-sfeerperspectief (~5:1 voorgrond vs. diepe achtergrond voor sterk 3D-reliëf!)
+  float depthAtten = mix(1.30, 0.42, smoothstep(0.10, 0.88, vzCl));
   float val = vW * k * uHdrScale * mask * depthAtten;
   fragColor = uChannel * val;
 }`;
@@ -171,7 +173,7 @@ void main() {
 
   float k = mix(0.93, 0.985, uSharpMix) * peak1 * exp(-d2 / (2.0 * s1Sq))
           + mix(0.07, 0.015, uSharpMix) * peak2 * exp(-d2 / (2.0 * s2Sq));
-  float depthAtten = mix(1.12, 0.72, clamp(vDepth, 0.0, 1.0));
+  float depthAtten = mix(1.30, 0.42, smoothstep(0.10, 0.88, clamp(vDepth, 0.0, 1.0)));
   float val = vW * k * uHdrScale * mask * depthAtten;
   fragColor = uChannel * val;
 }`;
@@ -1072,7 +1074,7 @@ export function maakNeuralRenderer(canvas) {
     const scale = Math.min(w, h) * scaleMul;
     const s1 = (0.56 - 0.11 * sharpMix) * dpr;
     const s2 = (1.85 - 0.55 * sharpMix) * dpr;
-    const dofPx = activeDof * dofMul * 2.1 * dpr;
+    const dofPx = activeDof * dofMul * 7.8 * dpr;
     const pad = Math.min(26 * dpr, (7.4 - 2.0 * sharpMix) * dpr + dofPx * 2.2);
     const chA = channel.length >= 4 ? channel[3] : 0.0;
 

@@ -180,7 +180,7 @@ let mixer = { ...MIXER_DEFAULTS };
 let actieveVersie = resolveStartVersie(gekozenPref);
 let actieveCat = actieveVersie.cat || 'bron';
 let renderedCat = '';
-let actieveTab = 'wereld';
+let actieveTab = 'lagen';
 let lockLayers = false;
 let kosmosIdx = volgendeRotatie(KOSMOS_PAREN.length, KOSMOS_ROT_KEY);
 let customA = null;
@@ -449,7 +449,8 @@ function resolvePalette(v, t) {
 }
 
 let actiefPalet = pasPaletToe(actieveVersie.palet);
-let studioOpen = isStudio && !isCompactViewport();
+let studioOpen = false;
+let hasOpenedForm = Boolean(params.get('versie') || params.has('t'));
 let paused = false;
 let elapsed = 0;
 let lastNow = 0;
@@ -568,7 +569,7 @@ function configureerVersie(versie, { reset = true, applyWorldDefaults = true } =
     if (versie.camStart) {
       startCamTween(versie.camStart, reset ? 680 : 420);
     } else if (!versie.kind) {
-      startCamTween({ yaw: 0, pitch: 0, roll: 0, zoom: 1.0, persp: 0.25, orbitSpeed: 0 }, reset ? 560 : 350);
+      startCamTween({ yaw: 0.46, pitch: 0.28, roll: 0, zoom: 1.02, persp: 0.78, orbitSpeed: 0.15 }, reset ? 560 : 350);
     }
     // Pas wereld-eigen Lichtsmidse FX toe (of terug op 0 voor niet-Lichtsmidse werelden)
     if (versie.fx) {
@@ -612,24 +613,45 @@ function configureerVersie(versie, { reset = true, applyWorldDefaults = true } =
 }
 
 // =========================================================================
-// UNIVERSELE RUST-WASM GEOMETRIE-DISPATCHER (bouwt ELKE vorm in een WASM-slot!)
+// UNIVERSELE RUST-WASM 3D GEOMETRIE-DISPATCHER (100% ECHTE 3D, GEEN PLATTE SCHIJVEN!)
 // =========================================================================
-function bouwVormInSlot(vormId, simT, slot, opts = {}) {
+const Z_UP_GODS = new Set(['shakti', 'kali', 'brahma', 'lakshmi', 'durga', 'vishnu', 'saraswati', 'surya']);
+const Z_UP_BRON = new Set(['sriyantra', 'girih']);
+
+function turntableForVersie(v) {
+  if (!v) return 'y';
+  if (v.kind === 'tempel' || v.kind === 'bloem') return 'z';
+  if (v.kind === 'god' && Z_UP_GODS.has(v.geoId)) return 'z';
+  if (Z_UP_BRON.has(v.id)) return 'z';
+  return 'y';
+}
+
+function sculptModeForVersie(v) {
+  if (!v) return 0;
+  if (v.id === 'oogwording' || v.id === 'kosmos24' || v.id === 'hologram' || v.id === 'sefirot') return 1; // Riemann-sfeer
+  if (v.id === 'hypertorus' || v.id === 'alchemie') return 2; // 3D Clifford-torus
+  if (v.id === 'kathedraal' || v.id === 'naraka' || v.id === 'vajra') return 4; // Kathedraalgewelf
+  return 0; // Dubbel 3D Meru-kristal met stutten
+}
+
+function bouwVormInSlot(vormId, simT, slot, baseCam, opts = {}) {
   const { weight = 1.0, scale = 0.96, torsionRad = 0, hyperAngle = 0 } = opts;
   wasm.clearSlot(slot);
 
-  // 1. Direct 24 Yantra's -> lift in Rust naar 3D/4D
+  // 1. Direct 24 Yantra's -> beeldhouw in Rust tot echt 3D Meru-kristal
   if (vormId.startsWith('yantra-')) {
     const id = Number(vormId.slice(7));
+    wasm.setCamera({ ...baseCam, turntable: 'y' });
     clear2DBuf(bufTmp2D);
     bouwYantra(id, simT * 0.85, bufTmp2D, { rot: simT * 0.04, scale, weight });
-    wasm.lift2DToSlot(bufTmp2D, slot, { zPlane: 0, torsionRad, hyperAngle });
+    wasm.lift2DToSlot(bufTmp2D, slot, { mode: 0, reliefAmp: 0.56, zPlane: 0, torsionRad, hyperAngle });
     return;
   }
 
-  // 2. Zoek in VERSIES
+  // 2. Zoek in VERSIES en stel de eigen 3D-as van deze vorm in (zodat mengvormen nooit op hun rug liggen!)
   const v = VERSIES.find(x => x.id === vormId);
   if (!v) return;
+  wasm.setCamera({ ...baseCam, turntable: turntableForVersie(v) });
 
   if (v.kind === 'tempel') {
     wasm.bouwTempel(slot, v.geoId, simT, { scale, weight, torsionRad, hyperAngle });
@@ -648,16 +670,18 @@ function bouwVormInSlot(vormId, simT, slot, opts = {}) {
     return;
   }
   if (v.id === 'itjing' || v.id === 'sriyantra' || v.id === 'girih' || v.id === 'indrasnet') {
-    clear2DBuf(bufTmp2D);
-    bouwLegendarischeLaag2D(v.id, simT * 0.92, bufTmp2D, { peripheryMode: false, weight });
-    wasm.lift2DToSlot(bufTmp2D, slot, { zPlane: 0, domeLift: 0.14, torsionRad, hyperAngle });
+    wasm.bouwBron3D(slot, v.id, simT * 0.92, { peripheryMode: false, scale, weight, torsionRad, hyperAngle });
+    return;
+  }
+  if (v.id === 'sefirot') {
+    wasm.bouwSefirot3D(slot, 'tiferet', 0.0, simT * 0.9, { scale, weight, torsionRad, hyperAngle });
     return;
   }
 
-  // Fallback: Yantra A van de wereld
+  // Overige Bron-werelden: echte 3D volumetrische sculptuur van Yantra A
   clear2DBuf(bufTmp2D);
   bouwYantra(v.yantraA || 1, simT * 0.85, bufTmp2D, { rot: simT * 0.04, scale, weight });
-  wasm.lift2DToSlot(bufTmp2D, slot, { zPlane: 0, torsionRad, hyperAngle });
+  wasm.lift2DToSlot(bufTmp2D, slot, { mode: sculptModeForVersie(v), reliefAmp: 0.56, zPlane: 0, torsionRad, hyperAngle });
 }
 
 function bouwLegendarischeLaag2D(soort, simT, outBuf, { peripheryMode = false, weight = 1.0 } = {}) {
@@ -760,21 +784,21 @@ function tekenFrame(t, dt = 0.016) {
   const motion = pasBewegingswetToe(mixer.motionLaw, baseSimT, cam);
   const simT = motion.tMod;
 
-  // Effectieve 3D-camera voor dit frame (Z-up draaitafel voor 3D tempels, bloemen & Z-up goden; Y-up voor frontale/bol-vormen!)
-  const Z_UP_GODS = new Set(['shakti', 'kali', 'brahma', 'lakshmi', 'durga', 'vishnu', 'saraswati', 'ganesha', 'surya']);
-  const turntable = (v.kind === 'tempel' || v.kind === 'bloem' || (v.kind === 'god' && Z_UP_GODS.has(v.geoId))) ? 'z' : 'y';
+  // Effectieve 3D-camera voor dit frame met echte 3D muis-parallax (alle lagen draaien star mee!)
+  const turntable = turntableForVersie(v);
   const orbitYaw = (!reduced && cam.orbitSpeed > 0.001) ? t * cam.orbitSpeed * 0.42 : 0;
+  const pAmp = holo.parallax;
   const activeCam = {
     ...cam,
     turntable,
-    yaw: cam.yaw + orbitYaw + motion.extraYaw,
-    pitch: clamp(cam.pitch + motion.extraPitch, -1.55, 1.55),
+    yaw: cam.yaw + orbitYaw + motion.extraYaw + parallaxX * 0.055 * pAmp,
+    pitch: clamp(cam.pitch + motion.extraPitch + parallaxY * 0.038 * pAmp, -1.55, 1.55),
     hyperPlane: cam.dimFlow ? (['xw', 'yw', 'zw'][Math.floor(t * 0.18) % 3]) : cam.hyperPlane,
   };
   const extraTorsionRad = (fx.torsie * Math.PI / 180) + motion.extraTorsion;
   const hyperAngle = (cam.hyperW > 0.001 ? t * cam.hyperW * 0.72 : 0) + motion.extraHyperW;
 
-  // Upload camera & wiskundige basiseenheden één keer naar Rust WASM
+  // Upload camera & wiskundige basiseenheden naar Rust WASM
   wasm.setCamera(activeCam);
   wasm.setMath(math);
 
@@ -830,83 +854,78 @@ function tekenFrame(t, dt = 0.016) {
   const binduGlow = smooth(t / 0.55) * (1 - smooth((t - 1.2) / 1.4));
 
   // =========================================================================
-  // LAAG 0 · KERN (Werkt in ELKE categorie & versie — berekend in Rust WASM!)
+  // LAAG 0 · KERN (Echte 3D Etz Chaim driepijler-levensboom / Bindu in Rust WASM!)
   // =========================================================================
   if (eff.wKern > 0.01 && eff.kern !== 'uit') {
     if (eff.kern === 'bindu') {
+      wasm.setCamera(activeCam);
       wasm.bouwBindu(SLOT_TREE, simT, { weight: eff.wKern, torsionRad: extraTorsionRad, hyperAngle });
     } else if (activeSefira) {
       const bliksemVoortgang = holo.bliksem ? ((t * 0.46) % BLIKSEM_VOLGORDE.length) / (BLIKSEM_VOLGORDE.length - 1) : 0.0;
-      clear2DBuf(bufTmp2D);
-      bouwSefiraBoom(activeSefira.id, simT * 0.9, bufTmp2D, {
-        bliksemVoortgang,
-        scale: 0.89,
-        weight: 0.98 * eff.wKern * weightA,
-      });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_TREE, {
-        zPlane: 0.34,
+      // Sefirot 3D is Y-up (Keter boven, Malkuth onder); op Z-up werelden blijft hij rechtop in 3D staan!
+      wasm.setCamera({ ...activeCam, turntable: 'y' });
+      wasm.bouwSefirot3D(SLOT_TREE, activeSefira.id, bliksemVoortgang, simT * 0.9, {
+        scale: 0.92,
+        weight: 0.96 * eff.wKern * weightA,
         torsionRad: extraTorsionRad * 0.5,
         hyperAngle: hyperAngle * 0.5,
       });
+      wasm.setCamera(activeCam);
     }
   }
 
   // =========================================================================
-  // LAAG 1 · HOOFDVORM (Alle 6 categorieën + 24×24 Yantra's in Rust WASM!)
+  // LAAG 1 · HOOFDVORM (Alle 6 categorieën in echte volumetrische 3D Rust!)
   // =========================================================================
   const wH = eff.wHoofd;
   if (wH > 0.01) {
     if (customA && customB) {
-      // Vrije 24×24 Yantra-combinatie (behoudt OOK Kern, Periferie, Horizon, 3D en Smidse!)
+      wasm.setCamera({ ...activeCam, turntable: 'y' });
       clear2DBuf(bufTmp2D);
       bouwYantra(customA, simT * 0.85, bufTmp2D, { rot: simT * 0.045, scale: 0.98, weight: 0.78 * wH * weightA });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { zPlane: 0.04, torsionRad: extraTorsionRad, hyperAngle });
+      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { mode: 0, reliefAmp: 0.56, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
 
       clear2DBuf(bufTmp2D);
       bouwYantra(customB, simT * 0.82, bufTmp2D, { rot: -simT * 0.04, scale: 0.94, weight: 0.74 * wH * weightB });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { zPlane: -0.06, torsionRad: extraTorsionRad, hyperAngle });
+      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { mode: 1, reliefAmp: 0.54, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
 
       wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, { tau: 0.45 + simT * 0.17, nA: 15, nB: 12, weight: 0.08 * wH * weightB });
       bouwSynapsen(wasm.view(SLOT_A), wasm.view(SLOT_B), bufSyn, { maxBruggen: 90, maxDist: 0.22, weight: 0.14 * wH * weightB });
     } else if (v.kind === 'tempel' || v.kind === 'dimensie' || v.kind === 'god' || v.kind === 'bloem') {
-      // Echte 3D Tempels, ∞D Ruimtes, Vedantische Goden & 4D+ Bloemen (volledig in Rust!)
-      bouwVormInSlot(v.id, simT, SLOT_A, {
+      // Echte 3D Tempels, ∞D Ruimtes, Vedantische Goden & 4D+ Bloemen — GEEN platte 2D-schijf erachter!
+      bouwVormInSlot(v.id, simT, SLOT_A, activeCam, {
         scale: 0.98,
-        weight: 0.96 * wH * weightA,
+        weight: 0.98 * wH * weightA,
         torsionRad: extraTorsionRad,
         hyperAngle,
       });
-      // Subtiele ondersteunende 2D-resonantie op B voor bloemen/goden/∞D (niet achter dichte 3D-tempels, zodat architectuur vlijmscherp blijft!)
-      if (v.kind !== 'tempel' && v.yantraA && mixer.secondForm === 'geen') {
-        clear2DBuf(bufTmp2D);
-        bouwYantra(v.yantraA, simT * 0.55, bufTmp2D, { rot: -simT * 0.025, scale: 0.90, weight: 0.16 * wH * weightB });
-        wasm.lift2DToSlot(bufTmp2D, SLOT_B, { zPlane: -0.26, torsionRad: extraTorsionRad, hyperAngle });
-      }
-      exposure = v.kind === 'tempel' ? 1.02 : 0.96;
+      exposure = v.kind === 'tempel' ? 1.02 : 0.98;
     } else if (v.id === 'hologram' || v.id === 'sefirot') {
       const s = activeSefira || vindSefira('tiferet');
+      wasm.setCamera({ ...activeCam, turntable: 'y' });
       clear2DBuf(bufTmp2D);
       bouwYantra(s.yantraA, simT * 0.78, bufTmp2D, { rot: simT * 0.035, scale: 0.96, weight: 0.64 * wH * weightA });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { zPlane: 0.04, torsionRad: extraTorsionRad, hyperAngle });
+      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { mode: 1, reliefAmp: 0.56, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
 
       clear2DBuf(bufTmp2D);
       bouwYantra(s.yantraB, simT * 0.72, bufTmp2D, { rot: -simT * 0.03, scale: 0.90, weight: 0.54 * wH * weightB });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { zPlane: -0.08, torsionRad: extraTorsionRad, hyperAngle });
+      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { mode: 0, reliefAmp: 0.52, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
 
       wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, { tau: 0.40 + simT * 0.14, nA: 14, nB: 10, weight: 0.065 * wH * weightB });
       exposure = 0.88;
     } else if (v.id === 'itjing' || v.id === 'sriyantra' || v.id === 'girih' || v.id === 'indrasnet') {
-      clear2DBuf(bufTmp2D);
-      bouwLegendarischeLaag2D(v.id, simT * 0.95, bufTmp2D, { peripheryMode: false, weight: 0.92 * wH * weightA });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { zPlane: 0.05, domeLift: 0.16, torsionRad: extraTorsionRad, hyperAngle });
-
-      clear2DBuf(bufTmp2D);
-      bouwYantra(v.yantraA, simT * 0.62, bufTmp2D, { rot: -simT * 0.025, scale: 0.88, weight: 0.46 * wH * weightB });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { zPlane: -0.10, torsionRad: extraTorsionRad, hyperAngle });
-
-      bouwSynapsen(wasm.view(SLOT_A), wasm.view(SLOT_B), bufSyn, { maxBruggen: 80, maxDist: 0.19, weight: 0.12 * wH * weightB });
-      exposure = 0.90;
+      // Pure 3D Rust Bron-werelden (6D Q6 hyperkubus, 3D Maha Meru, 3D Muqarnas-koepel, 3D Indra's Net bol)!
+      wasm.setCamera({ ...activeCam, turntable: turntableForVersie(v) });
+      wasm.bouwBron3D(SLOT_A, v.id, simT * 0.95, {
+        peripheryMode: false,
+        scale: 0.98,
+        weight: 0.98 * wH * weightA,
+        torsionRad: extraTorsionRad,
+        hyperAngle,
+      });
+      exposure = 0.95;
     } else if (v.id === 'hypertorus') {
+      wasm.setCamera({ ...activeCam, turntable: 'y' });
       const seq = v.morphSeq;
       const segLen = 2.05;
       const idxFloat = (simT * 0.82) / segLen;
@@ -916,32 +935,35 @@ function tekenFrame(t, dt = 0.016) {
       bouwYantra(seq[i0], simT, bufC, { rot: simT * 0.06, scale: 0.98, weight: 0.56 * wH * weightA });
       bouwYantra(seq[i1], simT + 0.4, bufMorph, { rot: -simT * 0.05, scale: 0.98, weight: 0.56 * wH * weightA });
       morphYantras(bufC, bufMorph, smooth(clamp((frac - 0.25) / 0.55)), bufTmp2D);
-      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { zPlane: 0.05, torsionRad: extraTorsionRad, hyperAngle });
+      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { mode: 2, reliefAmp: 0.56, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
 
       clear2DBuf(bufTmp2D);
       bouwYantra(idB, simT * 0.9, bufTmp2D, { rot: -simT * 0.08, scale: 0.92, weight: 0.64 * wH * weightB });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { zPlane: -0.08, torsionRad: extraTorsionRad, hyperAngle });
+      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { mode: 1, reliefAmp: 0.52, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
       wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, { tau: 0.55 + simT * 0.22, nA: 15, nB: 12, weight: 0.07 * wH * weightB });
-      exposure = 0.80;
+      exposure = 0.84;
     } else {
-      // Alle overige Neurale Yantra-Fusies & Tibetaanse voorgrond-yantras
+      // Alle overige Bron-fusies: echte 3D volumetrische sculpturen (Riemann-sfeer, Meru-kristal, Torus of Kathedraalgewelf!)
+      wasm.setCamera({ ...activeCam, turntable: 'y' });
+      const modeA = sculptModeForVersie(v);
+      const modeB = modeA === 1 ? 0 : 1;
       clear2DBuf(bufTmp2D);
-      bouwYantra(idA, simT * 0.84, bufTmp2D, { rot: simT * 0.04, scale: 1.02, weight: 0.74 * wH * weightA });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { zPlane: 0.05, torsionRad: extraTorsionRad, hyperAngle });
+      bouwYantra(idA, simT * 0.84, bufTmp2D, { rot: simT * 0.04, scale: 1.00, weight: 0.76 * wH * weightA });
+      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { mode: modeA, reliefAmp: 0.58, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
 
       clear2DBuf(bufTmp2D);
       const mixC = v.yantraC ? smooth((t - 2.3) / 1.5) : 0;
-      bouwYantra(idB, simT * 0.76, bufTmp2D, { rot: -simT * 0.035, scale: 0.94, weight: (1 - mixC * 0.42) * 0.68 * wH * weightB });
+      bouwYantra(idB, simT * 0.76, bufTmp2D, { rot: -simT * 0.035, scale: 0.92, weight: (1 - mixC * 0.42) * 0.66 * wH * weightB });
       if (v.yantraC && mixC > 0.02) {
-        bouwYantra(v.yantraC, simT * 0.80, bufTmp2D, { rot: simT * 0.03, scale: 0.96, weight: mixC * 0.58 * wH, append: true });
+        bouwYantra(v.yantraC, simT * 0.80, bufTmp2D, { rot: simT * 0.03, scale: 0.94, weight: mixC * 0.58 * wH, append: true });
       }
-      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { zPlane: -0.08, torsionRad: extraTorsionRad, hyperAngle });
+      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { mode: modeB, reliefAmp: 0.52, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
 
       if (v.id !== 'alchemie' && v.id !== 'architectuur') {
         wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, { tau: 0.40 + simT * 0.16, nA: 15, nB: 12, weight: 0.08 * wH * weightB });
       }
       bouwSynapsen(wasm.view(SLOT_A), wasm.view(SLOT_B), bufSyn, { maxBruggen: 92, maxDist: 0.21, weight: 0.14 * wH * weightB });
-      exposure = v.id === 'alchemie' ? 0.94 : 0.88;
+      exposure = v.id === 'alchemie' ? 0.94 : 0.90;
     }
 
     // -----------------------------------------------------------------
@@ -949,12 +971,13 @@ function tekenFrame(t, dt = 0.016) {
     // -----------------------------------------------------------------
     if (mixer.secondForm && mixer.secondForm !== 'geen' && mixer.mixWeight > 0.01) {
       const mw = mixer.mixWeight;
-      bouwVormInSlot(mixer.secondForm, simT * 0.94, SLOT_MIX_B, {
+      bouwVormInSlot(mixer.secondForm, simT * 0.94, SLOT_MIX_B, activeCam, {
         scale: 0.96,
         weight: 0.92 * wH * weightB,
         torsionRad: -extraTorsionRad * 0.7,
         hyperAngle,
       });
+      wasm.setCamera(activeCam);
 
       if (mixer.mixMode === 'superpositie') {
         wasm.copySlot(SLOT_MIX_B, SLOT_B);
@@ -984,28 +1007,36 @@ function tekenFrame(t, dt = 0.016) {
   }
 
   // =========================================================================
-  // LAAG 2 · PERIFERIE (Werkt in ELKE categorie & op eigen 4e kanaal A!)
+  // LAAG 2 · PERIFERIE (Echte 3D-kronen, tempelmuren & geodetische schillen in Rust!)
   // =========================================================================
   if (eff.wPerif > 0.01 && eff.periferie !== 'uit') {
+    const pWeight = 0.72 * eff.wPerif * weightB;
     if (eff.periferie === 'vastu-ring' || eff.periferie === 'hoysala-ster' || eff.periferie === 'angkor-ring') {
+      wasm.setCamera({ ...activeCam, turntable: 'z' });
       wasm.bouwTempelPeriferie(SLOT_PERIF, eff.periferie, simT * 0.85, {
-        scale: 1.04,
-        weight: 0.72 * eff.wPerif * weightB,
+        scale: 1.02,
+        weight: pWeight,
         zOffset: -0.34,
         torsionRad: extraTorsionRad * 0.4,
       });
-    } else {
-      clear2DBuf(bufTmp2D);
-      bouwLegendarischeLaag2D(eff.periferie, simT * 0.85, bufTmp2D, {
+    } else if (eff.periferie === 'itjing' || eff.periferie === 'sriyantra' || eff.periferie === 'girih' || eff.periferie === 'indrasnet') {
+      const pTurntable = Z_UP_BRON.has(eff.periferie) ? 'z' : 'y';
+      wasm.setCamera({ ...activeCam, turntable: pTurntable });
+      wasm.bouwBron3D(SLOT_PERIF, eff.periferie, simT * 0.85, {
         peripheryMode: true,
-        weight: 0.72 * eff.wPerif * weightB,
-      });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_PERIF, {
-        zPlane: -0.34,
-        radialInnerMask: 0.36, // Houdt de kern zuiver open zodat Laag 0 & Laag 1 altijd leesbaar blijven!
+        scale: 1.02,
+        weight: pWeight,
         torsionRad: extraTorsionRad * 0.35,
       });
+    } else if (eff.periferie === 'alle4') {
+      wasm.setCamera({ ...activeCam, turntable: 'y' });
+      wasm.bouwBron3D(SLOT_PERIF, 'itjing', simT * 0.85, { peripheryMode: true, append: false, scale: 1.04, weight: pWeight * 0.42 });
+      wasm.bouwBron3D(SLOT_PERIF, 'indrasnet', simT * 0.82, { peripheryMode: true, append: true, scale: 1.00, weight: pWeight * 0.40 });
+      wasm.setCamera({ ...activeCam, turntable: 'z' });
+      wasm.bouwBron3D(SLOT_PERIF, 'sriyantra', simT * 0.80, { peripheryMode: true, append: true, scale: 0.96, weight: pWeight * 0.38 });
+      wasm.bouwBron3D(SLOT_PERIF, 'girih', simT * 0.78, { peripheryMode: true, append: true, scale: 1.00, weight: pWeight * 0.36 });
     }
+    wasm.setCamera(activeCam);
   }
 
   // =========================================================================
@@ -1041,10 +1072,9 @@ function tekenFrame(t, dt = 0.016) {
   const restDisk = holo.toonLogo ? smooth((t - duur * 0.42) / 1.35) * (hasRichBg ? 0.62 : 0.52) : 0;
   const restRadiusCss = Math.min(window.innerWidth, window.innerHeight) < 620 ? 156 : 216;
   const holdDim = 1 - (holo.toonLogo ? 0.14 : 0.02) * smooth((t - duur * 0.56) / 1.4);
-  const pAmp = holo.parallax;
 
   // =========================================================================
-  // WEBGL2 4-KANAALS ACCUMULATIE DIRECT UIT RUST-WASM LINEAIR GEHEUGEN (ZERO-COPY!)
+  // WEBGL2 4-KANAALS ACCUMULATIE DIRECT UIT RUST-WASM (STARRE 3D-SCHAAL!)
   // =========================================================================
   if (renderer) {
     renderer.setQuality(fx.kwaliteit);
@@ -1052,11 +1082,9 @@ function tekenFrame(t, dt = 0.016) {
 
     // Laag 2 · Periferie op eigen 4e kanaal A ([0, 0, 0, 1])
     renderer.drawLayer(wasm.view(SLOT_PERIF), [0, 0, 0, 1], {
-      scaleMul: 0.50,
+      scaleMul: 0.48,
       revealR: revealB * 1.25,
       sharpMix: 0.14,
-      centerXShift: parallaxX * 0.020 * pAmp,
-      centerYShift: -parallaxY * 0.016 * pAmp,
       dofMul: 0.9,
     });
 
@@ -1065,41 +1093,33 @@ function tekenFrame(t, dt = 0.016) {
       scaleMul: 0.48,
       revealR: revealA,
       sharpMix,
-      centerXShift: parallaxX * 0.010 * pAmp,
-      centerYShift: -parallaxY * 0.008 * pAmp,
     });
 
     // Laag 1 · Hoofdvorm B / Tweede Grootheid op kanaal G ([0, 1, 0, 0])
     renderer.drawLayer(wasm.view(SLOT_B), [0, 1, 0, 0], {
-      scaleMul: 0.47,
+      scaleMul: 0.48,
       revealR: revealB,
       sharpMix,
-      centerXShift: parallaxX * 0.013 * pAmp,
-      centerYShift: -parallaxY * 0.010 * pAmp,
     });
 
     // 4D Duoprisma & Synapsen (subtiele koppeling in R/G/B)
     renderer.drawLayer(wasm.view(SLOT_DUO), [0.45, 0.35, 0.55, 0], {
-      scaleMul: 0.47,
+      scaleMul: 0.48,
       revealR: Math.min(revealA, revealB),
       sharpMix: sharpMix + 0.12,
-      centerXShift: parallaxX * 0.011 * pAmp,
-      centerYShift: -parallaxY * 0.009 * pAmp,
     });
     renderer.drawLayer(bufSyn, [0.25, 0.25, 0.72, 0], {
-      scaleMul: 0.47,
+      scaleMul: 0.48,
       revealR: Math.min(revealA, revealB),
       sharpMix: 0.24,
     });
 
     // Laag 0 · Sefirot / Bindu Kern op kanaal B ([0, 0, 1, 0], scherpste voorgrond!)
     renderer.drawLayer(wasm.view(SLOT_TREE), [0, 0, 1, 0], {
-      scaleMul: 0.44,
+      scaleMul: 0.48,
       revealR: revealA * 1.2,
       sharpMix: 0.30,
-      centerXShift: -parallaxX * 0.012 * pAmp,
-      centerYShift: parallaxY * 0.010 * pAmp,
-      dofMul: 0.6,
+      dofMul: 0.65,
     });
 
     renderer.composite({
@@ -1240,13 +1260,26 @@ const btnOrig = document.getElementById('btn-orig');
 const btnPrev = document.getElementById('btn-prev');
 const btnNext = document.getElementById('btn-next');
 const btnHudOrbit = document.getElementById('btn-hud-orbit');
-const btnMobView = document.getElementById('btn-mob-view');
-const btnMobOrbit = document.getElementById('btn-mob-orbit');
-const btnMobPrev = document.getElementById('btn-mob-prev');
-const btnMobNext = document.getElementById('btn-mob-next');
-const mobWorldBtn = document.getElementById('mob-world-btn');
+const homeMenuEl = document.getElementById('home-menu');
+const btnOpenMenu = document.getElementById('btn-open-menu');
+const btnHomeResume = document.getElementById('btn-home-resume');
+const btnSwitchWorld = document.getElementById('btn-switch-world');
+const viewerPrev = document.getElementById('viewer-prev');
+const viewerNext = document.getElementById('viewer-next');
+const viewerTitle = document.getElementById('viewer-title');
 const spGrab = document.getElementById('sp-grab');
 const saveStatus = document.getElementById('save-status');
+
+function setHomeMenuOpen(open) {
+  if (!homeMenuEl) return;
+  homeMenuEl.classList.toggle('hidden', !open);
+  if (!open) {
+    hasOpenedForm = true;
+    if (btnHomeResume) btnHomeResume.hidden = false;
+  } else if (btnHomeResume) {
+    btnHomeResume.hidden = !hasOpenedForm;
+  }
+}
 
 function rgbCss(arr) {
   if (!arr) return '#f5d68f';
@@ -1293,6 +1326,7 @@ function renderVersionGrid(catId) {
       configureerVersie(v, { reset: true, applyWorldDefaults: true });
       paused = false;
       btnPause.textContent = 'Pauze';
+      setHomeMenuOpen(false);
     };
     versionListEl.appendChild(b);
     versionBtns.push(b);
@@ -1709,7 +1743,7 @@ function initStudioUI() {
     studioPanel.classList.toggle('open', studioOpen);
     studioPanel.setAttribute('aria-hidden', String(!studioOpen));
     studioToggle.setAttribute('aria-expanded', String(studioOpen));
-    studioToggle.setAttribute('aria-label', studioOpen ? 'Sluit Studio menu' : 'Open Studio menu');
+    studioToggle.setAttribute('aria-label', studioOpen ? 'Sluit instellingen' : 'Open instellingen');
     studioBackdrop?.classList.toggle('open', studioOpen);
     document.body.classList.toggle('studio-open', studioOpen);
     if (pulse) triggerHamPulse();
@@ -1722,34 +1756,14 @@ function initStudioUI() {
   if (studioBackdrop) studioBackdrop.onclick = ev => { ev.stopPropagation(); setStudioOpen(false, { pulse: true }); };
   studioPanel.addEventListener('click', ev => ev.stopPropagation());
 
-  // Mobiele 3D-camera cycler, baan-knop, wereld-dock & sleep-om-te-sluiten lade
-  const mobViews = [
-    { key: 'iso', label: '3D · Iso' },
-    { key: 'tempel', label: '3D · Tempel' },
-    { key: 'kathedraal', label: '3D · Gewelf' },
-    { key: 'mandala', label: '2D · Mandala' },
-  ];
-  let mobViewIdx = 0;
-  if (btnMobView) {
-    btnMobView.onclick = ev => {
-      ev.stopPropagation();
-      mobViewIdx = (mobViewIdx + 1) % mobViews.length;
-      const mv = mobViews[mobViewIdx];
-      btnMobView.textContent = mv.label;
-      startCamTween(CAM_PRESETS[mv.key], 640);
-    };
-  }
-  if (btnMobOrbit) {
-    btnMobOrbit.onclick = ev => {
-      ev.stopPropagation();
-      cam.orbitSpeed = cam.orbitSpeed > 0.05 ? 0 : 0.42;
-      updateSpaceUI();
-      requestRender();
-    };
-  }
-  if (btnMobPrev) btnMobPrev.onclick = ev => { ev.stopPropagation(); btnPrev.click(); };
-  if (btnMobNext) btnMobNext.onclick = ev => { ev.stopPropagation(); btnNext.click(); };
-  if (mobWorldBtn) mobWorldBtn.onclick = ev => { ev.stopPropagation(); setStudioOpen(true, { pulse: true }); };
+  // 1 Hoofdmenu + Viewer hoek-navigatie
+  if (btnOpenMenu) btnOpenMenu.onclick = ev => { ev.stopPropagation(); setStudioOpen(false); setHomeMenuOpen(true); };
+  if (btnSwitchWorld) btnSwitchWorld.onclick = ev => { ev.stopPropagation(); setStudioOpen(false); setHomeMenuOpen(true); };
+  if (btnHomeResume) btnHomeResume.onclick = ev => { ev.stopPropagation(); setHomeMenuOpen(false); };
+  if (viewerPrev) viewerPrev.onclick = ev => { ev.stopPropagation(); btnPrev.click(); };
+  if (viewerNext) viewerNext.onclick = ev => { ev.stopPropagation(); btnNext.click(); };
+  if (viewerTitle) viewerTitle.onclick = ev => { ev.stopPropagation(); setStudioOpen(false); setHomeMenuOpen(true); };
+  if (btnHomeResume) btnHomeResume.hidden = !hasOpenedForm;
 
   if (spGrab) {
     let sheetDragY = null;
@@ -1867,8 +1881,8 @@ function initStudioUI() {
 
   window.addEventListener('keydown', ev => {
     if (ev.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(ev.target.tagName)) return;
-    if (ev.key === 'Escape' && studioOpen && isCompactViewport()) {
-      setStudioOpen(false);
+    if (ev.key === 'Escape' && studioOpen) {
+      setStudioOpen(false, { pulse: true });
       return;
     }
     if ((ev.key === 'Escape' || ev.key === ' ' || ev.key === 'Enter') && !studioOpen && !isStudio && !doneSent) {
@@ -1893,8 +1907,10 @@ function initStudioUI() {
       const v = vindVersie(id);
       customA = null; customB = null; customNeural = null;
       configureerVersie(v, { reset: false, applyWorldDefaults: true });
+      setHomeMenuOpen(false);
     },
     setStudioOpen,
+    setHomeMenuOpen,
     setTime: (sec) => {
       elapsed = sec;
       tekenFrame(elapsed, 0.016);
@@ -1992,7 +2008,6 @@ function updateSpaceUI() {
   chkDimFlow.checked = cam.dimFlow;
   slParallax.value = String(holo.parallax); valParallax.textContent = Math.round(holo.parallax * 100) + '%';
   if (btnHudOrbit) btnHudOrbit.classList.toggle('active', cam.orbitSpeed > 0.05);
-  if (btnMobOrbit) btnMobOrbit.classList.toggle('active', cam.orbitSpeed > 0.05);
 }
 
 function updateFxUI() {
@@ -2024,7 +2039,7 @@ function updateStudioUI() {
   const catObj = CATEGORIEEN.find(c => c.id === actieveVersie.cat) || CATEGORIEEN[0];
   spCatKicker.textContent = `${catObj.naam.toUpperCase()} · ${VERSIES.length} WERELDEN`;
   spWorldTitle.textContent = actieveVersie.naam;
-  if (mobWorldBtn) mobWorldBtn.textContent = actieveVersie.naam;
+  if (viewerTitle) viewerTitle.textContent = actieveVersie.naam;
   const kernTxt = eff.kern === 'uit' ? 'Geen kern' : eff.kern === 'bindu' ? 'Bindu' : vindSefira(eff.kern).naam;
   const perifTxt = PERIF_LABELS[eff.periferie] || eff.periferie;
   const horTxt = HORIZON_LABELS[eff.horizon] || eff.horizon;

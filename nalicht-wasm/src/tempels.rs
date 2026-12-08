@@ -225,8 +225,8 @@ fn arch(
 fn vastu_field(mesh: &mut Mesh, n: usize) {
     let a = n as f64 / 2.0;
     let c = a - 3.0;
-    let depths = [-0.24, -0.16, -0.09];
-    let weights = [0.30, 0.24, 0.20];
+    let depths = [-0.62, -0.36, -0.14];
+    let weights = [0.34, 0.28, 0.22];
     for i in 0..n {
         for j in 0..n {
             let x = i as f64 + 0.5 - a;
@@ -1848,7 +1848,11 @@ pub fn bouw_tempel(
     if !prepare_projection(buf, cam, math, opts) {
         return;
     }
-    let view_z = cam.pitch.cos() * cam.yaw.cos();
+    let view_z = if cam.turntable_z {
+        cam.pitch.cos()
+    } else {
+        cam.pitch.cos() * cam.yaw.cos()
+    };
     if id == 5 {
         let flat = smoothstep(0.985, 1.0, view_z);
         if flat > 0.0 {
@@ -1913,7 +1917,13 @@ fn vastu_periphery(
     const OUTER: f64 = 0.61;
     const INNER: f64 = OUTER * 7.0 / 9.0;
     for [half, weight] in [[INNER, 0.38], [0.55, 0.27], [OUTER, 0.47]] {
-        projector.poly3(&rectangle(ORIGIN, [half; 2], 0.0), weight, true);
+        let base_r = rectangle(ORIGIN, [half; 2], -height * 0.45);
+        let top_r = rectangle(ORIGIN, [half; 2], height * 0.45);
+        projector.poly3(&base_r, weight * 0.72, true);
+        projector.poly3(&top_r, weight, true);
+        for (&a, &b) in base_r.iter().zip(top_r.iter()) {
+            projector.seg3(a[0], a[1], a[2], b[0], b[1], b[2], weight * 0.65);
+        }
     }
     for face in SIDES {
         for i in 1..=8 {
@@ -1937,14 +1947,24 @@ fn vastu_periphery(
     }
 }
 
-fn hoysala_periphery(projector: &mut Projector3D<'_>, index: usize, harmonics: Harmonics) {
+fn hoysala_periphery(projector: &mut Projector3D<'_>, index: usize, height: f64, harmonics: Harmonics) {
     let Star { inner, outer, .. } = star(index);
-    projector.poly3(inner, 0.32, true);
-    projector.poly3(outer, 0.55, true);
-    for (i, (&[ax, ay, az], &[bx, by, bz])) in inner.iter().zip(outer).enumerate().step_by(2) {
+    let inner_lo: Vec<[f64; 3]> = inner.iter().map(|&[x, y, _]| [x, y, -height * 0.65]).collect();
+    let inner_hi: Vec<[f64; 3]> = inner.iter().map(|&[x, y, _]| [x, y, height * 0.65]).collect();
+    let outer_lo: Vec<[f64; 3]> = outer.iter().map(|&[x, y, _]| [x, y, -height * 0.50]).collect();
+    let outer_hi: Vec<[f64; 3]> = outer.iter().map(|&[x, y, _]| [x, y, height * 0.50]).collect();
+    projector.poly3(&inner_lo, 0.28, true);
+    projector.poly3(&inner_hi, 0.38, true);
+    projector.poly3(&outer_lo, 0.42, true);
+    projector.poly3(&outer_hi, 0.55, true);
+    for i in (0..outer.len()).step_by(2) {
         let w = harmonics.weight(TAU * i as f64 / outer.len() as f64);
-        projector.seg3(ax, ay, az, bx, by, bz, 0.34 * w);
-        projector.dot3(bx, by, bz, 0.008, 0.47 * w);
+        let a = inner_hi[i];
+        let b = outer_hi[i];
+        let b_lo = outer_lo[i];
+        projector.seg3(a[0], a[1], a[2], b[0], b[1], b[2], 0.34 * w);
+        projector.seg3(b_lo[0], b_lo[1], b_lo[2], b[0], b[1], b[2], 0.36 * w);
+        projector.dot3(b[0], b[1], b[2], 0.009, 0.52 * w);
     }
 }
 
@@ -2001,10 +2021,10 @@ pub fn bouw_tempel_periferie(
     let mut projector = Projector3D::new(buf, cam, math, opts);
     let order = sym_order(math);
     let harmonics = Harmonics::new(math, animation_time(t, math.prime_clock) * 0.85);
-    let height = 0.048 * clamp(live_phi(math.phi) / PHI_CONST, 0.65, 1.62);
+    let height = 0.24 * clamp(live_phi(math.phi) / PHI_CONST, 0.65, 1.62);
     match soort {
         0 => vastu_periphery(&mut projector, height, order_or(order, 8), harmonics),
-        1 => hoysala_periphery(&mut projector, star_index(order), harmonics),
+        1 => hoysala_periphery(&mut projector, star_index(order), height, harmonics),
         2 => angkor_periphery(&mut projector, height, harmonics),
         _ => {}
     }

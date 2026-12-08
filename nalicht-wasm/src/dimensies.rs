@@ -228,6 +228,11 @@ fn hilbert(p: &mut Projector3D, t: f64, m: MathParams) {
         let latitude = (1.0 - z * z).sqrt();
         let r = 0.82 * latitude;
         p.ring_xy(0.0, 0.0, 0.82 * z, r, 0.21, 48, 0.0);
+        // Orthogonale grootcirkel-banden in XZ en YZ zodat de Hilbert-sfeer vanuit elke 90°-hoek een volle 3D-bol blijft!
+        if j % 3 == 0 {
+            p.ring_basis(0.0, 0.82 * z, 0.0, r, 0.0, 0.0, 0.0, 0.0, r, 0.16, 40, 0.0);
+            p.ring_basis(0.82 * z, 0.0, 0.0, 0.0, r, 0.0, 0.0, 0.0, r, 0.16, 40, 0.0);
+        }
         for sign in [-1.0, 1.0] {
             let (s, c) = angle(j, 24).sin_cos();
             let (s, c) = (sign * s, sign * c);
@@ -389,9 +394,14 @@ pub(super) fn poincare_arc(a: Point, b: Point, steps: usize) -> Vec<Point> {
         .collect()
 }
 fn fibre(stage: usize, theta: f64, u: f64) -> Point {
-    let a = 0.68_f64.cos();
-    let b = 0.68_f64.sin() / (stage as f64).sqrt();
-    let f = 0.28 / (a.hypot(b) - b * (u + theta).sin());
+    let eta: f64 = match stage {
+        1 => 0.56,
+        2 => 0.86,
+        _ => 1.14,
+    };
+    let a = eta.cos();
+    let b = eta.sin();
+    let f = 0.34 / (a.hypot(b) - b * (u + theta).sin()).max(0.28);
     polar(f * a, u, f * b * (u + theta).cos())
 }
 fn world(p: Point) -> Point {

@@ -12,6 +12,7 @@
 // 7 = IN_2D (Staging-buffer waarin klassieke 2D Yantra's/Sefirot worden opgetild naar 3D)
 
 pub mod bloemen;
+pub mod bron3d;
 pub mod camera;
 pub mod creatief;
 pub mod dimensies;
@@ -290,9 +291,94 @@ pub extern "C" fn wasm_bouw_bindu(
     });
 }
 
+#[no_mangle]
+pub extern "C" fn wasm_bouw_sefirot_3d(
+    slot: u32,
+    active_idx: u32,
+    bliksem: f64,
+    t: f64,
+    scale: f64,
+    weight: f64,
+    z_offset: f64,
+    torsion_rad: f64,
+    hyper_angle: f64,
+) {
+    let idx = (slot as usize).min(NUM_SLOTS - 1);
+    with_engine(|eng| {
+        let (cam, math) = (eng.cam, eng.math);
+        bron3d::bouw_sefirot_3d(
+            active_idx,
+            bliksem,
+            t,
+            &mut eng.slots[idx],
+            cam,
+            math,
+            make_opts(scale, weight, z_offset, torsion_rad, hyper_angle),
+        );
+    });
+}
+
+/// kind_id: 0 = itjing Q6 (Y-up), 1 = sriyantra Meru (Z-up), 2 = girih Muqarnas (Z-up), 3 = indrasnet (Y-up)
+#[no_mangle]
+pub extern "C" fn wasm_bouw_bron_3d(
+    slot: u32,
+    kind_id: u32,
+    t: f64,
+    periphery_mode: u32,
+    append: u32,
+    scale: f64,
+    weight: f64,
+    z_offset: f64,
+    torsion_rad: f64,
+    hyper_angle: f64,
+) {
+    let idx = (slot as usize).min(NUM_SLOTS - 1);
+    let periph = periphery_mode != 0;
+    let mut opts = make_opts(scale, weight, z_offset, torsion_rad, hyper_angle);
+    opts.append = append != 0;
+    with_engine(|eng| {
+        let (cam, math) = (eng.cam, eng.math);
+        match kind_id {
+            0 => bron3d::bouw_itjing_3d(t, periph, &mut eng.slots[idx], cam, math, opts),
+            1 => bron3d::bouw_sriyantra_3d(t, periph, &mut eng.slots[idx], cam, math, opts),
+            2 => bron3d::bouw_girih_3d(t, periph, &mut eng.slots[idx], cam, math, opts),
+            _ => bron3d::bouw_indrasnet_3d(t, periph, &mut eng.slots[idx], cam, math, opts),
+        }
+    });
+}
+
 // =========================================================================
-// 2D-NAAR-3D LIFTER & LICHTSMIDSE / GROOTHEDEN-MENGER EXPORTS
+// 2D-NAAR-3D VOLUMETRISCHE SCULPTOR & LICHTSMIDSE / GROOTHEDEN-MENGER EXPORTS
 // =========================================================================
+
+#[no_mangle]
+pub extern "C" fn wasm_lift_2d_volumetric(
+    src_slot: u32,
+    dst_slot: u32,
+    mode: u32,
+    relief_amp: f64,
+    z_plane: f64,
+    radial_inner_mask: f64,
+    torsion_rad: f64,
+    hyper_angle: f64,
+) {
+    let s = (src_slot as usize).min(NUM_SLOTS - 1);
+    let d = (dst_slot as usize).min(NUM_SLOTS - 1);
+    if s == d {
+        return;
+    }
+    with_engine(|eng| {
+        let (cam, math) = (eng.cam, eng.math);
+        let opts = make_opts(1.0, 1.0, z_plane, torsion_rad, hyper_angle);
+        if s < d {
+            let (left, right) = eng.slots.split_at_mut(d);
+            creatief::lift_2d_volumetric(&left[s], &mut right[0], cam, math, opts, mode, relief_amp, radial_inner_mask);
+        } else {
+            let (left, right) = eng.slots.split_at_mut(s);
+            creatief::lift_2d_volumetric(&right[0], &mut left[d], cam, math, opts, mode, relief_amp, radial_inner_mask);
+        }
+    });
+}
 
 #[no_mangle]
 pub extern "C" fn wasm_lift_2d(

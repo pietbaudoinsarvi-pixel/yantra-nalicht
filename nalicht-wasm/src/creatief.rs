@@ -4,8 +4,7 @@ use crate::camera::{
     clamp, CamState, GeomBuf, MathParams, ProjOpts, Projector3D, MAX_CIRS, MAX_SEGS, PI, TAU,
 };
 
-/// Lift een bestaande 2D-buffer (bijv. 24 Yantra's of Sefirot) naar echte 3D-ruimte
-/// met camera, niet-Euclidische ruimtekromming κ, torsie, 4D-hyperrotatie en optioneel radiaal kernmasker.
+/// Bestaande aanroepers krijgen een dubbel kristal, of een open kroon bij een kernmasker.
 pub fn lift_2d_buffer(
     src: &GeomBuf,
     dst: &mut GeomBuf,
@@ -15,74 +14,325 @@ pub fn lift_2d_buffer(
     dome_lift: f64,
     radial_inner_mask: f64,
 ) {
-    let is_flat_identity = cam.yaw.abs() < 1e-4
-        && cam.pitch.abs() < 1e-4
-        && cam.roll.abs() < 1e-4
-        && (cam.zoom - 1.0).abs() < 1e-4
-        && math.curvature.abs() < 1e-4
-        && opts.extra_torsion_rad.abs() < 1e-5
-        && opts.hyper_angle.abs() < 1e-5
-        && dome_lift.abs() < 1e-4
-        && radial_inner_mask <= 0.0
-        && !opts.append
-        && (opts.scale - 1.0).abs() < 1e-5
-        && (opts.weight - 1.0).abs() < 1e-5;
+    let mode = if radial_inner_mask > 0.0 { 3 } else { 0 };
+    lift_2d_volumetric(
+        src,
+        dst,
+        cam,
+        math,
+        opts,
+        mode,
+        dome_lift.abs().max(0.52),
+        radial_inner_mask,
+    );
+}
 
-    if is_flat_identity {
-        dst.copy_from(src);
-        let zn = clamp(0.5 - opts.z_offset * 0.32, 0.0, 1.0) as f32;
-        dst.seg_depth[..dst.seg_count * 2].fill(zn);
-        dst.cir_depth[..dst.cir_count].fill(zn);
-        dst.has_depth = true;
-        return;
+type Point2 = [f64; 2];
+type Point3 = [f64; 3];
+
+struct Shell {
+    mode: u32,
+    amp: f64,
+    symmetry: f64,
+    mask: f64,
+}
+
+fn torus_point(major_angle: f64, minor_angle: f64) -> Point3 {
+    let (sv, cv) = minor_angle.sin_cos();
+    let (su, cu) = major_angle.sin_cos();
+    let radius = 0.56 + 0.28 * cv;
+    [radius * cu, radius * su, 0.28 * sv]
+}
+
+impl Shell {
+    fn pair(&self, [x, y]: Point2) -> [Point3; 2] {
+        let r2 = x * x + y * y;
+        let upper = match self.mode {
+            1 => {
+                let rr = 1.15 * 1.15 * r2;
+                let k = 0.85 / (1.0 + rr);
+                [2.30 * x * k, 2.30 * y * k, (1.0 - rr) * k]
+            }
+            2 => torus_point(PI * x, PI * (0.5 + y)),
+            3 => {
+                let u = clamp(
+                    (r2.sqrt() - self.mask) / (1.08 - self.mask).max(0.1),
+                    0.0,
+                    1.0,
+                );
+                let shoulder = (4.0 * u * (1.0 - u)).sqrt();
+                let scallop = 0.92 + 0.08 * (self.symmetry * y.atan2(x)).cos();
+                [x, y, self.amp * (0.55 + 0.45 * shoulder) * scallop]
+            }
+            4 => {
+                let vault = (1.0 - r2.sqrt()).max(0.04).sqrt();
+                [x, y, self.amp * vault]
+            }
+            _ => {
+                let facets = 1.0 + 0.18 * (self.symmetry * y.atan2(x)).cos();
+                [
+                    x,
+                    y,
+                    self.amp * (1.0 - 0.72 * r2).max(0.08).powf(0.65) * facets,
+                ]
+            }
+        };
+        let lower = if self.mode == 1 {
+            upper.map(|v| -v)
+        } else {
+            [upper[0], upper[1], -upper[2]]
+        };
+        [upper, lower]
     }
 
-    let tilted = cam.pitch.abs() > 0.08
-        || cam.yaw.abs() > 0.08
-        || math.curvature.abs() > 0.04
-        || opts.extra_torsion_rad.abs() > 0.04
-        || opts.hyper_angle.abs() > 0.04;
+    fn rib_cost(&self) -> usize {
+        match self.mode {
+            1 => 0,
+            2 => 8,
+            3 => 2,
+            _ => 1,
+        }
+    }
 
-    let mut p = Projector3D::new(dst, cam, math, opts);
+    fn rib(&self, p: &mut Projector3D, a: Point2, ends: [Point3; 2], next: [Point3; 2], w: f64) {
+        match self.mode {
+            1 => {}
+            2 => {
+                // Volg de torusbuis tot de gespiegelde breedtecirkel.
+                let angle = PI * (0.5 + a[1]);
+                let equator = (angle / PI).round() * PI;
+                let mut prev = ends[0];
+                for j in 1..=8 {
+                    let v = angle + (equator - angle) * j as f64 / 4.0;
+                    let q = torus_point(PI * a[0], v);
+                    shell_line(p, prev, q, w);
+                    prev = q;
+                }
+            }
+            3 => {
+                shell_line(p, ends[0], ends[1], w);
+                shell_line(p, ends[0], next[1], w * 0.80);
+            }
+            _ => shell_line(p, ends[0], ends[1], w),
+        }
+    }
 
-    for i in 0..src.seg_count {
-        let o = i * 5;
-        let x1 = src.seg[o] as f64;
-        let y1 = src.seg[o + 1] as f64;
-        let x2 = src.seg[o + 2] as f64;
-        let y2 = src.seg[o + 3] as f64;
-        let mut w = src.seg[o + 4] as f64;
+    // Knip een koorde exact op de open cilindrische kern, ook bij twee snijpunten.
+    fn intervals(&self, a: Point2, b: Point2) -> [(f64, f64); 2] {
+        let uncut = [(0.0, 1.0), (1.0, 1.0)];
+        if self.mask <= 0.0 {
+            return uncut;
+        }
+        let dx = b[0] - a[0];
+        let dy = b[1] - a[1];
+        let len2 = dx * dx + dy * dy;
+        let c = a[0] * a[0] + a[1] * a[1] - self.mask * self.mask;
+        if len2 < 1e-18 {
+            return if c < 0.0 { [(0.0, 0.0); 2] } else { uncut };
+        }
+        let dot = a[0] * dx + a[1] * dy;
+        let disc = dot * dot - len2 * c;
+        if disc <= 0.0 {
+            return uncut;
+        }
+        let h = disc.sqrt();
+        [
+            (0.0, clamp((-dot - h) / len2, 0.0, 1.0)),
+            (clamp((-dot + h) / len2, 0.0, 1.0), 1.0),
+        ]
+    }
 
-        if radial_inner_mask > 0.0 {
-            let mr = (0.5 * (x1 + x2)).hypot(0.5 * (y1 + y2));
-            if mr < radial_inner_mask * 0.72 {
+    fn stroke(&self, p: &mut Projector3D, a: Point2, b: Point2, w: f64, steps: usize, rib: bool) {
+        for (lo, hi) in self.intervals(a, b) {
+            if hi <= lo {
                 continue;
             }
-            if mr < radial_inner_mask {
-                let u = (mr - radial_inner_mask * 0.72) / (radial_inner_mask * 0.28);
-                w *= u * u * (3.0 - 2.0 * u);
+            let at = |u: f64| [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+            let mut last = self.pair(at(lo));
+            for j in 1..=steps {
+                let next = self.pair(at(lo + (hi - lo) * j as f64 / steps as f64));
+                shell_line(p, last[0], next[0], w);
+                shell_line(p, last[1], next[1], w * 0.74);
+                if rib && j == 1 {
+                    self.rib(p, at(lo), last, next, w * 0.52);
+                }
+                last = next;
             }
         }
-        let z1 = dome_lift * (1.0 - (x1 * x1 + y1 * y1).min(1.5));
-        let z2 = dome_lift * (1.0 - (x2 * x2 + y2 * y2).min(1.5));
-        p.seg3(x1, y1, z1, x2, y2, z2, w);
     }
 
-    for i in 0..src.cir_count {
-        let o = i * 4;
-        let cx = src.cir[o] as f64;
-        let cy = src.cir[o + 1] as f64;
-        let r = src.cir[o + 2] as f64;
-        let w = src.cir[o + 3] as f64;
-        if radial_inner_mask > 0.0 && (cx.hypot(cy) + r * 0.5) < radial_inner_mask * 0.75 {
-            continue;
+    fn ring(&self, p: &mut Projector3D, center: Point2, radius: f64, w: f64, steps: usize) {
+        // Een gecentreerde stereografische parallel blijft een exacte XY-cirkel.
+        if self.mode == 1 && center == [0.0; 2] && radius >= self.mask {
+            let pair = self.pair([radius, 0.0]);
+            for (side, q) in pair.iter().enumerate() {
+                p.ring_xy(
+                    0.0,
+                    0.0,
+                    q[2],
+                    q[0].abs(),
+                    if side == 0 { w } else { w * 0.74 },
+                    steps,
+                    0.0,
+                );
+            }
+            return;
         }
-        let cz = dome_lift * (1.0 - (cx * cx + cy * cy).min(1.5));
-        if tilted && r > 0.045 {
-            let steps = ((r * 52.0).round() as usize).clamp(18, 56);
-            p.ring_xy(cx, cy, cz, r, w * 0.86, steps, 0.0);
+        // Overige broncirkels volgen met ieder omtrekpunt hun lokale 3D-schil.
+        let mut last = [center[0] + radius, center[1]];
+        for j in 1..=steps {
+            let (s, c) = (TAU * j as f64 / steps as f64).sin_cos();
+            let next = [center[0] + c * radius, center[1] + s * radius];
+            self.stroke(p, last, next, w, 1, (j - 1) % 8 == 0);
+            last = next;
+        }
+    }
+}
+
+fn shell_line(p: &mut Projector3D, a: Point3, b: Point3, w: f64) {
+    p.seg3(a[0], a[1], a[2], b[0], b[1], b[2], w);
+}
+
+// Verdeel een krap append-budget over de hele bron. Beide zijden van een vorm
+// worden samen geselecteerd, ook wanneer het bronbestand al 12.000 lijnen telt.
+struct LiftBudget {
+    available: usize,
+    demand: usize,
+    credit: u64,
+}
+
+impl LiftBudget {
+    fn admits(&mut self, cost: usize) -> bool {
+        if self.available >= self.demand {
+            return true;
+        }
+        self.credit += cost as u64 * self.available as u64;
+        let price = cost as u64 * self.demand as u64;
+        if self.credit < price {
+            return false;
+        }
+        self.credit -= price;
+        true
+    }
+}
+
+/// Z-up sculptor. Modi 0..4 zijn kristal, Riemann-sfeer, torus, kroon en gewelf.
+/// Een nulamplitude kiest het vormspecifieke reliëf (0.65 voor het gewelf, anders 0.52).
+pub fn lift_2d_volumetric(
+    src: &GeomBuf,
+    dst: &mut GeomBuf,
+    cam: CamState,
+    math: MathParams,
+    opts: ProjOpts,
+    mode: u32,
+    relief_amp: f64,
+    radial_inner_mask: f64,
+) {
+    let shell = Shell {
+        mode,
+        amp: if relief_amp.abs() > 0.0001 {
+            relief_amp.abs()
+        } else if mode == 4 {
+            0.65
         } else {
-            p.dot3(cx, cy, cz, r, w);
+            0.52
+        },
+        symmetry: if math.sym_override == 0 {
+            8
+        } else {
+            math.sym_override.clamp(3, 32)
+        } as f64,
+        mask: if mode == 3 && radial_inner_mask <= 0.0 {
+            0.50
+        } else {
+            radial_inner_mask.max(0.0)
+        },
+    };
+    let line_room = MAX_SEGS - if opts.append { dst.seg_count } else { 0 };
+    let dot_room = MAX_CIRS - if opts.append { dst.cir_count } else { 0 };
+    let segments = &src.seg[..src.seg_count * 5];
+    let circles = &src.cir[..src.cir_count * 4];
+    let rib_cost = shell.rib_cost();
+    let segment_info = |i: usize, s: &[f32]| {
+        let a = [s[0] as f64, s[1] as f64];
+        let b = [s[2] as f64, s[3] as f64];
+        let steps = (((a[0] - b[0]).hypot(a[1] - b[1]) * 6.).ceil() as usize).clamp(1, 16);
+        let rib = i % 8 == 0;
+        let pieces = shell
+            .intervals(a, b)
+            .iter()
+            .filter(|&&(lo, hi)| hi > lo)
+            .count();
+        (
+            a,
+            b,
+            steps,
+            rib,
+            pieces * (2 * steps + usize::from(rib) * rib_cost),
+        )
+    };
+    let ring_info = |r: f64, dist: f64| {
+        let steps = ((r * 72.).ceil() as usize).clamp(24, 96);
+        // Bij een rakende maskergrens kan zelfs elke koorde in twee stukken vallen.
+        let sagitta = r * (1.0 - (PI / steps as f64).cos());
+        let can_split = shell.mask > 0.0 && (dist - r).abs() <= shell.mask + sagitta;
+        let cost = 2 * steps + steps.div_ceil(8) * rib_cost;
+        (steps, if can_split { 2 * cost } else { cost })
+    };
+    let mut demand: usize = segments
+        .chunks_exact(5)
+        .enumerate()
+        .map(|(i, s)| segment_info(i, s).4)
+        .sum();
+    let mut dot_count = 0;
+    for c in circles.chunks_exact(4) {
+        let r = c[2] as f64;
+        let dist = (c[0] as f64).hypot(c[1] as f64);
+        if r > 0.045 && dist + r >= shell.mask {
+            demand += ring_info(r, dist).1;
+        } else if r > 0.0 && r <= 0.045 && dist >= shell.mask {
+            dot_count += 1;
+        }
+    }
+    let mut p = Projector3D::new(dst, cam, math, opts);
+    // De antipode van een equator ligt zelf op de equator. Twee meridianen
+    // houden ook zo'n bron herkenbaar als een gesloten astrolabium.
+    let meridians = mode == 1 && shell.mask == 0.0 && demand + dot_count > 0 && line_room >= 160;
+    if meridians {
+        p.ring_basis(0., 0., 0., 0.85, 0., 0., 0., 0., 0.85, 0.24, 64, 0.);
+        p.ring_basis(0., 0., 0., 0., 0.85, 0., 0., 0., 0.85, 0.24, 64, 0.);
+    }
+    let mut lines = LiftBudget {
+        available: line_room - usize::from(meridians) * 128,
+        demand,
+        credit: 0,
+    };
+    let mut dots = LiftBudget {
+        available: dot_room / 2,
+        demand: dot_count,
+        credit: 0,
+    };
+    for (i, s) in segments.chunks_exact(5).enumerate() {
+        let (a, b, steps, rib, cost) = segment_info(i, s);
+        if cost > 0 && lines.admits(cost) {
+            shell.stroke(&mut p, a, b, s[4] as f64, steps, rib);
+        }
+    }
+    for c in circles.chunks_exact(4) {
+        let [x, y, r, w] = [c[0], c[1], c[2], c[3]].map(f64::from);
+        let dist = x.hypot(y);
+        if r > 0.045 {
+            if dist + r < shell.mask {
+                continue;
+            }
+            let (steps, cost) = ring_info(r, dist);
+            if lines.admits(cost) {
+                shell.ring(&mut p, [x, y], r, w, steps);
+            }
+        } else if r > 0.0 && dist >= shell.mask && dots.admits(1) {
+            let [a, b] = shell.pair([x, y]);
+            p.dot3(a[0], a[1], a[2], r, w);
+            p.dot3(b[0], b[1], b[2], r, w * 0.74);
         }
     }
 }

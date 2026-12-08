@@ -137,7 +137,7 @@ impl Default for ProjOpts {
             z_offset: 0.0,
             extra_torsion_rad: 0.0,
             hyper_angle: 0.0,
-            focal_dist: 2.85,
+            focal_dist: 2.40,
             guard_lim: 3.2,
             use_relief: true,
         }
@@ -337,13 +337,18 @@ impl<'a> Projector3D<'a> {
     }
 
     #[inline]
+    fn eff_focal(&self) -> f64 {
+        self.focal_dist / self.persp.max(0.04)
+    }
+
+    #[inline]
     pub fn proj_view(&self, vx: f64, vy: f64, vz: f64) -> [f64; 4] {
-        let denom = (self.focal_dist - vz).max(0.35);
-        let raw_p = self.focal_dist / denom;
-        let p_factor = (1.0 - self.persp) + self.persp * raw_p;
+        let d = self.eff_focal();
+        let denom = (d - vz).max(0.35);
+        let p_factor = d / denom;
         let sx = vx * p_factor * self.zoom;
         let sy = vy * p_factor * self.zoom;
-        let z_norm = clamp(0.5 - vz * 0.32, 0.0, 1.0);
+        let z_norm = clamp(0.5 - vz * 0.36, 0.0, 1.0);
         [sx, sy, z_norm, p_factor]
     }
 
@@ -363,7 +368,7 @@ impl<'a> Projector3D<'a> {
         let mut a = self.to_view(x1, y1, z1);
         let mut b = self.to_view(x2, y2, z2);
 
-        let max_v = self.focal_dist - 0.35;
+        let max_v = self.eff_focal() - 0.35;
         if a[2] > max_v && b[2] > max_v {
             return;
         }
@@ -387,9 +392,9 @@ impl<'a> Projector3D<'a> {
         };
 
         let avg_z = 0.5 * (c[2] + c[5]);
-        let depth_fade = 0.42 + 0.68 * (1.0 - avg_z);
-        let pf_clamp = clamp(0.5 * (p1[3] + p2[3]), 0.45, 1.45);
-        let final_w = w * self.weight * depth_fade * (0.72 + 0.28 * pf_clamp);
+        let depth_fade = 0.34 + 0.86 * (1.0 - avg_z);
+        let pf_clamp = clamp(0.5 * (p1[3] + p2[3]), 0.45, 1.55);
+        let final_w = w * self.weight * depth_fade * (0.68 + 0.32 * pf_clamp);
 
         let sc = self.buf.seg_count;
         let o = sc * 5;
@@ -475,7 +480,7 @@ impl<'a> Projector3D<'a> {
             return;
         }
         let v = self.to_view(x, y, z);
-        if v[2] > self.focal_dist - 0.35 {
+        if v[2] > self.eff_focal() - 0.35 {
             return;
         }
         let p = self.proj_view(v[0], v[1], v[2]);
