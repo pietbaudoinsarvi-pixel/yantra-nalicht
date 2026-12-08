@@ -4,6 +4,27 @@
 // 100% achterwaarts compatibel met sefirot/sefirot-app.js en klassieke 2D-buffers.
 
 import { MAX_SEGS, MAX_CIRS } from './yantras-kern.js';
+import { maakFluidSim, FLUID_PRESETS } from './fluid-sim.js';
+
+const LINE_STYLES = new Map([
+  ['nalicht', 0], ['sumi-inkt', 1], ['blauwdruk', 2], ['goudgravure', 3],
+  ['neon-laser', 4], ['sterrenstof', 5], ['kalligrafie', 6],
+]);
+const DEFAULT_LINES = { style: 0, width: 1, grain: 0, flow: 0, time: 0 };
+
+function bounded(value, fallback, min, max) {
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
+function lineSettings(opts, defaults) {
+  return {
+    style: opts.lineStyle == null ? defaults.style : (LINE_STYLES.get(opts.lineStyle) ?? 0),
+    width: bounded(opts.lineWidth, defaults.width, 0.4, 2.4),
+    grain: bounded(opts.lineGrain, defaults.grain, 0, 1),
+    flow: bounded(opts.lineFlow, defaults.flow, 0, 1),
+    time: Number.isFinite(opts.time) ? opts.time : defaults.time,
+  };
+}
 
 function compile(gl, type, src) {
   const s = gl.createShader(type);
@@ -37,6 +58,89 @@ function makeProg(gl, vs, fs) {
 // =========================================================================
 // 1. PRIMITIVE SHADERS (3D Diepte + Energie-behoudende Optische DoF)
 // =========================================================================
+const STROKE_GLSL = `
+uniform int uLineStyle;
+uniform float uLineGrain;
+uniform float uLineFlow;
+uniform float uTime;
+uniform float uPixelRatio;
+const float STROKE_TAU = 6.28318530718;
+
+float strokeHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float strokeBell(float distancePx, float sigma) {
+  float x = distancePx / sigma;
+  return exp(-0.5 * x * x);
+}
+
+float strokeWidth(float t, float phase) {
+  if (uLineStyle == 1) return 0.58 + 0.94 * pow(max(sin(t * 3.14159265), 0.0), 0.8);
+  if (uLineStyle == 6) return (0.55 + 0.85 * sin(t * 3.14159265)) * (0.91 + 0.09 * cos(phase));
+  if (uLineStyle == 2) return 0.73;
+  if (uLineStyle == 3) return 0.68;
+  if (uLineStyle == 4) return 0.81;
+  return 1.0;
+}
+
+float strokeCharacter(float k, float d, float core, float t, float lengthPx, float seed, bool closed) {
+  float grainAmount = uLineGrain;
+  if (uLineStyle == 1) {
+    float wash = strokeBell(d, core * 2.7 + 0.33 * uPixelRatio);
+    k = k * 1.14 + wash * 0.20;
+    grainAmount = 0.31 + 0.69 * grainAmount;
+  } else if (uLineStyle == 2) {
+    float ticks = max(1.0, floor(lengthPx / (13.0 * uPixelRatio) + 0.5));
+    float tick = 1.0 - smoothstep(0.055, 0.17, abs(fract(t * ticks + 0.5) - 0.5));
+    float rail = strokeBell(abs(d) - core * 2.9 - 0.65 * uPixelRatio, core * 0.47 + 0.17 * uPixelRatio);
+    k = k * 0.88 + rail * (0.13 + 0.24 * tick);
+  } else if (uLineStyle == 3) {
+    float burr = strokeBell(d - 0.63 * core, core * 0.57 + 0.14 * uPixelRatio);
+    k = k * 0.88 + burr * 0.27;
+    grainAmount = 0.14 + 0.86 * grainAmount;
+  } else if (uLineStyle == 4) {
+    float cycles = max(1.0, floor(lengthPx / (8.5 * uPixelRatio) + 0.5));
+    float charge = 0.77 + 0.23 * cos(STROKE_TAU * cycles * t - uTime * 9.0 + seed);
+    float corona = strokeBell(d, core * 3.6 + 1.25 * uPixelRatio);
+    k = k * (1.13 + charge * 0.45) + corona * charge * 0.23;
+  } else if (uLineStyle == 5) {
+    float count = max(1.0, floor(lengthPx / (5.5 * uPixelRatio) + 0.5));
+    float cells = t * count + 0.5;
+    float cell = floor(cells);
+    float starSeed = strokeHash(vec2(closed ? mod(cell, count) : cell, seed));
+    float pointOffset = closed ? 0.0 : (starSeed - 0.5) * 0.42;
+    float along = (fract(cells) - 0.5 - pointOffset) * lengthPx / count;
+    float twinkle = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(uTime * (2.1 + starSeed * 3.4) + starSeed * 49.0), 3.0);
+    float starRadius = (0.68 + 0.48 * starSeed) * max(core, 0.59 * uPixelRatio);
+    float star = strokeBell(length(vec2(along, d)), starRadius);
+    float fog = strokeBell(length(vec2(along, d)), starRadius * 2.4);
+    k = k * 0.12 + (star * 2.5 + fog * 0.20) * twinkle;
+    grainAmount = 0.19 + 0.81 * grainAmount;
+  } else if (uLineStyle == 6) {
+    float bristle = 0.53 + 0.47 * cos(d / uPixelRatio * 6.1 + seed + sin(t * STROKE_TAU) * 1.6);
+    k = k * (0.44 + 0.56 * bristle) + 0.13 * strokeBell(d, core * 2.3 + 0.25 * uPixelRatio);
+    grainAmount = 0.61 + 0.39 * grainAmount;
+  }
+
+  if (grainAmount > 0.0) {
+    vec2 pixel = gl_FragCoord.xy / uPixelRatio;
+    float tooth = strokeHash(floor(pixel * vec2(0.61, 1.13) + seed));
+    float fibers = strokeHash(floor(pixel * vec2(0.23, 1.65)));
+    float edge = smoothstep(0.35, 2.55, abs(d) / core);
+    k *= mix(1.0, 0.30 + 0.81 * mix(tooth, fibers, edge * 0.6), grainAmount * (0.50 + 0.50 * edge));
+  }
+  if (uLineFlow > 0.0) {
+    float wave = STROKE_TAU * t - uTime * 4.1 + seed;
+    float pulse = 0.83 + 0.39 * cos(wave) + 0.22 * cos(wave * 3.0 + t * STROKE_TAU);
+    k *= mix(1.0, pulse, uLineFlow);
+  }
+  return k;
+}
+`;
+
 const SEG_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 aQuad;
@@ -53,6 +157,7 @@ out vec2 vB;
 out float vW;
 out vec2 vDepth;
 out vec2 vWorld;
+flat out int vStrokeId;
 void main() {
   vec2 A = vec2(uCenter.x + aSeg.x * uScale, uCenter.y + aSeg.y * uScale);
   vec2 B = vec2(uCenter.x + aSeg.z * uScale, uCenter.y + aSeg.w * uScale);
@@ -63,6 +168,7 @@ void main() {
   vec2 pos = mix(A, B, aQuad.x) + dir * ((aQuad.x * 2.0 - 1.0) * uPad) + perp * (aQuad.y * uPad);
   vP = pos; vA = A; vB = B; vW = aW; vDepth = aDepth;
   vWorld = (pos - uCenter) / max(uScale, 1.0);
+  vStrokeId = gl_InstanceID;
   vec2 ndc = (pos / uRes) * 2.0 - 1.0;
   gl_Position = vec4(ndc, 0.0, 1.0);
 }`;
@@ -75,6 +181,7 @@ in vec2 vB;
 in float vW;
 in vec2 vDepth;
 in vec2 vWorld;
+flat in int vStrokeId;
 uniform float uS1;
 uniform float uS2;
 uniform float uDofPx;
@@ -85,6 +192,7 @@ uniform vec4 uChannel;
 uniform float uRevealR;
 uniform float uSharpMix;
 out vec4 fragColor;
+${STROKE_GLSL}
 void main() {
   vec2 ab = vB - vA;
   float l2 = dot(ab, ab);
@@ -92,6 +200,21 @@ void main() {
   vec2 e = (vP - vA) - t * ab;
   float d2 = dot(e, e);
   if (d2 > uPad2) discard;
+  float seed = 0.0;
+  float d = 0.0;
+  float profile = 1.0;
+  if (uLineStyle != 0 || uLineGrain > 0.0 || uLineFlow > 0.0) {
+    // Richting en verankering in de geometrie houden het penseel vrij van frame-ruis.
+    seed = strokeHash(vec2(float(vStrokeId), 17.0)) * STROKE_TAU;
+    float phase = t * 9.0 + seed;
+    profile = strokeWidth(t, phase);
+    if (uLineStyle == 6) {
+      vec2 normal = l2 > 1e-6 ? vec2(-ab.y, ab.x) * inversesqrt(l2) : vec2(0.0, 1.0);
+      e -= normal * sin(phase) * sin(t * 3.14159265) * uS1 * 1.55;
+      d2 = dot(e, e);
+    }
+    d = sqrt(d2);
+  }
   float r = length(vWorld);
   float mask = 1.0 - smoothstep(uRevealR - 0.16, uRevealR + 0.04, r);
   if (mask <= 0.001) discard;
@@ -99,7 +222,7 @@ void main() {
   // Per-fragment geïnterpoleerde 3D-diepte + energie-behoudende scherptediepte (DoF) + 1/12 subpixel-integratie
   float vz = mix(vDepth.x, vDepth.y, t);
   float vzCl = clamp(vz, 0.0, 1.0);
-  float s1z = uS1 * mix(1.16, 0.84, vzCl);
+  float s1z = uS1 * mix(1.16, 0.84, vzCl) * profile;
   float defocus = uDofPx * abs(vzCl - uFocusZ);
   float s1Sq = s1z * s1z + defocus * defocus + 0.083333;
   float s2Sq = uS2 * uS2 + defocus * defocus * 1.55 + 0.083333;
@@ -108,6 +231,9 @@ void main() {
 
   float k = mix(0.93, 0.985, uSharpMix) * peak1 * exp(-d2 / (2.0 * s1Sq))
           + mix(0.07, 0.015, uSharpMix) * peak2 * exp(-d2 / (2.0 * s2Sq));
+  if (uLineStyle != 0 || uLineGrain > 0.0 || uLineFlow > 0.0) {
+    k = strokeCharacter(k, d, sqrt(s1Sq), t, sqrt(l2), seed, false);
+  }
   // Diepte-sfeerperspectief (~5:1 voorgrond vs. diepe achtergrond voor sterk 3D-reliëf!)
   float depthAtten = mix(1.30, 0.42, smoothstep(0.10, 0.88, vzCl));
   float val = vW * k * uHdrScale * mask * depthAtten;
@@ -129,12 +255,14 @@ out float vR;
 out float vW;
 out float vDepth;
 out vec2 vWorld;
+flat out int vStrokeId;
 void main() {
   vec2 C = vec2(uCenter.x + aCir.x * uScale, uCenter.y + aCir.y * uScale);
   float R = aCir.z * uScale;
   vec2 pos = C + aQuad * (R + uPad);
   vP = pos; vC = C; vR = R; vW = aCir.w; vDepth = aDepth;
   vWorld = (pos - uCenter) / max(uScale, 1.0);
+  vStrokeId = gl_InstanceID;
   vec2 ndc = (pos / uRes) * 2.0 - 1.0;
   gl_Position = vec4(ndc, 0.0, 1.0);
 }`;
@@ -147,6 +275,7 @@ in float vR;
 in float vW;
 in float vDepth;
 in vec2 vWorld;
+flat in int vStrokeId;
 uniform float uS1;
 uniform float uS2;
 uniform float uDofPx;
@@ -157,22 +286,45 @@ uniform vec4 uChannel;
 uniform float uRevealR;
 uniform float uSharpMix;
 out vec4 fragColor;
+${STROKE_GLSL}
 void main() {
-  float d = abs(length(vP - vC) - vR);
+  vec2 radial = vP - vC;
+  float d = abs(length(radial) - vR);
   float d2 = d * d;
   if (d2 > uPad2) discard;
+  float t = 0.0;
+  float seed = 0.0;
+  float profile = 1.0;
+  if (uLineStyle != 0 || uLineGrain > 0.0 || uLineFlow > 0.0) {
+    t = fract(atan(radial.y, radial.x) / STROKE_TAU + 1.0);
+    seed = strokeHash(vec2(float(vStrokeId), 31.0)) * STROKE_TAU;
+    float phase = STROKE_TAU * t * 3.0 + seed;
+    if (uLineStyle == 6) {
+      d = length(radial) - vR - sin(phase) * uS1 * 1.35;
+      d2 = d * d;
+      profile = 0.97 + 0.43 * cos(phase);
+    } else if (uLineStyle == 1) {
+      profile = 1.03 + 0.37 * cos(phase);
+    } else {
+      profile = strokeWidth(t, phase);
+    }
+  }
   float r = length(vWorld);
   float mask = 1.0 - smoothstep(uRevealR - 0.16, uRevealR + 0.04, r);
   if (mask <= 0.001) discard;
 
   float defocus = uDofPx * abs(vDepth - uFocusZ);
-  float s1Sq = uS1 * uS1 + defocus * defocus + 0.083333;
+  float s1 = uS1 * profile;
+  float s1Sq = s1 * s1 + defocus * defocus + 0.083333;
   float s2Sq = uS2 * uS2 + defocus * defocus * 1.55 + 0.083333;
-  float peak1 = uS1 / sqrt(s1Sq);
+  float peak1 = s1 / sqrt(s1Sq);
   float peak2 = uS2 / sqrt(s2Sq);
 
   float k = mix(0.93, 0.985, uSharpMix) * peak1 * exp(-d2 / (2.0 * s1Sq))
           + mix(0.07, 0.015, uSharpMix) * peak2 * exp(-d2 / (2.0 * s2Sq));
+  if (uLineStyle != 0 || uLineGrain > 0.0 || uLineFlow > 0.0) {
+    k = strokeCharacter(k, d, sqrt(s1Sq), t, vR * STROKE_TAU, seed, true);
+  }
   float depthAtten = mix(1.30, 0.42, smoothstep(0.10, 0.88, clamp(vDepth, 0.0, 1.0)));
   float val = vW * k * uHdrScale * mask * depthAtten;
   fragColor = uChannel * val;
@@ -198,6 +350,17 @@ uniform sampler2D uAccum;
 uniform sampler2D uPaint;
 uniform highp usampler2D uMap;
 uniform sampler2D uThangka;
+uniform highp sampler2D uFluidDye;
+uniform highp sampler2D uFluidVel;
+uniform int uFluidMode;        // 0=uit, 1=atmosfeer/inkt, 2=vloeibaar goud
+uniform bool uFluidPacked;
+uniform float uFluidStrength;
+uniform float uFluidRefract;
+uniform int uLineStyle;
+uniform float uLineWidth;
+uniform float uLineGrain;
+uniform float uLineFlow;
+uniform float uPixelRatio;
 uniform vec2 uRes;
 uniform vec2 uPaintCover;
 uniform vec2 uThangkaCover;
@@ -243,6 +406,138 @@ const float TAU = 6.28318530718;
 
 float sigmoid(float x) { return 1.0 / (1.0 + exp(-clamp(x, -12.0, 12.0))); }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+float paperHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float paperNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(paperHash(i), paperHash(i + vec2(1.0, 0.0)), f.x),
+             mix(paperHash(i + vec2(0.0, 1.0)), paperHash(i + vec2(1.0)), f.x), f.y);
+}
+
+vec3 materialLinear(vec3 rgb) {
+  return pow((rgb + 0.055) / 1.055, vec3(2.4));
+}
+
+float ruledLine(float coord, float halfWidth) {
+  float phase = abs(fract(coord + 0.5) - 0.5);
+  float aa = max(fwidth(coord), 0.0001);
+  return (1.0 - smoothstep(max(0.0, halfWidth - aa * 0.45), halfWidth + aa * 0.55, phase))
+         * (1.0 - smoothstep(0.25, 0.75, aa));
+}
+
+vec4 fluidDye(vec2 uv) {
+  return max(texture(uFluidDye, uv), vec4(0.0)) * (uFluidPacked ? 4.0 : 1.0);
+}
+
+vec2 fluidVelocity(vec2 uv) {
+  vec4 encoded = texture(uFluidVel, uv);
+  // In RGBA8 staan de hoge bytes in RG en de restbytes in BA.
+  return uFluidPacked ? ((encoded.rg * 256.0 + encoded.ba) * 255.0 - 32768.0) * (8.0 / 32512.0)
+                      : encoded.rg;
+}
+
+vec3 goldReflection(vec2 uv, float density) {
+  vec2 dyePx = 1.0 / vec2(textureSize(uFluidDye, 0));
+  vec2 velPx = 1.0 / vec2(textureSize(uFluidVel, 0));
+  vec2 dx = vec2(dyePx.x, 0.0), dy = vec2(0.0, dyePx.y);
+  vec2 gradient = vec2(fluidDye(uv + dx).a - fluidDye(uv - dx).a,
+                       fluidDye(uv + dy).a - fluidDye(uv - dy).a);
+  vec2 vx = vec2(velPx.x, 0.0), vy = vec2(0.0, velPx.y);
+  vec2 dVx = fluidVelocity(uv + vx) - fluidVelocity(uv - vx);
+  vec2 dVy = fluidVelocity(uv + vy) - fluidVelocity(uv - vy);
+  vec3 normal = normalize(vec3(-gradient * 5.5 + vec2(dVy.x, -dVx.y) * 0.33, 1.0));
+  float key = pow(max(dot(normal, normalize(vec3(-0.49, 0.62, 1.0))), 0.0), 28.0);
+  float rim = pow(max(dot(normal, normalize(vec3(0.72, -0.37, 1.0))), 0.0), 12.0);
+  float body = 1.0 - exp(-density * 1.45);
+  return body * (vec3(0.48, 0.15, 0.024) + vec3(1.0, 0.67, 0.22) * rim * 0.73
+               + vec3(1.6, 1.31, 0.70) * key);
+}
+
+vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, float energy, float crossE,
+                  float bindu, vec3 geomLin, vec3 inkOpticalDepth) {
+  float core = 1.0 - exp(-energy * 1.3);
+  float tooth = 0.0;
+  if (uLineStyle == 1 || uLineStyle == 3 || uLineStyle == 6) {
+    tooth = paperNoise(px * vec2(0.25, 0.76)) - 0.5;
+  }
+  if (uLineStyle == 1) {
+    float warp = paperNoise(px * vec2(0.071, 0.19)) - 0.5;
+    float weft = paperNoise(px * vec2(0.50, 0.087)) - 0.5;
+    float mottling = paperNoise(px * 0.026) - 0.5;
+    float fibers = (warp + weft) * 0.036 + tooth * (0.017 + uLineGrain * 0.038) + mottling * 0.027;
+    vec3 paper = materialLinear(vec3(239.0, 231.0, 214.0) / 255.0);
+    paper *= (1.0 + fibers) * (1.0 - smoothstep(0.28, 1.72, r) * 0.13);
+    paper *= exp(-inkOpticalDepth);
+    float wash = 1.0 - exp(-energy * (2.1 + tooth * 0.5));
+    vec3 ink = mix(vec3(0.22, 0.188, 0.163), vec3(0.005, 0.007, 0.013), core);
+    float seals = smoothstep(0.47, 1.6, crossE + acc.b * 0.39) * 0.78;
+    seals = max(seals, min(0.85, bindu * 0.65));
+    return mix(mix(paper, ink, wash), vec3(0.38, 0.018, 0.008), seals);
+  }
+  if (uLineStyle == 2) {
+    vec2 grid = px - uRes / (2.0 * uPixelRatio);
+    float fine = max(ruledLine(grid.x / 12.0, 0.026), ruledLine(grid.y / 12.0, 0.026));
+    float majorX = ruledLine(grid.x / 60.0, 0.009);
+    float majorY = ruledLine(grid.y / 60.0, 0.009);
+    float axes = 1.0 - smoothstep(0.35, 1.25, min(abs(grid.x), abs(grid.y)));
+    vec3 base = mix(materialLinear(vec3(7.0, 24.0, 52.0) / 255.0),
+                    materialLinear(vec3(13.0, 41.0, 82.0) / 255.0), exp(-r * r * 0.85));
+    base += vec3(0.028, 0.097, 0.19) * (fine * 0.20 + max(majorX, majorY) * 0.43
+                                         + majorX * majorY * 0.65 + axes * 0.30);
+    float drafting = smoothstep(0.08, 0.61, core);
+    vec3 stroke = mix(vec3(0.049, 0.49, 0.88), vec3(0.88, 0.98, 1.0), drafting);
+    return base + stroke * (core * 1.21 + bindu * 0.31);
+  }
+  if (uLineStyle == 3) {
+    float hatchA = ruledLine((px.x + px.y * 1.28) / 7.0, 0.09);
+    float hatchB = ruledLine((px.x - px.y * 0.78) / 9.0, 0.075);
+    vec2 reliefOffset = vec2(-0.8, 0.8) * uPixelRatio / uRes * sqrt(uLineWidth);
+    vec4 plateNW = texture(uAccum, clamp(uv + reliefOffset, 0.001, 0.999));
+    vec4 plateSE = texture(uAccum, clamp(uv - reliefOffset, 0.001, 0.999));
+    float relief = dot(plateSE - plateNW, vec4(uInvHdr * uExposure));
+    float ridge = clamp(relief, 0.0, 1.0);
+    float cut = clamp(-relief, 0.0, 1.0);
+    float hatch = hatchA * (0.25 + 0.55 * core) + hatchB * (0.17 + 0.26 * core);
+    vec3 plate = materialLinear(vec3(20.0, 16.0, 11.0) / 255.0);
+    plate *= (1.0 + tooth * (0.19 + uLineGrain * 0.31)) * (1.0 - 0.55 * hatch);
+    vec3 leaf = mix(vec3(0.36, 0.18, 0.054), vec3(0.97, 0.69, 0.32), core);
+    return (plate + leaf * core * (0.72 - hatch * 0.26)) * (1.0 - cut * 0.63)
+           + vec3(1.0, 0.73, 0.33) * (ridge * 0.48 + bindu * 0.30);
+  }
+  if (uLineStyle == 4) {
+    float fringeSample = uPixelRatio * (0.75 + 0.55 * uLineWidth) / uRes.x;
+    vec4 shifted = texture(uAccum, clamp(uv + vec2(fringeSample, 0.0), 0.001, 0.999));
+    float fringe = clamp(dot(shifted, vec4(uInvHdr * uExposure)) - energy, 0.0, 1.25);
+    float sheen = 0.91 + 0.09 * sin(uTime * 5.2 - r * 21.0) * uLineFlow;
+    vec3 plasma = vec3(0.025, 0.78, 1.45) * (1.0 - exp(-acc.r * 2.1))
+                + vec3(1.19, 0.04, 0.71) * (1.0 - exp(-acc.g * 2.3))
+                + vec3(1.15, 0.44, 0.027) * (1.0 - exp(-(acc.b + acc.a) * 1.75));
+    float white = smoothstep(0.67, 1.83, energy);
+    return vec3(0.003, 0.001, 0.012) + plasma * sheen * 0.57 + geomLin * 0.10
+           + vec3(1.71, 1.60, 1.80) * white + vec3(0.46, 0.06, 0.74) * fringe * 0.54 + bindu * plasma;
+  }
+  if (uLineStyle == 5) {
+    float haze = exp(-1.3 * r * r) * (0.42 + 0.58 * paperNoise(px * 0.013));
+    vec3 night = vec3(0.0014, 0.0021, 0.0091) + vec3(0.014, 0.009, 0.039) * haze;
+    vec3 stars = mix(vec3(0.18, 0.32, 0.86), vec3(1.05, 0.72, 0.34), clamp(acc.r + acc.b, 0.0, 1.0));
+    float sparkle = smoothstep(0.36, 1.75, energy);
+    return night + stars * (core * 0.69 + bindu * 0.22) + geomLin * 0.38
+           + vec3(0.80, 0.91, 1.2) * sparkle;
+  }
+  float paper = paperNoise(px * 0.043) * 0.32 + tooth * (0.67 + uLineGrain * 0.4);
+  vec3 charcoal = vec3(0.018, 0.010, 0.009) * (0.92 + paper);
+  vec3 pigment = mix(vec3(0.30, 0.009, 0.011), vec3(0.98, 0.26, 0.058), core);
+  float ember = smoothstep(0.66, 1.77, crossE + acc.b * 0.34);
+  return charcoal + pigment * core * (0.86 + paper * 0.45)
+         + vec3(1.46, 0.68, 0.13) * (ember * 0.48 + bindu * 0.31);
+}
 
 float thangkaEdge(vec2 uv, vec2 px) {
   float tl = luma(texture(uThangka, uv + vec2(-px.x, -px.y)).rgb);
@@ -458,6 +753,21 @@ void main() {
   float rOrig = length(p);
   float thetaOrig = atan(p.y, p.x);
 
+  vec2 refraction = vec2(0.0);
+  vec2 backgroundUv = vUv;
+  vec2 backgroundP = p;
+  float backgroundR = rOrig;
+  float backgroundTheta = thetaOrig;
+  vec4 dye = vec4(0.0);
+  if (uFluidMode != 0) {
+    refraction = fluidVelocity(vUv) * uFluidRefract * 0.022;
+    backgroundUv = clamp(vUv + refraction, 0.0, 1.0);
+    backgroundP = (backgroundUv - 0.5) * aspect * 2.0;
+    backgroundR = length(backgroundP);
+    backgroundTheta = atan(backgroundP.y, backgroundP.x);
+    dye = fluidDye(vUv);
+  }
+
   float lensRing = 0.0;
   vec2 q = warpCoord(p, lensRing);
   vec2 sampleUv = (q / (aspect * 2.0)) + 0.5;
@@ -572,19 +882,46 @@ void main() {
   // Subtiele Bindu-kern lichtpuls
   float bindu = exp(-rOrig * rOrig * 180.0) * uBinduGlow * 1.15 + exp(-rOrig * rOrig * 24.0) * uBinduGlow * 0.22;
   vec3 lin = uBaseCol + (1.0 - uBaseCol) * geomLin + uColCross * bindu;
+  float strokeEnergy = sumE + ES;
+  vec3 metal = vec3(0.0);
+  if (uFluidMode == 2 && dye.a > 0.002) metal = goldReflection(vUv, dye.a);
+  if (uLineStyle != 0) {
+    vec2 materialPx = backgroundUv * uRes / uPixelRatio;
+    vec3 inkOpticalDepth = vec3(1.24, 1.15, 1.05) * (dye.a * 0.72 + luma(dye.rgb) * 0.52) * uFluidStrength;
+    // Op washi laten goudreflecties plaatselijk meer papierkleur door.
+    inkOpticalDepth *= 1.0 - clamp(metal * 0.56, 0.0, 0.70);
+    lin = drawMaterial(materialPx, sampleUv, backgroundR, acc, strokeEnergy, crossE, bindu, geomLin, inkOpticalDepth);
+  }
 
   // Laag 3 · Procedurele Horizons (Nakshatra 27 Maanhuizen / Tempelhorizon)
   if (uHorizonGain > 0.001 && uHorizonMode > 0.5) {
-    if (uHorizonMode < 1.5) {
-      lin += evalNakshatraHorizon(p, rOrig, thetaOrig, uTime) * uHorizonGain;
+    vec3 horizon = uHorizonMode < 1.5
+      ? evalNakshatraHorizon(backgroundP, backgroundR, backgroundTheta, uTime)
+      : evalTempelHorizon(backgroundP, backgroundR, backgroundTheta, uTime);
+    if (uLineStyle == 1) {
+      lin *= exp(-horizon * uHorizonGain * 0.45);
     } else {
-      lin += evalTempelHorizon(p, rOrig, thetaOrig, uTime) * uHorizonGain;
+      lin += horizon * uHorizonGain;
     }
+  }
+
+  if (uFluidMode != 0 && uLineStyle != 1) {
+    float behindStroke = mix(1.0, 0.25, smoothstep(0.06, 0.9, strokeEnergy));
+    vec3 atmosphere = dye.rgb / (1.0 + dye.a * 0.48) * 0.45;
+    if (uFluidMode == 2 && dye.a > 0.002) {
+      atmosphere = atmosphere * 0.36 + metal * 0.84;
+    }
+    // Verplaats alleen het diffuse licht. De instanced geometriekern behoudt sampleUv.
+    vec2 glowUv = clamp(sampleUv + refraction * 0.22 * sqrt(uLineWidth), 0.001, 0.999);
+    vec4 bentLight = texture(uAccum, glowUv) * uInvHdr * uExposure * inBounds;
+    vec3 glow = bentLight.r * uColA + bentLight.g * uColB + bentLight.b * uColS + bentLight.a * uColP;
+    float refracted = smoothstep(0.0, 0.022, length(refraction));
+    lin += (atmosphere + glow * refracted * 0.22) * uFluidStrength * behindStroke;
   }
 
   // Laag 3 · Licht-wordt-Verf (Piet's schilderij + 16-bit groeikaart)
   if (uPaintReveal > 0.001 && uPaintStrength > 0.001) {
-    vec2 pq = (vec2(vUv.x, 1.0 - vUv.y) - 0.5 + uParallax * vec2(1.0, -1.0)) * uPaintCover + 0.5;
+    vec2 pq = (vec2(backgroundUv.x, 1.0 - backgroundUv.y) - 0.5 + uParallax * vec2(1.0, -1.0)) * uPaintCover + 0.5;
     pq = clamp(pq, vec2(0.001), vec2(0.999));
     float arrival = float(texture(uMap, pq).r) / 65535.0;
     float grain = fract(sin(dot(floor(pq * vec2(textureSize(uMap, 0))), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
@@ -603,7 +940,7 @@ void main() {
 
   // Laag 3 · Tibetaanse Thangka-fusie met Sobel bladgoud-lichtaders
   if (uThangkaReveal > 0.001 && uThangkaStrength > 0.001) {
-    vec2 tq = (vec2(vUv.x, 1.0 - vUv.y) - 0.5 + uParallax * vec2(1.0, -1.0)) * uThangkaCover + 0.5;
+    vec2 tq = (vec2(backgroundUv.x, 1.0 - backgroundUv.y) - 0.5 + uParallax * vec2(1.0, -1.0)) * uThangkaCover + 0.5;
     tq = clamp(tq, vec2(0.001), vec2(0.999));
     vec3 tSrgb = texture(uThangka, tq).rgb;
     vec3 tLin = pow(max(tSrgb, 0.0), vec3(2.2));
@@ -622,8 +959,10 @@ void main() {
   }
 
   // Zacht radiaal museumvignet
-  float vig = 1.0 - smoothstep(0.74, 1.66, rOrig) * 0.40;
-  lin *= vig;
+  if (uLineStyle != 1) {
+    float vig = 1.0 - smoothstep(0.74, 1.66, backgroundR) * 0.40;
+    lin *= vig;
+  }
 
   // Fluwelen rustzone achter het logo
   if (uRestDisk > 0.001) {
@@ -632,7 +971,8 @@ void main() {
     float ry = uRestRadius * 0.92;
     float dr = length(vec2(dp.x / max(rx, 1.0), dp.y / max(ry, 1.0)));
     float rest = (1.0 - smoothstep(0.42, 1.0, dr)) * uRestDisk;
-    lin = mix(lin, uBaseCol * 0.85, rest);
+    vec3 restCol = uLineStyle == 1 ? materialLinear(vec3(239.0, 231.0, 214.0) / 255.0) : uBaseCol * 0.85;
+    lin = mix(lin, restCol, rest);
   }
 
   fragColor = vec4(max(lin, vec3(0.0)), 1.0);
@@ -711,6 +1051,7 @@ uniform float uPhosphorAmt;
 uniform float uPhosphorP7;
 uniform float uBloomAmt;
 uniform float uMasterFade;
+uniform int uLineStyle;
 out vec4 fragColor;
 
 // AgX-geïnspireerde filmische tonemapper: behoudt rijke juweelkleuren en rolt felle kernen vloeiend naar witgoud
@@ -758,7 +1099,7 @@ void main() {
     lin += (bH * 0.24 + bQ * 0.16) * uBloomAmt;
   }
 
-  lin = agxTonemap(lin) * uMasterFade;
+  lin = (uLineStyle == 1 ? lin : agxTonemap(lin)) * uMasterFade;
 
   // Exacte sRGB transfer + Interleaved Gradient Noise dithering tegen 8-bit kleurbanding
   vec3 srgb = mix(12.92 * lin, 1.055 * pow(max(lin, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
@@ -950,6 +1291,42 @@ export function maakNeuralRenderer(canvas) {
   let histTgt = [null, null], histIdx = 0, histClearPending = true;
   let bloomH1 = null, bloomH2 = null, bloomQ1 = null, bloomQ2 = null;
   let fboW = 0, fboH = 0;
+  let fluid = null;
+  let fluidUnavailable = false;
+  let fluidPacked = null;
+
+  function disableFluid(error) {
+    fluidUnavailable = true;
+    console.warn('Vloeistofsimulatie uitgeschakeld:', error);
+    destroyFluid();
+  }
+
+  function destroyFluid() {
+    try {
+      fluid?.destroy();
+    } catch (error) {
+      console.warn('Vloeistofsimulatie kon niet worden opgeruimd:', error);
+    } finally {
+      fluid = null;
+      fluidPacked = null;
+    }
+  }
+
+  function hasPackedVelocity(tex) {
+    // De simulator kan onafhankelijk van de HDR-renderer terugvallen op RGBA8.
+    const previous = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+    const probe = gl.createFramebuffer();
+    if (!probe) throw new Error('Geen framebuffer voor het fluid-textuurformaat');
+    try {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, probe);
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      return gl.getFramebufferAttachmentParameter(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
+        gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE) === gl.UNSIGNED_NORMALIZED;
+    } finally {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, previous);
+      gl.deleteFramebuffer(probe);
+    }
+  }
 
   function ensureFBOs(tw, th) {
     if (accumTgt && fboW === tw && fboH === th) return;
@@ -991,11 +1368,21 @@ export function maakNeuralRenderer(canvas) {
 
   function resetHistory() {
     histClearPending = true;
+    try {
+      fluid?.reset();
+    } catch (error) {
+      disableFluid(error);
+    }
   }
 
   const getU = (prog, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(prog, n)]));
-  const uSeg = getU(segProg, ['uRes', 'uCenter', 'uScale', 'uPad', 'uS1', 'uS2', 'uDofPx', 'uFocusZ', 'uPad2', 'uHdrScale', 'uChannel', 'uRevealR', 'uSharpMix']);
-  const uCir = getU(cirProg, ['uRes', 'uCenter', 'uScale', 'uPad', 'uS1', 'uS2', 'uDofPx', 'uFocusZ', 'uPad2', 'uHdrScale', 'uChannel', 'uRevealR', 'uSharpMix']);
+  const strokeUniforms = [
+    'uRes', 'uCenter', 'uScale', 'uPad', 'uS1', 'uS2', 'uDofPx', 'uFocusZ', 'uPad2',
+    'uHdrScale', 'uChannel', 'uRevealR', 'uSharpMix', 'uLineStyle', 'uLineGrain',
+    'uLineFlow', 'uTime', 'uPixelRatio',
+  ];
+  const uSeg = getU(segProg, strokeUniforms);
+  const uCir = getU(cirProg, strokeUniforms);
   const uScene = getU(sceneProg, [
     'uAccum', 'uPaint', 'uMap', 'uThangka', 'uRes', 'uPaintCover', 'uThangkaCover', 'uExposure', 'uInvHdr', 'uTime',
     'uSymOrder', 'uNeuralAmt', 'uNeuralSeed', 'uPaintReveal', 'uPaintStrength',
@@ -1004,16 +1391,21 @@ export function maakNeuralRenderer(canvas) {
     'uBaseCol', 'uColA', 'uColB', 'uColS', 'uColP', 'uColCross',
     'uVortexAmt', 'uInversionAmt', 'uKaleidoFold', 'uGravityLens', 'uDispersion', 'uIridescence',
     'uCymaticAmt', 'uCymaticMode', 'uCausticsAmt', 'uFieldWarp',
+    'uFluidDye', 'uFluidVel', 'uFluidMode', 'uFluidPacked', 'uFluidStrength', 'uFluidRefract',
+    'uLineStyle', 'uLineWidth', 'uLineGrain', 'uLineFlow', 'uPixelRatio',
   ]);
   const uHist = getU(histProg, ['uPrevHist', 'uScene', 'uDecay', 'uPhosphorP7']);
   const uBright = getU(brightProg, ['uScene', 'uThreshold', 'uKnee']);
   const uBlur = getU(blurProg, ['uTex', 'uDir']);
-  const uFinal = getU(finalProg, ['uScene', 'uHist', 'uBloomHalf', 'uBloomQuarter', 'uPhosphorAmt', 'uPhosphorP7', 'uBloomAmt', 'uMasterFade']);
+  const uFinal = getU(finalProg, ['uScene', 'uHist', 'uBloomHalf', 'uBloomQuarter', 'uPhosphorAmt', 'uPhosphorP7', 'uBloomAmt', 'uMasterFade', 'uLineStyle']);
 
   let dpr = 1, w = 1, h = 1;
   let qualityTier = 'helder'; // 'zuinig' | 'helder' | 'maximaal'
   let activeDof = 0.28;
   let activeFocusZ = 0.45;
+  let frameLines = DEFAULT_LINES;
+  let layerSetsFrameStyle = false;
+  let historyLineStyle = 0;
   let contextLost = false;
 
   canvas.addEventListener('webglcontextlost', ev => {
@@ -1046,7 +1438,16 @@ export function maakNeuralRenderer(canvas) {
       canvas.width = w;
       canvas.height = h;
     }
+    if (accumTgt && fboW === w && fboH === h) return;
     ensureFBOs(w, h);
+    if (!fluidUnavailable) {
+      try {
+        fluid ??= maakFluidSim(gl, { useFloat });
+        fluid?.resize(w, h);
+      } catch (error) {
+        disableFluid(error);
+      }
+    }
   }
 
   function beginAccum(opts = {}) {
@@ -1054,8 +1455,10 @@ export function maakNeuralRenderer(canvas) {
     resize();
     activeDof = opts.dof ?? 0.28;
     activeFocusZ = opts.focusZ ?? 0.45;
+    frameLines = lineSettings(opts, DEFAULT_LINES);
+    layerSetsFrameStyle = opts.lineStyle == null;
     // Ontbind alle samplers vóór accumulatie (voorkomt ooit GL_INVALID_OPERATION feedback loops)
-    for (let u = 0; u < 5; u++) {
+    for (let u = 0; u <= 6; u++) {
       gl.activeTexture(gl.TEXTURE0 + u);
       gl.bindTexture(gl.TEXTURE_2D, null);
     }
@@ -1067,15 +1470,34 @@ export function maakNeuralRenderer(canvas) {
     gl.blendFunc(gl.ONE, gl.ONE);
   }
 
-  function drawLayer(buf, channel, { scaleMul = 0.48, revealR = 2.5, sharpMix = 0.0, centerXShift = 0, centerYShift = 0, dofMul = 1.0 } = {}) {
+  function setStrokeUniforms(uniforms, lines) {
+    gl.uniform1i(uniforms.uLineStyle, lines.style);
+    gl.uniform1f(uniforms.uLineGrain, lines.grain);
+    gl.uniform1f(uniforms.uLineFlow, lines.flow);
+    gl.uniform1f(uniforms.uTime, lines.time);
+    gl.uniform1f(uniforms.uPixelRatio, dpr);
+  }
+
+  function drawLayer(buf, channel, opts = {}) {
     if (contextLost || !buf || (buf.segCount === 0 && buf.cirCount === 0)) return;
+    const {
+      scaleMul = 0.48, revealR = 2.5, sharpMix = 0.0, centerXShift = 0, centerYShift = 0, dofMul = 1.0,
+    } = opts;
+    const lines = lineSettings(opts, frameLines);
+    // Het eerste expliciete laagkarakter kan het materiaal voor het frame kiezen.
+    if (layerSetsFrameStyle && opts.lineStyle != null) {
+      frameLines.style = lines.style;
+      layerSetsFrameStyle = false;
+    }
     const cx = w * (0.5 + centerXShift);
     const cy = h * (0.5 + centerYShift);
     const scale = Math.min(w, h) * scaleMul;
-    const s1 = (0.56 - 0.11 * sharpMix) * dpr;
-    const s2 = (1.85 - 0.55 * sharpMix) * dpr;
+    const s1 = (0.56 - 0.11 * sharpMix) * dpr * lines.width;
+    const s2 = (1.85 - 0.55 * sharpMix) * dpr * lines.width;
     const dofPx = activeDof * dofMul * 7.8 * dpr;
-    const pad = Math.min(26 * dpr, (7.4 - 2.0 * sharpMix) * dpr + dofPx * 2.2);
+    const stylePad = lines.style === 4 ? 1.45 : lines.style === 1 || lines.style === 6 ? 1.15 : 1.0;
+    const pad = Math.min(26 * dpr * Math.max(1, lines.width * stylePad),
+      (7.4 - 2.0 * sharpMix) * dpr * lines.width * stylePad + dofPx * 2.2);
     const chA = channel.length >= 4 ? channel[3] : 0.0;
 
     if (buf.segCount > 0) {
@@ -1102,6 +1524,7 @@ export function maakNeuralRenderer(canvas) {
       gl.uniform4f(uSeg.uChannel, channel[0], channel[1], channel[2], chA);
       gl.uniform1f(uSeg.uRevealR, revealR);
       gl.uniform1f(uSeg.uSharpMix, sharpMix);
+      setStrokeUniforms(uSeg, lines);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, buf.segCount);
     }
 
@@ -1129,12 +1552,49 @@ export function maakNeuralRenderer(canvas) {
       gl.uniform4f(uCir.uChannel, channel[0], channel[1], channel[2], chA);
       gl.uniform1f(uCir.uRevealR, revealR);
       gl.uniform1f(uCir.uSharpMix, sharpMix);
+      setStrokeUniforms(uCir, lines);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, buf.cirCount);
     }
   }
 
   function composite(opts = {}) {
     if (contextLost || !accumTgt || !sceneTgt) return;
+    const lines = lineSettings(opts, frameLines);
+    const { fluidMode = 'uit', fluidPointer = null, qualityMode = qualityTier } = opts;
+    const fluidStrength = bounded(opts.fluidStrength, 0.78, 0, 4);
+    const dt = bounded(opts.dt, 0.016, 0, 0.25);
+    const bc = opts.baseCol || [0.00182, 0.00212, 0.00304];
+    const colA = opts.colA || [0.60, 0.28, 0.08];
+    const colB = opts.colB || [0.16, 0.44, 0.62];
+    const colS = opts.colS || [0.55, 0.46, 0.28];
+    const colP = opts.colP || colB;
+    const cx = opts.colCross || [0.95, 0.86, 0.62];
+    let dyeTex = null;
+    let velTex = null;
+    let fluidPass = 0;
+    if (fluid && fluidMode && fluidMode !== 'uit' && fluidStrength > 0.005) {
+      try {
+        fluid.step({
+          dt, time: lines.time, accumTex: accumTgt.tex, colA, colB, colS, colP,
+          presetId: fluidMode, strength: fluidStrength,
+          vorticity: opts.fluidVorticity ?? 24,
+          dissipation: opts.fluidDissipation ?? 0.985,
+          buoyancy: opts.fluidBuoyancy ?? 0.25,
+          injectVel: FLUID_PRESETS[fluidMode]?.injectVel ?? 0.45,
+          pointer: fluidPointer,
+          simScale: qualityMode === 'zuinig' ? 0.7 : 1.0,
+        });
+        dyeTex = fluid.getDyeTexture();
+        velTex = fluid.getVelocityTexture();
+        if (dyeTex && velTex) {
+          fluidPacked ??= hasPackedVelocity(velTex);
+          fluidPass = fluidMode === 'vloeibaar-goud' ? 2 : 1;
+        }
+      } catch (error) {
+        disableFluid(error);
+      }
+    }
+
     gl.disable(gl.BLEND);
     gl.bindVertexArray(emptyVAO);
 
@@ -1161,6 +1621,22 @@ export function maakNeuralRenderer(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, thangkaTex);
     gl.uniform1i(uScene.uThangka, 3);
 
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, fluidPass ? dyeTex : thangkaTex);
+    gl.uniform1i(uScene.uFluidDye, 5);
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, fluidPass ? velTex : thangkaTex);
+    gl.uniform1i(uScene.uFluidVel, 6);
+    gl.uniform1i(uScene.uFluidMode, fluidPass);
+    gl.uniform1i(uScene.uFluidPacked, fluidPass && fluidPacked ? 1 : 0);
+    gl.uniform1f(uScene.uFluidStrength, fluidPass ? fluidStrength : 0);
+    gl.uniform1f(uScene.uFluidRefract, bounded(opts.fluidRefract, 0.20, 0, 4));
+    gl.uniform1i(uScene.uLineStyle, lines.style);
+    gl.uniform1f(uScene.uLineWidth, lines.width);
+    gl.uniform1f(uScene.uLineGrain, lines.grain);
+    gl.uniform1f(uScene.uLineFlow, lines.flow);
+    gl.uniform1f(uScene.uPixelRatio, dpr);
+
     const ratio = w / Math.max(h, 1);
     const activeThangka = thangkaReady && (!opts.expectedThangkaKey || thangkaKey === opts.expectedThangkaKey);
     gl.uniform2f(uScene.uRes, w, h);
@@ -1168,7 +1644,7 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform2f(uScene.uThangkaCover, Math.min(1, ratio / thangkaAspect), Math.min(1, thangkaAspect / ratio));
     gl.uniform1f(uScene.uExposure, opts.exposure ?? 1.0);
     gl.uniform1f(uScene.uInvHdr, 1.0 / hdrScale);
-    gl.uniform1f(uScene.uTime, opts.time ?? 0);
+    gl.uniform1f(uScene.uTime, lines.time);
     gl.uniform1f(uScene.uSymOrder, opts.symOrder ?? 7);
     gl.uniform1f(uScene.uNeuralAmt, opts.neuralAmt ?? 0.85);
     gl.uniform1f(uScene.uNeuralSeed, opts.neuralSeed ?? 0.37);
@@ -1186,17 +1662,11 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uScene.uRestRadius, (opts.restRadiusCss ?? 200) * dpr);
     gl.uniform1f(uScene.uBinduGlow, opts.binduGlow ?? 0);
 
-    const bc = opts.baseCol || [0.00182, 0.00212, 0.00304];
-    const ca = opts.colA || [0.60, 0.28, 0.08];
-    const cb = opts.colB || [0.16, 0.44, 0.62];
-    const cs = opts.colS || [0.55, 0.46, 0.28];
-    const cp = opts.colP || cb;
-    const cx = opts.colCross || [0.95, 0.86, 0.62];
     gl.uniform3f(uScene.uBaseCol, bc[0], bc[1], bc[2]);
-    gl.uniform3f(uScene.uColA, ca[0], ca[1], ca[2]);
-    gl.uniform3f(uScene.uColB, cb[0], cb[1], cb[2]);
-    gl.uniform3f(uScene.uColS, cs[0], cs[1], cs[2]);
-    gl.uniform3f(uScene.uColP, cp[0], cp[1], cp[2]);
+    gl.uniform3f(uScene.uColA, colA[0], colA[1], colA[2]);
+    gl.uniform3f(uScene.uColB, colB[0], colB[1], colB[2]);
+    gl.uniform3f(uScene.uColS, colS[0], colS[1], colS[2]);
+    gl.uniform3f(uScene.uColP, colP[0], colP[1], colP[2]);
     gl.uniform3f(uScene.uColCross, cx[0], cx[1], cx[2]);
 
     gl.uniform1f(uScene.uVortexAmt, opts.vortexAmt ?? 0);
@@ -1215,11 +1685,14 @@ export function maakNeuralRenderer(canvas) {
     // -----------------------------------------------------------------
     // PASS 2: P7 Fosfor-Nalicht Historie (ping-pong op ½ resolutie, alleen als actief)
     // -----------------------------------------------------------------
-    const phosphorAmt = useFloat ? (opts.phosphorAmt ?? 0) : 0;
+    if (historyLineStyle !== lines.style) {
+      historyLineStyle = lines.style;
+      histClearPending = true;
+    }
+    const phosphorAmt = useFloat && lines.style !== 1 ? (opts.phosphorAmt ?? 0) : 0;
     const phosphorP7 = opts.phosphorP7 ? 1.0 : 0.0;
     if (phosphorAmt > 0.002) {
       if (histClearPending) clearHistoryNow();
-      const dt = Math.max(0, Math.min(opts.dt ?? 0.016, 0.25));
       if (dt > 1e-5) {
         const prev = histTgt[histIdx];
         const next = histTgt[1 - histIdx];
@@ -1246,7 +1719,8 @@ export function maakNeuralRenderer(canvas) {
     // -----------------------------------------------------------------
     // PASS 3: Multi-Scale HDR Bloom (Half + Quarter Separabele Gauss)
     // -----------------------------------------------------------------
-    const bloomAmt = (useFloat && qualityTier !== 'zuinig') ? (opts.bloomAmt ?? 0.52) : 0;
+    const bloomGain = [1.0, 0.0, 0.20, 0.36, 1.75, 0.60, 0.42][lines.style];
+    const bloomAmt = (useFloat && qualityTier !== 'zuinig') ? (opts.bloomAmt ?? 0.52) * bloomGain : 0;
     if (bloomAmt > 0.002) {
       // 3a. Soft-knee bright pass -> bloomH1
       gl.bindFramebuffer(gl.FRAMEBUFFER, bloomH1.fbo);
@@ -1255,8 +1729,8 @@ export function maakNeuralRenderer(canvas) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, sceneTgt.tex);
       gl.uniform1i(uBright.uScene, 0);
-      gl.uniform1f(uBright.uThreshold, 0.62);
-      gl.uniform1f(uBright.uKnee, 0.38);
+      gl.uniform1f(uBright.uThreshold, lines.style === 2 ? 0.85 : lines.style === 4 ? 0.48 : 0.62);
+      gl.uniform1f(uBright.uKnee, lines.style === 2 ? 0.19 : 0.38);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       // 3b. Half-res Blur H -> bloomH2, Blur V -> bloomH1
@@ -1315,17 +1789,19 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uFinal.uPhosphorP7, phosphorP7);
     gl.uniform1f(uFinal.uBloomAmt, bloomAmt);
     gl.uniform1f(uFinal.uMasterFade, opts.masterFade ?? 1.0);
+    gl.uniform1i(uFinal.uLineStyle, lines.style);
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // Ontbind na finale pas
-    for (let u = 0; u < 4; u++) {
+    for (const u of [0, 1, 2, 3, 5, 6]) {
       gl.activeTexture(gl.TEXTURE0 + u);
       gl.bindTexture(gl.TEXTURE_2D, null);
     }
   }
 
   function destroy() {
+    destroyFluid();
     destroyTarget(accumTgt);
     destroyTarget(sceneTgt);
     destroyTarget(histTgt[0]);

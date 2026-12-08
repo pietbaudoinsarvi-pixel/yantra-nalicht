@@ -69,6 +69,9 @@ pub struct CamState {
     pub relief: f64,
     pub turntable_z: bool, // true = Z-up (tempels, bloemen, Z-up goden), false = Y-up
     pub hyper_plane: u32,  // 0 = xw, 1 = yw, 2 = zw
+    pub meta_flow_mode: u32, // 0 = uit, 1 = wierook, 2 = inkt-water, 3 = plasma, 4 = nevel, 5 = vloeibaar-goud
+    pub meta_flow_amt: f64,  // 0.0..=1.0 (3D divergentievrije Beltrami + symmetrische meta-geometrie stroming)
+    pub meta_flow_time: f64,
 }
 
 impl Default for CamState {
@@ -82,6 +85,9 @@ impl Default for CamState {
             relief: 1.0,
             turntable_z: false,
             hyper_plane: 0,
+            meta_flow_mode: 0,
+            meta_flow_amt: 0.0,
+            meta_flow_time: 0.0,
         }
     }
 }
@@ -254,6 +260,59 @@ fn clip_guard_2d(
     ])
 }
 
+/// 3D Meta-Geometrie: divergentievrije Beltrami ABC-eigenstroming + N-voudige symmetrische wervel (RK2).
+/// Vervormt de 3D-ruimte zelf glad en topologie-behoudend zodat de geometrie meebeweegt als levende vloeistof.
+#[inline]
+fn apply_meta_fluid_flow(
+    x: f64,
+    y: f64,
+    z: f64,
+    mode: u32,
+    amt: f64,
+    time: f64,
+    sym_n: f64,
+    hp: f64,
+    hq: f64,
+) -> [f64; 3] {
+    if amt <= 1e-4 || mode == 0 {
+        return [x, y, z];
+    }
+    let (k_wave, omega, swirl_gain, abc_gain, buoy_gain) = match mode {
+        1 => (2.3, 0.72, 0.42, 0.48, 0.24),  // Wierook: zachte opwaartse krullen
+        2 => (2.0, 0.55, 0.78, 0.36, -0.05), // Inkt in Water: zijdezachte N-voudige symmetriewervel
+        3 => (3.4, 1.35, 0.62, 0.82, 0.08),  // Plasma: energetische Beltrami-filamenten
+        4 => (1.6, 0.44, 0.52, 0.50, 0.03),  // Nevel: brede kosmische ademhalingsgolven
+        _ => (2.8, 0.92, 0.85, 0.56, -0.08), // Vloeibaar Metaal: coherente kwikgolven langs symmetrie-assen
+    };
+    let n_sym = sym_n.clamp(3.0, 16.0);
+    let vel = |px: f64, py: f64, pz: f64| -> [f64; 3] {
+        let ph1 = time * omega;
+        let ph2 = time * omega * 0.78 + 1.1;
+        let ph3 = time * omega * 0.61 + 2.3;
+        // 1. Exact divergentievrije ABC Beltrami-stroming (div v = 0, curl v = k v)
+        let bx = (k_wave * pz + ph1).sin() + 0.82 * (k_wave * py - ph2).cos();
+        let by = (k_wave * px + ph2).sin() + 0.82 * (k_wave * pz - ph3).cos();
+        let bz = (k_wave * py + ph3).sin() + 0.82 * (k_wave * px - ph1).cos();
+        // 2. Symmetrie-behoudende 3D azimuthale & harmonische meta-wervel
+        let r2 = px * px + py * py;
+        let r = r2.sqrt();
+        let ang = py.atan2(px);
+        let omega_swirl = swirl_gain * (hp * pz * 1.4 - ph1).cos() / (1.0 + 0.65 * r2);
+        let sym_wave = 0.26 * swirl_gain * (n_sym * ang - hq * pz * 0.7 + ph2).sin() / (1.0 + 0.8 * r2);
+        let vx = abc_gain * bx - omega_swirl * py + sym_wave * (if r > 1e-4 { px / r } else { 0.0 });
+        let vy = abc_gain * by + omega_swirl * px + sym_wave * (if r > 1e-4 { py / r } else { 0.0 });
+        let vz = abc_gain * bz + buoy_gain * (1.0 + 0.45 * (n_sym * ang - ph1).cos()) / (1.0 + 0.7 * r2);
+        [vx, vy, vz]
+    };
+
+    // Ademende meta-geometrie: vloeit uit en kristalliseert periodiek weer aan
+    let breath = 0.62 + 0.38 * (time * 0.48).sin();
+    let step = amt * 0.22 * breath;
+    let v1 = vel(x, y, z);
+    let v2 = vel(x + 0.5 * step * v1[0], y + 0.5 * step * v1[1], z + 0.5 * step * v1[2]);
+    [x + step * v2[0], y + step * v2[1], z + step * v2[2]]
+}
+
 pub struct Projector3D<'a> {
     buf: &'a mut GeomBuf,
     mat: [f64; 9],
@@ -269,6 +328,12 @@ pub struct Projector3D<'a> {
     hyper_plane: u32,
     focal_dist: f64,
     guard_lim: f64,
+    meta_flow_mode: u32,
+    meta_flow_amt: f64,
+    meta_flow_time: f64,
+    sym_n: f64,
+    hp: f64,
+    hq: f64,
 }
 
 impl<'a> Projector3D<'a> {
@@ -293,6 +358,12 @@ impl<'a> Projector3D<'a> {
             hyper_plane: cam.hyper_plane,
             focal_dist: opts.focal_dist,
             guard_lim: opts.guard_lim,
+            meta_flow_mode: cam.meta_flow_mode,
+            meta_flow_amt: clamp(cam.meta_flow_amt, 0.0, 1.0),
+            meta_flow_time: cam.meta_flow_time,
+            sym_n: if math.sym_override >= 3 { math.sym_override as f64 } else { 6.0 },
+            hp: math.harmonic_p.max(1) as f64,
+            hq: math.harmonic_q.max(1) as f64,
         }
     }
 
@@ -301,6 +372,17 @@ impl<'a> Projector3D<'a> {
         let mut x = wx * self.scale;
         let mut y = wy * self.scale;
         let mut z = wz * self.scale * self.relief + self.z_offset;
+
+        if self.meta_flow_amt > 1e-4 && self.meta_flow_mode > 0 {
+            let f = apply_meta_fluid_flow(
+                x, y, z,
+                self.meta_flow_mode, self.meta_flow_amt, self.meta_flow_time,
+                self.sym_n, self.hp, self.hq,
+            );
+            x = f[0];
+            y = f[1];
+            z = f[2];
+        }
 
         if self.torsion.abs() > 1e-5 {
             let r = x.hypot(y);

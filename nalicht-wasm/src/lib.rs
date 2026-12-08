@@ -88,7 +88,19 @@ pub extern "C" fn wasm_set_camera(
             relief,
             turntable_z: turntable_z != 0,
             hyper_plane,
+            meta_flow_mode: eng.cam.meta_flow_mode,
+            meta_flow_amt: eng.cam.meta_flow_amt,
+            meta_flow_time: eng.cam.meta_flow_time,
         };
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_set_meta_flow(mode: u32, amt: f64, time: f64) {
+    with_engine(|eng| {
+        eng.cam.meta_flow_mode = mode;
+        eng.cam.meta_flow_amt = amt;
+        eng.cam.meta_flow_time = time;
     });
 }
 

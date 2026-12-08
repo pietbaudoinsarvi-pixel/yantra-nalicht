@@ -107,6 +107,9 @@ export const SEFIRA_IDS = {
   keter: 0, chokhmah: 1, binah: 2, daat: 3, chesed: 4, gevurah: 5,
   tiferet: 6, netzach: 7, hod: 8, yesod: 9, malkuth: 10,
 };
+export const META_FLOW_IDS = {
+  uit: 0, wierook: 1, 'inkt-water': 2, plasma: 3, nevel: 4, 'vloeibaar-goud': 5,
+};
 
 export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
   let instance;
@@ -225,6 +228,9 @@ export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
         m.goldenAngle ?? 137.507764,
         m.primeClock ?? 1.0,
       );
+    },
+    setMetaFlow(modeId, amt, time) {
+      ex.wasm_set_meta_flow(META_FLOW_IDS[modeId] ?? 0, amt || 0, time || 0);
     },
     clearSlot(slot) { ex.wasm_clear_slot(slot); },
     copySlot(src, dst) { ex.wasm_copy_slot(src, dst); },

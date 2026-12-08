@@ -10,6 +10,7 @@ import { CATEGORIEEN, VERSIES, PALETTEN, KOSMOS_PAREN, kiesKosmosPaar, vindVersi
 import { SEFIROT, BLIKSEM_VOLGORDE, vindSefira, bouwSefiraBoom } from './sefirot-data.js';
 import { bouwITjingQ6, bouwSriYantra, bouwGirihKoepel, bouwIndrasNet } from './legendarisch.js';
 import { maakNeuralRenderer } from './neural-renderer.js';
+import { FLUID_PRESETS } from './fluid-sim.js';
 import { startAmbientBridge } from './ambient-bridge.js';
 import {
   MATH_DEFAULTS, CAM_DEFAULTS, CAM_PRESETS,
@@ -90,6 +91,20 @@ const FX_DEFAULTS = {
   echoSchaal: 0.618,
   gloed: 0.58,
   kwaliteit: 'helder',
+};
+
+const STYLE_DEFAULTS = {
+  lineStyle: 'nalicht',
+  lineWidth: 1.0,
+  lineGrain: 0.0,
+  lineFlow: 0.0,
+  fluidMode: 'uit',
+  fluidStrength: 0.78,
+  fluidVorticity: 26,
+  fluidDissipation: 0.985,
+  fluidBuoyancy: 0.25,
+  fluidRefract: 0.18,
+  metaFlow: 0.0,
 };
 
 const MIXER_DEFAULTS = {
@@ -176,7 +191,9 @@ let holo = leesHoloInstellingen();
 let cam = { ...CAM_DEFAULTS };
 let math = { ...MATH_DEFAULTS };
 let fx = { ...FX_DEFAULTS };
+let style = { ...STYLE_DEFAULTS };
 let mixer = { ...MIXER_DEFAULTS };
+const fluidPointer = { x: 0.5, y: 0.5, dx: 0, dy: 0, active: false };
 let actieveVersie = resolveStartVersie(gekozenPref);
 let actieveCat = actieveVersie.cat || 'bron';
 let renderedCat = '';
@@ -798,9 +815,10 @@ function tekenFrame(t, dt = 0.016) {
   const extraTorsionRad = (fx.torsie * Math.PI / 180) + motion.extraTorsion;
   const hyperAngle = (cam.hyperW > 0.001 ? t * cam.hyperW * 0.72 : 0) + motion.extraHyperW;
 
-  // Upload camera & wiskundige basiseenheden naar Rust WASM
+  // Upload camera, wiskundige basiseenheden & 3D Meta-Geometrie stroming naar Rust WASM
   wasm.setCamera(activeCam);
   wasm.setMath(math);
+  wasm.setMetaFlow(style.fluidMode, style.metaFlow, simT);
 
   // Live Sefira + Palet + Veld-Resonantie
   const activeSefira = (eff.kern !== 'uit' && eff.kern !== 'bindu') ? actieveSefiraOpTijd(eff.kern, t) : null;
@@ -1078,7 +1096,15 @@ function tekenFrame(t, dt = 0.016) {
   // =========================================================================
   if (renderer) {
     renderer.setQuality(fx.kwaliteit);
-    renderer.beginAccum({ dof: cam.dof, focusZ: cam.focusZ });
+    renderer.beginAccum({
+      dof: cam.dof,
+      focusZ: cam.focusZ,
+      lineStyle: style.lineStyle,
+      lineWidth: style.lineWidth,
+      lineGrain: style.lineGrain,
+      lineFlow: style.lineFlow,
+      time: t * holo.tempo,
+    });
 
     // Laag 2 · Periferie op eigen 4e kanaal A ([0, 0, 0, 1])
     renderer.drawLayer(wasm.view(SLOT_PERIF), [0, 0, 0, 1], {
@@ -1163,7 +1189,24 @@ function tekenFrame(t, dt = 0.016) {
       cymaticMode: fx.toon,
       causticsAmt: fx.caustics,
       fieldWarp: motion.fieldWarp,
+      // Lijnkarakter & WebGL2 Fluid Dynamics (Navier-Stokes)
+      lineStyle: style.lineStyle,
+      lineWidth: style.lineWidth,
+      lineGrain: style.lineGrain,
+      lineFlow: style.lineFlow,
+      fluidMode: style.fluidMode,
+      fluidStrength: style.fluidStrength,
+      fluidVorticity: style.fluidVorticity,
+      fluidDissipation: style.fluidDissipation,
+      fluidBuoyancy: style.fluidBuoyancy,
+      fluidRefract: style.fluidRefract,
+      fluidPointer: fluidPointer.active ? { ...fluidPointer } : null,
     });
+    fluidPointer.dx *= 0.65;
+    fluidPointer.dy *= 0.65;
+    if (Math.hypot(fluidPointer.dx, fluidPointer.dy) < 0.0005 && !dragActive) {
+      fluidPointer.active = false;
+    }
   }
 
   renderLogo(t, duur);
@@ -1231,6 +1274,22 @@ const slHyperW = document.getElementById('sl-hyperw'), valHyperW = document.getE
 const selHplane = document.getElementById('sel-hplane');
 const chkDimFlow = document.getElementById('chk-dimflow');
 const slParallax = document.getElementById('sl-parallax'), valParallax = document.getElementById('val-parallax');
+
+// Lijnkarakter & Fluid Dynamics DOM (Hoofdmenu + Sri Yantra Settings)
+const homeLineChips = document.querySelectorAll('#home-line-chips .style-chip');
+const homeFluidChips = document.querySelectorAll('#home-fluid-chips .fluid-chip');
+const selLineStyle = document.getElementById('sel-line-style');
+const slLineWidth = document.getElementById('sl-line-width'), valLineWidth = document.getElementById('val-line-width');
+const slLineGrain = document.getElementById('sl-line-grain'), valLineGrain = document.getElementById('val-line-grain');
+const slLineFlow = document.getElementById('sl-line-flow'), valLineFlow = document.getElementById('val-line-flow');
+const selFluidMode = document.getElementById('sel-fluid-mode');
+const slFluidStr = document.getElementById('sl-fluid-str'), valFluidStr = document.getElementById('val-fluid-str');
+const slFluidVort = document.getElementById('sl-fluid-vort'), valFluidVort = document.getElementById('val-fluid-vort');
+const slFluidDiss = document.getElementById('sl-fluid-diss'), valFluidDiss = document.getElementById('val-fluid-diss');
+const slFluidBuoy = document.getElementById('sl-fluid-buoy'), valFluidBuoy = document.getElementById('val-fluid-buoy');
+const slFluidRefr = document.getElementById('sl-fluid-refr'), valFluidRefr = document.getElementById('val-fluid-refr');
+const slMetaFlow = document.getElementById('sl-meta-flow'), valMetaFlow = document.getElementById('val-meta-flow');
+const btnFluidClear = document.getElementById('btn-fluid-clear');
 
 // Smidse DOM
 const fxRecipeChips = document.getElementById('fx-recipe-chips');
@@ -1655,6 +1714,60 @@ function initStudioUI() {
   bindFxSlider(slFxEchos, 'echos');
   bindFxSlider(slFxEschaal, 'echoSchaal');
   bindFxSlider(slFxGloed, 'gloed');
+  function applyLineStylePreset(styleId) {
+    style.lineStyle = styleId || 'nalicht';
+    document.body.classList.toggle('light-paper', style.lineStyle === 'sumi-inkt');
+    // Geef elke tekenstijl een passend startkarakter (gebruiker kan daarna altijd vrij bijschuiven)
+    if (style.lineStyle === 'nalicht') { style.lineWidth = 1.0; style.lineGrain = 0.0; }
+    else if (style.lineStyle === 'sumi-inkt') { style.lineWidth = 1.35; style.lineGrain = 0.42; }
+    else if (style.lineStyle === 'blauwdruk') { style.lineWidth = 0.92; style.lineGrain = 0.08; }
+    else if (style.lineStyle === 'goudgravure') { style.lineWidth = 1.15; style.lineGrain = 0.36; }
+    else if (style.lineStyle === 'neon-laser') { style.lineWidth = 1.10; style.lineGrain = 0.0; }
+    else if (style.lineStyle === 'sterrenstof') { style.lineWidth = 1.25; style.lineGrain = 0.55; }
+    else if (style.lineStyle === 'kalligrafie') { style.lineWidth = 1.55; style.lineGrain = 0.48; }
+    updateFxUI();
+    requestRender();
+  }
+
+  function applyFluidPreset(modeId) {
+    style.fluidMode = modeId || 'uit';
+    const pre = FLUID_PRESETS[style.fluidMode] || FLUID_PRESETS.uit;
+    if (pre.enabled) {
+      style.fluidStrength = pre.strength;
+      style.fluidVorticity = pre.vorticity;
+      style.fluidDissipation = pre.dissipation;
+      style.fluidBuoyancy = pre.buoyancy;
+      style.fluidRefract = pre.refract;
+      style.metaFlow = 0.36;
+    } else {
+      style.metaFlow = 0.0;
+    }
+    renderer?.resetHistory();
+    updateFxUI();
+    ensureLoopRunning();
+    requestRender();
+  }
+
+  homeLineChips.forEach(btn => {
+    btn.onclick = () => applyLineStylePreset(btn.dataset.lineStyle);
+  });
+  homeFluidChips.forEach(btn => {
+    btn.onclick = () => applyFluidPreset(btn.dataset.fluidMode);
+  });
+  if (selLineStyle) selLineStyle.onchange = () => applyLineStylePreset(selLineStyle.value);
+  if (slLineWidth) slLineWidth.oninput = () => { style.lineWidth = parseFloat(slLineWidth.value); updateFxUI(); requestRender(); };
+  if (slLineGrain) slLineGrain.oninput = () => { style.lineGrain = parseFloat(slLineGrain.value); updateFxUI(); requestRender(); };
+  if (slLineFlow) slLineFlow.oninput = () => { style.lineFlow = parseFloat(slLineFlow.value); updateFxUI(); requestRender(); };
+
+  if (selFluidMode) selFluidMode.onchange = () => applyFluidPreset(selFluidMode.value);
+  if (slFluidStr) slFluidStr.oninput = () => { style.fluidStrength = parseFloat(slFluidStr.value); updateFxUI(); requestRender(); };
+  if (slFluidVort) slFluidVort.oninput = () => { style.fluidVorticity = parseFloat(slFluidVort.value); updateFxUI(); requestRender(); };
+  if (slFluidDiss) slFluidDiss.oninput = () => { style.fluidDissipation = parseFloat(slFluidDiss.value); updateFxUI(); requestRender(); };
+  if (slFluidBuoy) slFluidBuoy.oninput = () => { style.fluidBuoyancy = parseFloat(slFluidBuoy.value); updateFxUI(); requestRender(); };
+  if (slFluidRefr) slFluidRefr.oninput = () => { style.fluidRefract = parseFloat(slFluidRefr.value); updateFxUI(); requestRender(); };
+  if (slMetaFlow) slMetaFlow.oninput = () => { style.metaFlow = parseFloat(slMetaFlow.value); updateFxUI(); requestRender(); };
+  if (btnFluidClear) btnFluidClear.onclick = () => { renderer?.resetHistory(); requestRender(); };
+
   selQuality.onchange = () => { fx.kwaliteit = selQuality.value; renderer?.setQuality(fx.kwaliteit); requestRender(); };
 
   document.getElementById('btn-fx-zero').onclick = () => {
@@ -1707,6 +1820,8 @@ function initStudioUI() {
     math = { ...MATH_DEFAULTS };
     mixer = { ...MIXER_DEFAULTS };
     fx = { ...FX_DEFAULTS, kwaliteit: fx.kwaliteit };
+    style = { ...STYLE_DEFAULTS };
+    document.body.classList.remove('light-paper');
     layerMute.kern = layerMute.hoofd = layerMute.perif = layerMute.horizon = false;
     layerSolo = null;
     customA = null; customB = null; customNeural = null;
@@ -1815,6 +1930,14 @@ function initStudioUI() {
   });
 
   stage.addEventListener('pointermove', ev => {
+    const ux = clamp(ev.clientX / Math.max(window.innerWidth, 1), 0, 1);
+    const uy = clamp(1 - ev.clientY / Math.max(window.innerHeight, 1), 0, 1);
+    fluidPointer.dx = clamp((ux - fluidPointer.x) * 28, -2.5, 2.5);
+    fluidPointer.dy = clamp((uy - fluidPointer.y) * 28, -2.5, 2.5);
+    fluidPointer.x = ux;
+    fluidPointer.y = uy;
+    fluidPointer.active = Math.hypot(fluidPointer.dx, fluidPointer.dy) > 0.002 || dragActive;
+
     if (!activePointers.has(ev.pointerId)) {
       pointerTargetX = clamp((ev.clientX / Math.max(window.innerWidth, 1) - 0.5) * 2, -1, 1);
       pointerTargetY = clamp((ev.clientY / Math.max(window.innerHeight, 1) - 0.5) * 2, -1, 1);
@@ -1937,6 +2060,14 @@ function initStudioUI() {
       updateFxUI();
       tekenFrame(elapsed, 0.016);
     },
+    setStyle: (s) => {
+      if (s.lineStyle !== undefined) applyLineStylePreset(s.lineStyle);
+      if (s.fluidMode !== undefined) applyFluidPreset(s.fluidMode);
+      Object.assign(style, s);
+      document.body.classList.toggle('light-paper', style.lineStyle === 'sumi-inkt');
+      updateFxUI();
+      tekenFrame(elapsed, 0.016);
+    },
     sampleFrame: () => {
       tekenFrame(elapsed, 0.016);
       const tmp = document.createElement('canvas');
@@ -2028,9 +2159,33 @@ function updateFxUI() {
   slFxGloed.value = String(fx.gloed); valFxGloed.textContent = Math.round(fx.gloed * 100) + '%';
   selQuality.value = fx.kwaliteit;
 
+  // Lijnkarakter & Fluid Dynamics UI synchroniseren (Hoofdmenu + Sri Yantra Settings)
+  homeLineChips.forEach(btn => {
+    const on = btn.dataset.lineStyle === style.lineStyle;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+  homeFluidChips.forEach(btn => {
+    const on = btn.dataset.fluidMode === style.fluidMode;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+  if (selLineStyle) selLineStyle.value = style.lineStyle;
+  if (slLineWidth) { slLineWidth.value = String(style.lineWidth); valLineWidth.textContent = style.lineWidth.toFixed(2) + '×'; }
+  if (slLineGrain) { slLineGrain.value = String(style.lineGrain); valLineGrain.textContent = Math.round(style.lineGrain * 100) + '%'; }
+  if (slLineFlow) { slLineFlow.value = String(style.lineFlow); valLineFlow.textContent = Math.round(style.lineFlow * 100) + '%'; }
+  if (selFluidMode) selFluidMode.value = style.fluidMode;
+  if (slFluidStr) { slFluidStr.value = String(style.fluidStrength); valFluidStr.textContent = Math.round(style.fluidStrength * 100) + '%'; }
+  if (slFluidVort) { slFluidVort.value = String(style.fluidVorticity); valFluidVort.textContent = String(Math.round(style.fluidVorticity)); }
+  if (slFluidDiss) { slFluidDiss.value = String(style.fluidDissipation); valFluidDiss.textContent = (style.fluidDissipation * 100).toFixed(1) + '%'; }
+  if (slFluidBuoy) { slFluidBuoy.value = String(style.fluidBuoyancy); valFluidBuoy.textContent = (style.fluidBuoyancy >= 0 ? '+' : '') + style.fluidBuoyancy.toFixed(2); }
+  if (slFluidRefr) { slFluidRefr.value = String(style.fluidRefract); valFluidRefr.textContent = Math.round(style.fluidRefract * 100) + '%'; }
+  if (slMetaFlow) { slMetaFlow.value = String(style.metaFlow); valMetaFlow.textContent = Math.round(style.metaFlow * 100) + '%'; }
+
   const fxActive = fx.nalicht > 0 || fx.zwaarte > 0 || fx.dispersie > 0 || fx.iridescentie > 0 ||
                    fx.caustics > 0 || fx.klank > 0 || fx.inversie > 0 || fx.caleidoscoop >= 2 ||
-                   fx.torsie > 0 || fx.vortex > 0 || fx.echos > 0;
+                   fx.torsie > 0 || fx.vortex > 0 || fx.echos > 0 ||
+                   style.lineStyle !== 'nalicht' || style.fluidMode !== 'uit';
   document.querySelector('[data-tab="smidse"]')?.classList.toggle('modified', fxActive);
 }
 
