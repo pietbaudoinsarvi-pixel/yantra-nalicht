@@ -760,7 +760,7 @@ void main() {
   float backgroundTheta = thetaOrig;
   vec4 dye = vec4(0.0);
   if (uFluidMode != 0) {
-    refraction = fluidVelocity(vUv) * uFluidRefract * 0.022;
+    refraction = clamp(fluidVelocity(vUv) * uFluidRefract * 0.045, vec2(-0.14), vec2(0.14));
     backgroundUv = clamp(vUv + refraction, 0.0, 1.0);
     backgroundP = (backgroundUv - 0.5) * aspect * 2.0;
     backgroundR = length(backgroundP);
@@ -768,8 +768,10 @@ void main() {
     dye = fluidDye(vUv);
   }
 
+  // Laat het live WebGL2 Navier-Stokes snelheidsveld ALLES beïnvloeden: alle 4 geometrielagen,
+  // SIREN, Chladni, caustics, prisma, horizon én achtergrond bewegen samen in de vloeistof!
   float lensRing = 0.0;
-  vec2 q = warpCoord(p, lensRing);
+  vec2 q = warpCoord(backgroundP, lensRing);
   vec2 sampleUv = (q / (aspect * 2.0)) + 0.5;
   float inBounds = step(0.0, sampleUv.x) * step(sampleUv.x, 1.0) * step(0.0, sampleUv.y) * step(sampleUv.y, 1.0);
 
@@ -986,11 +988,20 @@ precision highp float;
 in vec2 vUv;
 uniform sampler2D uPrevHist;
 uniform sampler2D uScene;
+uniform sampler2D uFluidVel;
+uniform bool uFluidPacked;
+uniform float uFluidAdvect;
 uniform float uDecay;
 uniform float uPhosphorP7;
 out vec4 fragColor;
 void main() {
-  vec3 prev = texture(uPrevHist, vUv).rgb * uDecay;
+  vec2 histUv = vUv;
+  if (uFluidAdvect > 0.0001) {
+    vec4 enc = texture(uFluidVel, vUv);
+    vec2 vel = uFluidPacked ? ((enc.rg * 256.0 + enc.ba) * 255.0 - 32768.0) * (8.0 / 32512.0) : enc.xy;
+    histUv = clamp(vUv - vel * uFluidAdvect, 0.001, 0.999);
+  }
+  vec3 prev = texture(uPrevHist, histUv).rgb * uDecay;
   // P7 dual-decay fosfor: koel-blauw verdwijnt sneller dan warm geelgroen nalicht
   if (uPhosphorP7 > 0.5) {
     prev *= vec3(0.985, 1.0, 0.84);
@@ -1394,7 +1405,7 @@ export function maakNeuralRenderer(canvas) {
     'uFluidDye', 'uFluidVel', 'uFluidMode', 'uFluidPacked', 'uFluidStrength', 'uFluidRefract',
     'uLineStyle', 'uLineWidth', 'uLineGrain', 'uLineFlow', 'uPixelRatio',
   ]);
-  const uHist = getU(histProg, ['uPrevHist', 'uScene', 'uDecay', 'uPhosphorP7']);
+  const uHist = getU(histProg, ['uPrevHist', 'uScene', 'uFluidVel', 'uFluidPacked', 'uFluidAdvect', 'uDecay', 'uPhosphorP7']);
   const uBright = getU(brightProg, ['uScene', 'uThreshold', 'uKnee']);
   const uBlur = getU(blurProg, ['uTex', 'uDir']);
   const uFinal = getU(finalProg, ['uScene', 'uHist', 'uBloomHalf', 'uBloomQuarter', 'uPhosphorAmt', 'uPhosphorP7', 'uBloomAmt', 'uMasterFade', 'uLineStyle']);
@@ -1707,6 +1718,11 @@ export function maakNeuralRenderer(canvas) {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, sceneTgt.tex);
         gl.uniform1i(uHist.uScene, 1);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, fluidPass ? velTex : thangkaTex);
+        gl.uniform1i(uHist.uFluidVel, 2);
+        gl.uniform1i(uHist.uFluidPacked, fluidPass && fluidPacked ? 1 : 0);
+        gl.uniform1f(uHist.uFluidAdvect, fluidPass ? bounded(dt * 0.14 * (0.25 + fluidStrength), 0, 0, 0.04) : 0.0);
         gl.uniform1f(uHist.uDecay, decay);
         gl.uniform1f(uHist.uPhosphorP7, phosphorP7);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
