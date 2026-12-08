@@ -838,6 +838,7 @@ input[type="range"]::-moz-range-thumb {
 .sp-cam-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .sp-cam-row .sp-act { border-radius: 99px; }
 .sp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.sp-grid2 > label { min-width: 0; }
 .sp-act {
   flex: 1;
   background: rgba(245, 214, 143, .09);
@@ -927,7 +928,8 @@ input[type="range"]::-moz-range-thumb {
 .hss-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 
 .style-chip,
-.fluid-chip {
+.fluid-chip,
+.metal-chip {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -945,11 +947,14 @@ input[type="range"]::-moz-range-thumb {
   transition: border-color .18s, color .18s, background .18s, box-shadow .2s;
 }
 .style-chip:hover,
-.fluid-chip:hover { color: #fff; border-color: rgba(245, 214, 143, .38); }
+.fluid-chip:hover,
+.metal-chip:hover { color: #fff; border-color: rgba(245, 214, 143, .38); }
 .style-chip:focus-visible,
-.fluid-chip:focus-visible { outline: 2px solid rgba(245, 214, 143, .7); outline-offset: 2px; }
+.fluid-chip:focus-visible,
+.metal-chip:focus-visible { outline: 2px solid rgba(245, 214, 143, .7); outline-offset: 2px; }
 .style-chip.active,
-.fluid-chip.active {
+.fluid-chip.active,
+.metal-chip.active {
   color: #fff;
   background: color-mix(in srgb, var(--chip-a, #f5d68f) 15%, transparent);
   border-color: color-mix(in srgb, var(--chip-a, #f5d68f) 80%, transparent);
@@ -978,6 +983,26 @@ input[type="range"]::-moz-range-thumb {
 [data-fluid-mode="nevel"]          { --chip-a: #b9a8ff; --chip-b: #3ad0c8; }
 [data-fluid-mode="vloeibaar-goud"] { --chip-a: #ffd77a; --chip-b: #8a8f99; }
 .fluid-chip[data-fluid-mode="uit"] .sc-dot { background: transparent; box-shadow: inset 0 0 0 1.5px #6f6a62; }
+
+/* Metaal-stippen: tweekleurig met een spiegelende hooglicht-vlek, zodat ze glanzen als gepolijst metaal */
+[data-metal-mode="uit"]      { --chip-a: #6f6a62; --chip-b: #2a2824; }
+[data-metal-mode="smederij"] { --chip-a: #d9a85a; --chip-b: #2b2f36; }
+[data-metal-mode="bismut"]   { --chip-a: #ff6fd8; --chip-b: #34e0c4; }
+[data-metal-mode="chroom"]   { --chip-a: #eef2f6; --chip-b: #2a2d33; }
+[data-metal-mode="damast"]   { --chip-a: #c8743f; --chip-b: #5b5e66; }
+[data-metal-mode="titanium"] { --chip-a: #3a4fd6; --chip-b: #c99a3a; }
+.metal-chip .sc-dot {
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .92) 0 9%, rgba(255, 255, 255, .28) 22%, transparent 44%),
+    linear-gradient(135deg, var(--chip-a) 0%, color-mix(in srgb, var(--chip-a) 55%, var(--chip-b)) 48%, var(--chip-b) 100%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), inset 0 -1px 1.5px rgba(0, 0, 0, .45), 0 0 6px color-mix(in srgb, var(--chip-a) 40%, transparent);
+}
+.metal-chip[data-metal-mode="bismut"] .sc-dot {
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .9) 0 9%, rgba(255, 255, 255, .25) 22%, transparent 44%),
+    conic-gradient(from 200deg, #ff6fd8, #ffd25e, #5cf2a0, #34e0c4, #5b7bff, #b46bff, #ff6fd8);
+}
+.metal-chip[data-metal-mode="uit"] .sc-dot { background: transparent; box-shadow: inset 0 0 0 1.5px #6f6a62; }
 
 /* Smidse: kleine wis-knop naast de vloeistofsectie */
 #btn-fluid-clear { flex: 1; }
@@ -1038,7 +1063,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
   #cat-chips::-webkit-scrollbar { display: none; }
   .cat-chip { height: 38px; padding: 0 15px; font-size: 12px; scroll-snap-align: start; }
   #cat-subtitle { font-size: 11px; }
-  /* Stijl- & vloeistofkaart: twee horizontaal scrollende rijen, ca. 110px hoog */
+  /* Stijl-, vloeistof- & metaalkaart: drie horizontaal scrollende rijen, ca. 160px hoog */
   .hm-studio-strip { margin: 4px -16px 0; padding: 9px 0 8px; gap: 7px; border-radius: 0; border-left: none; border-right: none; }
   .hss-row { grid-template-columns: 1fr; gap: 5px; }
   .hss-row + .hss-row { padding-top: 7px; }
@@ -1053,7 +1078,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
     scroll-snap-type: x proximity;
   }
   .hss-chips::-webkit-scrollbar { display: none; }
-  .style-chip, .fluid-chip { height: 32px; scroll-snap-align: start; }
+  .style-chip, .fluid-chip, .metal-chip { height: 32px; scroll-snap-align: start; }
   #version-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .v-group { margin-top: 14px; font-size: 10px; }
   .v-btn { min-height: 92px; padding: 12px 12px 11px; gap: 6px; border-radius: 12px; }
@@ -1198,7 +1223,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
           </svg>
           <div>
             <h2 id="hm-title">Yantra Nalicht</h2>
-            <p class="hm-sub">52 driedimensionale vormen in Rust WebAssembly · Kies een vorm om te verkennen</p>
+            <p class="hm-sub">58 driedimensionale vormen in Rust WebAssembly · Kies een vorm om te verkennen</p>
           </div>
         </div>
         <div class="hm-actions">
@@ -1216,7 +1241,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
       </div>
     </div>
 
-    <section class="hm-studio-strip" aria-label="Tekenstijl en vloeistof voor alle vormen">
+    <section class="hm-studio-strip" aria-label="Tekenstijl, vloeistof en metaal voor alle vormen">
       <div class="hss-row">
         <div class="hss-label"><strong>Lijnkarakter</strong><span>Verandert de hele tekenstijl</span></div>
         <div id="home-line-chips" class="hss-chips" role="group" aria-label="Lijnkarakter">
@@ -1238,6 +1263,17 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
           <button class="fluid-chip" type="button" data-fluid-mode="plasma" aria-pressed="false" title="Gloeiend plasma met wervels"><i class="sc-dot" aria-hidden="true"></i>Plasma</button>
           <button class="fluid-chip" type="button" data-fluid-mode="nevel" aria-pressed="false" title="Zachte kosmische nevel"><i class="sc-dot" aria-hidden="true"></i>Nevel</button>
           <button class="fluid-chip" type="button" data-fluid-mode="vloeibaar-goud" aria-pressed="false" title="Vloeibaar metaal met lichtbreking"><i class="sc-dot" aria-hidden="true"></i>Vloeibaar Metaal</button>
+        </div>
+      </div>
+      <div class="hss-row">
+        <div class="hss-label"><strong>Metaal-achtergrond</strong><span>Reflecterend metaal gekoppeld aan de geometrie</span></div>
+        <div id="home-metal-chips" class="hss-chips" role="group" aria-label="Metaal-achtergrond">
+          <button class="metal-chip active" type="button" data-metal-mode="uit" aria-pressed="true" title="Geen metalen achtergrond"><i class="sc-dot" aria-hidden="true"></i>Uit</button>
+          <button class="metal-chip" type="button" data-metal-mode="smederij" aria-pressed="false" title="Donker staal met warm bronsgoud"><i class="sc-dot" aria-hidden="true"></i>Smeedijzer</button>
+          <button class="metal-chip" type="button" data-metal-mode="bismut" aria-pressed="false" title="Iriserend regenboog-oxide"><i class="sc-dot" aria-hidden="true"></i>Bismut Spectrum</button>
+          <button class="metal-chip" type="button" data-metal-mode="chroom" aria-pressed="false" title="Spiegelzilver op diep grafiet"><i class="sc-dot" aria-hidden="true"></i>Vloeibaar Chroom</button>
+          <button class="metal-chip" type="button" data-metal-mode="damast" aria-pressed="false" title="Gevouwen staal met warm koper"><i class="sc-dot" aria-hidden="true"></i>Damast Brons</button>
+          <button class="metal-chip" type="button" data-metal-mode="titanium" aria-pressed="false" title="Diep kobalt met paars en goud"><i class="sc-dot" aria-hidden="true"></i>Anodisch Titanium</button>
         </div>
       </div>
     </section>
@@ -1680,6 +1716,71 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
         </div>
         <div class="sp-row">
           <button class="sp-act" id="btn-fluid-clear" type="button" title="Wis de vloeistofsimulatie direct">Maak vloeistof leeg</button>
+        </div>
+      </div>
+
+      <div class="sp-sec">
+        <div class="sp-title">Metallic Achtergrond · PBR &amp; Spectrum</div>
+        <div class="sp-grid2">
+          <label>Metaal-preset
+            <select id="sel-metal-mode">
+              <option value="uit" selected>Uit</option>
+              <option value="smederij">Smeedijzer</option>
+              <option value="bismut">Bismut Spectrum</option>
+              <option value="chroom">Vloeibaar Chroom</option>
+              <option value="damast">Damast Brons</option>
+              <option value="titanium">Anodisch Titanium</option>
+            </select>
+          </label>
+          <label>Textuur
+            <select id="sel-metal-tex">
+              <option value="geborsteld" selected>Geborsteld staal</option>
+              <option value="gehamerd">Gehamerd brons</option>
+              <option value="damast">Damascus aderen</option>
+              <option value="kwik">Vloeibaar kwik</option>
+              <option value="oxide">Bismut-oxide kristal</option>
+            </select>
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Metaalsterkte</span><span id="val-metal-amt">0%</span></span>
+            <input id="sl-metal-amt" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Ruwheid</span><span id="val-metal-rough">28%</span></span>
+            <input id="sl-metal-rough" type="range" min="0.06" max="0.95" step="0.01" value="0.28">
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Donker / Licht</span><span id="val-metal-contrast">1.25×</span></span>
+            <input id="sl-metal-contrast" type="range" min="0.2" max="2.4" step="0.05" value="1.25">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Geometrie-relatie</span><span id="val-metal-geom">85%</span></span>
+            <input id="sl-metal-geom" type="range" min="0" max="1" step="0.02" value="0.85">
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Spectrum-breedte</span><span id="val-metal-span">75%</span></span>
+            <input id="sl-metal-span" type="range" min="0" max="1" step="0.02" value="0.75">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Spectrum-tempo</span><span id="val-metal-speed">0.55×</span></span>
+            <input id="sl-metal-speed" type="range" min="0" max="2" step="0.05" value="0.55">
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Textuurschaal</span><span id="val-metal-scale">1.00×</span></span>
+            <input id="sl-metal-scale" type="range" min="0.4" max="3.0" step="0.05" value="1.0">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Kleur &amp; Lichthoek</span><span id="val-metal-phase">0°</span></span>
+            <input id="sl-metal-phase" type="range" min="0" max="360" step="1" value="0">
+          </label>
         </div>
       </div>
 

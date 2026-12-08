@@ -11,6 +11,12 @@ const LINE_STYLES = new Map([
   ['neon-laser', 4], ['sterrenstof', 5], ['kalligrafie', 6],
 ]);
 const DEFAULT_LINES = { style: 0, width: 1, grain: 0, flow: 0, time: 0 };
+const METAL_MODES = new Map([
+  ['uit', 0], ['smederij', 1], ['bismut', 2], ['chroom', 3], ['damast', 4], ['titanium', 5],
+]);
+const METAL_TEXTURES = new Map([
+  ['geborsteld', 0], ['gehamerd', 1], ['damast', 2], ['kwik', 3], ['oxide', 4],
+]);
 
 function bounded(value, fallback, min, max) {
   return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
@@ -388,6 +394,16 @@ uniform vec3 uColB;
 uniform vec3 uColS;
 uniform vec3 uColP;
 uniform vec3 uColCross;
+uniform int uMetalMode;
+uniform int uMetalTex;
+uniform float uMetalAmt;
+uniform float uMetalRough;
+uniform float uMetalContrast;
+uniform float uMetalSpeed;
+uniform float uMetalSpan;
+uniform float uMetalGeomLink;
+uniform float uMetalScale;
+uniform float uMetalPhase;
 // Lichtsmidse creatieve shader-factoren (0 = exacte identiteit!)
 uniform float uVortexAmt;
 uniform float uInversionAmt;
@@ -460,8 +476,12 @@ vec3 goldReflection(vec2 uv, float density) {
                + vec3(1.6, 1.31, 0.70) * key);
 }
 
+vec3 blendMetalBackground(vec3 base, vec3 metalLin, float amount) {
+  return amount > 0.0 ? mix(base, metalLin, amount) : base;
+}
+
 vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, float energy, float crossE,
-                  float bindu, vec3 geomLin, vec3 inkOpticalDepth) {
+                  float bindu, vec3 geomLin, vec3 inkOpticalDepth, vec3 metalLin, float metalAmt) {
   float core = 1.0 - exp(-energy * 1.3);
   float tooth = 0.0;
   if (uLineStyle == 1 || uLineStyle == 3 || uLineStyle == 6) {
@@ -473,6 +493,10 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, float energy, float cross
     float mottling = paperNoise(px * 0.026) - 0.5;
     float fibers = (warp + weft) * 0.036 + tooth * (0.017 + uLineGrain * 0.038) + mottling * 0.027;
     vec3 paper = materialLinear(vec3(239.0, 231.0, 214.0) / 255.0);
+    if (metalAmt > 0.0) {
+      vec3 leaf = clamp(vec3(0.43, 0.41, 0.37) + metalLin * 0.90 + luma(metalLin) * 0.42, 0.0, 1.0);
+      paper = mix(paper, leaf, metalAmt * 0.32);
+    }
     paper *= (1.0 + fibers) * (1.0 - smoothstep(0.28, 1.72, r) * 0.13);
     paper *= exp(-inkOpticalDepth);
     float wash = 1.0 - exp(-energy * (2.1 + tooth * 0.5));
@@ -491,6 +515,7 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, float energy, float cross
                     materialLinear(vec3(13.0, 41.0, 82.0) / 255.0), exp(-r * r * 0.85));
     base += vec3(0.028, 0.097, 0.19) * (fine * 0.20 + max(majorX, majorY) * 0.43
                                          + majorX * majorY * 0.65 + axes * 0.30);
+    base = blendMetalBackground(base, metalLin, metalAmt);
     float drafting = smoothstep(0.08, 0.61, core);
     vec3 stroke = mix(vec3(0.049, 0.49, 0.88), vec3(0.88, 0.98, 1.0), drafting);
     return base + stroke * (core * 1.21 + bindu * 0.31);
@@ -507,6 +532,7 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, float energy, float cross
     float hatch = hatchA * (0.25 + 0.55 * core) + hatchB * (0.17 + 0.26 * core);
     vec3 plate = materialLinear(vec3(20.0, 16.0, 11.0) / 255.0);
     plate *= (1.0 + tooth * (0.19 + uLineGrain * 0.31)) * (1.0 - 0.55 * hatch);
+    plate = blendMetalBackground(plate, metalLin, metalAmt);
     vec3 leaf = mix(vec3(0.36, 0.18, 0.054), vec3(0.97, 0.69, 0.32), core);
     return (plate + leaf * core * (0.72 - hatch * 0.26)) * (1.0 - cut * 0.63)
            + vec3(1.0, 0.73, 0.33) * (ridge * 0.48 + bindu * 0.30);
@@ -520,12 +546,14 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, float energy, float cross
                 + vec3(1.19, 0.04, 0.71) * (1.0 - exp(-acc.g * 2.3))
                 + vec3(1.15, 0.44, 0.027) * (1.0 - exp(-(acc.b + acc.a) * 1.75));
     float white = smoothstep(0.67, 1.83, energy);
-    return vec3(0.003, 0.001, 0.012) + plasma * sheen * 0.57 + geomLin * 0.10
+    vec3 base = blendMetalBackground(vec3(0.003, 0.001, 0.012), metalLin, metalAmt);
+    return base + plasma * sheen * 0.57 + geomLin * 0.10
            + vec3(1.71, 1.60, 1.80) * white + vec3(0.46, 0.06, 0.74) * fringe * 0.54 + bindu * plasma;
   }
   if (uLineStyle == 5) {
     float haze = exp(-1.3 * r * r) * (0.42 + 0.58 * paperNoise(px * 0.013));
     vec3 night = vec3(0.0014, 0.0021, 0.0091) + vec3(0.014, 0.009, 0.039) * haze;
+    night = blendMetalBackground(night, metalLin, metalAmt);
     vec3 stars = mix(vec3(0.18, 0.32, 0.86), vec3(1.05, 0.72, 0.34), clamp(acc.r + acc.b, 0.0, 1.0));
     float sparkle = smoothstep(0.36, 1.75, energy);
     return night + stars * (core * 0.69 + bindu * 0.22) + geomLin * 0.38
@@ -533,6 +561,7 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, float energy, float cross
   }
   float paper = paperNoise(px * 0.043) * 0.32 + tooth * (0.67 + uLineGrain * 0.4);
   vec3 charcoal = vec3(0.018, 0.010, 0.009) * (0.92 + paper);
+  charcoal = blendMetalBackground(charcoal, metalLin, metalAmt);
   vec3 pigment = mix(vec3(0.30, 0.009, 0.011), vec3(0.98, 0.26, 0.058), core);
   float ember = smoothstep(0.66, 1.77, crossE + acc.b * 0.34);
   return charcoal + pigment * core * (0.86 + paper * 0.45)
@@ -663,6 +692,208 @@ vec3 thinFilmSpectrum(float thickness, float energy) {
   vec3 phase = thickness * vec3(1.0, 1.12, 1.34) + energy * 1.4;
   vec3 spec = 0.5 + 0.5 * cos(TAU * phase + vec3(0.0, 2.094, 4.188));
   return mix(vec3(1.0), spec * 1.35 + 0.15, 0.82);
+}
+
+// Hoogte, helling, ruwheidsverschil en borstelrichting van het metaaloppervlak.
+struct MetalSurface {
+  float h;
+  vec2 dN;
+  float roughness;
+  vec2 tangent;
+};
+
+MetalSurface metalMicrotexture(vec2 p, float r, float theta, float clock, float gField) {
+  vec2 q = p * uMetalScale;
+  vec2 radial = r > 0.0001 ? p / r : vec2(1.0, 0.0);
+  vec2 around = vec2(-radial.y, radial.x);
+  if (uMetalTex == 0) {
+    float folds = max(1.0, floor(uSymOrder + 0.5));
+    float ring = r * uMetalScale * 184.0 + 1.2 * sin(folds * theta)
+               + 0.8 * sin(r * uMetalScale * 71.0);
+    float hair = folds * max(1.0, floor(148.0 * uMetalScale / folds)) * theta
+               + 2.4 * sin(r * uMetalScale * 19.0);
+    float ringDetail = 1.0 - smoothstep(0.7, 2.7, fwidth(ring));
+    float hairDetail = (1.0 - smoothstep(0.7, 2.7, fwidth(hair))) * smoothstep(0.02, 0.30, r);
+    float h = 0.62 * sin(ring) * ringDetail + 0.38 * sin(hair) * hairDetail;
+    vec2 dN = radial * cos(ring) * ringDetail * 0.105 + around * cos(hair) * hairDetail * 0.051;
+    return MetalSurface(h, dN, h * 0.064, around);
+  }
+  if (uMetalTex == 1) {
+    vec2 grid = q * 11.0;
+    vec2 cell = floor(grid);
+    vec2 local = fract(grid);
+    vec2 delta = vec2(0.0), closest = vec2(0.0);
+    float first = 5.0, second = 5.0;
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec2 i = vec2(float(x), float(y));
+        vec2 id = cell + i;
+        vec2 jitter = vec2(paperHash(id + 19.1), paperHash(id - 31.7));
+        vec2 d = local - (i + 0.22 + 0.56 * jitter);
+        float distance2 = dot(d, d);
+        if (distance2 < first) {
+          second = first;
+          first = distance2;
+          closest = id;
+          delta = d;
+        } else {
+          second = min(second, distance2);
+        }
+      }
+    }
+    float facetAngle = TAU * paperHash(closest + 47.6);
+    vec2 facet = vec2(cos(facetAngle), sin(facetAngle));
+    float lip = 1.0 - smoothstep(0.0, 0.16, second - first);
+    float tilt = 0.14 + 0.30 * paperHash(closest - 4.3);
+    float h = dot(delta, facet) * tilt + lip * 0.16 - 0.28;
+    return MetalSurface(h, tilt * facet + delta * lip * 0.36, 0.064 + lip * 0.104, facet);
+  }
+  if (uMetalTex == 2) {
+    float fold = 9.0 * q.x + 2.5 * sin(q.y * 6.0) + 1.6 * sin((q.x + q.y) * 11.0);
+    float layer = 46.0 * q.y + 6.0 * sin(fold) + 2.0 * sin(q.x * 17.0);
+    vec2 foldGrad = vec2(9.0, 15.0 * cos(q.y * 6.0)) + 17.6 * cos((q.x + q.y) * 11.0);
+    vec2 layerGrad = vec2(34.0 * cos(q.x * 17.0), 46.0) + 6.0 * cos(fold) * foldGrad;
+    float detail = 1.0 - smoothstep(0.45, 2.3, fwidth(layer));
+    float steel = sin(layer);
+    float h = detail * (steel * 0.72 + sin(layer * 2.0) * 0.23);
+    vec2 dN = (cos(layer) * 0.72 + cos(layer * 2.0) * 0.46) * layerGrad * (0.0025 * detail);
+    return MetalSurface(h, dN, -0.084 * steel * detail, normalize(vec2(layerGrad.y, -layerGrad.x) + 0.0001));
+  }
+  if (uMetalTex == 3) {
+    float wave = 6.0 * q.x + 2.3 * sin(3.2 * q.y - clock * 0.32) + clock * 0.46;
+    float ripple = 8.0 * r * uMetalScale - clock * 0.74 + 1.7 * gField;
+    float h = 0.54 * sin(wave) + 0.32 * sin(ripple);
+    vec2 waveGrad = vec2(6.0, 7.36 * cos(3.2 * q.y - clock * 0.32));
+    vec2 dN = 0.020 * cos(wave) * waveGrad + 0.078 * cos(ripple) * radial;
+    return MetalSurface(h, dN, -0.12 + h * 0.025, around);
+  }
+
+  vec2 grid = q * 4.6;
+  vec2 cell = floor(grid);
+  vec2 local = fract(grid) - 0.5;
+  float square = max(abs(local.x), abs(local.y));
+  float level = (0.5 - square) * 12.0;
+  float edge = fract(level);
+  float aa = clamp(12.0 * max(fwidth(grid.x), fwidth(grid.y)), 0.04, 0.42);
+  float rise = smoothstep(1.0 - aa * 2.0, 1.0, edge);
+  float h = (floor(level) + rise) / 6.0 + 0.19 * paperHash(cell + 23.8);
+  vec2 axis = abs(local.x) > abs(local.y) ? vec2(sign(local.x), 0.0) : vec2(0.0, sign(local.y));
+  float bevel = smoothstep(1.0 - aa * 2.0, 1.0 - aa, edge) * (1.0 - smoothstep(1.0 - aa, 1.0, edge));
+  vec2 tilt = (vec2(paperHash(cell + 5.1), paperHash(cell - 8.4)) - 0.5) * 0.38;
+  return MetalSurface(h, tilt + axis * (0.06 + 0.36 * bevel), 0.08 + 0.12 * bevel, vec2(1.0, 0.0));
+}
+
+float metalAccumEnergy(vec2 uv) {
+  vec4 a = textureLod(uAccum, clamp(uv, 0.001, 0.999), 0.0);
+  float energy = dot(max(a, 0.0), vec4(1.0, 1.0, 0.82, 0.75)) * uInvHdr * uExposure;
+  return 1.0 - exp(-max(energy, 0.0) * 1.15);
+}
+
+vec3 metalSpectrum(float angle) {
+  vec3 srgb = clamp(abs(fract(angle / TAU + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+  srgb = srgb * srgb * (3.0 - 2.0 * srgb);
+  return mix(srgb / 12.92, materialLinear(srgb), step(0.04045, srgb));
+}
+
+// Anisotrope GGX-verdeling en Smith-maskering met Schlick-Fresnel.
+vec3 metalSpecular(vec3 N, vec3 T, vec3 B, vec3 V, vec3 L, vec2 alpha, vec3 F0) {
+  vec3 H = normalize(V + L);
+  float nl = max(dot(N, L), 0.0);
+  float nv = max(dot(N, V), 0.001);
+  float nh = max(dot(N, H), 0.0);
+  vec2 ht = vec2(dot(H, T), dot(H, B)) / alpha;
+  float d = dot(ht, ht) + nh * nh;
+  float ggx = 1.0 / max(PI * alpha.x * alpha.y * d * d, 0.00001);
+  float lambdaV = nl * length(vec3(alpha * vec2(dot(V, T), dot(V, B)), nv));
+  float lambdaL = nv * length(vec3(alpha * vec2(dot(L, T), dot(L, B)), nl));
+  vec3 fresnel = F0 + (1.0 - F0) * pow(1.0 - clamp(dot(V, H), 0.0, 1.0), 5.0);
+  return ggx * (0.5 * nl / max(lambdaV + lambdaL, 0.0001)) * fresnel;
+}
+
+vec3 evalMetallicBackground(vec2 p, float r, float theta, vec2 sampleUv, vec2 nn, float strokeEnergy) {
+  float clock = uTime * uMetalSpeed;
+  float turn = clock + uMetalPhase;
+  float link = uMetalGeomLink;
+  float order = max(3.0, uSymOrder);
+  theta = r > 0.0001 ? theta : 0.0;
+  float gField = 0.0;
+  vec2 gGrad = vec2(0.0);
+  if (link > 0.0) {
+    vec2 nearAxis = vec2(0.018, 0.0);
+    vec2 farAxis = vec2(0.0, 0.055);
+    float left = metalAccumEnergy(sampleUv - nearAxis);
+    float right = metalAccumEnergy(sampleUv + nearAxis);
+    float down = metalAccumEnergy(sampleUv - farAxis);
+    float up = metalAccumEnergy(sampleUv + farAxis);
+    gField = dot(vec4(left, right, down, up), vec4(0.25));
+    gGrad = vec2((right - left) / 0.036, (up - down) / 0.110);
+    gGrad /= 12.0 + length(gGrad);
+  }
+
+  MetalSurface surface = metalMicrotexture(p, r, theta, clock, gField * link);
+  float lobes = uSymOrder * theta - clock * 0.22;
+  float radial = 4.3 * r - clock * 0.35;
+  float symmetryFade = smoothstep(0.03, 0.36, r);
+  float interference = 0.58 * cos(lobes + 0.42 * nn.x) * symmetryFade
+                     + 0.42 * sin(radial + 0.57 * nn.y);
+  float a = turn;
+  float b = turn * 1.61803398875 + 2.13;
+  float c = turn * 1.41421356237 * order / 6.0 - 1.04;
+  vec2 keyDir = vec2(cos(a), sin(a));
+  vec3 key = normalize(vec3(keyDir * (0.62 + 0.20 * sin(b)), 1.0));
+  vec3 rim = normalize(vec3(vec2(cos(b), sin(b)) * 1.35, 0.82));
+  vec3 fill = normalize(vec3(vec2(cos(c), sin(c)) * 0.52, 1.0));
+
+  vec2 curved = p * (-0.42 / (1.0 + r * 0.32));
+  vec2 roll = vec2(sin(p.y * 3.1 + c), cos(p.x * 2.8 - b)) * 0.18;
+  vec2 relief = gGrad * (uMetalTex == 3 ? 1.64 : 1.12)
+              + vec2(cos(theta), sin(theta)) * interference * 0.17 * symmetryFade;
+  vec3 N = normalize(vec3(curved + roll - surface.dN - relief * link, 1.0));
+  vec3 V = normalize(vec3(-0.15 * p, 1.0));
+  vec3 T = normalize(vec3(surface.tangent, -dot(N.xy, surface.tangent) / N.z));
+  vec3 B = cross(N, T);
+  float rough = clamp(uMetalRough + surface.roughness, 0.06, 0.95);
+  float anisotropy = uMetalTex == 0 ? 2.9 : uMetalTex == 2 ? 1.85 : 1.15;
+  float width = 0.052 + rough * rough;
+  vec2 alpha = width * vec2(anisotropy, 1.0 / anisotropy);
+
+  vec3 alloy = vec3(0.68, 0.43, 0.24);
+  if (uMetalMode == 2) alloy = vec3(0.64, 0.54, 0.70);
+  if (uMetalMode == 3) alloy = vec3(0.82, 0.85, 0.88);
+  if (uMetalMode == 4) alloy = vec3(0.57, 0.61, 0.66);
+  if (uMetalMode == 5) alloy = vec3(0.52, 0.65, 0.77);
+  vec3 palette = max(mix(uColA, uColB, 0.40), 0.0);
+  vec3 baseMetalCol = clamp(mix(alloy, palette / (0.18 + max(palette.r, max(palette.g, palette.b))), 0.24), 0.08, 0.95);
+
+  float specPhase = uMetalPhase + clock * 0.28
+                  + link * (gField * 0.65 + 0.24 * cos(lobes) * symmetryFade + 0.35 * r + 0.25 * nn.y);
+  float filmStrength = uMetalTex == 4 ? 0.88 : uMetalMode == 2 ? 0.65 : uMetalMode == 5 ? 0.26 : 0.06;
+  float incidence = clamp(dot(N, V), 0.0, 1.0);
+  float thickness = (0.15 + max(surface.h, 0.0) * 1.42) * incidence;
+  vec3 chroma = metalSpectrum(specPhase + filmStrength * thickness * 1.25);
+  vec3 film = thinFilmSpectrum(thickness, specPhase / TAU);
+  chroma *= mix(vec3(1.0), film, filmStrength * 0.84);
+  vec3 F0 = mix(baseMetalCol, clamp(0.09 + 0.83 * chroma, 0.0, 0.98), uMetalSpan * 0.88);
+  vec3 shadow = mix(baseMetalCol, 0.08 + 0.77 * metalSpectrum(specPhase + PI), uMetalSpan * 0.90);
+  vec3 rimF0 = mix(F0, 0.12 + 0.77 * metalSpectrum(specPhase + 0.74), uMetalSpan * 0.46);
+  vec3 fillF0 = mix(F0, 0.13 + 0.76 * metalSpectrum(specPhase - 0.57), uMetalSpan * 0.38);
+
+  float edgeLight = dot(gGrad, keyDir);
+  float pool = clamp(0.46 + 0.22 * sin(dot(p, keyDir) * 5.2 + a)
+                    + 0.12 * cos(dot(p, vec2(-keyDir.y, keyDir.x)) * 3.6 - b)
+                    + link * (0.25 * interference + 0.44 * edgeLight + 0.19 * gField), 0.0, 1.0);
+  float chiaroscuro = pow(0.035 + 0.965 * pool, uMetalContrast);
+  float etched = uMetalTex == 2 ? mix(0.38, 1.18, smoothstep(-0.54, 0.52, surface.h))
+                               : 0.91 + 0.17 * surface.h;
+  vec3 lit = metalSpecular(N, T, B, V, key, alpha, F0) * 0.28
+           + metalSpecular(N, T, B, V, rim, alpha, rimF0) * 0.14
+           + metalSpecular(N, T, B, V, fill, alpha, fillF0) * 0.083;
+  vec3 plate = etched * (mix(shadow, F0, pool) * (0.010 + 0.28 * chiaroscuro)
+               + lit * (0.07 + 0.93 * chiaroscuro) * (1.0 + link * (gField * 0.72 + max(edgeLight, 0.0))));
+  // Rol felle reflecties af en geef zwakke lijnen lokaal ruimte boven de metaalplaat.
+  float peak = max(plate.r, max(plate.g, plate.b));
+  float headroom = mix(0.49, 0.13, link * smoothstep(0.018, 0.52, strokeEnergy));
+  return plate / (1.0 + peak / headroom);
 }
 
 // Analytische Vloeibaar Goud Caustics (drie overlappende golfvelden)
@@ -883,8 +1114,15 @@ void main() {
 
   // Subtiele Bindu-kern lichtpuls
   float bindu = exp(-rOrig * rOrig * 180.0) * uBinduGlow * 1.15 + exp(-rOrig * rOrig * 24.0) * uBinduGlow * 0.22;
-  vec3 lin = uBaseCol + (1.0 - uBaseCol) * geomLin + uColCross * bindu;
   float strokeEnergy = sumE + ES;
+  float metalAmt = 0.0;
+  vec3 metalLin = vec3(0.0);
+  if (uMetalMode != 0 && uMetalAmt > 0.002) {
+    metalAmt = uMetalAmt;
+    metalLin = evalMetallicBackground(backgroundP, backgroundR, backgroundTheta, sampleUv, nn, strokeEnergy);
+  }
+  vec3 baseBg = blendMetalBackground(uBaseCol, metalLin, metalAmt);
+  vec3 lin = baseBg + (1.0 - baseBg) * geomLin + uColCross * bindu;
   vec3 metal = vec3(0.0);
   if (uFluidMode == 2 && dye.a > 0.002) metal = goldReflection(vUv, dye.a);
   if (uLineStyle != 0) {
@@ -892,7 +1130,8 @@ void main() {
     vec3 inkOpticalDepth = vec3(1.24, 1.15, 1.05) * (dye.a * 0.72 + luma(dye.rgb) * 0.52) * uFluidStrength;
     // Op washi laten goudreflecties plaatselijk meer papierkleur door.
     inkOpticalDepth *= 1.0 - clamp(metal * 0.56, 0.0, 0.70);
-    lin = drawMaterial(materialPx, sampleUv, backgroundR, acc, strokeEnergy, crossE, bindu, geomLin, inkOpticalDepth);
+    lin = drawMaterial(materialPx, sampleUv, backgroundR, acc, strokeEnergy, crossE,
+                       bindu, geomLin, inkOpticalDepth, metalLin, metalAmt);
   }
 
   // Laag 3 · Procedurele Horizons (Nakshatra 27 Maanhuizen / Tempelhorizon)
@@ -1400,6 +1639,8 @@ export function maakNeuralRenderer(canvas) {
     'uThangkaReveal', 'uThangkaStrength', 'uThangkaEdgeFire', 'uThangkaPeriphery',
     'uHorizonMode', 'uHorizonGain', 'uParallax', 'uRestDisk', 'uRestRadius', 'uBinduGlow',
     'uBaseCol', 'uColA', 'uColB', 'uColS', 'uColP', 'uColCross',
+    'uMetalMode', 'uMetalTex', 'uMetalAmt', 'uMetalRough', 'uMetalContrast', 'uMetalSpeed',
+    'uMetalSpan', 'uMetalGeomLink', 'uMetalScale', 'uMetalPhase',
     'uVortexAmt', 'uInversionAmt', 'uKaleidoFold', 'uGravityLens', 'uDispersion', 'uIridescence',
     'uCymaticAmt', 'uCymaticMode', 'uCausticsAmt', 'uFieldWarp',
     'uFluidDye', 'uFluidVel', 'uFluidMode', 'uFluidPacked', 'uFluidStrength', 'uFluidRefract',
@@ -1574,6 +1815,13 @@ export function maakNeuralRenderer(canvas) {
     const { fluidMode = 'uit', fluidPointer = null, qualityMode = qualityTier } = opts;
     const fluidStrength = bounded(opts.fluidStrength, 0.78, 0, 4);
     const dt = bounded(opts.dt, 0.016, 0, 0.25);
+    const metalMode = METAL_MODES.get(opts.metalMode) ?? 0;
+    const metalTex = METAL_TEXTURES.get(opts.metalTexture) ?? 0;
+    const metalAmt = bounded(opts.metalAmt, metalMode === 0 ? 0 : 0.78, 0, 1);
+    const phosphorAmt = useFloat && lines.style !== 1 ? (opts.phosphorAmt ?? 0) : 0;
+    const phosphorP7 = opts.phosphorP7 ? 1.0 : 0.0;
+    // Leg het lichtspoor vast zonder metaalplaat, zodat die ook na uitschakelen uit het beeld verdwijnt.
+    const renderMetalAfterHistory = metalMode !== 0 && metalAmt > 0.002 && phosphorAmt > 0.002 && dt > 1e-5;
     const bc = opts.baseCol || [0.00182, 0.00212, 0.00304];
     const colA = opts.colA || [0.60, 0.28, 0.08];
     const colB = opts.colB || [0.16, 0.44, 0.62];
@@ -1679,6 +1927,16 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform3f(uScene.uColS, colS[0], colS[1], colS[2]);
     gl.uniform3f(uScene.uColP, colP[0], colP[1], colP[2]);
     gl.uniform3f(uScene.uColCross, cx[0], cx[1], cx[2]);
+    gl.uniform1i(uScene.uMetalMode, renderMetalAfterHistory ? 0 : metalMode);
+    gl.uniform1i(uScene.uMetalTex, metalTex);
+    gl.uniform1f(uScene.uMetalAmt, metalAmt);
+    gl.uniform1f(uScene.uMetalRough, bounded(opts.metalRough, 0.28, 0.06, 0.95));
+    gl.uniform1f(uScene.uMetalContrast, bounded(opts.metalContrast, 1.25, 0.2, 2.4));
+    gl.uniform1f(uScene.uMetalSpeed, bounded(opts.metalSpeed, 0.55, 0, 2));
+    gl.uniform1f(uScene.uMetalSpan, bounded(opts.metalSpan, 0.75, 0, 1));
+    gl.uniform1f(uScene.uMetalGeomLink, bounded(opts.metalGeomLink, 0.85, 0, 1));
+    gl.uniform1f(uScene.uMetalScale, bounded(opts.metalScale, 1, 0.4, 3));
+    gl.uniform1f(uScene.uMetalPhase, bounded(opts.metalPhase, 0, 0, 6.283));
 
     gl.uniform1f(uScene.uVortexAmt, opts.vortexAmt ?? 0);
     gl.uniform1f(uScene.uInversionAmt, opts.inversionAmt ?? 0);
@@ -1700,8 +1958,6 @@ export function maakNeuralRenderer(canvas) {
       historyLineStyle = lines.style;
       histClearPending = true;
     }
-    const phosphorAmt = useFloat && lines.style !== 1 ? (opts.phosphorAmt ?? 0) : 0;
-    const phosphorP7 = opts.phosphorP7 ? 1.0 : 0.0;
     if (phosphorAmt > 0.002) {
       if (histClearPending) clearHistoryNow();
       if (dt > 1e-5) {
@@ -1730,6 +1986,20 @@ export function maakNeuralRenderer(canvas) {
       }
     } else if (!histClearPending) {
       histClearPending = true;
+    }
+
+    if (renderMetalAfterHistory) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTgt.fbo);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(sceneProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, accumTgt.tex);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, paintTex);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, mapTex);
+      gl.uniform1i(uScene.uMetalMode, metalMode);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
     // -----------------------------------------------------------------

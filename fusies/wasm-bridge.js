@@ -100,6 +100,9 @@ export const GOD_IDS = {
 export const BLOEM_IDS = {
   lotus4d: 0, orchidee: 1, 'roos-cy': 2, zonnebloem: 3, passie: 4, 'dahlia-inf': 5,
 };
+export const IJZER_IDS = {
+  cel: 0, kubus: 1, duaal: 2, torus: 3, poly: 4, hyper: 5,
+};
 export const BRON_3D_IDS = {
   itjing: 0, sriyantra: 1, girih: 2, indrasnet: 3,
 };
@@ -253,6 +256,10 @@ export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
     },
     bouwBloem(slot, geoId, t, { scale = 1, weight = 1, zOffset = 0, torsionRad = 0, hyperAngle = 0 } = {}) {
       ex.wasm_bouw_bloem(slot, BLOEM_IDS[geoId] ?? 0, t, scale, weight, zOffset, torsionRad, hyperAngle);
+      return view(slot);
+    },
+    bouwIJzerwerk(slot, geoId, t, { scale = 1, weight = 1, zOffset = 0, torsionRad = 0, hyperAngle = 0 } = {}) {
+      ex.wasm_bouw_ijzerwerk(slot, IJZER_IDS[geoId] ?? 0, t, scale, weight, zOffset, torsionRad, hyperAngle);
       return view(slot);
     },
     bouwBindu(slot, t, { weight = 1, torsionRad = 0, hyperAngle = 0 } = {}) {

@@ -17,6 +17,7 @@ pub mod camera;
 pub mod creatief;
 pub mod dimensies;
 pub mod goden;
+pub mod ijzerwerk;
 pub mod tempels;
 
 use std::cell::RefCell;
@@ -289,6 +290,17 @@ pub extern "C" fn wasm_bouw_bloem(
     with_engine(|eng| {
         let (cam, math) = (eng.cam, eng.math);
         bloemen::bouw_bloem(id, t, &mut eng.slots[idx], cam, math, make_opts(scale, weight, z_offset, torsion_rad, hyper_angle));
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_bouw_ijzerwerk(
+    slot: u32, id: u32, t: f64, scale: f64, weight: f64, z_offset: f64, torsion_rad: f64, hyper_angle: f64,
+) {
+    let idx = (slot as usize).min(NUM_SLOTS - 1);
+    with_engine(|eng| {
+        let (cam, math) = (eng.cam, eng.math);
+        ijzerwerk::bouw_ijzerwerk(id, t, &mut eng.slots[idx], cam, math, make_opts(scale, weight, z_offset, torsion_rad, hyper_angle));
     });
 }
 

@@ -93,6 +93,15 @@ const FX_DEFAULTS = {
   kwaliteit: 'helder',
 };
 
+const METAL_PRESETS = {
+  uit:      { tex: 'geborsteld', amt: 0.0,  rough: 0.28, contrast: 1.25, speed: 0.55, span: 0.75, geomLink: 0.85, scale: 1.0, phase: 0 },
+  smederij: { tex: 'geborsteld', amt: 0.78, rough: 0.34, contrast: 1.38, speed: 0.45, span: 0.52, geomLink: 0.88, scale: 1.1, phase: 32 },
+  bismut:   { tex: 'oxide',      amt: 0.86, rough: 0.20, contrast: 1.45, speed: 0.72, span: 1.00, geomLink: 0.94, scale: 1.2, phase: 110 },
+  chroom:   { tex: 'kwik',       amt: 0.84, rough: 0.11, contrast: 1.55, speed: 0.60, span: 0.68, geomLink: 0.92, scale: 0.9, phase: 205 },
+  damast:   { tex: 'damast',     amt: 0.82, rough: 0.30, contrast: 1.42, speed: 0.42, span: 0.58, geomLink: 0.86, scale: 1.35, phase: 48 },
+  titanium: { tex: 'gehamerd',   amt: 0.84, rough: 0.24, contrast: 1.35, speed: 0.65, span: 0.88, geomLink: 0.90, scale: 1.15, phase: 245 },
+};
+
 const STYLE_DEFAULTS = {
   lineStyle: 'nalicht',
   lineWidth: 1.0,
@@ -105,6 +114,16 @@ const STYLE_DEFAULTS = {
   fluidBuoyancy: 0.25,
   fluidRefract: 0.18,
   metaFlow: 0.0,
+  metalMode: 'uit',
+  metalTexture: 'geborsteld',
+  metalAmt: 0.0,
+  metalRough: 0.28,
+  metalContrast: 1.25,
+  metalSpeed: 0.55,
+  metalSpan: 0.75,
+  metalGeomLink: 0.85,
+  metalScale: 1.0,
+  metalPhase: 0,
 };
 
 const MIXER_DEFAULTS = {
@@ -192,6 +211,7 @@ let cam = { ...CAM_DEFAULTS };
 let math = { ...MATH_DEFAULTS };
 let fx = { ...FX_DEFAULTS };
 let style = { ...STYLE_DEFAULTS };
+let userMetalChoice = false;
 let mixer = { ...MIXER_DEFAULTS };
 const fluidPointer = { x: 0.5, y: 0.5, dx: 0, dy: 0, active: false };
 let actieveVersie = resolveStartVersie(gekozenPref);
@@ -600,6 +620,25 @@ function configureerVersie(versie, { reset = true, applyWorldDefaults = true } =
     } else {
       mixer = { ...MIXER_DEFAULTS };
     }
+    // Pas optionele wereld-eigen metallic achtergrond toe (bijv. IJzerwerk-categorie), tenzij de gebruiker zelf een metaal koos!
+    if (!userMetalChoice) {
+      if (versie.metalStart && METAL_PRESETS[versie.metalStart.mode]) {
+        const mp = METAL_PRESETS[versie.metalStart.mode];
+        style.metalMode = versie.metalStart.mode;
+        style.metalTexture = versie.metalStart.tex || mp.tex;
+        style.metalAmt = versie.metalStart.amt ?? mp.amt;
+        style.metalRough = mp.rough;
+        style.metalContrast = mp.contrast;
+        style.metalSpeed = mp.speed;
+        style.metalSpan = mp.span;
+        style.metalGeomLink = mp.geomLink;
+        style.metalScale = mp.scale;
+        style.metalPhase = mp.phase;
+      } else if (style.metalMode !== 'uit') {
+        style.metalMode = 'uit';
+        style.metalAmt = 0.0;
+      }
+    }
     // Reset individuele laag-gewichten naar recept van de wereld; tenzij Vergrendel aan staat volgen ook de keuzes de nieuwe wereld
     if (!lockLayers) {
       holo.kern = 'preset';
@@ -684,6 +723,10 @@ function bouwVormInSlot(vormId, simT, slot, baseCam, opts = {}) {
   }
   if (v.kind === 'bloem') {
     wasm.bouwBloem(slot, v.geoId, simT, { scale, weight, torsionRad, hyperAngle });
+    return;
+  }
+  if (v.kind === 'ijzerwerk') {
+    wasm.bouwIJzerwerk(slot, v.geoId, simT, { scale, weight, torsionRad, hyperAngle });
     return;
   }
   if (v.id === 'itjing' || v.id === 'sriyantra' || v.id === 'girih' || v.id === 'indrasnet') {
@@ -909,15 +952,15 @@ function tekenFrame(t, dt = 0.016) {
 
       wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, { tau: 0.45 + simT * 0.17, nA: 15, nB: 12, weight: 0.08 * wH * weightB });
       bouwSynapsen(wasm.view(SLOT_A), wasm.view(SLOT_B), bufSyn, { maxBruggen: 90, maxDist: 0.22, weight: 0.14 * wH * weightB });
-    } else if (v.kind === 'tempel' || v.kind === 'dimensie' || v.kind === 'god' || v.kind === 'bloem') {
-      // Echte 3D Tempels, ∞D Ruimtes, Vedantische Goden & 4D+ Bloemen — GEEN platte 2D-schijf erachter!
+    } else if (v.kind === 'tempel' || v.kind === 'dimensie' || v.kind === 'god' || v.kind === 'bloem' || v.kind === 'ijzerwerk') {
+      // Echte 3D Tempels, ∞D Ruimtes, Vedantische Goden, 4D+ Bloemen & 3D IJzerwerk — GEEN platte 2D-schijf erachter!
       bouwVormInSlot(v.id, simT, SLOT_A, activeCam, {
         scale: 0.98,
         weight: 0.98 * wH * weightA,
         torsionRad: extraTorsionRad,
         hyperAngle,
       });
-      exposure = v.kind === 'tempel' ? 1.02 : 0.98;
+      exposure = (v.kind === 'tempel' || v.kind === 'ijzerwerk') ? 1.04 : 0.98;
     } else if (v.id === 'hologram' || v.id === 'sefirot') {
       const s = activeSefira || vindSefira('tiferet');
       wasm.setCamera({ ...activeCam, turntable: 'y' });
@@ -1201,6 +1244,17 @@ function tekenFrame(t, dt = 0.016) {
       fluidBuoyancy: style.fluidBuoyancy,
       fluidRefract: style.fluidRefract,
       fluidPointer: fluidPointer.active ? { ...fluidPointer } : null,
+      // PBR Anisotrope Metallic Achtergrond (gekoppeld aan geometrie & volledig spectrum)
+      metalMode: style.metalMode,
+      metalTexture: style.metalTexture,
+      metalAmt: style.metalAmt,
+      metalRough: style.metalRough,
+      metalContrast: style.metalContrast,
+      metalSpeed: style.metalSpeed,
+      metalSpan: style.metalSpan,
+      metalGeomLink: style.metalGeomLink,
+      metalScale: style.metalScale,
+      metalPhase: style.metalPhase * Math.PI / 180,
     });
     fluidPointer.dx *= 0.65;
     fluidPointer.dy *= 0.65;
@@ -1290,6 +1344,19 @@ const slFluidBuoy = document.getElementById('sl-fluid-buoy'), valFluidBuoy = doc
 const slFluidRefr = document.getElementById('sl-fluid-refr'), valFluidRefr = document.getElementById('val-fluid-refr');
 const slMetaFlow = document.getElementById('sl-meta-flow'), valMetaFlow = document.getElementById('val-meta-flow');
 const btnFluidClear = document.getElementById('btn-fluid-clear');
+
+// Metallic Achtergrond DOM (Hoofdmenu + Sri Yantra Settings)
+const homeMetalChips = document.querySelectorAll('#home-metal-chips .metal-chip');
+const selMetalMode = document.getElementById('sel-metal-mode');
+const selMetalTex = document.getElementById('sel-metal-tex');
+const slMetalAmt = document.getElementById('sl-metal-amt'), valMetalAmt = document.getElementById('val-metal-amt');
+const slMetalRough = document.getElementById('sl-metal-rough'), valMetalRough = document.getElementById('val-metal-rough');
+const slMetalContrast = document.getElementById('sl-metal-contrast'), valMetalContrast = document.getElementById('val-metal-contrast');
+const slMetalGeom = document.getElementById('sl-metal-geom'), valMetalGeom = document.getElementById('val-metal-geom');
+const slMetalSpan = document.getElementById('sl-metal-span'), valMetalSpan = document.getElementById('val-metal-span');
+const slMetalSpeed = document.getElementById('sl-metal-speed'), valMetalSpeed = document.getElementById('val-metal-speed');
+const slMetalScale = document.getElementById('sl-metal-scale'), valMetalScale = document.getElementById('val-metal-scale');
+const slMetalPhase = document.getElementById('sl-metal-phase'), valMetalPhase = document.getElementById('val-metal-phase');
 
 // Smidse DOM
 const fxRecipeChips = document.getElementById('fx-recipe-chips');
@@ -1451,6 +1518,7 @@ function initStudioUI() {
     ['Oneindige Dimensies ∞D', VERSIES.filter(v => v.cat === 'oneindig')],
     ['Vedantische Goden 3D', VERSIES.filter(v => v.cat === 'goden')],
     ['Hogere-Dimensionale Bloemen 4D+', VERSIES.filter(v => v.cat === 'bloemen')],
+    ['IJzerwerk · 3D Staafjes-Rasters', VERSIES.filter(v => v.cat === 'ijzerwerk')],
     ['Legendarische Geometrieën', VERSIES.filter(v => ['itjing', 'sriyantra', 'girih', 'indrasnet'].includes(v.id))],
   ];
   for (const [label, arr] of formGroups) {
@@ -1768,6 +1836,38 @@ function initStudioUI() {
   if (slMetaFlow) slMetaFlow.oninput = () => { style.metaFlow = parseFloat(slMetaFlow.value); updateFxUI(); requestRender(); };
   if (btnFluidClear) btnFluidClear.onclick = () => { renderer?.resetHistory(); requestRender(); };
 
+  function applyMetalPreset(modeId, fromUser = true) {
+    style.metalMode = modeId || 'uit';
+    if (fromUser) userMetalChoice = style.metalMode !== 'uit';
+    const mp = METAL_PRESETS[style.metalMode] || METAL_PRESETS.uit;
+    style.metalTexture = mp.tex;
+    style.metalAmt = mp.amt;
+    style.metalRough = mp.rough;
+    style.metalContrast = mp.contrast;
+    style.metalSpeed = mp.speed;
+    style.metalSpan = mp.span;
+    style.metalGeomLink = mp.geomLink;
+    style.metalScale = mp.scale;
+    style.metalPhase = mp.phase;
+    updateFxUI();
+    ensureLoopRunning();
+    requestRender();
+  }
+
+  homeMetalChips.forEach(btn => {
+    btn.onclick = () => applyMetalPreset(btn.dataset.metalMode, true);
+  });
+  if (selMetalMode) selMetalMode.onchange = () => applyMetalPreset(selMetalMode.value, true);
+  if (selMetalTex) selMetalTex.onchange = () => { style.metalTexture = selMetalTex.value; if (style.metalMode === 'uit') { style.metalMode = 'smederij'; style.metalAmt = 0.78; userMetalChoice = true; } updateFxUI(); requestRender(); };
+  if (slMetalAmt) slMetalAmt.oninput = () => { style.metalAmt = parseFloat(slMetalAmt.value); if (style.metalAmt > 0.01 && style.metalMode === 'uit') { style.metalMode = 'smederij'; userMetalChoice = true; } updateFxUI(); requestRender(); };
+  if (slMetalRough) slMetalRough.oninput = () => { style.metalRough = parseFloat(slMetalRough.value); updateFxUI(); requestRender(); };
+  if (slMetalContrast) slMetalContrast.oninput = () => { style.metalContrast = parseFloat(slMetalContrast.value); updateFxUI(); requestRender(); };
+  if (slMetalGeom) slMetalGeom.oninput = () => { style.metalGeomLink = parseFloat(slMetalGeom.value); updateFxUI(); requestRender(); };
+  if (slMetalSpan) slMetalSpan.oninput = () => { style.metalSpan = parseFloat(slMetalSpan.value); updateFxUI(); requestRender(); };
+  if (slMetalSpeed) slMetalSpeed.oninput = () => { style.metalSpeed = parseFloat(slMetalSpeed.value); updateFxUI(); requestRender(); };
+  if (slMetalScale) slMetalScale.oninput = () => { style.metalScale = parseFloat(slMetalScale.value); updateFxUI(); requestRender(); };
+  if (slMetalPhase) slMetalPhase.oninput = () => { style.metalPhase = parseFloat(slMetalPhase.value); updateFxUI(); requestRender(); };
+
   selQuality.onchange = () => { fx.kwaliteit = selQuality.value; renderer?.setQuality(fx.kwaliteit); requestRender(); };
 
   document.getElementById('btn-fx-zero').onclick = () => {
@@ -1821,6 +1921,7 @@ function initStudioUI() {
     mixer = { ...MIXER_DEFAULTS };
     fx = { ...FX_DEFAULTS, kwaliteit: fx.kwaliteit };
     style = { ...STYLE_DEFAULTS };
+    userMetalChoice = false;
     document.body.classList.remove('light-paper');
     layerMute.kern = layerMute.hoofd = layerMute.perif = layerMute.horizon = false;
     layerSolo = null;
@@ -2063,6 +2164,7 @@ function initStudioUI() {
     setStyle: (s) => {
       if (s.lineStyle !== undefined) applyLineStylePreset(s.lineStyle);
       if (s.fluidMode !== undefined) applyFluidPreset(s.fluidMode);
+      if (s.metalMode !== undefined) applyMetalPreset(s.metalMode, true);
       Object.assign(style, s);
       document.body.classList.toggle('light-paper', style.lineStyle === 'sumi-inkt');
       updateFxUI();
@@ -2182,10 +2284,27 @@ function updateFxUI() {
   if (slFluidRefr) { slFluidRefr.value = String(style.fluidRefract); valFluidRefr.textContent = Math.round(style.fluidRefract * 100) + '%'; }
   if (slMetaFlow) { slMetaFlow.value = String(style.metaFlow); valMetaFlow.textContent = Math.round(style.metaFlow * 100) + '%'; }
 
+  homeMetalChips.forEach(btn => {
+    const on = btn.dataset.metalMode === style.metalMode;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+  if (selMetalMode) selMetalMode.value = style.metalMode;
+  if (selMetalTex) selMetalTex.value = style.metalTexture;
+  if (slMetalAmt) { slMetalAmt.value = String(style.metalAmt); valMetalAmt.textContent = Math.round(style.metalAmt * 100) + '%'; }
+  if (slMetalRough) { slMetalRough.value = String(style.metalRough); valMetalRough.textContent = Math.round(style.metalRough * 100) + '%'; }
+  if (slMetalContrast) { slMetalContrast.value = String(style.metalContrast); valMetalContrast.textContent = style.metalContrast.toFixed(2) + '×'; }
+  if (slMetalGeom) { slMetalGeom.value = String(style.metalGeomLink); valMetalGeom.textContent = Math.round(style.metalGeomLink * 100) + '%'; }
+  if (slMetalSpan) { slMetalSpan.value = String(style.metalSpan); valMetalSpan.textContent = Math.round(style.metalSpan * 100) + '%'; }
+  if (slMetalSpeed) { slMetalSpeed.value = String(style.metalSpeed); valMetalSpeed.textContent = style.metalSpeed.toFixed(2) + '×'; }
+  if (slMetalScale) { slMetalScale.value = String(style.metalScale); valMetalScale.textContent = style.metalScale.toFixed(2) + '×'; }
+  if (slMetalPhase) { slMetalPhase.value = String(style.metalPhase); valMetalPhase.textContent = Math.round(style.metalPhase) + '°'; }
+
   const fxActive = fx.nalicht > 0 || fx.zwaarte > 0 || fx.dispersie > 0 || fx.iridescentie > 0 ||
                    fx.caustics > 0 || fx.klank > 0 || fx.inversie > 0 || fx.caleidoscoop >= 2 ||
                    fx.torsie > 0 || fx.vortex > 0 || fx.echos > 0 ||
-                   style.lineStyle !== 'nalicht' || style.fluidMode !== 'uit';
+                   style.lineStyle !== 'nalicht' || style.fluidMode !== 'uit' ||
+                   (style.metalMode !== 'uit' && style.metalAmt > 0.01);
   document.querySelector('[data-tab="smidse"]')?.classList.toggle('modified', fxActive);
 }
 
