@@ -1,2235 +1,1900 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="nl">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<meta name="theme-color" content="#06070a" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<title>24 Levende 2D-Yantra's | Nalicht</title>
-<meta name="description" content="24 wiskundig exacte, levende 2D heilige geometrieen in additief Nalicht-licht op 60 fps, met hoogdimensionale bewegingen van 4D tot oneindig." />
-<meta property="og:type" content="website" />
-<meta property="og:title" content="24 Levende 2D-Yantra's | Nalicht" />
-<meta property="og:description" content="24 wiskundig exacte 2D heilige geometrieen met hoogdimensionale bewegingen (4D tot oneindig) in realtime WebGL2 HDR Nalicht." />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#05060a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Yantra Nalicht · 3D Tempels, Goden, ∞D &amp; Lichtsmidse Studio</title>
+<meta property="og:title" content="Yantra Nalicht · 3D Tempels, Goden, ∞D &amp; Lichtsmidse Studio" />
 <meta property="og:image" content="/og-preview.jpg" />
-<meta name="twitter:card" content="summary_large_image" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306070a'/%3E%3Cpolygon points='32,8 54,48 10,48' fill='none' stroke='%23f5d68f' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='35' r='10' fill='none' stroke='%23daaf6c' stroke-width='2'/%3E%3C/svg%3E" />
 <style>
-  :root {
-    --bg: #06070a;
-    --panel: rgba(10, 11, 16, 0.84);
-    --border: rgba(218, 175, 108, 0.22);
-    --gold: #daaf6c;
-    --gold-bright: #f5d68f;
-    --text: #ece6dc;
-    --muted: #9a9082;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
-    width: 100%; height: 100%; height: 100dvh; overflow: hidden;
-    background: var(--bg); color: var(--text);
-    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-    user-select: none; -webkit-user-select: none;
-    overscroll-behavior: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-  #glcanvas {
-    position: fixed; inset: 0; width: 100%; height: 100%;
-    display: block; cursor: default; touch-action: none;
-  }
-  #glcanvas.draggable { cursor: crosshair; }
+@font-face{font-family:Bodoni;font-style:normal;font-weight:400;font-display:block;src:url(data:font/woff2;base64,AAEAAAAQAQAABAAAR0RFRgARAAcAAAEwAAAAFkdQT1Mk6CwCAAADSAAAAH5HU1VCuPy46gAAAcwAAAAoT1MvMu5jkrQAAALoAAAAYFNUQVRW8kHwAAACiAAAAF5jbWFwAUQBHgAAAiwAAABcZ2FzcAAAABAAAAEUAAAACGdseWagTrYKAAAGbAAAAxRoZWFkJk6ZwgAAAfQAAAA2aGhlYRKlBQAAAAGoAAAAJGhtdHglNAI2AAABSAAAACBsb2NhBNwEcwAAARwAAAASbWF4cAAYAS0AAAFoAAAAIG5hbWU8z2bnAAADyAAAAqJwb3N0/58AMgAAAYgAAAAgcHJlcGgGjIUAAAEMAAAAB7gB/4WwBI0AAAEAAf//AA8AAAChANEBBwEcAUEBZQGKAYoAAAABAAAADAAAAAAAAAACAAEAAQAGAAEAAASwANUFrAA+BNUAPgMGAD4GCwA+BUMAPgW7ACsB9AAAAAEAAAAIAJQABwCXAAUAAQAAAAAAAAAAAAAAAAADAAEAAwAAAAAAAP+cADIAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAIyvzgAAALe/6i/JwLNgABAAAAAAAAAAAAAAAAAAAACAABAAAACgAmACYAAkRGTFQAEmxhdG4ADgAAAAAABAAAAAD//wAAAAAAAQAAAAIBSAujZydfDzz1AAMH0AAAAADbxxCOAAAAAOGXPWX+ov2NCzYILwAAAAYAAgAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQASAAAAA4ACAACAAYAIABFAEkATgBUAFn//wAAACAARABJAE4AVABZ////5/+9/7r/tv+x/60AAQAAAAAAAAAAAAAAAAAAAAEAAQAIAAMAAAAUAAMAAAAsAAJvcHN6AQQAAHdnaHQBAwABaXRhbAETAAIAJgAWAAYAAwACAAIBFAAAAAAAAQAAAAMAAQACAQUBkAAAArwAAAABAAAAAAEMAAsAAAAAAAQEgwGQAAUAAAUUBLAAAACWBRQEsAAAArwAMgIoAAAAAAAAAAAAAAAAoAAA71AAoEsAAAAAAAAAAGl0KiAAwAAgAFkIyvzgAAAIygMgIAAAkwAAAAADmAXcAAAAIAADAAEAAAAKAC4APAACREZMVAAabGF0bgAOAAQAAAAA//8AAQAAAAQAAAAA//8AAAABa2VybgAIAAAAAQAAAAEABAACAAgAAQAIAAIAIgAEAAAALAAsAAMAAwAAABQAAAAAAAAAFAAAAAoAFAACAAEAAwAGAAAAAQAFAAIAAQACAAAAAAAOAK4AAwABBAkAAAC8ATgAAwABBAkAAQAWASIAAwABBAkAAgAOARQAAwABBAkAAwA4ANwAAwABBAkABAAmALYAAwABBAkABQAaAJwAAwABBAkABgAkAHgAAwABBAkADgA2AEIAAwABBAkBAwAMADYAAwABBAkBBAAYAB4AAwABBAkBBQAOARQAAwABBAkBDAAIABYAAwABBAkBEwAMAAoAAwABBAkBFAAKAAAAUgBvAG0AYQBuAEkAdABhAGwAaQBjADEAMQBwAHQATwBwAHQAaQBjAGEAbAAgAHMAaQB6AGUAVwBlAGkAZwBoAHQAaAB0AHQAcABzADoALwAvAHMAYwByAGkAcAB0AHMALgBzAGkAbAAuAG8AcgBnAC8ATwBGAEwAQgBvAGQAbwBuAGkATQBvAGQAYQAtAFIAZQBnAHUAbABhAHIAVgBlAHIAcwBpAG8AbgAgADIALgAwADAANQBCAG8AZABvAG4AaQAgAE0AbwBkAGEAIABSAGUAZwB1AGwAYQByADIALgAwADAANQA7AGkAdAAqADsAQgBvAGQAbwBuAGkATQBvAGQAYQAtAFIAZQBnAHUAbABhAHIAUgBlAGcAdQBsAGEAcgBCAG8AZABvAG4AaQAgAE0AbwBkAGEAQwBvAHAAeQByAGkAZwBoAHQAIAAyADAAMgAwACAAVABoAGUAIABCAG8AZABvAG4AaQAgAE0AbwBkAGEAIABQAHIAbwBqAGUAYwB0ACAAQQB1AHQAaABvAHIAcwAgACgAaAB0AHQAcABzADoALwAvAGcAaQB0AGgAdQBiAC4AYwBvAG0ALwBpAG4AZABlAHMAdAByAHUAYwB0AGkAYgBsAGUALQB0AHkAcABlAC8AQgBvAGQAbwBuAGkAKQAAAAMA1QAAA9sF3AADAAcAawAAMxEhESUhESEBIjU0Nz4CNw4CBwYGBwYnJjc2Nz4CNy4CJyYnJjc2FxYWFx4CFy4CJyY1NDMyFRQHDgIHPgI3NjY3NhcWBwYHDgIHHgIXFhcWBwYnJiYnLgInHgIXFhUU1QMG/SICtv1KAVw4AQYODAImJiEeBAkFOh0dPAYMJC8zKCgzLyQMBjwdHToFCQQeISYmAgwOBgE4OQEFDwwDJyYhHgUIBDsdHDsKCSMvMygoMy8jCQo7HBw8BAgFHiEmJwMMDwUBBdz6JCcFjvwGRQ0IJi40LRglIxgEBQMiMTEiBQUPCg8UFQ8LDgUFIjEwIgIFBBckJBkuMy4mBw1FRQ0HJi4zLhkkJBcEBQIhLzEiBwMOCw8VFA8KDwMHIjExIgMFBBgjJRgtNC4mCA1FAAACAD4AAAU+BdwADwAcAAABMgQSFRQCBgQjITUzESM1ATMyPgI1NC4CIyMCbt8BQq9owP74oP3QtLQBc72KvHIyOHW6g70F3MX+rNWg/u/McScFjif6S3bK/4iI/8p2AAACAD4AAAR9BdwAFQAjAAAzNTMRIzUhESM0JiYjIREhMjY2NTMRATQmJiMjNTMyNjY1MxE+tLQEKyc9i3X+rAE/iZxBJ/5xM1o5p6c5WjMnJwWOJ/5ma6hg+nJkuH/+PgItQ1gsJyhUQ/5TAAABAD4AAALIBdwACwAAMzUzESM1IRUjETMVPtzcAorw8CcFjicn+nInAAACAD7/7AXOBdwACQAUAAABETMVITUzESM1IRUjESMBMwERIzUBNOz+Hs3NBZDTNvxS5gLW5wXc+ksnJwWOJyf6NwXw+1kEgCcAAAEAPgAABQYF3AAXAAAhNTMRIyIOAhUjESERIzQuAiMjETMVAWfcyFhtOhYoBMgnFjttWMjcJwWOOWuYXwHC/j5fmGs5+nInAAEAKwAABYUF3AAUAAAhNTMRASM1IRUjAQEjNSEVIwERMxUB2LT+OJkCRM8BkwGM0gGYmP5dyScCqgLkJyf9awKVJyf9Sf0pJwA=)}
+:root {
+  --bg: #05060a;
+  --fg: #ffffff;
+  --accent: #f5d68f;
+  --cat-accent: #f5d68f;
+  --e-sat: #ffffff;
+  --e-chit: #f0c97a;
+  --e-ananda: #6ad8ff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: ui-monospace, Consolas, "Segoe UI", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#opstart {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  isolation: isolate;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+#opstart.dragging { cursor: grabbing; }
+#glcanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.brand {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 2.6vmin, 26px);
+  pointer-events: none;
+  opacity: 0;
+  padding: 24px;
+}
+.logo-eye {
+  width: clamp(114px, 13.5vmin, 156px);
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 8px 28px rgba(0, 0, 0, .72));
+  will-change: transform, opacity;
+}
+.eye-outer { fill: none; stroke: var(--fg); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.eye-inner { fill: none; stroke: var(--accent); stroke-width: 0.9; stroke-linecap: round; opacity: 0; }
+.iris-ring { fill: none; stroke: var(--accent); stroke-width: 1.45; opacity: 0; }
+.iris-ticks { stroke: var(--accent); stroke-width: 0.95; stroke-linecap: round; transform-origin: 120px 78px; opacity: 0; }
+.eye-pole { fill: var(--accent); opacity: 0; }
+.eye-i { fill: var(--fg); stroke: rgba(4, 5, 10, .92); stroke-width: 6.5; stroke-linejoin: round; paint-order: stroke; transform-origin: 120px 78px; opacity: 0; }
+.eye-bindu { fill: var(--accent); opacity: 0; }
+.word {
+  display: inline-flex; align-items: baseline; justify-content: center;
+  font-family: Bodoni, Georgia, serif; font-weight: 400;
+  font-size: clamp(28px, 4.4vw, 56px); line-height: 1;
+  letter-spacing: .24em; padding-left: .24em;
+  color: var(--fg); text-shadow: 0 4px 28px rgba(0, 0, 0, .82);
+  white-space: nowrap; opacity: 0; will-change: transform, opacity;
+}
+.spec-e { display: inline-block; width: .56em; height: .68em; margin-right: .24em; vertical-align: baseline; overflow: visible; transform: translateY(.01em); }
+.spec-e .e-sat, .spec-e .e-chit, .spec-e .e-ananda { opacity: 0; transition: opacity 160ms linear; }
+.spec-e .e-sat { fill: var(--e-sat); }
+.spec-e .e-chit { fill: var(--e-chit); }
 
-  #mobile-backdrop {
-    display: none; position: fixed; inset: 0; z-index: 19;
-    background: rgba(4, 5, 10, 0.56); backdrop-filter: blur(3px);
-  }
-  body.mobile-nav-open #mobile-backdrop { display: block; }
+/* De meta-regel hoort bij de ingebedde opening; in de Studio draagt de naam-pil onderaan de vormnaam. */
+#meta-tag {
+  display: none;
+  position: absolute;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 48px);
+  text-align: center;
+  font-size: 9.5px;
+  letter-spacing: .20em;
+  color: rgba(244, 238, 228, .90);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .95);
+  pointer-events: none;
+  opacity: 0;
+  padding: 5px 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(5, 6, 10, .64);
+  border: 1px solid rgba(245, 214, 143, .24);
+  border-radius: 99px;
+  backdrop-filter: blur(8px);
+}
+html.ingebed #meta-tag { display: block; }
 
-  /* Left gallery rail */
-  #sidebar {
-    position: fixed; top: 14px; left: 14px; bottom: 14px; width: 264px;
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 12px; backdrop-filter: blur(12px);
-    display: flex; flex-direction: column; overflow: hidden;
-    transition: transform 0.28s ease, opacity 0.28s ease;
-    z-index: 20;
+/* ============================================================
+   STAND A · HOOFDMENU (alle 52 vormen, één logische structuur)
+   ============================================================ */
+#home-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background:
+    radial-gradient(120% 80% at 50% -10%, rgba(245, 214, 143, .07), transparent 60%),
+    rgba(5, 6, 11, .92);
+  backdrop-filter: blur(22px) saturate(1.1);
+  -webkit-backdrop-filter: blur(22px) saturate(1.1);
+  color: #ece6dc;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 214, 143, .28) transparent;
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+  transition: opacity .42s ease, transform .52s cubic-bezier(.22,1,.36,1), visibility .52s ease;
+}
+#home-menu.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(1.025);
+}
+.hm-inner {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 0 max(28px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
+  transition: transform .52s cubic-bezier(.22,1,.36,1);
+}
+#home-menu.hidden .hm-inner { transform: translateY(14px); }
+
+.hm-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -28px;
+  padding: max(26px, env(safe-area-inset-top)) 28px 14px;
+  background: linear-gradient(180deg, rgba(5, 6, 11, .97) 0%, rgba(5, 6, 11, .94) 78%, rgba(5, 6, 11, 0) 100%);
+}
+.hm-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.hm-brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.hm-mark { width: 40px; height: 40px; flex-shrink: 0; overflow: visible; filter: drop-shadow(0 0 10px rgba(245, 214, 143, .22)); }
+.hm-mark .hm-ring { fill: none; stroke: rgba(245, 214, 143, .55); stroke-width: .9; }
+.hm-mark .hm-dot { fill: rgba(245, 214, 143, .7); }
+.hm-mark .hm-up { fill: none; stroke: #f5d68f; stroke-width: 1.1; stroke-linejoin: round; }
+.hm-mark .hm-down { fill: none; stroke: #e2b56a; stroke-width: 1.1; stroke-linejoin: round; }
+.hm-mark .hm-bindu { fill: #fff3cf; }
+#hm-title {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  font-size: clamp(22px, 2.6vw, 30px);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #fff;
+  line-height: 1.1;
+}
+.hm-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #a69d8f;
+  letter-spacing: .02em;
+  line-height: 1.4;
+}
+.hm-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.hm-links { display: flex; gap: 14px; }
+.hm-links a {
+  color: rgba(245, 214, 143, .78);
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  padding: 6px 0;
+  border-bottom: 1px solid transparent;
+  transition: color .2s, border-color .2s;
+}
+.hm-links a:hover { color: #f5d68f; border-bottom-color: rgba(245, 214, 143, .5); }
+#btn-home-resume {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px 0 18px;
+  border-radius: 99px;
+  background: rgba(245, 214, 143, .14);
+  border: 1px solid rgba(245, 214, 143, .5);
+  color: #f5d68f;
+  font: 600 11.5px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .10em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background .2s, box-shadow .25s, transform .2s;
+}
+#btn-home-resume[hidden] { display: none; }
+#btn-home-resume:hover { background: rgba(245, 214, 143, .24); box-shadow: 0 0 22px rgba(245, 214, 143, .2); }
+#btn-home-resume:active { transform: scale(.96); }
+
+.hm-cats { margin-top: 20px; display: grid; gap: 8px; }
+#cat-subtitle {
+  font-size: 12px;
+  color: #a9a092;
+  line-height: 1.45;
+  min-height: 17px;
+}
+
+/* ============================================================
+   STAND B · DE GEOPENDE VORM (alleen drie stille hoek-elementen)
+   ============================================================ */
+.vw-chrome { transition: opacity .32s ease, visibility .32s ease, transform .32s cubic-bezier(.22,1,.36,1); }
+#home-menu:not(.hidden) ~ .vw-chrome {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+#btn-open-menu {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  left: max(18px, env(safe-area-inset-left));
+  z-index: 30;
+  height: 40px;
+  padding: 0 16px 0 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 99px;
+  background: rgba(8, 10, 16, .62);
+  border: 1px solid rgba(245, 214, 143, .26);
+  color: rgba(240, 234, 224, .92);
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .42);
+  opacity: .86;
+}
+#btn-open-menu svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+#btn-open-menu:hover { opacity: 1; border-color: rgba(245, 214, 143, .6); color: #f5d68f; }
+#btn-open-menu:active { transform: scale(.95); }
+
+#viewer-dock {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 32px);
+  padding: 4px;
+  border-radius: 99px;
+  background: rgba(7, 9, 15, .60);
+  border: 1px solid rgba(245, 214, 143, .20);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  opacity: .82;
+}
+#viewer-dock:hover { opacity: 1; }
+.vd-step {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #f5d68f;
+  font-size: 17px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background .18s, border-color .18s;
+}
+.vd-step:hover { background: rgba(245, 214, 143, .10); border-color: rgba(245, 214, 143, .28); }
+.vd-step:active { transform: scale(.9); }
+#viewer-title {
+  background: transparent;
+  border: none;
+  color: rgba(245, 239, 229, .94);
+  padding: 6px 12px;
+  font: 600 10.5px/1.2 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(420px, calc(100vw - 120px));
+  cursor: pointer;
+}
+#viewer-title:hover { color: #f5d68f; }
+html.ingebed #btn-open-menu,
+html.ingebed #viewer-dock { display: none; }
+
+#studio-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 33;
+  background: rgba(4, 5, 10, .34);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .34s ease, visibility .34s ease;
+}
+#studio-backdrop.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+@media (min-width: 781px) {
+  #studio-backdrop { display: none; }
+}
+
+/* ============================================================
+   SETTINGS-KNOP · kleine gouden Sri Yantra rechtsboven
+   ============================================================ */
+#studio-toggle {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  z-index: 40;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 45%, rgba(26, 22, 14, .88), rgba(7, 8, 13, .86) 70%);
+  border: 1px solid rgba(245, 214, 143, .40);
+  color: #f5d68f;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .55);
+  opacity: .92;
+  transition: opacity .22s ease, border-color .3s ease, box-shadow .35s ease, transform .28s cubic-bezier(.34,1.56,.64,1);
+}
+#studio-toggle:hover {
+  opacity: 1;
+  border-color: rgba(245, 214, 143, .78);
+  box-shadow: 0 0 22px rgba(245, 214, 143, .30), 0 8px 26px rgba(0, 0, 0, .55);
+}
+#studio-toggle[aria-expanded="true"] {
+  opacity: 1;
+  border-color: var(--cat-accent);
+  box-shadow: 0 0 30px rgba(245, 214, 143, .40), inset 0 0 12px rgba(245, 214, 143, .12);
+}
+#studio-toggle:active { transform: scale(.92); }
+#studio-toggle:focus-visible { outline: 2px solid rgba(245, 214, 143, .8); outline-offset: 3px; }
+
+.sri-svg {
+  width: 36px;
+  height: 36px;
+  overflow: visible;
+  shape-rendering: geometricPrecision;
+  pointer-events: none;
+}
+.sri-svg g,
+.sri-svg circle {
+  transform-box: view-box;
+  transform-origin: 24px 24px;
+}
+.sri-halo { fill: none; stroke: rgba(245, 214, 143, .62); stroke-width: .8; }
+.sri-petals circle { fill: rgba(245, 214, 143, .78); }
+.sri-inner { fill: none; stroke: rgba(245, 214, 143, .34); stroke-width: .6; }
+.sri-shiva path { fill: none; stroke: #f8dfa0; stroke-width: 1.15; stroke-linejoin: round; }
+.sri-shakti path { fill: none; stroke: #dcae62; stroke-width: 1.15; stroke-linejoin: round; }
+.sri-bindu { fill: #fff4d2; filter: drop-shadow(0 0 2px rgba(255, 226, 150, .95)); }
+
+.sri-outer,
+.sri-shiva,
+.sri-shakti {
+  transition: transform .78s cubic-bezier(.34,1.36,.64,1);
+}
+.sri-bindu { transition: transform .5s cubic-bezier(.34,1.56,.64,1); }
+
+@media (hover: hover) {
+  #studio-toggle:hover .sri-lotus { animation: sriSpin 16s linear infinite; }
+}
+#studio-toggle[aria-expanded="true"] .sri-outer  { transform: rotate(60deg); }
+#studio-toggle[aria-expanded="true"] .sri-shiva  { transform: rotate(30deg); }
+#studio-toggle[aria-expanded="true"] .sri-shakti { transform: rotate(-30deg); }
+#studio-toggle[aria-expanded="true"] .sri-bindu  { animation: sriBindu 2.2s ease-in-out .5s infinite; }
+
+.sri-pulse {
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 1.5px solid var(--cat-accent);
+  opacity: 0;
+  pointer-events: none;
+}
+#studio-toggle.pulsing .sri-pulse {
+  animation: sriRipple .72s cubic-bezier(.16,1,.3,1) forwards;
+}
+@keyframes sriSpin { to { transform: rotate(360deg); } }
+@keyframes sriBindu {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.55); opacity: .78; }
+}
+@keyframes sriRipple {
+  0% { transform: scale(.9); opacity: .9; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+
+/* Sleepgreep alleen op mobiel */
+.sp-grab { display: none; }
+
+/* ============================================================
+   SETTINGS-LADE · desktop: zwevend glas rechts onder de Sri Yantra
+   ============================================================ */
+#studio-panel {
+  position: fixed;
+  top: calc(max(18px, env(safe-area-inset-top)) + 54px);
+  right: max(18px, env(safe-area-inset-right));
+  width: min(380px, calc(100vw - 36px));
+  max-height: calc(100dvh - 94px);
+  display: flex;
+  flex-direction: column;
+  z-index: 35;
+  overflow: hidden;
+  border-radius: 16px;
+  background: rgba(7, 9, 15, .90);
+  border: 1px solid rgba(245, 214, 143, .26);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  color: #ece6dc;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .72);
+  overscroll-behavior: contain;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(10px, -10px) scale(.96);
+  transform-origin: top right;
+  transition: transform .4s cubic-bezier(.22,1,.36,1), opacity .26s ease, visibility .4s ease;
+  will-change: transform, opacity;
+}
+#studio-panel.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(0, 0) scale(1);
+}
+#studio-panel .sp-tabs,
+#studio-panel .sp-body {
+  opacity: 0;
+  transform: translateY(7px);
+  transition: opacity .28s ease .06s, transform .34s cubic-bezier(.22,1,.36,1) .06s;
+}
+#studio-panel.open .sp-tabs,
+#studio-panel.open .sp-body {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.sp-head {
+  padding: 13px 14px 10px 16px;
+  border-bottom: 1px solid rgba(245, 214, 143, .16);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.sp-head-meta { min-width: 0; flex: 1; }
+.sp-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+#btn-switch-world {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 99px;
+  background: rgba(245, 214, 143, .08);
+  border: 1px solid rgba(245, 214, 143, .28);
+  color: #f5d68f;
+  font: 600 10px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .18s, border-color .18s;
+}
+#btn-switch-world:hover { background: rgba(245, 214, 143, .2); border-color: rgba(245, 214, 143, .6); }
+.sp-head-kicker {
+  font-size: 9.5px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--cat-accent);
+  font-weight: 600;
+}
+#sp-world-title {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: .04em;
+  color: #fff;
+  line-height: 1.2;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#sp-world-summary {
+  font-size: 10px;
+  color: #9e9587;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#studio-close {
+  background: rgba(245, 214, 143, .10);
+  border: 1px solid rgba(245, 214, 143, .28);
+  color: #f5d68f;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+#studio-close:hover { background: rgba(245, 214, 143, .22); }
+
+/* 4 instellingen-tabs */
+.sp-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-bottom: 1px solid rgba(245, 214, 143, .16);
+  flex-shrink: 0;
+}
+.sp-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: #9a9184;
+  padding: 8px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  cursor: pointer;
+  position: relative;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.sp-tab:hover { color: #ece6dc; background: rgba(255, 255, 255, .03); }
+.sp-tab.active {
+  color: var(--cat-accent);
+  border-bottom-color: var(--cat-accent);
+  background: rgba(245, 214, 143, .06);
+}
+.sp-tab.modified::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cat-accent);
+}
+
+.sp-body {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 11px 13px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 214, 143, .28) transparent;
+}
+.sp-pane { display: none; }
+.sp-pane.active { display: grid; gap: 9px; }
+
+/* Categorie-balk in het hoofdmenu */
+#cat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cat-chip {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .035);
+  border: 1px solid rgba(255, 255, 255, .11);
+  color: #c4bbac;
+  font: 600 12px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .18s, color .18s, background .18s, box-shadow .2s;
+}
+.cat-chip:hover { color: #fff; border-color: rgba(245, 214, 143, .40); }
+.cat-chip.active {
+  color: #fff;
+  background: color-mix(in srgb, var(--chip-accent, #f5d68f) 16%, transparent);
+  border-color: var(--chip-accent, #f5d68f);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--chip-accent, #f5d68f) 22%, transparent);
+}
+
+/* Alle vormen als ademend kaartenraster */
+#version-list {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.v-group {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: rgba(245, 214, 143, .80);
+}
+.v-group::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(245, 214, 143, .24), transparent);
+}
+.v-group:first-child { margin-top: 4px; }
+.v-btn {
+  width: 100%;
+  min-height: 98px;
+  text-align: left;
+  align-content: start;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .040), rgba(255, 255, 255, .014));
+  border: 1px solid rgba(255, 255, 255, .085);
+  border-radius: 12px;
+  color: #ece6dc;
+  padding: 14px 15px 13px;
+  cursor: pointer;
+  display: grid;
+  gap: 7px;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  transition: transform .22s cubic-bezier(.22,1,.36,1), border-color .2s, background .2s, box-shadow .25s;
+}
+@media (hover: hover) {
+  .v-btn:hover {
+    transform: translateY(-2px);
+    background: linear-gradient(180deg, rgba(245, 214, 143, .09), rgba(245, 214, 143, .03));
+    border-color: rgba(245, 214, 143, .42);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(245, 214, 143, .08);
   }
-  body.hud-hidden #sidebar { transform: translateX(-290px); opacity: 0; pointer-events: none; }
-  .sb-head {
-    padding: 14px 16px 10px; border-bottom: 1px solid var(--border);
-    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+}
+.v-btn:active { transform: scale(.98); }
+.v-btn:focus-visible { outline: 2px solid rgba(245, 214, 143, .7); outline-offset: 2px; }
+.v-btn.active {
+  background: linear-gradient(180deg, rgba(245, 214, 143, .16), rgba(245, 214, 143, .06));
+  border-color: var(--cat-accent);
+  box-shadow: 0 0 0 1px rgba(245, 214, 143, .18), 0 0 26px rgba(245, 214, 143, .12);
+}
+.v-btn-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.v-btn strong {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: .02em;
+  color: #fff;
+  line-height: 1.25;
+}
+.v-btn.active strong { color: var(--cat-accent); }
+.v-dots { display: inline-flex; gap: 3px; flex-shrink: 0; margin-top: 5px; }
+.v-dots i { width: 7px; height: 7px; border-radius: 50%; display: block; box-shadow: 0 0 6px rgba(0, 0, 0, .6); }
+.v-btn > span {
+  font-size: 11.5px; color: #a79e90; line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* Secties & Mengtafel-kanalen */
+.sp-sec {
+  border-top: 1px solid rgba(245, 214, 143, .14);
+  padding-top: 8px;
+  display: grid;
+  gap: 6px;
+}
+.sp-sec:first-child { border-top: none; padding-top: 0; }
+.sp-title {
+  font-size: 9.5px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--cat-accent);
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.layer-card {
+  background: rgba(255, 255, 255, .025);
+  border: 1px solid rgba(245, 214, 143, .14);
+  padding: 7px 8px;
+  display: grid;
+  gap: 5px;
+}
+.layer-card.overridden { border-color: rgba(245, 214, 143, .45); }
+.layer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.layer-name {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .10em;
+  text-transform: uppercase;
+  color: #e6ddc9;
+}
+.layer-btns { display: inline-flex; gap: 3px; }
+.l-mini {
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid rgba(255, 255, 255, .14);
+  color: #c2b8a8;
+  font: 10px/1 ui-monospace, Consolas, monospace;
+  padding: 3px 6px;
+  cursor: pointer;
+}
+.l-mini:hover { border-color: var(--cat-accent); color: #fff; }
+.l-mini.on { background: rgba(245, 214, 143, .22); border-color: var(--cat-accent); color: var(--cat-accent); }
+.l-mini.muted { background: rgba(230, 80, 80, .18); border-color: rgba(230, 100, 100, .55); color: #ff9a9a; }
+
+.sp-pane label {
+  font-size: 10.5px;
+  color: #b8ae9e;
+  display: grid;
+  gap: 3px;
+}
+.sp-lrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.sp-lrow span:last-child {
+  color: var(--cat-accent);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+}
+.sp-pane select {
+  background: #0c1018;
+  color: #ece6dc;
+  border: 1px solid rgba(245, 214, 143, .24);
+  padding: 5px 7px;
+  font-size: 11px;
+  width: 100%;
+}
+.sp-check {
+  display: flex !important;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  color: #ddd4c6 !important;
+  font-size: 11px !important;
+}
+.sp-check input { accent-color: var(--cat-accent); cursor: pointer; }
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--cat-accent);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  background: rgba(245, 214, 143, .20);
+  border-radius: 99px;
+  outline: none;
+  margin: 5px 0;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--cat-accent);
+  border: 2px solid #07090f;
+  box-shadow: 0 0 8px rgba(245, 214, 143, .55);
+  cursor: pointer;
+  transition: transform .15s ease;
+}
+input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.18); }
+input[type="range"]::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--cat-accent);
+  border: 2px solid #07090f;
+  box-shadow: 0 0 8px rgba(245, 214, 143, .55);
+  cursor: pointer;
+}
+
+.sp-row { display: flex; gap: 5px; flex-wrap: wrap; }
+.sp-cam-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.sp-cam-row .sp-act { border-radius: 99px; }
+.sp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.sp-grid2 > label { min-width: 0; }
+.sp-act {
+  flex: 1;
+  background: rgba(245, 214, 143, .09);
+  border: 1px solid rgba(245, 214, 143, .28);
+  color: #ece6dc;
+  padding: 6px 8px;
+  font-size: 10.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  text-align: center;
+}
+.sp-act:hover { background: rgba(245, 214, 143, .20); color: var(--cat-accent); }
+.sp-act.prim { background: rgba(245, 214, 143, .22); color: var(--cat-accent); font-weight: 600; }
+.sp-act.active { background: rgba(245, 214, 143, .24); border-color: var(--cat-accent); color: var(--cat-accent); }
+.sp-pill {
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid rgba(245, 214, 143, .22);
+  color: #d8cfc0;
+  padding: 4px 7px;
+  font-size: 10px;
+  cursor: pointer;
+}
+.sp-pill:hover { border-color: var(--cat-accent); color: var(--cat-accent); background: rgba(245, 214, 143, .12); }
+
+.sp-hint { font-size: 10px; color: #9c9283; line-height: 1.35; }
+.sp-det summary {
+  cursor: pointer;
+  font-size: 10px;
+  color: rgba(245, 214, 143, .82);
+  letter-spacing: .10em;
+  text-transform: uppercase;
+  padding: 3px 0;
+}
+.sp-det[open] summary { margin-bottom: 6px; }
+
+/* Vaste voetbalk */
+.sp-foot {
+  padding: 9px 12px 10px;
+  border-top: 1px solid rgba(245, 214, 143, .16);
+  display: grid;
+  gap: 6px;
+  flex-shrink: 0;
+  background: rgba(6, 8, 13, .95);
+}
+.sp-foot-main {
+  display: grid;
+  grid-template-columns: 30px 1fr 1fr 1fr 30px;
+  gap: 5px;
+}
+.sp-foot-sub {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+#save-status { font-size: 10px; color: #8ae8ff; min-height: 13px; }
+
+/* ============================================================
+   STIJL- & VLOEISTOFKAART in het hoofdmenu (scrolt mee, header blijft laag)
+   ============================================================ */
+.hm-studio-strip {
+  margin-top: 6px;
+  padding: 12px 14px 11px;
+  display: grid;
+  gap: 10px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .032), rgba(255, 255, 255, .012));
+  border: 1px solid rgba(245, 214, 143, .14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03);
+}
+.hss-row {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+.hss-row + .hss-row { padding-top: 10px; border-top: 1px solid rgba(245, 214, 143, .08); }
+.hss-label { display: grid; gap: 2px; min-width: 0; }
+.hss-label strong {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: rgba(245, 214, 143, .86);
+  white-space: nowrap;
+}
+.hss-label span { font-size: 10.5px; color: #8f8778; line-height: 1.35; }
+.hss-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+
+.style-chip,
+.fluid-chip,
+.metal-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px 0 10px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .03);
+  border: 1px solid rgba(255, 255, 255, .10);
+  color: #bfb6a7;
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .03em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .18s, color .18s, background .18s, box-shadow .2s;
+}
+.style-chip:hover,
+.fluid-chip:hover,
+.metal-chip:hover { color: #fff; border-color: rgba(245, 214, 143, .38); }
+.style-chip:focus-visible,
+.fluid-chip:focus-visible,
+.metal-chip:focus-visible { outline: 2px solid rgba(245, 214, 143, .7); outline-offset: 2px; }
+.style-chip.active,
+.fluid-chip.active,
+.metal-chip.active {
+  color: #fff;
+  background: color-mix(in srgb, var(--chip-a, #f5d68f) 15%, transparent);
+  border-color: color-mix(in srgb, var(--chip-a, #f5d68f) 80%, transparent);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--chip-a, #f5d68f) 20%, transparent);
+}
+/* Kleurstipje: verraadt de sfeer van elke stijl in één oogopslag */
+.sc-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, var(--chip-a, #f5d68f) 0 50%, var(--chip-b, #e2b56a) 50% 100%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), 0 0 6px color-mix(in srgb, var(--chip-a, #f5d68f) 45%, transparent);
+}
+[data-line-style="nalicht"]     { --chip-a: #f5d68f; --chip-b: #b98a3c; }
+[data-line-style="sumi-inkt"]   { --chip-a: #efe6d2; --chip-b: #111111; }
+[data-line-style="blauwdruk"]   { --chip-a: #f4f8ff; --chip-b: #1f4e8c; }
+[data-line-style="goudgravure"] { --chip-a: #d9b25f; --chip-b: #4a3416; }
+[data-line-style="neon-laser"]  { --chip-a: #33f0ff; --chip-b: #ff3df2; }
+[data-line-style="sterrenstof"] { --chip-a: #ffffff; --chip-b: #7b6cff; }
+[data-line-style="kalligrafie"] { --chip-a: #ff8a3d; --chip-b: #8c1d12; }
+[data-fluid-mode="uit"]            { --chip-a: #6f6a62; --chip-b: #2a2824; }
+[data-fluid-mode="wierook"]        { --chip-a: #d8cfc0; --chip-b: #7d6f5c; }
+[data-fluid-mode="inkt-water"]     { --chip-a: #9fc6e8; --chip-b: #10203a; }
+[data-fluid-mode="plasma"]         { --chip-a: #ff5fd2; --chip-b: #4b7bff; }
+[data-fluid-mode="nevel"]          { --chip-a: #b9a8ff; --chip-b: #3ad0c8; }
+[data-fluid-mode="vloeibaar-goud"] { --chip-a: #ffd77a; --chip-b: #8a8f99; }
+.fluid-chip[data-fluid-mode="uit"] .sc-dot { background: transparent; box-shadow: inset 0 0 0 1.5px #6f6a62; }
+
+/* Metaal-stippen: tweekleurig met een spiegelende hooglicht-vlek, zodat ze glanzen als gepolijst metaal */
+[data-metal-mode="uit"]      { --chip-a: #6f6a62; --chip-b: #2a2824; }
+[data-metal-mode="smederij"] { --chip-a: #d9a85a; --chip-b: #2b2f36; }
+[data-metal-mode="bismut"]   { --chip-a: #ff6fd8; --chip-b: #34e0c4; }
+[data-metal-mode="chroom"]   { --chip-a: #eef2f6; --chip-b: #2a2d33; }
+[data-metal-mode="damast"]   { --chip-a: #c8743f; --chip-b: #5b5e66; }
+[data-metal-mode="titanium"] { --chip-a: #3a4fd6; --chip-b: #c99a3a; }
+.metal-chip .sc-dot {
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .92) 0 9%, rgba(255, 255, 255, .28) 22%, transparent 44%),
+    linear-gradient(135deg, var(--chip-a) 0%, color-mix(in srgb, var(--chip-a) 55%, var(--chip-b)) 48%, var(--chip-b) 100%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), inset 0 -1px 1.5px rgba(0, 0, 0, .45), 0 0 6px color-mix(in srgb, var(--chip-a) 40%, transparent);
+}
+.metal-chip[data-metal-mode="bismut"] .sc-dot {
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .9) 0 9%, rgba(255, 255, 255, .25) 22%, transparent 44%),
+    conic-gradient(from 200deg, #ff6fd8, #ffd25e, #5cf2a0, #34e0c4, #5b7bff, #b46bff, #ff6fd8);
+}
+.metal-chip[data-metal-mode="uit"] .sc-dot { background: transparent; box-shadow: inset 0 0 0 1.5px #6f6a62; }
+
+/* Smidse: kleine wis-knop naast de vloeistofsectie */
+#btn-fluid-clear { flex: 1; }
+
+/* ============================================================
+   LICHT PAPIER (sumi-inkt): hoek-elementen blijven loepzuiver leesbaar
+   ============================================================ */
+body.light-paper #btn-open-menu,
+body.light-paper #viewer-dock {
+  background: rgba(250, 245, 234, .82);
+  border-color: rgba(30, 26, 20, .22);
+  color: #1c1915;
+  box-shadow: 0 6px 20px rgba(60, 48, 30, .16);
+}
+body.light-paper #btn-open-menu:hover { color: #000; border-color: rgba(30, 26, 20, .5); }
+body.light-paper .vd-step { color: #2a241c; }
+body.light-paper .vd-step:hover { background: rgba(30, 26, 20, .07); border-color: rgba(30, 26, 20, .22); }
+body.light-paper #viewer-title { color: #1c1915; }
+body.light-paper #viewer-title:hover { color: #000; }
+body.light-paper #studio-toggle {
+  background: radial-gradient(circle at 50% 45%, rgba(255, 252, 244, .94), rgba(240, 232, 215, .9) 70%);
+  border-color: rgba(30, 26, 20, .30);
+  box-shadow: 0 6px 20px rgba(60, 48, 30, .18);
+}
+body.light-paper #studio-toggle:hover { border-color: rgba(30, 26, 20, .6); box-shadow: 0 6px 22px rgba(60, 48, 30, .24); }
+body.light-paper .sri-halo { stroke: rgba(40, 32, 22, .55); }
+body.light-paper .sri-petals circle { fill: rgba(40, 32, 22, .7); }
+body.light-paper .sri-inner { stroke: rgba(40, 32, 22, .3); }
+body.light-paper .sri-shiva path { stroke: #1c1915; }
+body.light-paper .sri-shakti path { stroke: #7a2a1a; }
+body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
+
+@media (max-width: 780px) {
+  .brand { padding: 16px; gap: clamp(12px, 3vw, 20px); }
+  .logo-eye { width: clamp(92px, 28vw, 124px); }
+  .word { font-size: clamp(23px, 7.8vw, 36px); letter-spacing: .18em; padding-left: .18em; }
+  /* Hoofdmenu: rustig 2-koloms raster, chips horizontaal scrollbaar */
+  .hm-inner { padding: 0 max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .hm-top { margin: 0 -16px; padding: max(18px, env(safe-area-inset-top)) 16px 10px; }
+  .hm-head { gap: 12px; }
+  .hm-brand { gap: 11px; }
+  .hm-mark { width: 32px; height: 32px; }
+  #hm-title { font-size: 20px; letter-spacing: .14em; }
+  .hm-sub { font-size: 11px; }
+  .hm-actions { width: 100%; justify-content: space-between; gap: 10px; }
+  #btn-home-resume { order: 2; height: 36px; padding: 0 14px; font-size: 10.5px; }
+  .hm-links { order: 1; gap: 16px; }
+  .hm-cats { margin-top: 14px; gap: 6px; }
+  #cat-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 0 16px 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
   }
-  .sb-close {
-    display: none; background: rgba(218, 175, 108, 0.12);
-    border: 1px solid var(--border); color: var(--gold-bright);
-    border-radius: 7px; width: 32px; height: 32px; flex-shrink: 0;
-    font-size: 15px; line-height: 1; cursor: pointer;
+  #cat-chips::-webkit-scrollbar { display: none; }
+  .cat-chip { height: 38px; padding: 0 15px; font-size: 12px; scroll-snap-align: start; }
+  #cat-subtitle { font-size: 11px; }
+  /* Stijl-, vloeistof- & metaalkaart: drie horizontaal scrollende rijen, ca. 160px hoog */
+  .hm-studio-strip { margin: 4px -16px 0; padding: 9px 0 8px; gap: 7px; border-radius: 0; border-left: none; border-right: none; }
+  .hss-row { grid-template-columns: 1fr; gap: 5px; }
+  .hss-row + .hss-row { padding-top: 7px; }
+  .hss-label { display: flex; align-items: baseline; gap: 8px; padding: 0 16px; }
+  .hss-label span { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hss-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 0 16px 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
   }
-  .sb-head h1 {
-    font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase;
-    color: var(--gold-bright); font-weight: 600;
+  .hss-chips::-webkit-scrollbar { display: none; }
+  .style-chip, .fluid-chip, .metal-chip { height: 32px; scroll-snap-align: start; }
+  #version-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .v-group { margin-top: 14px; font-size: 10px; }
+  .v-btn { min-height: 92px; padding: 12px 12px 11px; gap: 6px; border-radius: 12px; }
+  .v-btn strong { font-size: 13.5px; }
+  .v-btn > span { font-size: 10.5px; line-height: 1.4; }
+
+  /* Hoek-elementen: iets compacter, duimvriendelijk */
+  #btn-open-menu {
+    top: max(14px, env(safe-area-inset-top));
+    left: max(14px, env(safe-area-inset-left));
+    height: 42px;
   }
-  .sb-head p {
-    font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.35;
+  #studio-toggle {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
   }
-  .sb-nav {
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
-    padding: 8px 9px 7px; border-bottom: 1px solid var(--border);
+  #viewer-dock {
+    bottom: max(14px, env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
   }
-  .sb-tab {
-    text-align: center; text-decoration: none; font-size: 10.5px; font-weight: 600;
-    letter-spacing: 0.04em; padding: 6px 4px; border-radius: 7px;
-    border: 1px solid var(--border); color: var(--muted);
-    background: rgba(218, 175, 108, 0.05); transition: all 0.15s; white-space: nowrap;
-  }
-  .sb-tab:hover { color: var(--gold-bright); border-color: var(--gold); background: rgba(218, 175, 108, 0.14); }
-  .sb-tab.active { color: var(--gold-bright); border-color: rgba(245, 214, 143, 0.55); background: rgba(218, 175, 108, 0.18); }
-  #yantra-list {
-    flex: 1; overflow-y: auto; padding: 6px;
-    scrollbar-width: thin; scrollbar-color: rgba(218,175,108,0.3) transparent;
-  }
-  .y-item {
-    display: flex; align-items: center; gap: 9px;
-    width: 100%; text-align: left; background: transparent;
-    border: 1px solid transparent; border-radius: 8px;
-    padding: 7px 9px; color: var(--text); cursor: pointer;
-    transition: background 0.14s, border-color 0.14s;
-    font-size: 12.5px;
-  }
-  .y-item:hover { background: rgba(218, 175, 108, 0.08); }
-  .y-item.active {
-    background: rgba(218, 175, 108, 0.16);
-    border-color: rgba(245, 214, 143, 0.45);
-    color: var(--gold-bright);
-  }
-  .y-num {
-    width: 20px; font-size: 11px; color: var(--muted);
-    font-variant-numeric: tabular-nums; flex-shrink: 0;
-  }
-  .y-item.active .y-num { color: var(--gold); }
-  .y-name { flex: 1; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .y-dim {
-    font-size: 10px; padding: 2px 6px; border-radius: 99px;
-    background: rgba(218, 175, 108, 0.12); color: var(--gold);
-    border: 1px solid rgba(218, 175, 108, 0.25); flex-shrink: 0;
-  }
-  .sb-sep {
-    font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
-    color: var(--muted); padding: 8px 10px 4px;
+  .vd-step { width: 38px; height: 38px; }
+  #viewer-title { max-width: calc(100vw - 120px); padding: 8px 10px; }
+  body.studio-open #viewer-dock {
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 16px);
   }
 
-  /* Bottom info + controls */
-  #hud-bottom {
-    position: fixed; left: 294px; right: 18px; bottom: 16px;
-    display: flex; align-items: flex-end; justify-content: space-between; gap: 14px;
-    pointer-events: none; z-index: 20;
-    transition: left 0.28s ease, opacity 0.28s ease, transform 0.28s ease;
+  /* Settings-lade als bottom-sheet met sleepgreep */
+  #studio-panel {
+    top: auto;
+    left: 0; right: 0; bottom: 0; width: 100%;
+    max-height: 70dvh;
+    border-radius: 20px 20px 0 0;
+    border-left: none; border-right: none; border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom);
+    transform: translateY(104%) scale(.98);
+    transform-origin: bottom center;
+    transition: transform .42s cubic-bezier(.22,1,.36,1), opacity .3s ease, visibility .42s ease;
   }
-  body.hud-hidden #hud-bottom { opacity: 0; transform: translateY(20px); }
-  .info-card {
-    pointer-events: auto; max-width: 470px;
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 12px; padding: 12px 15px; backdrop-filter: blur(12px);
-  }
-  .info-top { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; flex-wrap: wrap; }
-  .info-title { font-size: 15px; font-weight: 600; color: var(--gold-bright); }
-  .info-badge {
-    font-size: 10.5px; padding: 2px 7px; border-radius: 99px;
-    background: rgba(218,175,108,0.14); border: 1px solid rgba(218,175,108,0.32);
-    color: var(--gold);
-  }
-  .info-toggle {
-    display: none; margin-left: auto; background: rgba(218,175,108,0.12);
-    border: 1px solid var(--border); color: var(--gold-bright);
-    border-radius: 7px; padding: 4px 9px; font-size: 11px; cursor: pointer;
-  }
-  .info-desc { font-size: 12px; color: #d5cec2; line-height: 1.45; }
-  .info-meta { font-size: 10.5px; color: var(--muted); margin-top: 6px; display: flex; gap: 12px; flex-wrap: wrap; }
+  #studio-panel.dragging-sheet { transition: none; }
+  #studio-panel.open { transform: translateY(0) scale(1); }
 
-  .controls {
-    pointer-events: auto;
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 12px; padding: 10px 12px; backdrop-filter: blur(12px);
-    display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+  .sp-grab {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 10px 0 4px;
+    cursor: grab;
+    touch-action: none;
+    flex-shrink: 0;
   }
-  .ctrl-main { display: flex; align-items: center; gap: 8px; }
-  .ctrl-extra { display: flex; align-items: center; gap: 8px; }
-  #btn-extra-toggle { display: none; }
-  .btn {
-    background: rgba(218, 175, 108, 0.1); border: 1px solid var(--border);
-    color: var(--text); border-radius: 7px; padding: 6px 9px;
-    font-size: 11.5px; cursor: pointer; white-space: nowrap;
-    transition: background 0.14s, border-color 0.14s;
+  .sp-grab::before {
+    content: "";
+    width: 42px;
+    height: 4px;
+    border-radius: 99px;
+    background: rgba(245, 214, 143, .38);
   }
-  .btn:hover { background: rgba(218, 175, 108, 0.22); border-color: var(--gold); }
-  .btn.primary { background: rgba(218, 175, 108, 0.22); color: var(--gold-bright); }
-  .btn.active-toggle { border-color: var(--gold); color: var(--gold-bright); background: rgba(218, 175, 108, 0.22); }
-  .slider-grp { display: flex; flex-direction: column; gap: 2px; width: 78px; }
-  .slider-grp label { font-size: 10px; color: var(--muted); display: flex; justify-content: space-between; }
-  input[type="range"] {
-    accent-color: var(--gold); height: 4px; cursor: pointer;
-  }
+  .sp-head { padding-top: 6px; }
+  #btn-switch-world { height: 32px; }
+  #studio-close { width: 32px; height: 32px; }
 
-  /* Floating tiny button when HUD is hidden */
-  #hud-restore {
-    position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 30;
-    background: var(--panel); border: 1px solid var(--border);
-    color: var(--gold); border-radius: 8px; padding: 6px 11px;
-    font-size: 11.5px; cursor: pointer; backdrop-filter: blur(8px);
-    opacity: 0.72; transition: opacity 0.15s;
-  }
-  #hud-restore:hover { opacity: 1; border-color: var(--gold); }
+  .sp-tab { padding: 11px 3px; font-size: 10.5px; }
+  .sp-pane select { padding: 9px 10px; font-size: 13px; min-height: 40px; border-radius: 8px; }
+  .sp-act { min-height: 38px; font-size: 11.5px; border-radius: 6px; }
+  input[type="range"] { height: 6px; margin: 8px 0; }
+  input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; }
+  input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
+}
 
-  #drag-hint {
-    position: fixed; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-    background: rgba(14, 13, 18, 0.85); border: 1px solid var(--gold);
-    color: var(--gold-bright); padding: 6px 13px; border-radius: 99px;
-    font-size: 11.5px; pointer-events: none; z-index: 25; display: none;
-    text-align: center; max-width: calc(100vw - 32px);
-  }
+@media (max-width: 360px) {
+  #version-list { grid-template-columns: 1fr; }
+  .v-btn { min-height: 0; }
+  #btn-open-menu .bom-label { display: none; }
+  #btn-open-menu { width: 42px; padding: 0; justify-content: center; }
+}
 
-  #btn-menu-mobile {
-    display: none; position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); z-index: 30;
-    background: var(--panel); border: 1px solid var(--border);
-    color: var(--gold-bright); border-radius: 8px; padding: 8px 13px;
-    font-size: 12.5px; font-weight: 500; cursor: pointer; backdrop-filter: blur(8px);
-    min-height: 38px;
-  }
-  @media (max-width: 780px) {
-    #btn-menu-mobile { display: inline-flex; align-items: center; gap: 6px; }
-    #hud-restore { min-height: 38px; padding: 8px 12px; font-size: 12px; opacity: 0.88; }
-    .sb-close { display: inline-flex; align-items: center; justify-content: center; }
-    #sidebar {
-      width: min(300px, calc(100vw - 28px));
-      top: calc(max(14px, env(safe-area-inset-top)) + 46px);
-      bottom: max(14px, env(safe-area-inset-bottom));
-      left: max(12px, env(safe-area-inset-left));
-      transform: translateX(calc(-100% - 24px)); opacity: 0; pointer-events: none;
-    }
-    body.mobile-nav-open #sidebar { transform: translateX(0); opacity: 1; pointer-events: auto; }
-    .sb-tab { padding: 9px 6px; font-size: 11.5px; }
-    .y-item { padding: 10px 10px; font-size: 13.5px; }
-    #yantra-list { -webkit-overflow-scrolling: touch; }
-    #drag-hint {
-      top: calc(max(14px, env(safe-area-inset-top)) + 48px);
-      font-size: 11px; padding: 5px 11px; border-radius: 10px;
-    }
-    #hud-bottom {
-      left: max(10px, env(safe-area-inset-left));
-      right: max(10px, env(safe-area-inset-right));
-      bottom: max(10px, env(safe-area-inset-bottom));
-      flex-direction: column; align-items: stretch; gap: 6px;
-    }
-    .info-card { max-width: none; padding: 9px 12px; }
-    .info-top { margin-bottom: 0; flex-wrap: nowrap; }
-    .info-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #info-author { display: none; }
-    .info-toggle { display: inline-flex; align-items: center; flex-shrink: 0; min-height: 30px; }
-    .info-card:not(.expanded) .info-desc,
-    .info-card:not(.expanded) .info-meta { display: none; }
-    .info-card.expanded .info-top { margin-bottom: 6px; flex-wrap: wrap; }
-    .info-card.expanded #info-author { display: inline-block; }
-    .info-card.expanded .info-desc { max-height: 24dvh; overflow-y: auto; font-size: 12.5px; }
-    .controls { flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 10px; }
-    .ctrl-main { justify-content: space-between; gap: 6px; }
-    .ctrl-main .btn { flex: 1; min-height: 40px; font-size: 13px; padding: 8px 10px; text-align: center; }
-    #btn-extra-toggle { display: inline-flex; align-items: center; justify-content: center; }
-    .ctrl-extra {
-      display: none; flex-wrap: wrap; gap: 8px;
-      padding-top: 8px; border-top: 1px solid var(--border);
-    }
-    .controls.extra-open .ctrl-extra { display: flex; }
-    .ctrl-extra .slider-grp { flex: 1 1 130px; width: auto; }
-    .ctrl-extra .slider-grp label { font-size: 11px; }
-    .ctrl-extra input[type="range"] { height: 22px; }
-    .ctrl-extra .btn { flex: 1 1 auto; min-height: 38px; font-size: 12px; }
-  }
-  @media (min-width: 781px) and (max-width: 980px) {
-    #sidebar { width: 210px; }
-    #hud-bottom { left: 230px; flex-direction: column; align-items: stretch; }
-  }
+@media (prefers-reduced-motion: reduce) {
+  #home-menu, .hm-inner, .vw-chrome, #studio-panel, .v-btn,
+  .sri-outer, .sri-shiva, .sri-shakti, .sri-bindu { transition: none !important; }
+  #studio-toggle .sri-lotus,
+  #studio-toggle .sri-bindu,
+  #studio-toggle .sri-pulse { animation: none !important; }
+}
 </style>
 </head>
 <body>
-<canvas id="glcanvas"></canvas>
-<div id="mobile-backdrop" aria-hidden="true"></div>
+<section id="opstart" aria-label="Yantra Nalicht 3D Studio" role="img">
+  <canvas id="glcanvas" aria-hidden="true"></canvas>
 
-<aside id="sidebar">
-  <div class="sb-head">
-    <div>
-      <h1>24 Levende Yantra's</h1>
-      <p>Puur 2D Nalicht · 4D tot ∞D onmogelijke bewegingen op 60 fps</p>
-    </div>
-    <button class="sb-close" id="btn-close-mobile" type="button" aria-label="Sluit menu">✕</button>
+  <div class="brand">
+    <svg class="logo-eye" viewBox="0 0 240 156" aria-hidden="true">
+      <path class="eye-outer" d="M 16 78 A 120 120 0 0 1 224 78 A 120 120 0 0 1 16 78 Z"/>
+      <path class="eye-inner" d="M 28 78 A 106 106 0 0 1 212 78 A 106 106 0 0 1 28 78 Z"/>
+      <circle class="eye-pole" cx="16" cy="78" r="2.4"/>
+      <circle class="eye-pole" cx="224" cy="78" r="2.4"/>
+      <circle class="iris-ring" cx="120" cy="78" r="42"/>
+      <g class="iris-ticks"><line x1="151.50" y1="78.00" x2="159.50" y2="78.00"/><line x1="149.88" y1="95.25" x2="154.21" y2="97.75"/><line x1="137.25" y1="107.88" x2="139.75" y2="112.21"/><line x1="120.00" y1="109.50" x2="120.00" y2="117.50"/><line x1="102.75" y1="107.88" x2="100.25" y2="112.21"/><line x1="90.12" y1="95.25" x2="85.79" y2="97.75"/><line x1="88.50" y1="78.00" x2="80.50" y2="78.00"/><line x1="90.12" y1="60.75" x2="85.79" y2="58.25"/><line x1="102.75" y1="48.12" x2="100.25" y2="43.79"/><line x1="120.00" y1="46.50" x2="120.00" y2="38.50"/><line x1="137.25" y1="48.12" x2="139.75" y2="43.79"/><line x1="149.88" y1="60.75" x2="154.21" y2="58.25"/></g>
+      <path class="eye-i" d="M 102 42 H 138 V 49.5 H 125.5 V 106.5 H 138 V 114 H 102 V 106.5 H 114.5 V 49.5 H 102 Z"/>
+      <circle class="eye-bindu" cx="120" cy="78" r="2.3"/>
+    </svg>
+
+    <h1 class="word" aria-label="IDENTITY">
+      <span>ID</span><svg class="spec-e" viewBox="0 0 56 68" aria-hidden="true">
+        <defs>
+          <linearGradient id="anandaGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--e-sat)"/>
+            <stop offset="48%" stop-color="var(--e-ananda)"/>
+            <stop offset="100%" stop-color="var(--e-ananda)" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <rect class="e-ananda" x="0" y="2" width="52" height="5.5" fill="url(#anandaGrad)"/>
+        <g class="e-chit">
+          <rect x="0" y="31" width="11" height="6"/>
+          <rect x="14.5" y="31" width="11" height="6"/>
+          <rect x="29" y="31" width="10" height="6"/>
+          <rect x="42" y="31" width="5" height="6" opacity=".68"/>
+        </g>
+        <rect class="e-sat" x="0" y="60.5" width="56" height="7.5"/>
+      </svg><span>NTITY</span>
+    </h1>
   </div>
-  <nav class="sb-nav" aria-label="Galerijmodus">
-    <span class="sb-tab active">24 Yantra's</span>
-    <a class="sb-tab" href="fusies/?studio=1">Fusies</a>
-    <a class="sb-tab" href="sefirot/">Sefirot</a>
-  </nav>
-  <div id="yantra-list"></div>
-</aside>
 
-<button id="btn-menu-mobile" type="button">☰ 24 Yantra's</button>
-<button id="hud-restore" type="button" title="Toetsen: H verberg/toon UI, F volledig scherm, Spatie pauze, pijltjes wissel">Verberg UI</button>
-<div id="drag-hint">Sleep over het doek om de complexe stuurknuppel λ direct te bewegen (dubbeltik voor automaat)</div>
+  <div id="meta-tag" aria-hidden="true"></div>
+</section>
 
-<div id="hud-bottom">
-  <div class="info-card" id="info-card">
-    <div class="info-top">
-      <span class="info-title" id="info-title">1. Keerwater</span>
-      <span class="info-badge" id="info-dim">T⁴ ⊂ ℝ⁸</span>
-      <span class="info-badge" id="info-author">Astra &amp; Fable</span>
-      <button class="info-toggle" id="btn-info-toggle" type="button" aria-expanded="false">Info</button>
-    </div>
-    <div class="info-desc" id="info-desc"></div>
-    <div class="info-meta">
-      <span id="meta-prims">Primitieven: ...</span>
-      <span id="meta-fps">FPS: ...</span>
-      <span id="meta-time">t = 0.00 s</span>
-    </div>
-  </div>
-  <div class="controls" id="controls-bar">
-    <div class="ctrl-main">
-      <button class="btn" id="btn-prev" type="button" title="Vorige (←)" aria-label="Vorige yantra">←</button>
-      <button class="btn primary" id="btn-play" type="button" title="Pauze / Speel (Spatie)">Pauze</button>
-      <button class="btn" id="btn-next" type="button" title="Volgende (→)" aria-label="Volgende yantra">→</button>
-      <button class="btn" id="btn-extra-toggle" type="button" aria-expanded="false">Opties</button>
-    </div>
-    <div class="ctrl-extra">
-      <div class="slider-grp">
-        <label><span>Snelheid</span><span id="val-speed">1.0×</span></label>
-        <input id="sl-speed" type="range" min="-2" max="3" step="0.05" value="1" />
+<!-- ============================================================
+     STAND A · HOOFDMENU: alle vormen, één logische structuur
+     ============================================================ -->
+<div id="home-menu" role="dialog" aria-modal="true" aria-labelledby="hm-title">
+  <div class="hm-inner">
+    <div class="hm-top">
+      <header class="hm-head">
+        <div class="hm-brand">
+          <svg class="hm-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+            <circle class="hm-ring" cx="24" cy="24" r="22.4"/>
+            <circle class="hm-dot" cx="44.2" cy="24" r="1.1"/><circle class="hm-dot" cx="38.28" cy="38.28" r="1.1"/><circle class="hm-dot" cx="24" cy="44.2" r="1.1"/><circle class="hm-dot" cx="9.72" cy="38.28" r="1.1"/><circle class="hm-dot" cx="3.8" cy="24" r="1.1"/><circle class="hm-dot" cx="9.72" cy="9.72" r="1.1"/><circle class="hm-dot" cx="24" cy="3.8" r="1.1"/><circle class="hm-dot" cx="38.28" cy="9.72" r="1.1"/>
+            <path class="hm-down" d="M11 15 L37 15 L24 39 Z M14.5 19.5 L33.5 19.5 L24 35.5 Z M18.5 21.5 L29.5 21.5 L24 30 Z"/>
+            <path class="hm-up" d="M24 9 L37 33 L11 33 Z M24 13.5 L33.5 30 L14.5 30 Z"/>
+            <circle class="hm-bindu" cx="24" cy="24" r="1.8"/>
+          </svg>
+          <div>
+            <h2 id="hm-title">Yantra Nalicht</h2>
+            <p class="hm-sub">58 driedimensionale vormen in Rust WebAssembly · Kies een vorm om te verkennen</p>
+          </div>
+        </div>
+        <div class="hm-actions">
+          <nav class="hm-links" aria-label="Andere galerijen">
+            <a href="24-yantras/">24 Yantra's</a>
+            <a href="sefirot/">Sefirot</a>
+          </nav>
+          <button id="btn-home-resume" type="button" hidden>Terug naar vorm <span aria-hidden="true">›</span></button>
+        </div>
+      </header>
+
+      <div class="hm-cats">
+        <div id="cat-chips" role="group" aria-label="Categorieën"></div>
+        <div id="cat-subtitle"></div>
       </div>
-      <div class="slider-grp">
-        <label><span>Belichting</span><span id="val-exp">1.0×</span></label>
-        <input id="sl-exp" type="range" min="0.4" max="2.4" step="0.05" value="1.0" />
-      </div>
-      <button class="btn" id="btn-reset" type="button" title="Reset t = 0 (R)">Reset</button>
-      <button class="btn" id="btn-snap" type="button" title="Sla 2D Nalicht PNG op (S)">PNG</button>
-      <button class="btn" id="btn-share" type="button" title="Kopieer directe link naar deze yantra">Deel</button>
-      <button class="btn" id="btn-fs" type="button" title="Volledig scherm (F)">Volledig</button>
     </div>
+
+    <section class="hm-studio-strip" aria-label="Tekenstijl, vloeistof en metaal voor alle vormen">
+      <div class="hss-row">
+        <div class="hss-label"><strong>Lijnkarakter</strong><span>Verandert de hele tekenstijl</span></div>
+        <div id="home-line-chips" class="hss-chips" role="group" aria-label="Lijnkarakter">
+          <button class="style-chip active" type="button" data-line-style="nalicht" aria-pressed="true" title="Gouden nalicht, de oorspronkelijke stijl"><i class="sc-dot" aria-hidden="true"></i>Nalicht</button>
+          <button class="style-chip" type="button" data-line-style="sumi-inkt" aria-pressed="false" title="Warm washi-papier en zwarte inkt"><i class="sc-dot" aria-hidden="true"></i>Sumi-e Inkt</button>
+          <button class="style-chip" type="button" data-line-style="blauwdruk" aria-pressed="false" title="Cyanotype met raster"><i class="sc-dot" aria-hidden="true"></i>Blauwdruk</button>
+          <button class="style-chip" type="button" data-line-style="goudgravure" aria-pressed="false" title="Ets en arcering in goud"><i class="sc-dot" aria-hidden="true"></i>Goudgravure</button>
+          <button class="style-chip" type="button" data-line-style="neon-laser" aria-pressed="false" title="Elektrische kern in cyaan en magenta"><i class="sc-dot" aria-hidden="true"></i>Laser</button>
+          <button class="style-chip" type="button" data-line-style="sterrenstof" aria-pressed="false" title="Lijnen van fonkelende deeltjes"><i class="sc-dot" aria-hidden="true"></i>Sterrenstof</button>
+          <button class="style-chip" type="button" data-line-style="kalligrafie" aria-pressed="false" title="Organisch vuurpenseel"><i class="sc-dot" aria-hidden="true"></i>Penseel</button>
+        </div>
+      </div>
+      <div class="hss-row">
+        <div class="hss-label"><strong>Fluid Dynamics · WebGL</strong><span>Echte GPU-stroming rond elke 3D-vorm</span></div>
+        <div id="home-fluid-chips" class="hss-chips" role="group" aria-label="Fluid Dynamics">
+          <button class="fluid-chip active" type="button" data-fluid-mode="uit" aria-pressed="true" title="Geen vloeistof"><i class="sc-dot" aria-hidden="true"></i>Uit</button>
+          <button class="fluid-chip" type="button" data-fluid-mode="wierook" aria-pressed="false" title="Opstijgende rookslierten"><i class="sc-dot" aria-hidden="true"></i>Wierook</button>
+          <button class="fluid-chip" type="button" data-fluid-mode="inkt-water" aria-pressed="false" title="Inkt die in water openwaaiert"><i class="sc-dot" aria-hidden="true"></i>Inkt in Water</button>
+          <button class="fluid-chip" type="button" data-fluid-mode="plasma" aria-pressed="false" title="Gloeiend plasma met wervels"><i class="sc-dot" aria-hidden="true"></i>Plasma</button>
+          <button class="fluid-chip" type="button" data-fluid-mode="nevel" aria-pressed="false" title="Zachte kosmische nevel"><i class="sc-dot" aria-hidden="true"></i>Nevel</button>
+          <button class="fluid-chip" type="button" data-fluid-mode="vloeibaar-goud" aria-pressed="false" title="Vloeibaar metaal met lichtbreking"><i class="sc-dot" aria-hidden="true"></i>Vloeibaar Metaal</button>
+        </div>
+      </div>
+      <div class="hss-row">
+        <div class="hss-label"><strong>Metaal-achtergrond</strong><span>Reflecterend metaal gekoppeld aan de geometrie</span></div>
+        <div id="home-metal-chips" class="hss-chips" role="group" aria-label="Metaal-achtergrond">
+          <button class="metal-chip active" type="button" data-metal-mode="uit" aria-pressed="true" title="Geen metalen achtergrond"><i class="sc-dot" aria-hidden="true"></i>Uit</button>
+          <button class="metal-chip" type="button" data-metal-mode="smederij" aria-pressed="false" title="Donker staal met warm bronsgoud"><i class="sc-dot" aria-hidden="true"></i>Smeedijzer</button>
+          <button class="metal-chip" type="button" data-metal-mode="bismut" aria-pressed="false" title="Iriserend regenboog-oxide"><i class="sc-dot" aria-hidden="true"></i>Bismut Spectrum</button>
+          <button class="metal-chip" type="button" data-metal-mode="chroom" aria-pressed="false" title="Spiegelzilver op diep grafiet"><i class="sc-dot" aria-hidden="true"></i>Vloeibaar Chroom</button>
+          <button class="metal-chip" type="button" data-metal-mode="damast" aria-pressed="false" title="Gevouwen staal met warm koper"><i class="sc-dot" aria-hidden="true"></i>Damast Brons</button>
+          <button class="metal-chip" type="button" data-metal-mode="titanium" aria-pressed="false" title="Diep kobalt met paars en goud"><i class="sc-dot" aria-hidden="true"></i>Anodisch Titanium</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="version-list"></div>
   </div>
 </div>
-
 <script>
-(() => {
-  'use strict';
-
-  const PI = Math.PI;
-  const TAU = 2 * PI;
-  const PHI = (1 + Math.sqrt(5)) * 0.5;
-  const SQRT2 = Math.sqrt(2);
-  const SQRT3 = Math.sqrt(3);
-  const PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37];
-
-  function uClock(idx1, t) {
-    return 0.20 * Math.sqrt(PRIMES[idx1 - 1]) * t;
-  }
-  function sm(a, b, x) {
-    const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
-    return u * u * (3 - 2 * u);
-  }
-  function gcd(a, b) {
-    a = Math.abs(a); b = Math.abs(b);
-    while (b) { const r = a % b; a = b; b = r; }
-    return a;
-  }
-
-  // Reusable primitive buffers (zero per-frame GC churn!)
-  const MAX_SEGS = 12000;
-  const MAX_CIRS = 8000;
-  const segBuf = new Float32Array(MAX_SEGS * 5);
-  const cirBuf = new Float32Array(MAX_CIRS * 4);
-  let segCount = 0;
-  let cirCount = 0;
-
-  function resetPrims() { segCount = 0; cirCount = 0; }
-  function addSeg(x1, y1, x2, y2, w) {
-    if (segCount >= MAX_SEGS) return;
-    if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return;
-    const i = segCount * 5;
-    segBuf[i] = x1; segBuf[i + 1] = y1; segBuf[i + 2] = x2; segBuf[i + 3] = y2; segBuf[i + 4] = w;
-    segCount++;
-  }
-  function addCir(cx, cy, r, w) {
-    if (cirCount >= MAX_CIRS || r <= 0 || !Number.isFinite(r) || !Number.isFinite(cx) || !Number.isFinite(cy)) return;
-    // Huge circle (e.g. Alspiegel mirror flattening to a line): convert to chord across [-1.35, 1.35]^2
-    if (r > 5.5) {
-      const dist = Math.hypot(cx, cy);
-      if (Math.abs(dist - r) > 1.8) return;
-      const nx = cx / dist, ny = cy / dist;
-      const d = dist - r; // signed closest point along (nx, ny)
-      const px = d * nx, py = d * ny;
-      const tx = -ny, ty = nx;
-      addSeg(px - 2.2 * tx, py - 2.2 * ty, px + 2.2 * tx, py + 2.2 * ty, w);
-      return;
+  /* Beginstand van het hoofdmenu, vóór de eerste tekening: met ?versie= of ?t= opent direct de vorm,
+     en als ingebedde opening (iframe zonder ?studio=1) verschijnt het menu nooit. */
+  (function () {
+    var p = new URLSearchParams(location.search);
+    var ingebed = window.parent !== window && p.get('studio') !== '1';
+    if (ingebed) document.documentElement.classList.add('ingebed');
+    if (ingebed || p.has('versie') || p.has('t')) {
+      document.getElementById('home-menu').classList.add('hidden');
+      document.getElementById('btn-home-resume').hidden = false;
     }
-    const i = cirCount * 4;
-    cirBuf[i] = cx; cirBuf[i + 1] = cy; cirBuf[i + 2] = r; cirBuf[i + 3] = w;
-    cirCount++;
-  }
-
-  function clipLineBox(a, b, c, lim) {
-    const pts = [];
-    if (Math.abs(b) > 1e-12) {
-      for (const x of [-lim, lim]) {
-        const y = -(a * x + c) / b;
-        if (y >= -lim - 1e-7 && y <= lim + 1e-7) pts.push([x, Math.max(-lim, Math.min(lim, y))]);
-      }
-    }
-    if (Math.abs(a) > 1e-12) {
-      for (const y of [-lim, lim]) {
-        const x = -(b * y + c) / a;
-        if (x >= -lim - 1e-7 && x <= lim + 1e-7) pts.push([Math.max(-lim, Math.min(lim, x)), y]);
-      }
-    }
-    const uniq = [];
-    for (const p of pts) {
-      if (!uniq.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-5)) uniq.push(p);
-    }
-    return uniq.length >= 2 ? [uniq[0][0], uniq[0][1], uniq[1][0], uniq[1][1]] : null;
-  }
-
-  // Quaternion helpers
-  function qMul(a, b) {
-    return [
-      a[0]*b[0] - a[1]*b[1] - a[2]*b[2] - a[3]*b[3],
-      a[0]*b[1] + a[1]*b[0] + a[2]*b[3] - a[3]*b[2],
-      a[0]*b[2] - a[1]*b[3] + a[2]*b[0] + a[3]*b[1],
-      a[0]*b[3] + a[1]*b[2] - a[2]*b[1] + a[3]*b[0]
-    ];
-  }
-  function qExp(ax, ay, az, ang) {
-    const s = Math.sin(ang), c = Math.cos(ang);
-    return [c, ax * s, ay * s, az * s];
-  }
-  const INV_SQRT18 = 1 / Math.sqrt(18);
-  function projD(q) {
-    return [
-      0.96 * (q[0] + 2 * q[1] + 2 * q[2]) / 3,
-      0.96 * (2 * q[0] - 2 * q[1] + q[2] + 3 * q[3]) * INV_SQRT18
-    ];
-  }
-
-  // =========================================================================
-  // PRECOMPUTATIONS (lazy-cached on first use for instant page load!)
-  // =========================================================================
-
-  // #2 Nadering analytic P(x)
-  const KEPLER_K = 0.1149420448532962;
-  const NADERING_COS3 = new Float64Array(64);
-  for (let k = 0; k < 64; k++) NADERING_COS3[k] = Math.cos(PI / (3 + k));
-  const NADERING_PSI = new Float64Array(66);
-  NADERING_PSI[2] = PI / 2 + PI / 3; // clockwise variant aligned with upright triangle P3 at pi/2
-  NADERING_PSI[3] = PI / 2;
-  for (let n = 4; n < 66; n++) NADERING_PSI[n] = NADERING_PSI[n - 1] - PI / (n - 1);
-
-  function naderingP(x) {
-    let prod = 1.0;
-    for (let k = 0; k < 64; k++) {
-      prod *= NADERING_COS3[k] / Math.cos(PI / (x + k));
-    }
-    return prod * Math.exp((PI * PI * 0.5) * (1 / (x + 63.5) - 1 / 66.5));
-  }
-
-  // #4 Alspiegel generators (8 kissing rings at 2a*(u,v))
-  const ALS_A = 0.255;
-  const ALS_GENS = [];
-  for (let u = -1; u <= 1; u++) {
-    for (let v = -1; v <= 1; v++) {
-      if (u === 0 && v === 0) continue;
-      ALS_GENS.push({ cx: 2 * u, cy: 2 * v, c2: 4 * (u * u + v * v), q: 4 * (u * u + v * v) - 1 });
-    }
-  }
-  function invertIntCircle(c, g) {
-    const b2 = c.q - 2 * (g.cx * c.vx + g.cy * c.vy) + g.c2 * c.b;
-    const vx2 = c.vx + g.cx * (b2 - c.b);
-    const vy2 = c.vy + g.cy * (b2 - c.b);
-    const q2 = g.c2 * b2 + 2 * (g.cx * (c.vx - c.b * g.cx) + g.cy * (c.vy - c.b * g.cy)) + c.b;
-    return { b: b2, vx: vx2, vy: vy2, q: q2 };
-  }
-
-  // #8 Parelsnede lazy 3D Soddy sphere cache
-  let soddyCache = null;
-  function getSoddySpheres() {
-    if (soddyCache) return soddyCache;
-    const start = [
-      [-1, 0, 0, 0, 1],
-      [2, 0, 0, 1, 0],
-      [2, 0, 0, -1, 0],
-      [3, 2, 0, 0, 1],
-      [3, 1, 1, 0, 1]
-    ];
-    const cmp = (a, b) => a[0]-b[0] || a[1]-b[1] || a[2]-b[2] || a[3]-b[3] || a[4]-b[4];
-    const qKey = q => q.map(s => s.join(',')).join('|');
-    const sKey = s => s.join(',');
-    const visitedQ = new Set();
-    const visitedS = new Set();
-    const spheres = [];
-    const queue = [];
-
-    start.sort(cmp);
-    visitedQ.add(qKey(start));
-    for (const s of start) { visitedS.add(sKey(s)); spheres.push(s); }
-    queue.push(start);
-
-    const MAX_B = 115;
-    let head = 0;
-    while (head < queue.length) {
-      const quint = queue[head++];
-      const sum = [0, 0, 0, 0, 0];
-      for (let j = 0; j < 5; j++) for (let k = 0; k < 5; k++) sum[k] += quint[j][k];
-      for (let i = 0; i < 5; i++) {
-        const ns = [
-          sum[0] - 2 * quint[i][0],
-          sum[1] - 2 * quint[i][1],
-          sum[2] - 2 * quint[i][2],
-          sum[3] - 2 * quint[i][3],
-          sum[4] - 2 * quint[i][4]
-        ];
-        if (ns[0] >= quint[i][0] && ns[0] <= MAX_B) {
-          const nq = quint.slice();
-          nq[i] = ns;
-          nq.sort(cmp);
-          const kq = qKey(nq);
-          if (!visitedQ.has(kq)) {
-            visitedQ.add(kq);
-            const ks = sKey(ns);
-            if (!visitedS.has(ks)) { visitedS.add(ks); spheres.push(ns); }
-            queue.push(nq);
-          }
-        }
-      }
-    }
-    const packed = new Float32Array(spheres.length * 5);
-    for (let i = 0; i < spheres.length; i++) {
-      const s = spheres[i];
-      packed[i*5] = s[0];
-      packed[i*5+1] = s[1];
-      packed[i*5+2] = SQRT3 * s[2];
-      packed[i*5+3] = s[3];
-      packed[i*5+4] = s[4];
-    }
-    soddyCache = packed;
-    return soddyCache;
-  }
-
-  // #13 Guldendrift lazy {5,4} geodesic cache
-  let guldenCache = null;
-  function getGuldenGeodesics() {
-    if (guldenCache) return guldenCache;
-    const sphi = Math.sqrt(PHI);
-    const rDiag2 = Math.sqrt(5) - 2;
-    const cDiag = Math.sqrt(2 / PHI) * Math.cos(PI / 4);
-    function refl(m, zx, zy) {
-      if (m === 0) return [zx, -zy];
-      if (m === 1) return [-zx, zy];
-      if (m === 2) {
-        const dx = zx - sphi, dy = zy, s = (1 / PHI) / (dx*dx + dy*dy);
-        return [sphi + dx * s, dy * s];
-      }
-      if (m === 3) {
-        const dx = zx, dy = zy - sphi, s = (1 / PHI) / (dx*dx + dy*dy);
-        return [dx * s, sphi + dy * s];
-      }
-      const dx = zx - cDiag, dy = zy - cDiag, s = rDiag2 / (dx*dx + dy*dy);
-      return [cDiag + dx * s, cDiag + dy * s];
-    }
-    const normPair = (a, b) => {
-      a = ((a % TAU) + TAU) % TAU;
-      b = ((b % TAU) + TAU) % TAU;
-      return a <= b ? [a, b] : [b, a];
-    };
-    const geodRad = (a, b) => {
-      let diff = Math.abs(b - a);
-      if (diff > PI) diff = TAU - diff;
-      const d = 0.5 * diff;
-      return Math.abs(PI * 0.5 - d) < 1e-6 ? 1e9 : Math.tan(d);
-    };
-    const kOf = (a, b) => Math.round(a * 1e5) + '_' + Math.round(b * 1e5);
-    const thAx = Math.acos(1 / sphi);
-    const thD = Math.acos(Math.sqrt(PHI * 0.5));
-    const seeds = [
-      normPair(0, PI),
-      normPair(PI * 0.5, 1.5 * PI),
-      normPair(-thAx, thAx),
-      normPair(PI * 0.5 - thAx, PI * 0.5 + thAx),
-      normPair(PI * 0.25 - thD, PI * 0.25 + thD)
-    ];
-    const seen = new Set();
-    const out = [];
-    const queue = [];
-    for (const s of seeds) {
-      const k = kOf(s[0], s[1]);
-      if (!seen.has(k)) { seen.add(k); out.push(s); queue.push(s); }
-    }
-    let head = 0;
-    while (head < queue.length) {
-      const [a, b] = queue[head++];
-      const zax = Math.cos(a), zay = Math.sin(a), zbx = Math.cos(b), zby = Math.sin(b);
-      for (let m = 0; m < 5; m++) {
-        const [a2x, a2y] = refl(m, zax, zay);
-        const [b2x, b2y] = refl(m, zbx, zby);
-        const p = normPair(Math.atan2(a2y, a2x), Math.atan2(b2y, b2x));
-        if (geodRad(p[0], p[1]) >= 0.005) {
-          const k = kOf(p[0], p[1]);
-          if (!seen.has(k)) { seen.add(k); out.push(p); queue.push(p); }
-        }
-      }
-    }
-    guldenCache = out;
-    return guldenCache;
-  }
-
-  // #15 E8 Dertigkroon lazy cache
-  let e8Cache = null;
-  function getE8() {
-    if (e8Cache) return e8Cache;
-    const roots = [];
-    for (let i = 0; i < 8; i++) {
-      for (let j = i + 1; j < 8; j++) {
-        for (const si of [-1, 1]) for (const sj of [-1, 1]) {
-          const v = [0,0,0,0,0,0,0,0]; v[i] = si; v[j] = sj; roots.push(v);
-        }
-      }
-    }
-    for (let mask = 0; mask < 256; mask++) {
-      let bits = 0; for (let i = 0; i < 8; i++) if ((mask >> i) & 1) bits++;
-      if (bits % 2 === 0) {
-        const v = new Array(8);
-        for (let i = 0; i < 8; i++) v[i] = ((mask >> i) & 1) ? -0.5 : 0.5;
-        roots.push(v);
-      }
-    }
-    const b = [
-      [0.5,-0.5,-0.5,-0.5,-0.5,-0.5,-0.5,0.5],
-      [1,1,0,0,0,0,0,0],
-      [-1,1,0,0,0,0,0,0],
-      [0,-1,1,0,0,0,0,0],
-      [0,0,-1,1,0,0,0,0],
-      [0,0,0,-1,1,0,0,0],
-      [0,0,0,0,-1,1,0,0],
-      [0,0,0,0,0,-1,1,0]
-    ];
-    const dot8 = (x, y) => x[0]*y[0]+x[1]*y[1]+x[2]*y[2]+x[3]*y[3]+x[4]*y[4]+x[5]*y[5]+x[6]*y[6]+x[7]*y[7];
-    const applyC = x => {
-      const y = x.slice();
-      for (let r = 7; r >= 0; r--) {
-        const d = dot8(y, b[r]);
-        for (let i = 0; i < 8; i++) y[i] -= d * b[r][i];
-      }
-      return y;
-    };
-    const dirs = [];
-    let cur = b[0].slice();
-    for (let k = 0; k < 30; k++) { dirs.push(cur); cur = applyC(cur); }
-    const edges = [];
-    for (let i = 0; i < 240; i++) {
-      for (let j = i + 1; j < 240; j++) {
-        let n2 = 0;
-        const diff = new Array(8);
-        for (let k = 0; k < 8; k++) { diff[k] = roots[i][k] - roots[j][k]; n2 += diff[k]*diff[k]; }
-        if (Math.abs(n2 - 2) < 1e-6) {
-          for (let d = 0; d < 30; d++) {
-            let ok = true;
-            for (let k = 0; k < 8; k++) if (Math.abs(diff[k] - dirs[d][k]) > 1e-6) { ok = false; break; }
-            if (ok) { edges.push(i, j); break; }
-          }
-        }
-      }
-    }
-    const ms = [1, 7, 11, 13];
-    const planes = [];
-    for (const m of ms) {
-      const alpha = TAU * m / 30;
-      let am = null;
-      for (let ei = 0; ei < 8; ei++) {
-        const v = [0,0,0,0,0,0,0,0]; v[ei] = 1;
-        const sum = [0,0,0,0,0,0,0,0];
-        let ck = v;
-        for (let k = 0; k < 30; k++) {
-          const w = Math.cos(k * alpha) / 15;
-          for (let c = 0; c < 8; c++) sum[c] += w * ck[c];
-          ck = applyC(ck);
-        }
-        const norm = Math.sqrt(dot8(sum, sum));
-        if (norm > 1e-9) { am = sum.map(z => z / norm); break; }
-      }
-      const cam = applyC(am);
-      const s = Math.sin(alpha), c = Math.cos(alpha);
-      const bm = cam.map((val, i) => (val - c * am[i]) / s);
-      planes.push([am, bm]);
-    }
-    // Precompute z_m for all 240 roots -> 4*2 floats per root
-    const zTable = new Float32Array(240 * 8);
-    for (let i = 0; i < 240; i++) {
-      for (let j = 0; j < 4; j++) {
-        zTable[i*8 + j*2] = dot8(roots[i], planes[j][0]);
-        zTable[i*8 + j*2 + 1] = dot8(roots[i], planes[j][1]);
-      }
-    }
-    e8Cache = { zTable, edges: new Uint16Array(edges) };
-    return e8Cache;
-  }
-
-  // #16 H4 600-cell lazy cache
-  let h4Cache = null;
-  function getH4() {
-    if (h4Cache) return h4Cache;
-    const invPhi = 1 / PHI;
-    const verts = [];
-    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const q = [0,0,0,0]; q[i] = s; verts.push(q); }
-    for (let m = 0; m < 16; m++) verts.push([ (m&1)?-0.5:0.5, (m&2)?-0.5:0.5, (m&4)?-0.5:0.5, (m&8)?-0.5:0.5 ]);
-    const evenPerms = [
-      [0,1,2,3],[0,2,3,1],[0,3,1,2],[1,0,3,2],[1,2,0,3],[1,3,2,0],
-      [2,0,1,3],[2,1,3,0],[2,3,0,1],[3,0,2,1],[3,1,0,2],[3,2,1,0]
-    ];
-    const vals = [PHI*0.5, 0.5, invPhi*0.5, 0];
-    for (const p of evenPerms) {
-      for (let m = 0; m < 8; m++) {
-        const q = [0,0,0,0]; let bit = 0;
-        for (let pos = 0; pos < 4; pos++) {
-          const v = vals[p[pos]];
-          if (v !== 0) { q[pos] = ((m >> bit) & 1) ? -v : v; bit++; }
-        }
-        verts.push(q);
-      }
-    }
-    const edges = [];
-    const target = PHI * 0.5;
-    for (let i = 0; i < 120; i++) for (let j = i + 1; j < 120; j++) {
-      const dot = verts[i][0]*verts[j][0]+verts[i][1]*verts[j][1]+verts[i][2]*verts[j][2]+verts[i][3]*verts[j][3];
-      if (Math.abs(dot - target) < 1e-9) edges.push(i, j);
-    }
-    h4Cache = { verts, edges: new Uint16Array(edges) };
-    return h4Cache;
-  }
-
-  // #17 F4 24-cell + dual lazy cache
-  let f4Cache = null;
-  function getF4() {
-    if (f4Cache) return f4Cache;
-    const A = [], B = [];
-    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const q = [0,0,0,0]; q[i] = s; A.push(q); }
-    for (let m = 0; m < 16; m++) A.push([(m&1)?-0.5:0.5, (m&2)?-0.5:0.5, (m&4)?-0.5:0.5, (m&8)?-0.5:0.5]);
-    const s2 = 1 / SQRT2;
-    for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
-      for (const si of [-s2, s2]) for (const sj of [-s2, s2]) {
-        const q = [0,0,0,0]; q[i] = si; q[j] = sj; B.push(q);
-      }
-    }
-    const dot4 = (x, y) => x[0]*y[0]+x[1]*y[1]+x[2]*y[2]+x[3]*y[3];
-    const edgesA = [], edgesB = [], rays = [];
-    for (let i = 0; i < 24; i++) for (let j = i + 1; j < 24; j++) {
-      if (Math.abs(dot4(A[i], A[j]) - 0.5) < 1e-9) edgesA.push(i, j);
-      if (Math.abs(dot4(B[i], B[j]) - 0.5) < 1e-9) edgesB.push(i, j);
-    }
-    for (let i = 0; i < 24; i++) for (let j = i + 1; j < 24; j++) {
-      if (Math.abs(dot4(A[i], A[j]) - 0.5) < 1e-9) {
-        for (let k = j + 1; k < 24; k++) {
-          if (Math.abs(dot4(A[i], A[k]) - 0.5) < 1e-9 && Math.abs(dot4(A[j], A[k]) - 0.5) < 1e-9) {
-            rays.push([(A[i][0]+A[j][0]+A[k][0])/3, (A[i][1]+A[j][1]+A[k][1])/3, (A[i][2]+A[j][2]+A[k][2])/3, (A[i][3]+A[j][3]+A[k][3])/3]);
-          }
-        }
-      }
-    }
-    f4Cache = { A, B, edgesA, edgesB, rays };
-    return f4Cache;
-  }
-
-  // #10 Einderkeer normals
-  const EINDER_NORMALS = (() => {
-    const ip = 1 / PHI, list = [];
-    list.push([[1,0,0], 1.0], [[0,1,0], 1.0], [[0,0,1], 1.0]);
-    for (const s1 of [-1, 1]) for (const s2 of [-1, 1]) {
-      list.push([[1, s1*ip, s2*PHI], 1.0], [[s2*PHI, 1, s1*ip], 1.0], [[s1*ip, s2*PHI, 1], 1.0]);
-    }
-    list.push([[1,1,1], 0.6], [[1,1,-1], 0.6], [[1,-1,1], 0.6], [[-1,1,1], 0.6]);
-    for (const s of [-1, 1]) {
-      list.push([[s*ip, 0, PHI], 0.6], [[PHI, s*ip, 0], 0.6], [[0, PHI, s*ip], 0.6]);
-      list.push([[0, s, PHI], 0.8], [[PHI, 0, s], 0.8], [[s, PHI, 0], 0.8]);
-    }
-    const d = Math.hypot(1, PHI);
-    const B = [[1,0,0], [0, PHI/d, -1/d], [0, 1/d, PHI/d]];
-    return list.map(([n, w]) => {
-      const nl = Math.hypot(n[0], n[1], n[2]);
-      const u = [n[0]/nl, n[1]/nl, n[2]/nl];
-      return [
-        B[0][0]*u[0]+B[0][1]*u[1]+B[0][2]*u[2],
-        B[1][0]*u[0]+B[1][1]*u[1]+B[1][2]*u[2],
-        B[2][0]*u[0]+B[2][1]*u[1]+B[2][2]*u[2],
-        w
-      ];
-    });
   })();
-
-  // #24 Jacobi 4x4 symmetric eigenvalues
-  const H4_MAT = new Float64Array(16);
-  const H4_VALS = new Float64Array(4);
-  function eigvals4x4() {
-    for (let iter = 0; iter < 18; iter++) {
-      let p = 0, q = 1, maxV = 0;
-      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
-        const av = Math.abs(H4_MAT[i*4+j]);
-        if (av > maxV) { maxV = av; p = i; q = j; }
-      }
-      if (maxV < 1e-11) break;
-      const app = H4_MAT[p*4+p], aqq = H4_MAT[q*4+q], apq = H4_MAT[p*4+q];
-      const tau = (aqq - app) / (2 * apq);
-      const t = tau >= 0 ? 1 / (tau + Math.sqrt(1 + tau*tau)) : -1 / (-tau + Math.sqrt(1 + tau*tau));
-      const c = 1 / Math.sqrt(1 + t*t), s = t * c;
-      for (let r = 0; r < 4; r++) {
-        if (r !== p && r !== q) {
-          const arp = H4_MAT[r*4+p], arq = H4_MAT[r*4+q];
-          H4_MAT[r*4+p] = H4_MAT[p*4+r] = c * arp - s * arq;
-          H4_MAT[r*4+q] = H4_MAT[q*4+r] = s * arp + c * arq;
-        }
-      }
-      H4_MAT[p*4+p] = app - t * apq;
-      H4_MAT[q*4+q] = aqq + t * apq;
-      H4_MAT[p*4+q] = H4_MAT[q*4+p] = 0;
-    }
-    H4_VALS[0] = H4_MAT[0]; H4_VALS[1] = H4_MAT[5]; H4_VALS[2] = H4_MAT[10]; H4_VALS[3] = H4_MAT[15];
-    // Insertion sort 4 items
-    for (let i = 1; i < 4; i++) {
-      const v = H4_VALS[i]; let j = i - 1;
-      while (j >= 0 && H4_VALS[j] > v) { H4_VALS[j+1] = H4_VALS[j]; j--; }
-      H4_VALS[j+1] = v;
-    }
-  }
-
-  // Interactive λ drag state for #14 Drakenroos
-  let drakenManual = false;
-  let drakenLambda = { x: Math.cos(PI / 9), y: Math.sin(PI / 9) };
-
-  // =========================================================================
-  // ALL 24 YANTRAS
-  // =========================================================================
-  const YANTRAS = [
-    {
-      id: 1, name: 'Keerwater', dim: 'T⁴ ⊂ ℝ⁸', author: 'Astra & Fable', group: 'Oer-vier',
-      desc: '180 kaarsrechte, starre draden van exact gelijke lengte. Vier irrationele fasen op een 4-torus in ℝ⁸ laten de gebogen negenpuntige lichtster splitsen en vloeien terwijl geen enkele draad ooit buigt.',
-      build(t) {
-        const b = Math.pow(Math.sin(PI * t / 20), 2);
-        const u3 = 0.20 * Math.sqrt(2) * t;
-        const u5 = 0.20 * Math.sqrt(3) * t;
-        const u7 = 0.20 * Math.sqrt(5) * t;
-        const u9 = 0.20 * Math.sqrt(7) * t;
-        const a3 = 0.27 * Math.sin(u3), a5 = 0.15 * Math.sin(u5), a7 = 0.11 * Math.sin(u7), a9 = 0.42 * Math.cos(u9);
-        const ms = [3, 5, 7, 9], as = [a3, a5, a7, a9], us = [u3, u5, u7, u9];
-        function evalG(th) {
-          // Original plate h0(th) = 1 + cos^3(3*(th - pi/2))/39
-          const t0 = th - PI * 0.5;
-          const u0 = Math.cos(3 * t0);
-          const g0 = (u0 * u0 * u0) / 39;
-          const dg0 = -9 * u0 * u0 * Math.sin(3 * t0) / 39;
-          let g1 = 0, dg1 = 0;
-          for (let k = 0; k < 4; k++) {
-            const m = ms[k], c = as[k] / (1 - m * m), ph = m * th + us[k];
-            g1 += c * Math.cos(ph);
-            dg1 -= c * m * Math.sin(ph);
-          }
-          return [(1 - b) * g0 + b * g1, (1 - b) * dg0 + b * dg1];
-        }
-        const dx = evalG(0)[0], dy = evalG(PI * 0.5)[0];
-        const sc = 0.94;
-        for (let j = 0; j < 180; j++) {
-          const th = PI * j / 180 + PI * 0.5;
-          const [g, dg] = evalG(th);
-          const nx = Math.cos(th), ny = Math.sin(th), vx = -ny, vy = nx;
-          const ax = ((g + 1) * nx + dg * vx - dx) * sc;
-          const ay = ((g + 1) * ny + dg * vy - dy) * sc;
-          const bx = ((g - 1) * nx + dg * vx - dx) * sc;
-          const by = ((g - 1) * ny + dg * vy - dy) * sc;
-          addSeg(ax, ay, bx, by, 0.72);
-        }
-      }
-    },
-    {
-      id: 2, name: 'Nadering', dim: 'Continuüm ∞D', author: 'Fable & Astra', group: 'Oer-vier',
-      desc: 'Het aantal zijden wordt een reëel getal via de analytische Gamma-wet P(x+1) = cos(π/x)·P(x). Niets draait: elke veelhoek groeit een nieuwe hoek op de gouden draad en zakt naar binnen rond de onaangeraakte Kepler-Bouwkamp-pupil.',
-      build(t) {
-        const sc = 0.94;
-        const tau = ((t / 8) % 1 + 1) % 1;
-        // Fixed inner golden iris glow + Kepler-Bouwkamp boundary K
-        addCir(0, 0, KEPLER_K * sc, 1.35);
-        addCir(0, 0, (KEPLER_K + 0.004) * sc, 0.75);
-        addCir(0, 0, (KEPLER_K + 0.009) * sc, 0.45);
-        for (let j = 2; j <= 58; j++) {
-          const x = j + tau;
-          const rIn = naderingP(x + 1);
-          const rOut = rIn / Math.cos(PI / x);
-          const w = sm(2, 3, x) * (1 - sm(56, 58, x));
-          if (w < 1e-4) continue;
-          const psi = NADERING_PSI[j];
-          const verts = new Array(j + 1);
-          for (let i = 0; i < j; i++) {
-            const thI = psi - PI * tau / x - TAU * i / x;
-            const ang = thI - PI / x;
-            verts[i] = [rOut * Math.cos(ang) * sc, rOut * Math.sin(ang) * sc];
-          }
-          const rNew = rIn / Math.cos(PI * tau / x);
-          verts[j] = [rNew * Math.cos(psi) * sc, rNew * Math.sin(psi) * sc];
-          const wEdge = w * Math.min(1.0, (rOut - rIn) * 60.0);
-          for (let i = 0; i <= j; i++) {
-            const a = verts[i], b = verts[(i + 1) % (j + 1)];
-            // Clip giant outer j=2 polygon to viewport [-1.4, 1.4]
-            if (Math.max(Math.abs(a[0]), Math.abs(a[1]), Math.abs(b[0]), Math.abs(b[1])) > 1.8) {
-              const seg = clipLineBox(a[1] - b[1], b[0] - a[0], a[0]*b[1] - a[1]*b[0], 1.25);
-              if (seg) addSeg(seg[0], seg[1], seg[2], seg[3], wEdge);
-            } else {
-              addSeg(a[0], a[1], b[0], b[1], wEdge);
-            }
-          }
-          // Accent thread segment from V_j to first tangency point
-          if (j >= 3) {
-            const th0 = psi - PI * tau / x;
-            const tx = rIn * Math.cos(th0) * sc, ty = rIn * Math.sin(th0) * sc;
-            addSeg(verts[j][0], verts[j][1], tx, ty, wEdge * 0.9);
-          }
-        }
-      }
-    },
-    {
-      id: 3, name: 'Zeventij', dim: '5D in ℤ⁷', author: 'Fable & Astra', group: 'Oer-vier',
-      desc: '2D-snede door het 7D-rooster ℤ⁷ met een 5-dimensionale fasongolf door de interne ruimte. Het enige 7-voudige midden opent tot een zevenhoek terwijl lijnen elkaar inhalen en elke 16 seconden exact in één punt terugkeren.',
-      build(t) {
-        const d = 0.92 / 12;
-        const bound = 0.92;
-        const sigma = t / 16;
-        const s2 = Math.pow(Math.sin(PI * sigma), 2);
-        const e = [], u = [], gam = [];
-        for (let k = 0; k < 7; k++) {
-          const th = k * PI / 7;
-          e.push([Math.cos(th), Math.sin(th)]);
-          u.push([-Math.sin(th), Math.cos(th)]);
-          const th2 = 2 * PI * k / 7;
-          gam.push(sigma + 0.35 * s2 * (Math.cos(2 * th2 + TAU * t / 21) + Math.cos(3 * th2 - TAU * t / 34)));
-        }
-        for (let k = 0; k < 7; k++) {
-          const [ex, ey] = e[k], [ux, uy] = u[k];
-          const shift = gam[k];
-          const mCenter = Math.round(-shift);
-          for (let dm = -13; dm <= 13; dm++) {
-            const m = mCenter + dm;
-            const off = (m + shift) * d;
-            if (Math.abs(off) > bound + 1e-6) continue;
-            const p0x = off * ex, p0y = off * ey;
-            let tMin = -1e6, tMax = 1e6;
-            for (let j = 0; j < 7; j++) {
-              if (j === k) continue;
-              const a = ux * e[j][0] + uy * e[j][1];
-              const b = p0x * e[j][0] + p0y * e[j][1];
-              if (Math.abs(a) > 1e-12) {
-                const t1 = (-bound - b) / a, t2 = (bound - b) / a;
-                tMin = Math.max(tMin, Math.min(t1, t2));
-                tMax = Math.min(tMax, Math.max(t1, t2));
-              }
-            }
-            if (tMax > tMin + 1e-6) {
-              const dist0 = Math.abs(m + shift);
-              const w = 0.72 + 0.65 * Math.exp(-dist0 * dist0 * 12.0);
-              addSeg(p0x + tMin * ux, p0y + tMin * uy, p0x + tMax * ux, p0y + tMax * uy, w);
-            }
-          }
-        }
-      }
-    },
-    {
-      id: 4, name: 'Alspiegel', dim: 'ℍ³ Loxodroom', author: 'Fable & Astra', group: 'Oer-vier',
-      desc: 'Acht kussende cirkelspiegels onder een hyperbolische schroefstroom I_c∘I_a in ℍ³. Een spiegel zwelt tot rechte lijn terwijl de hele buitenwereld met nul kruisingen door een horizonpunt naar de overzijde stroomt.',
-      build(t) {
-        // Two opposite non-kissing mirrors: (-2, 0) and (+2, 0) in unit a=1 coords
-        // D = 4, r_a = r_c = 1 => xi- = -sqrt(3), xi+ = +sqrt(3), kappa = 2*acosh(7)
-        const xi = SQRT3;
-        const kappa = 2 * Math.acosh(7);
-        const tau = ((t / 20) % 1 + 1) % 1;
-        const mag = Math.exp(-tau * kappa);
-        const ang = -tau * TAU;
-        const muR = mag * Math.cos(ang), muI = mag * Math.sin(ang);
-        // M(z) = (A*z + B) / (C*z + D)
-        // A = xi*(1 + mu), B = 3*(1 - mu), C = 1 - mu, D = xi*(1 + mu)  (since xi+ = xi, xi- = -xi)
-        const Ar = xi * (1 + muR), Ai = xi * muI;
-        const Br = 3 * (1 - muR), Bi = -3 * muI;
-        const Cr = 1 - muR, Ci = -muI;
-        const Dr = Ar, Di = Ai;
-        // Pole zInf = -D/C
-        const c2 = Cr * Cr + Ci * Ci;
-        const hasPole = c2 > 1e-12;
-        const zInfX = hasPole ? -(Dr * Cr + Di * Ci) / c2 : 1e9;
-        const zInfY = hasPole ? -(Di * Cr - Dr * Ci) / c2 : 0;
-
-        function mobiusZ(zx, zy) {
-          if (!hasPole) return [zx, zy];
-          const nr = Ar * zx - Ai * zy + Br;
-          const ni = Ar * zy + Ai * zx + Bi;
-          const dr = Cr * zx - Ci * zy + Dr;
-          const di = Cr * zy + Ci * zx + Di;
-          const dn = dr * dr + di * di;
-          return [(nr * dr + ni * di) / dn, (ni * dr - nr * di) / dn];
-        }
-        function mapCircle(px, py, r) {
-          if (!hasPole) return [px * ALS_A, py * ALS_A, r * ALS_A];
-          const dx = zInfX - px, dy = zInfY - py;
-          const d2 = dx * dx + dy * dy;
-          if (Math.abs(d2 - r * r) < 1e-6) {
-            const [q1x, q1y] = mobiusZ(px + r, py);
-            return [q1x * ALS_A, q1y * ALS_A, 999];
-          }
-          const k = (r * r) / d2;
-          const [cx, cy] = mobiusZ(px + dx * k, py + dy * k);
-          const [bx, by] = mobiusZ(px + r, py);
-          const nr = Math.hypot(bx - cx, by - cy);
-          return [cx * ALS_A, cy * ALS_A, nr * ALS_A];
-        }
-        function containsPole(px, py, r) {
-          return hasPole && Math.hypot(zInfX - px, zInfY - py) < r * 1.02;
-        }
-
-        // BFS in rest coordinates, pruning on mapped image radius r'
-        const rMin = 0.0055;
-        const queue = [];
-        for (let k = 0; k < 8; k++) {
-          const g = ALS_GENS[k];
-          const c0 = { b: 1, vx: g.cx, vy: g.cy, q: g.q };
-          const [mx, my, mr] = mapCircle(g.cx, g.cy, 1.0);
-          addCir(mx, my, mr, 0.92);
-          for (let j = 0; j < 8; j++) {
-            if (j === k) continue;
-            const c1 = invertIntCircle(c0, ALS_GENS[j]);
-            const sup1 = { b: 1, vx: ALS_GENS[j].cx, vy: ALS_GENS[j].cy, q: ALS_GENS[j].q };
-            const px = c1.vx / c1.b, py = c1.vy / c1.b, rr = 1 / c1.b;
-            const [cx, cy, cr] = mapCircle(px, py, rr);
-            const [, , sr] = mapCircle(ALS_GENS[j].cx, ALS_GENS[j].cy, 1.0);
-            const ratio = sr > 1e-6 && sr < 50 ? Math.min(0.99, cr / sr) : (1 / c1.b);
-            const w = Math.pow(Math.min(1, cr / ALS_A), 0.25) * (1 - ratio);
-            if (cr >= rMin || containsPole(px, py, rr)) {
-              if (cr >= rMin && Math.hypot(cx, cy) - cr < 1.6) addCir(cx, cy, cr, w * 0.92);
-              queue.push({ c: c1, sup: sup1, first: j, depth: 1 });
-            }
-          }
-        }
-        let head = 0;
-        while (head < queue.length && cirCount < 2400) {
-          const item = queue[head++];
-          if (item.depth > 14) continue;
-          for (let j0 = 0; j0 < 8; j0++) {
-            if (j0 === item.first) continue;
-            const nc = invertIntCircle(item.c, ALS_GENS[j0]);
-            if (nc.b <= 0 || nc.b > 4000) continue;
-            const px = nc.vx / nc.b, py = nc.vy / nc.b, rr = 1 / nc.b;
-            const inPole = containsPole(px, py, rr);
-            const [cx, cy, cr] = mapCircle(px, py, rr);
-            if (cr < rMin && !inPole) continue;
-            const nsup = invertIntCircle(item.sup, ALS_GENS[j0]);
-            if (cr >= rMin && Math.hypot(cx, cy) - cr < 1.55) {
-              const ratio = Math.min(0.99, nsup.b / nc.b);
-              const w = Math.pow(Math.min(1, cr / ALS_A), 0.25) * (1 - ratio);
-              addCir(cx, cy, cr, w * 0.92);
-            }
-            if (cr >= rMin * 1.4 || inPole) {
-              queue.push({ c: nc, sup: nsup, first: j0, depth: item.depth + 1 });
-            }
-          }
-        }
-      }
-    },
-    {
-      id: 5, name: 'Vezelkrans', dim: '4D Hopf S³', author: 'Claude Fable', group: 'Fables 10',
-      desc: '192 exacte Hopf-vezels op S³ ⊂ ℂ² als zuivere cirkels onder complexe perspectief. Een isokliene 4D-rotatie zonder as keert alle zes kransen vloeiend binnenstebuiten.',
-      build(t) {
-        const beta = TAU * t / 24;
-        const chi = TAU * t / (24 * PHI * PHI);
-        const cb = Math.cos(beta * 0.5), sb = Math.sin(beta * 0.5);
-        const cm = Math.cos(-chi), smc = Math.sin(-chi);
-        const cp = Math.cos(chi), spc = Math.sin(chi);
-        // i * e^{-i*chi} * sb = (-smc + i*cm) * sb
-        const m1r = -smc * sb, m1i = cm * sb;
-        // i * e^{+i*chi} * sb = (-spc + i*cp) * sb
-        const m2r = -spc * sb, m2i = cp * sb;
-        for (let j = 1; j <= 6; j++) {
-          const eta = (PI * 0.5) * j / 7;
-          const ce = Math.cos(eta), se = Math.sin(eta);
-          const dir = (j % 2 === 0) ? 1 : -1;
-          for (let n = 0; n < 32; n++) {
-            const a = TAU * n / 32 + dir * TAU * t / 40;
-            const u2r = se * Math.cos(a), u2i = se * Math.sin(a);
-            const u1pr = cb * ce + (m1r * u2r - m1i * u2i);
-            const u1pi = (m1r * u2i + m1i * u2r);
-            const u2pr = m2r * ce + cb * u2r;
-            const u2pi = m2i * ce + cb * u2i;
-            const den = 2 - (u2pr * u2pr + u2pi * u2pi);
-            const cx = (u1pr * u2pr + u1pi * u2pi) / den;
-            const cy = (u1pi * u2pr - u1pr * u2pi) / den;
-            const r = SQRT2 * Math.hypot(u1pr, u1pi) / den;
-            addCir(cx * 0.94, cy * 0.94, r * 0.94, 0.34);
-          }
-        }
-      }
-    },
-    {
-      id: 6, name: 'Elfvoud', dim: '11D Fason', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Duale ruitbetegeling van een 2D-snede door ℤ¹¹, bewegend door vier 8D-fasonvlakken tegelijk. Niets draait: overal klappen zeshoeken van drie ruiten lokaal en polyritmisch om.',
-      build(t) {
-        const rho = 3.0;
-        const om = [0.20, 0.23, 0.17, 0.26], ph = [0.3, 1.1, 2.0, 4.0];
-        const amp = Math.pow(Math.sin(PI * t / 60), 2) * 0.25;
-        const th = new Float64Array(11), ex = new Float64Array(11), ey = new Float64Array(11), gam = new Float64Array(11);
-        for (let i = 0; i < 11; i++) {
-          th[i] = TAU * i / 11;
-          ex[i] = Math.cos(th[i]); ey[i] = Math.sin(th[i]);
-          let s = 0;
-          for (let q = 0; q < 4; q++) s += Math.cos((q + 2) * th[i] + om[q] * t + ph[q]);
-          gam[i] = 0.5 + amp * s;
-        }
-        const us = [];
-        for (let i = 0; i < 11; i++) {
-          const mMin = Math.floor(-rho - gam[i]), mMax = Math.ceil(rho - gam[i]);
-          for (let m = mMin; m <= mMax; m++) {
-            const d = m + gam[i];
-            if (Math.abs(d) >= rho) continue;
-            const uLim = Math.sqrt(rho * rho - d * d);
-            us.length = 0;
-            for (let j = 0; j < 11; j++) {
-              if (j === i) continue;
-              const sji = Math.sin(th[j] - th[i]), cji = Math.cos(th[j] - th[i]);
-              const mpMin = Math.floor(-rho - gam[j]), mpMax = Math.ceil(rho - gam[j]);
-              for (let mp = mpMin; mp <= mpMax; mp++) {
-                const dj = mp + gam[j];
-                if (Math.abs(dj) >= rho + 0.01) continue;
-                const u = (dj - d * cji) / sji;
-                if (Math.abs(u) <= uLim) us.push(u);
-              }
-            }
-            us.sort((a, b) => a - b);
-            for (let k = 0; k < us.length - 1; k++) {
-              const l = us[k + 1] - us[k];
-              if (l < 1e-5) continue;
-              const um = 0.5 * (us[k] + us[k + 1]);
-              const x = d * ex[i] - um * ey[i];
-              const y = d * ey[i] + um * ex[i];
-              const w = sm(0, 0.012, l) * (1 - sm(0.8 * rho, rho, Math.hypot(x, y)));
-              if (w < 1e-3) continue;
-              let vx = 0, vy = 0;
-              for (let j = 0; j < 11; j++) {
-                const kj = (j === i) ? m : Math.ceil(ex[j] * x + ey[j] * y - gam[j]);
-                vx += kj * ex[j]; vy += kj * ey[j];
-              }
-              addSeg(vx / 19.5, vy / 19.5, (vx + ex[i]) / 19.5, (vy + ey[i]) / 19.5, w * 0.78);
-            }
-          }
-        }
-      }
-    },
-    {
-      id: 7, name: 'Breukenbron', dim: 'PSL(2,ℤ)', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Alle Ford-cirkels van breuken p/q op de Poincaré-schijf onder een continue modulaire scheefstroom. Uit één punt onderaan wellen kussende cirkels op en elke breuk wordt vloeiend zijn buur.',
-      build(t) {
-        const tau = ((t / 12) % 1 + 1) % 1;
-        const lim = 1100;
-        const qMax = Math.floor(Math.sqrt(lim));
-        const sc = 0.94;
-        // q = 0, p = 1
-        addCir(0, -0.5 * sc, 0.5 * sc, 0.92);
-        for (let q = 1; q <= qMax; q++) {
-          const rem = Math.sqrt(lim - q * q);
-          const pMin = Math.ceil(-rem - tau * q);
-          const pMax = Math.floor(rem - tau * q);
-          for (let p = pMin; p <= pMax; p++) {
-            if (gcd(p, q) !== 1) continue;
-            const P = p + tau * q;
-            const r2 = P * P + q * q;
-            if (r2 > lim) continue;
-            const rho = 1 / (1 + r2);
-            const th = -PI * 0.5 - 2 * Math.atan2(q, P);
-            const w = sm(1 / 1101, 1 / 550, rho) * 0.88;
-            addCir((1 - rho) * Math.cos(th) * sc, (1 - rho) * Math.sin(th) * sc, rho * sc, w);
-          }
-        }
-      }
-    },
-    {
-      id: 8, name: 'Parelsnede', dim: 'ℝ⁴˒¹ / ℍ³', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Een 2D-snede door de gehele 3D-bolpakking van Soddy die door de hyperbolische ruimte ℍ³ glijdt. Parels ontstaan uit het niets als lichtpunt, groeien, kussen hun buren en verdwijnen weer zonder overlap.',
-      build(t) {
-        const sp = getSoddySpheres();
-        const ax = 0.11 * t, ay = 0.11 * PHI * t;
-        const sax = Math.sin(ax), cax = Math.cos(ax);
-        const say = Math.sin(ay), cay = Math.cos(ay);
-        const shyp = 0.4 * Math.sin(TAU * t / 37);
-        const sh = Math.sinh(shyp), ch = Math.cosh(shyp);
-        const sc = 0.94;
-        for (let i = 0; i < sp.length; i += 5) {
-          const b = sp[i], x0 = sp[i+1], y0 = sp[i+2], z0 = sp[i+3], bh = sp[i+4];
-          const x1 = cay * x0 + say * z0;
-          const z1 = -say * x0 + cay * z0;
-          const vy = cax * y0 - sax * z1;
-          const vz = sax * y0 + cax * z1;
-          const T = 0.5 * (b + bh), W = 0.5 * (bh - b);
-          const zp = ch * vz + sh * T;
-          if (Math.abs(zp) >= 1) continue;
-          const bp = sh * vz + ch * T - W;
-          const abp = Math.abs(bp);
-          if (abp < 1e-6) continue;
-          const r = Math.sqrt(1 - zp * zp) / abp;
-          if (r < 0.009) continue;
-          const w = sm(0.009, 0.018, r) * 0.88;
-          addCir((x1 / bp) * sc, (vy / bp) * sc, r * sc, w);
-        }
-      }
-    },
-    {
-      id: 9, name: 'Vijfwortel', dim: 'ℂ² Calabi-Yau', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'De complexe Fermat-kwintiek z₁⁵ + z₂⁵ = 1 in 25 holomorfe bladen in ℝ⁴. Onder U(2)-fasedraaiing schuiven alle 25 haakse glasbladen door elkaar zonder te scheuren en wisselen elke 14 seconden exact van plaats.',
-      build(t) {
-        const delta = (TAU / 5) * t / 14;
-        const chi = PI * 0.25 + 0.3 * Math.sin(TAU * t / 45);
-        const cChi = Math.cos(chi), sChi = Math.sin(chi);
-        const edr = sChi * Math.cos(delta), edi = sChi * Math.sin(delta);
-        const omR = [], omI = [];
-        for (let k = 0; k < 5; k++) { omR.push(Math.cos(TAU * k / 5)); omI.push(Math.sin(TAU * k / 5)); }
-        function evalPt(k1, k2, xi, th) {
-          const sh = Math.sinh(xi), ch = Math.cosh(xi), st = Math.sin(th), ct = Math.cos(th);
-          const cr = ch * ct, ci = sh * st;
-          const sr = sh * ct, si = ch * st;
-          // (-i * sinh) = (si, -sr)
-          const r1 = Math.pow(Math.hypot(cr, ci), 0.4), a1 = Math.atan2(ci, cr) * 0.4;
-          const r2 = Math.pow(Math.hypot(si, -sr), 0.4), a2 = Math.atan2(-sr, si) * 0.4;
-          const p1r = r1 * Math.cos(a1), p1i = r1 * Math.sin(a1);
-          const p2r = r2 * Math.cos(a2), p2i = r2 * Math.sin(a2);
-          const z1r = omR[k1]*p1r - omI[k1]*p1i, z1i = omR[k1]*p1i + omI[k1]*p1r;
-          const z2r = omR[k2]*p2r - omI[k2]*p2i, z2i = omR[k2]*p2i + omI[k2]*p2r;
-          return [
-            0.64 * (cChi * z1r + edr * z2r - edi * z2i),
-            0.64 * (cChi * z1i + edr * z2i + edi * z2r)
-          ];
-        }
-        const xis = [-1, -0.5, 0, 0.5, 1];
-        for (let k1 = 0; k1 < 5; k1++) {
-          for (let k2 = 0; k2 < 5; k2++) {
-            for (let j = 0; j < 4; j++) {
-              const th = (PI * 0.5) * (j + 0.5) / 4;
-              let prev = evalPt(k1, k2, -1, th);
-              for (let m = 1; m <= 10; m++) {
-                const cur = evalPt(k1, k2, -1 + 2 * m / 10, th);
-                addSeg(prev[0], prev[1], cur[0], cur[1], 0.34);
-                prev = cur;
-              }
-            }
-            for (const xi of xis) {
-              let prev = evalPt(k1, k2, xi, 0);
-              for (let m = 1; m <= 7; m++) {
-                const th = (PI * 0.25) * (1 - Math.cos(PI * m / 7));
-                const cur = evalPt(k1, k2, xi, th);
-                addSeg(prev[0], prev[1], cur[0], cur[1], 0.34);
-                prev = cur;
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      id: 10, name: 'Einderkeer', dim: 'ℝP² Projectief', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'De 31 grootcirkels van de icosaëder als rechte lijnen in het projectieve vlak ℝP². Lijnen zwaaien over de oneindige horizon weg en keren aan de tegenoverliggende zijde omgekeerd terug terwijl alle 5- en 3-sterren exact sluiten.',
-      build(t) {
-        const beta = PI * t / 30;
-        const sb = Math.sin(beta), cb = Math.cos(beta);
-        for (let i = 0; i < EINDER_NORMALS.length; i++) {
-          const [vx, vy, vz, w] = EINDER_NORMALS[i];
-          const mx = vx;
-          const my = cb * vy - sb * vz;
-          const mz = sb * vy + cb * vz;
-          const seg = clipLineBox(mx, my, 0.55 * mz, 0.96);
-          if (seg) addSeg(seg[0], seg[1], seg[2], seg[3], w * 1.05);
-        }
-      }
-    },
-    {
-      id: 11, name: 'Krulval', dim: '∞D Torus', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Een kwadratische Gauss-som als keten van 2.048 segmenten: elk segment draait met snelheid (k+½)², een rechte lijn op een oneindig-dimensionale torus. Eén rechte straal rolt op tot een waterval van Euler-tempels.',
-      build(t) {
-        const N = 1024;
-        const tOff = t + 14.0;
-        const u = 9.44 * 0.5 * (1 - Math.cos(TAU * tOff / 120));
-        const alpha = (Math.exp(u) - 1) / (N * N);
-        const xs = new Float64Array(N + 1), ys = new Float64Array(N + 1);
-        let rMax = 1e-9;
-        for (let k = 0; k < N; k++) {
-          const kf = k + 0.5;
-          const ang = PI * alpha * kf * kf;
-          xs[k + 1] = xs[k] + Math.cos(ang);
-          ys[k + 1] = ys[k] + Math.sin(ang);
-          const r = Math.hypot(xs[k + 1], ys[k + 1]);
-          if (r > rMax) rMax = r;
-        }
-        const s = 0.94 / rMax;
-        for (let k = 0; k < N; k++) {
-          const w = (1 - 0.5 * (k / N) * (k / N)) * 0.85;
-          const ax = xs[k] * s, ay = ys[k] * s, bx = xs[k+1] * s, by = ys[k+1] * s;
-          addSeg(ax, ay, bx, by, w);
-          addSeg(-ax, -ay, -bx, -by, w);
-        }
-      }
-    },
-    {
-      id: 12, name: 'Twaalfadem', dim: '8D ℂ⁴', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'De 8-dimensionale veralgemeende kruispolytoop β₄¹²: vier twaalfhoeken in vier loodrechte vlakken met 864 snaren. De ringen ademen irrationeel door elkaar met exact behoud van Σ|A_j|² = 1.',
-      build(t) {
-        const s25 = Math.sqrt(0.4);
-        const a0 = [0.8, 0.5, 0.3, Math.sqrt(0.02)];
-        const om = [0.1 * SQRT2, -0.1 * SQRT3, 0.1 * Math.sqrt(5), -0.1 * Math.sqrt(7)];
-        const tmpR = [0,0,0,0], tmpI = [0,0,0,0];
-        for (let l = 0; l < 4; l++) {
-          let s = 0;
-          for (let j = 0; j < 4; j++) s += s25 * Math.sin(PI * (j + 1) * (l + 1) / 5) * a0[j];
-          tmpR[l] = s * Math.cos(om[l] * t);
-          tmpI[l] = s * Math.sin(om[l] * t);
-        }
-        const rx = [], ry = [];
-        const sc = 1.15;
-        for (let j = 0; j < 4; j++) {
-          let ar = 0, ai = 0;
-          for (let l = 0; l < 4; l++) {
-            const q = s25 * Math.sin(PI * (j + 1) * (l + 1) / 5);
-            ar += q * tmpR[l]; ai += q * tmpI[l];
-          }
-          const rjX = new Float64Array(12), rjY = new Float64Array(12);
-          for (let k = 0; k < 12; k++) {
-            const c = Math.cos(TAU * k / 12), s = Math.sin(TAU * k / 12);
-            rjX[k] = (ar * c - ai * s) * sc;
-            rjY[k] = (ar * s + ai * c) * sc;
-          }
-          rx.push(rjX); ry.push(rjY);
-        }
-        for (let j = 0; j < 4; j++) {
-          for (let jp = j + 1; jp < 4; jp++) {
-            for (let k = 0; k < 12; k++) {
-              for (let kp = 0; kp < 12; kp++) {
-                addSeg(rx[j][k], ry[j][k], rx[jp][kp], ry[jp][kp], 0.28);
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      id: 13, name: 'Guldendrift', dim: 'ℍ² {5,4}', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Hyperbolische betegeling van rechthoekige vijfhoeken met exacte gulden-snede-ribbe cosh ℓ = φ. Vijfhoeken zwellen eindeloos uit het linker randpunt, passeren het midden en lossen rechts op in oneindige fijnte.',
-      build(t) {
-        const geods = getGuldenGeodesics();
-        const ell = Math.acosh(PHI);
-        let sv = ((ell * t / 9) % ell + ell) % ell;
-        if (sv >= 0.5 * ell) sv -= ell;
-        const u = Math.tanh(sv * 0.5);
-        const sc = 0.94;
-        function drift(ang) {
-          const zx = Math.cos(ang), zy = Math.sin(ang);
-          const nr = zx + u, ni = zy;
-          const dr = 1 + u * zx, di = u * zy;
-          return Math.atan2(ni * dr - nr * di, nr * dr + ni * di);
-        }
-        for (let i = 0; i < geods.length; i++) {
-          const a2 = drift(geods[i][0]), b2 = drift(geods[i][1]);
-          let diff = ((b2 - a2) % TAU + TAU) % TAU;
-          let delta, mu;
-          if (diff <= PI) { delta = 0.5 * diff; mu = a2 + delta; }
-          else { diff = TAU - diff; delta = 0.5 * diff; mu = b2 + delta; }
-          if (Math.abs(PI * 0.5 - delta) < 1e-4) {
-            addSeg(Math.cos(a2) * sc, Math.sin(a2) * sc, Math.cos(b2) * sc, Math.sin(b2) * sc, 0.85);
-            continue;
-          }
-          const r = Math.tan(delta);
-          const w = sm(0.008, 0.016, r) * 0.85;
-          if (w < 1e-3) continue;
-          const cd = 1 / Math.cos(delta);
-          const cx = Math.cos(mu) * cd, cy = Math.sin(mu) * cd;
-          const span = PI - 2 * delta;
-          const nSeg = Math.max(3, Math.min(24, Math.ceil(r * span / 0.04)));
-          const psi0 = mu + PI - (PI * 0.5 - delta);
-          const psi1 = mu + PI + (PI * 0.5 - delta);
-          let px = (cx + r * Math.cos(psi0)) * sc, py = (cy + r * Math.sin(psi0)) * sc;
-          for (let k = 1; k <= nSeg; k++) {
-            const psi = psi0 + (psi1 - psi0) * k / nSeg;
-            const nx = (cx + r * Math.cos(psi)) * sc, ny = (cy + r * Math.sin(psi)) * sc;
-            addSeg(px, py, nx, ny, w);
-            px = nx; py = ny;
-          }
-        }
-      }
-    },
-    {
-      id: 14, name: 'Drakenroos', dim: '9D → ∞D', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Schaduw van de 9-dimensionale hyperkubus onder e_k ↦ λ^k (2.304 ribben). Eén complex getal λ vouwt dezelfde 18-voudige roos zonder scheur om tot een tweelingdraak of een rechthoekig raster. Sleep zelf over het doek!',
-      interactive: true,
-      build(t) {
-        let lr, li, rho;
-        if (drakenManual) {
-          lr = drakenLambda.x; li = drakenLambda.y;
-          rho = Math.min(0.99, Math.hypot(lr, li));
-        } else {
-          rho = 0.8536 + 0.1464 * Math.cos(TAU * t / 34);
-          const th = PI / 9 + (7 * PI / 36) * (1 - Math.cos(TAU * t / 55));
-          lr = rho * Math.cos(th); li = rho * Math.sin(th);
-        }
-        const pr = new Float64Array(9), pi = new Float64Array(9);
-        pr[0] = 1; pi[0] = 0;
-        for (let k = 1; k < 9; k++) {
-          pr[k] = pr[k - 1] * lr - pi[k - 1] * li;
-          pi[k] = pr[k - 1] * li + pi[k - 1] * lr;
-        }
-        const vx = new Float64Array(512), vy = new Float64Array(512);
-        let rMax = 1e-9;
-        for (let m = 0; m < 512; m++) {
-          let x = 0, y = 0;
-          for (let k = 0; k < 9; k++) {
-            const s = ((m >> k) & 1) ? 1 : -1;
-            x += s * pr[k]; y += s * pi[k];
-          }
-          vx[m] = x; vy[m] = y;
-          const r = Math.hypot(x, y);
-          if (r > rMax) rMax = r;
-        }
-        const sc = 0.94 / rMax;
-        for (let k = 0; k < 9; k++) {
-          const wk = 0.38 * Math.pow(Math.max(0.05, rho), 0.5 * k);
-          const bit = 1 << k;
-          for (let m = 0; m < 512; m++) {
-            if ((m & bit) === 0) {
-              const m2 = m | bit;
-              addSeg(vx[m] * sc, vy[m] * sc, vx[m2] * sc, vy[m2] * sc, wk);
-            }
-          }
-        }
-      }
-    },
-    {
-      id: 15, name: 'Dertigkroon', dim: '8D E₈', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Het 8-dimensionale E₈ Gosset-wortelsysteem (240 wortels, 840 kanten). Op t = 0 exact het 30-voudige Coxetervlak; daarna kantelt het orthogonale kijkvlak door alle vier eigen-vlakken van ℝ⁸ tegelijk.',
-      build(t) {
-        const { zTable, edges } = getE8();
-        const u = [uClock(1, t), uClock(2, t), uClock(3, t), uClock(4, t)];
-        const d = [1, 0.38 * Math.sin(u[1]), 0.32 * Math.sin(u[2]), 0.26 * Math.sin(u[3])];
-        const dNorm = Math.hypot(d[0], d[1], d[2], d[3]);
-        const sc = 0.96 / (SQRT2 * dNorm);
-        const cu = u.map(Math.cos), su = u.map(Math.sin);
-        const px = new Float32Array(240), py = new Float32Array(240);
-        for (let i = 0; i < 240; i++) {
-          let rx = 0, ry = 0;
-          const base = i * 8;
-          for (let j = 0; j < 4; j++) {
-            const zr = zTable[base + j * 2], zi = zTable[base + j * 2 + 1];
-            rx += d[j] * (cu[j] * zr - su[j] * zi);
-            ry += d[j] * (su[j] * zr + cu[j] * zi);
-          }
-          px[i] = rx * sc; py[i] = ry * sc;
-        }
-        for (let e = 0; e < edges.length; e += 2) {
-          const i = edges[e], j = edges[e + 1];
-          addSeg(px[i], py[i], px[j], py[j], 0.32);
-        }
-      }
-    },
-    {
-      id: 16, name: 'Binnengewelf', dim: '4D H₄', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'De 4-dimensionale 600-cel (120 eenheidsquaternionen, 720 kanten) onder dubbele linker- en rechter-isokliene SO(4)-rotatie. De hele kathedraal vouwt zich continu binnenstebuiten zonder ooit te vervormen in 4D.',
-      build(t) {
-        const { verts, edges } = getH4();
-        const s2 = 1 / SQRT2;
-        const ql = qExp(s2, 0, s2, uClock(1, t));
-        const qr = qExp(0, 1, 0, uClock(2, t));
-        const px = new Float32Array(120), py = new Float32Array(120);
-        for (let i = 0; i < 120; i++) {
-          const p = projD(qMul(qMul(ql, verts[i]), qr));
-          px[i] = p[0]; py[i] = p[1];
-        }
-        for (let e = 0; e < edges.length; e += 2) {
-          const i = edges[e], j = edges[e + 1];
-          addSeg(px[i], py[i], px[j], py[j], 0.36);
-        }
-      }
-    },
-    {
-      id: 17, name: 'Wisselhart', dim: '4D F₄', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'De zelf-duale 4D 24-cel (helder) met zijn exacte duaal (zacht) en 96 driehoeksstralen. Elke 10 seconden voert linksvermenigvuldiging met (1+i)/√2 een exacte plaatswisseling uit tussen beide.',
-      build(t) {
-        const { A, B, edgesA, edgesB, rays } = getF4();
-        const ql = qExp(1, 0, 0, PI * t / 40);
-        const qr = qExp(0, 1, 0, 0.38 * Math.sin(PI * t / 10));
-        const pa = A.map(q => projD(qMul(qMul(ql, q), qr)));
-        const pb = B.map(q => projD(qMul(qMul(ql, q), qr)));
-        for (let e = 0; e < edgesA.length; e += 2) {
-          const a = pa[edgesA[e]], b = pa[edgesA[e + 1]];
-          addSeg(a[0], a[1], b[0], b[1], 0.70);
-        }
-        for (let e = 0; e < edgesB.length; e += 2) {
-          const a = pb[edgesB[e]], b = pb[edgesB[e + 1]];
-          addSeg(a[0], a[1], b[0], b[1], 0.30);
-        }
-        for (let r = 0; r < rays.length; r++) {
-          const p = projD(qMul(qMul(ql, rays[r]), qr));
-          addSeg(0, 0, p[0], p[1], 0.16);
-        }
-      }
-    },
-    {
-      id: 18, name: 'Vouwvleugel', dim: '6D D₆', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Vijftien open gouden vierkanten in de 15 coördinaatvlakken van ℝ⁶ onder drie gelijktijdige onafhankelijke vlakrotaties. Een ruit vouwt bijna tot één streep dicht terwijl zijn vier hoeken in 6D op vaste afstand blijven.',
-      build(t) {
-        const ang = [uClock(1, t) + 0.2, uClock(2, t) + 0.7, uClock(3, t) + 1.1];
-        const ca = ang.map(Math.cos), sa = ang.map(Math.sin);
-        const s3 = 1 / SQRT3, s14 = 1 / Math.sqrt(14), s2 = 1 / SQRT2;
-        const signs = [[1,1],[-1,1],[-1,-1],[1,-1]];
-        function rp(v) {
-          const y0 = ca[0]*v[0] - sa[0]*v[1], y1 = sa[0]*v[0] + ca[0]*v[1];
-          const y2 = ca[1]*v[2] - sa[1]*v[3], y3 = sa[1]*v[2] + ca[1]*v[3];
-          const y4 = ca[2]*v[4] - sa[2]*v[5], y5 = sa[2]*v[4] + ca[2]*v[5];
-          return [0.96 * (y0 + y2 + y4) * s3, 0.96 * (y1 + 2 * y3 - 3 * y5) * s14];
-        }
-        for (let i = 0; i < 6; i++) {
-          for (let j = i + 1; j < 6; j++) {
-            const pts = signs.map(([si, sj]) => {
-              const v = [0,0,0,0,0,0]; v[i] = si * s2; v[j] = sj * s2;
-              return rp(v);
-            });
-            for (let k = 0; k < 4; k++) {
-              const a = pts[k], b = pts[(k + 1) & 3];
-              addSeg(a[0], a[1], b[0], b[1], 0.78);
-            }
-          }
-        }
-      }
-    },
-    {
-      id: 19, name: 'Twaalfslag', dim: '24D SO(24)', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'De 48 hoekpunten van de 24-dimensionale orthoplex in twaalf onderling loodrechte roterende vlakken. Twaalf irrationele priemklokken laten heldere lichtknopen elkaar langs een ongetekende cirkel inhalen.',
-      build(t) {
-        const vx = new Float64Array(48), vy = new Float64Array(48);
-        for (let j = 0; j < 12; j++) {
-          const u = uClock(j + 1, t);
-          for (let a = 0; a < 4; a++) {
-            const ang = PI * j / 24 + PI * a * 0.5 + u;
-            vx[j * 4 + a] = 0.94 * Math.cos(ang);
-            vy[j * 4 + a] = 0.94 * Math.sin(ang);
-          }
-        }
-        const specs = [[1, 0, 0.36], [3, 1, 0.52], [5, 2, 0.76]];
-        for (let j = 0; j < 12; j++) {
-          for (let a = 0; a < 4; a++) {
-            const i0 = j * 4 + a;
-            for (const [dj, da, w] of specs) {
-              const i1 = ((j + dj) % 12) * 4 + ((a + da) & 3);
-              addSeg(vx[i0], vy[i0], vx[i1], vy[i1], w);
-            }
-          }
-        }
-      }
-    },
-    {
-      id: 20, name: 'Scheefslot', dim: 'Poncelet T⁴', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: '24 zevenpuntige Poncelet-lichtketens tussen een ongetekende cirkel en een excentrische binnen-ellips. Een 4-fasige golf laat alle stralen rond het ooglid glijden terwijl elke keten na exact zeven sprongen sluit.',
-      build(t) {
-        const a = 0.53, s1a2 = Math.sqrt(1 - a * a);
-        const u1 = uClock(1, t), u2 = uClock(2, t), u3 = uClock(3, t), u4 = uClock(4, t);
-        function mapF(ang) {
-          const x = Math.cos(ang), y = Math.sin(ang), den = 1 + a * x;
-          return [0.95 * (x + a) / den, 0.95 * s1a2 * y / den];
-        }
-        for (let r = 0; r < 24; r++) {
-          const sr = TAU * r / 24;
-          const beta = 0.23 * t + (sr + 0.48 * Math.sin(sr + u1) + 0.22 * Math.sin(2 * sr + u2) + 0.10 * Math.sin(3 * sr + u3) + 0.04 * Math.sin(4 * sr + u4)) / 7;
-          const pts = [];
-          for (let k = 0; k < 7; k++) pts.push(mapF(beta + 4 * PI * k / 7));
-          for (let k = 0; k < 7; k++) {
-            const p0 = pts[k], p1 = pts[(k + 1) % 7];
-            addSeg(p0[0], p0[1], p1[0], p1[1], 0.52);
-          }
-        }
-      }
-    },
-    {
-      id: 21, name: 'Splijtoog', dim: 'Topologie T⁴', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: '360 rechte koorden P(θ) → P(k(t)·θ) waarvan de orde continu door 2, 3, 4, 5, 6, 7 en terug glijdt. Zonder dat één draad breekt splijten nieuwe gouden lichtbladen vloeiend uit het midden.',
-      build(t) {
-        const k = 4.5 - 2.5 * Math.cos(0.30 * (t + 5.0));
-        const cu = [Math.cos(uClock(1, t)), Math.cos(uClock(2, t)), Math.cos(uClock(3, t)), Math.cos(uClock(4, t))];
-        for (let j = 0; j < 360; j++) {
-          const s = -PI + TAU * (j + 0.5) / 360;
-          const th = s
-            + 0.13 * Math.sin(s) * cu[0]
-            + 0.065 * Math.sin(2 * s) * cu[1]
-            + (0.13 / 3) * Math.sin(3 * s) * cu[2]
-            + 0.0325 * Math.sin(4 * s) * cu[3];
-          addSeg(0.94 * Math.cos(th), 0.94 * Math.sin(th), 0.94 * Math.cos(k * th), 0.94 * Math.sin(k * th), 0.56);
-        }
-      }
-    },
-    {
-      id: 22, name: 'Zesadem', dim: 'T⁶ in 12D', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Een gesloten Fibonacci-geodeet (1,2,3,5,8,13) op de vlakke 6-torus in ℝ¹² met zes onvergelijkbare tijdklokken en een fijn koordenweefsel. De lijn blijft altijd gesloten terwijl de lussen eeuwig van plaats wisselen.',
-      build(t) {
-        const m = [1, 2, 3, 5, 8, 13];
-        const a = [9/30, 7/30, 5/30, 4/30, 3/30, 2/30];
-        const u = [uClock(1, t), uClock(2, t), uClock(3, t), uClock(4, t), uClock(5, t), uClock(6, t)];
-        const xs = new Float64Array(384), ys = new Float64Array(384);
-        let rMax = 0.01;
-        for (let j = 0; j < 384; j++) {
-          const s = TAU * j / 384;
-          let x = 0, y = 0;
-          for (let l = 0; l < 6; l++) {
-            const ph = m[l] * s + u[l] + 0.41 * (l + 1);
-            x += a[l] * Math.cos(ph);
-            y += a[l] * Math.sin(ph);
-          }
-          xs[j] = x; ys[j] = y;
-          const r = Math.hypot(x, y);
-          if (r > rMax) rMax = r;
-        }
-        const sc = Math.min(1.22, 0.94 / rMax);
-        for (let j = 0; j < 384; j++) {
-          const j1 = (j + 1) % 384, j2 = (j + 29) % 384;
-          addSeg(xs[j]*sc, ys[j]*sc, xs[j1]*sc, ys[j1]*sc, 0.90);
-          addSeg(xs[j]*sc, ys[j]*sc, xs[j2]*sc, ys[j2]*sc, 0.28);
-        }
-      }
-    },
-    {
-      id: 23, name: 'Spookweef', dim: '4D S³ Tori', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Twee families gouden hoepels op twee gescheiden Clifford-tori in S³ (η = π/7 en η = π/3). In 4D raken ze elkaar nooit aan; in 2D glijden de bundels als twee spookgolven dwars door elkaar.',
-      build(t) {
-        const s2 = 1 / SQRT2;
-        const ql = qExp(s2, 0, s2, uClock(2, t));
-        const qr = qExp(0, 1, 0, uClock(3, t));
-        const ceA = Math.cos(PI / 7), seA = Math.sin(PI / 7);
-        const ceB = Math.cos(PI / 3), seB = Math.sin(PI / 3);
-        const N = 64;
-        const ptsA = new Array(N), ptsB = new Array(N);
-        for (let r = 0; r < 12; r++) {
-          const betaA = TAU * r / 12, cbA = Math.cos(betaA), sbA = Math.sin(betaA);
-          const alphaB = TAU * (r + 0.5) / 12, caB = Math.cos(alphaB), saB = Math.sin(alphaB);
-          for (let k = 0; k < N; k++) {
-            const s = TAU * k / N, cs = Math.cos(s), ss = Math.sin(s);
-            ptsA[k] = projD(qMul(qMul(ql, [ceA*cs, ceA*ss, seA*cbA, seA*sbA]), qr));
-            ptsB[k] = projD(qMul(qMul(ql, [ceB*caB, ceB*saB, seB*cs, seB*ss]), qr));
-          }
-          for (let k = 0; k < N; k++) {
-            const kn = (k + 1) % N;
-            addSeg(ptsA[k][0], ptsA[k][1], ptsA[kn][0], ptsA[kn][1], 0.55);
-            addSeg(ptsB[k][0], ptsB[k][1], ptsB[kn][0], ptsB[kn][1], 0.40);
-          }
-        }
-      }
-    },
-    {
-      id: 24, name: 'Kloofzang', dim: '10D Spectraal', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Vier gekoppelde eigenwaarden van een 10-dimensionale reële symmetrische 4×4-matrix over vijf koppelsterkten. Waar twee tonen elkaar bijna kruisen, wijken de gouden nerven uit elkaar met een fijne waaier.',
-      build(t) {
-        const m = [2, 3, 5, 7];
-        const gs = [0, 0.25, 0.5, 0.75, 1.0];
-        const pairs = [[0,1,5],[0,2,6],[0,3,7],[1,2,8],[1,3,9],[2,3,10]];
-        const u = new Float64Array(11);
-        for (let i = 1; i <= 10; i++) u[i] = uClock(i, t);
-        const N = 96;
-        const rx = [new Float64Array(N), new Float64Array(N), new Float64Array(N), new Float64Array(N)];
-        const ry = [new Float64Array(N), new Float64Array(N), new Float64Array(N), new Float64Array(N)];
-        for (const g of gs) {
-          const w = 0.24 + 0.48 * g;
-          for (let k = 0; k < N; k++) {
-            const s = TAU * k / N, cs = Math.cos(s), ss = Math.sin(s);
-            for (let j = 0; j < 4; j++) H4_MAT[j*4+j] = 0.55 * Math.cos(m[j] * s + u[j + 1]);
-            for (const [a, b, l] of pairs) {
-              const v = g * (0.07 + 0.04 * Math.cos((a + b + 3) * s + u[l]));
-              H4_MAT[a*4+b] = H4_MAT[b*4+a] = v;
-            }
-            eigvals4x4();
-            for (let h = 0; h < 4; h++) {
-              const rad = 0.57 + 0.40 * H4_VALS[h];
-              rx[h][k] = rad * cs; ry[h][k] = rad * ss;
-            }
-          }
-          for (let h = 0; h < 4; h++) {
-            for (let k = 0; k < N; k++) {
-              const kn = (k + 1) % N;
-              addSeg(rx[h][k], ry[h][k], rx[h][kn], ry[h][kn], w);
-            }
-          }
-        }
-      }
-    }
-  ];
-
-  // =========================================================================
-  // WEBGL2 EXACT HDR ADDITIVE NALICHT RENDERER
-  // =========================================================================
-  const canvas = document.getElementById('glcanvas');
-  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
-  if (!gl) {
-    document.body.innerHTML = '<div style="padding:40px;color:#f5d68f">WebGL2 wordt niet ondersteund door deze browser.</div>';
-    return;
-  }
-  const extFloat = gl.getExtension('EXT_color_buffer_float');
-  const extHalf = gl.getExtension('EXT_color_buffer_half_float');
-  let useFloat = Boolean(extFloat || extHalf);
-  let fboInternal = useFloat ? gl.RGBA16F : gl.RGBA8;
-  let fboType = useFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
-
-  function compile(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    return s;
-  }
-  function makeProg(vs, fs) {
-    const p = gl.createProgram();
-    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
-    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    return p;
-  }
-
-  // Pass 1: Instanced Line Segments with exact double-Gaussian Nalicht kernel
-  const segProg = makeProg(`#version 300 es
-    precision highp float;
-    layout(location = 0) in vec2 aQuad;      // x in [0,1] along seg, y in [-1,1] perp
-    layout(location = 1) in vec4 aSeg;       // (x1, y1, x2, y2) in world [-1,1]
-    layout(location = 2) in float aW;
-    uniform vec2 uRes;
-    uniform vec2 uCenter;
-    uniform float uScale;
-    uniform float uPad;
-    out vec2 vP;
-    out vec2 vA;
-    out vec2 vB;
-    out float vW;
-    void main() {
-      vec2 A = vec2(uCenter.x + aSeg.x * uScale, uCenter.y + aSeg.y * uScale);
-      vec2 B = vec2(uCenter.x + aSeg.z * uScale, uCenter.y + aSeg.w * uScale);
-      vec2 d = B - A;
-      float len = length(d);
-      vec2 dir = len > 1e-4 ? d / len : vec2(1.0, 0.0);
-      vec2 perp = vec2(-dir.y, dir.x);
-      vec2 pos = mix(A, B, aQuad.x) + dir * ((aQuad.x * 2.0 - 1.0) * uPad) + perp * (aQuad.y * uPad);
-      vP = pos; vA = A; vB = B; vW = aW;
-      vec2 ndc = (pos / uRes) * 2.0 - 1.0;
-      gl_Position = vec4(ndc, 0.0, 1.0);
-    }
-  `, `#version 300 es
-    precision highp float;
-    in vec2 vP;
-    in vec2 vA;
-    in vec2 vB;
-    in float vW;
-    uniform float uInv2S1;
-    uniform float uInv2S2;
-    uniform float uPad2;
-    uniform float uHdrScale;
-    out vec4 fragColor;
-    void main() {
-      vec2 ab = vB - vA;
-      float l2 = dot(ab, ab);
-      float t = l2 > 1e-6 ? clamp(dot(vP - vA, ab) / l2, 0.0, 1.0) : 0.0;
-      vec2 e = (vP - vA) - t * ab;
-      float d2 = dot(e, e);
-      if (d2 > uPad2) discard;
-      float k = 0.94 * exp(-d2 * uInv2S1) + 0.06 * exp(-d2 * uInv2S2);
-      fragColor = vec4(vW * k * uHdrScale, 0.0, 0.0, 1.0);
-    }
-  `);
-
-  // Pass 2: Instanced Circles with exact double-Gaussian Nalicht kernel
-  const cirProg = makeProg(`#version 300 es
-    precision highp float;
-    layout(location = 0) in vec2 aQuad;      // [-1,1]^2
-    layout(location = 1) in vec4 aCir;       // (cx, cy, r, w) in world [-1,1]
-    uniform vec2 uRes;
-    uniform vec2 uCenter;
-    uniform float uScale;
-    uniform float uPad;
-    out vec2 vP;
-    out vec2 vC;
-    out float vR;
-    out float vW;
-    void main() {
-      vec2 C = vec2(uCenter.x + aCir.x * uScale, uCenter.y + aCir.y * uScale);
-      float R = aCir.z * uScale;
-      vec2 pos = C + aQuad * (R + uPad);
-      vP = pos; vC = C; vR = R; vW = aCir.w;
-      vec2 ndc = (pos / uRes) * 2.0 - 1.0;
-      gl_Position = vec4(ndc, 0.0, 1.0);
-    }
-  `, `#version 300 es
-    precision highp float;
-    in vec2 vP;
-    in vec2 vC;
-    in float vR;
-    in float vW;
-    uniform float uInv2S1;
-    uniform float uInv2S2;
-    uniform float uPad2;
-    uniform float uHdrScale;
-    out vec4 fragColor;
-    void main() {
-      float d = abs(length(vP - vC) - vR);
-      float d2 = d * d;
-      if (d2 > uPad2) discard;
-      float k = 0.94 * exp(-d2 * uInv2S1) + 0.06 * exp(-d2 * uInv2S2);
-      fragColor = vec4(vW * k * uHdrScale, 0.0, 0.0, 1.0);
-    }
-  `);
-
-  // Pass 3: Exact Nalicht Tonemap -> sRGB
-  const toneProg = makeProg(`#version 300 es
-    precision highp float;
-    out vec2 vUv;
-    void main() {
-      vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
-      vUv = p * 0.5 + 0.5;
-      gl_Position = vec4(p, 0.0, 1.0);
-    }
-  `, `#version 300 es
-    precision highp float;
-    in vec2 vUv;
-    uniform sampler2D uAccum;
-    uniform float uExposure;
-    uniform float uInvHdrScale;
-    out vec4 fragColor;
-    void main() {
-      float S = texture(uAccum, vUv).r * uInvHdrScale * uExposure;
-      vec3 B = vec3(0.00182, 0.00212, 0.00304);
-      vec3 C = vec3(0.60, 0.28, 0.08);
-      vec3 lin = B + (1.0 - B) * (1.0 - exp(-C * S));
-      vec3 srgb = mix(12.92 * lin, 1.055 * pow(max(lin, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
-      fragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
-    }
-  `);
-
-  // Geometry buffers & VAOs
-  const segQuadVBO = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, segQuadVBO);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,-1, 1,-1, 0,1, 1,1]), gl.STATIC_DRAW);
-
-  const cirQuadVBO = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, cirQuadVBO);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
-
-  const segInstVBO = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, segInstVBO);
-  gl.bufferData(gl.ARRAY_BUFFER, segBuf.byteLength, gl.DYNAMIC_DRAW);
-
-  const cirInstVBO = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, cirInstVBO);
-  gl.bufferData(gl.ARRAY_BUFFER, cirBuf.byteLength, gl.DYNAMIC_DRAW);
-
-  const segVAO = gl.createVertexArray();
-  gl.bindVertexArray(segVAO);
-  gl.bindBuffer(gl.ARRAY_BUFFER, segQuadVBO);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, segInstVBO);
-  gl.enableVertexAttribArray(1);
-  gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 20, 0);
-  gl.vertexAttribDivisor(1, 1);
-  gl.enableVertexAttribArray(2);
-  gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16);
-  gl.vertexAttribDivisor(2, 1);
-
-  const cirVAO = gl.createVertexArray();
-  gl.bindVertexArray(cirVAO);
-  gl.bindBuffer(gl.ARRAY_BUFFER, cirQuadVBO);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, cirInstVBO);
-  gl.enableVertexAttribArray(1);
-  gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 16, 0);
-  gl.vertexAttribDivisor(1, 1);
-
-  const emptyVAO = gl.createVertexArray();
-
-  // HDR FBO met veilige fallback naar RGBA8 voor mobiele GPU's zonder float-FBO ondersteuning
-  let fbo = null, accumTex = null, fboW = 0, fboH = 0;
-  function ensureFBO(w, h) {
-    if (fbo && fboW === w && fboH === h) return;
-    if (accumTex) gl.deleteTexture(accumTex);
-    if (fbo) gl.deleteFramebuffer(fbo);
-    fboW = w; fboH = h;
-    accumTex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, accumTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, fboInternal, w, h, 0, gl.RGBA, fboType, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, accumTex, 0);
-    if (useFloat && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-      useFloat = false;
-      fboInternal = gl.RGBA8;
-      fboType = gl.UNSIGNED_BYTE;
-      gl.bindTexture(gl.TEXTURE_2D, accumTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, fboInternal, w, h, 0, gl.RGBA, fboType, null);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, accumTex, 0);
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  }
-
-  // Uniform locations
-  const uSeg = {
-    res: gl.getUniformLocation(segProg, 'uRes'),
-    center: gl.getUniformLocation(segProg, 'uCenter'),
-    scale: gl.getUniformLocation(segProg, 'uScale'),
-    pad: gl.getUniformLocation(segProg, 'uPad'),
-    inv2S1: gl.getUniformLocation(segProg, 'uInv2S1'),
-    inv2S2: gl.getUniformLocation(segProg, 'uInv2S2'),
-    pad2: gl.getUniformLocation(segProg, 'uPad2'),
-    hdr: gl.getUniformLocation(segProg, 'uHdrScale')
-  };
-  const uCir = {
-    res: gl.getUniformLocation(cirProg, 'uRes'),
-    center: gl.getUniformLocation(cirProg, 'uCenter'),
-    scale: gl.getUniformLocation(cirProg, 'uScale'),
-    pad: gl.getUniformLocation(cirProg, 'uPad'),
-    inv2S1: gl.getUniformLocation(cirProg, 'uInv2S1'),
-    inv2S2: gl.getUniformLocation(cirProg, 'uInv2S2'),
-    pad2: gl.getUniformLocation(cirProg, 'uPad2'),
-    hdr: gl.getUniformLocation(cirProg, 'uHdrScale')
-  };
-  const uTone = {
-    accum: gl.getUniformLocation(toneProg, 'uAccum'),
-    exp: gl.getUniformLocation(toneProg, 'uExposure'),
-    invHdr: gl.getUniformLocation(toneProg, 'uInvHdrScale')
-  };
-
-  // =========================================================================
-  // UI & STATE
-  // =========================================================================
-  let currentIdx = 0;
-  let simTime = 0;
-  let playing = true;
-  let speed = 1.0;
-  let exposure = 1.0;
-
-  const listEl = document.getElementById('yantra-list');
-  const titleEl = document.getElementById('info-title');
-  const dimEl = document.getElementById('info-dim');
-  const authEl = document.getElementById('info-author');
-  const descEl = document.getElementById('info-desc');
-  const primEl = document.getElementById('meta-prims');
-  const fpsEl = document.getElementById('meta-fps');
-  const timeEl = document.getElementById('meta-time');
-  const dragHintEl = document.getElementById('drag-hint');
-
-  let lastGroup = '';
-  const itemButtons = [];
-  YANTRAS.forEach((y, idx) => {
-    if (y.group !== lastGroup) {
-      lastGroup = y.group;
-      const sep = document.createElement('div');
-      sep.className = 'sb-sep';
-      sep.textContent = y.group;
-      listEl.appendChild(sep);
-    }
-    const btn = document.createElement('button');
-    btn.className = 'y-item';
-    btn.innerHTML = `<span class="y-num">${String(y.id).padStart(2, '0')}</span><span class="y-name">${y.name}</span><span class="y-dim">${y.dim}</span>`;
-    btn.onclick = () => selectYantra(idx);
-    listEl.appendChild(btn);
-    itemButtons.push(btn);
-  });
-
-  function selectYantra(idx) {
-    currentIdx = ((idx % YANTRAS.length) + YANTRAS.length) % YANTRAS.length;
-    const y = YANTRAS[currentIdx];
-    itemButtons.forEach((b, i) => b.classList.toggle('active', i === currentIdx));
-    itemButtons[currentIdx].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    titleEl.textContent = `${y.id}. ${y.name}`;
-    dimEl.textContent = y.dim;
-    authEl.textContent = y.author;
-    descEl.textContent = y.desc;
-    simTime = 0;
-    drakenManual = false;
-    canvas.classList.toggle('draggable', Boolean(y.interactive));
-    dragHintEl.style.display = y.interactive ? 'block' : 'none';
-    if (history.replaceState) history.replaceState(null, '', '#' + y.id);
-    document.body.classList.remove('mobile-nav-open');
-  }
-
-  const hudBottomEl = document.getElementById('hud-bottom');
-  const infoCardEl = document.getElementById('info-card');
-  const infoToggleBtn = document.getElementById('btn-info-toggle');
-  const controlsBarEl = document.getElementById('controls-bar');
-  const extraToggleBtn = document.getElementById('btn-extra-toggle');
-  const backdropEl = document.getElementById('mobile-backdrop');
-
-  function getCanvasLayout(cssW, cssH) {
-    const hudVisible = !document.body.classList.contains('hud-hidden');
-    const isNarrow = cssW <= 780;
-    const sidebarOpen = hudVisible && cssW > 780;
-    const leftPad = sidebarOpen ? (cssW > 980 ? 280 : 224) : 0;
-    const topPad = hudVisible && isNarrow ? 54 : 0;
-    let bottomPad = 0;
-    if (hudVisible && hudBottomEl) {
-      const h = hudBottomEl.getBoundingClientRect().height;
-      bottomPad = Math.min(cssH * 0.45, Math.max(h + 18, isNarrow ? 96 : 128));
-    }
-    const availW = Math.max(120, cssW - leftPad);
-    const availH = Math.max(120, cssH - bottomPad - topPad);
-    const cx = leftPad + availW * 0.5;
-    const cyTop = topPad + availH * 0.5;
-    const rad = Math.min(availW, availH) * (hudVisible ? (isNarrow ? 0.46 : 0.455) : 0.465);
-    return { cx, cyTop, cyGl: cssH - cyTop, rad };
-  }
-
-  // Pointer drag voor #14 Drakenroos + horizontale swipe op mobiel voor wisselen van yantra
-  let dragging = false;
-  let swipeStart = null;
-  let lastTapTime = 0;
-  function updateDrag(e) {
-    const rect = canvas.getBoundingClientRect();
-    const { cx, cyTop, rad } = getCanvasLayout(rect.width, rect.height);
-    let x = (e.clientX - rect.left - cx) / rad;
-    let y = -(e.clientY - rect.top - cyTop) / rad;
-    const r = Math.hypot(x, y);
-    if (r > 0.99) { x = x / r * 0.99; y = y / r * 0.99; }
-    drakenManual = true;
-    drakenLambda.x = x; drakenLambda.y = y;
-  }
-  canvas.addEventListener('pointerdown', e => {
-    if (YANTRAS[currentIdx].interactive) {
-      const now = performance.now();
-      if (now - lastTapTime < 320) {
-        drakenManual = false;
-        lastTapTime = 0;
-        return;
-      }
-      lastTapTime = now;
-      dragging = true;
-      canvas.setPointerCapture?.(e.pointerId);
-      updateDrag(e);
-      return;
-    }
-    swipeStart = { x: e.clientX, y: e.clientY, t: performance.now() };
-  });
-  window.addEventListener('pointermove', e => { if (dragging) updateDrag(e); });
-  window.addEventListener('pointerup', e => {
-    if (dragging) { dragging = false; return; }
-    if (swipeStart) {
-      const dx = e.clientX - swipeStart.x;
-      const dy = e.clientY - swipeStart.y;
-      const dtMs = performance.now() - swipeStart.t;
-      swipeStart = null;
-      if (dtMs < 600 && Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-        selectYantra(dx < 0 ? currentIdx + 1 : currentIdx - 1);
-      }
-    }
-  });
-  window.addEventListener('pointercancel', () => { dragging = false; swipeStart = null; });
-  canvas.addEventListener('dblclick', () => { drakenManual = false; });
-
-  // Controls
-  const playBtn = document.getElementById('btn-play');
-  function togglePlay() {
-    playing = !playing;
-    playBtn.textContent = playing ? 'Pauze' : 'Speel';
-  }
-  playBtn.onclick = togglePlay;
-  document.getElementById('btn-prev').onclick = () => selectYantra(currentIdx - 1);
-  document.getElementById('btn-next').onclick = () => selectYantra(currentIdx + 1);
-  document.getElementById('btn-reset').onclick = () => { simTime = 0; drakenManual = false; };
-  document.getElementById('sl-speed').oninput = e => {
-    speed = parseFloat(e.target.value);
-    document.getElementById('val-speed').textContent = speed.toFixed(2) + '×';
-  };
-  document.getElementById('sl-exp').oninput = e => {
-    exposure = parseFloat(e.target.value);
-    document.getElementById('val-exp').textContent = exposure.toFixed(2) + '×';
-  };
-  const restoreBtn = document.getElementById('hud-restore');
-  function updateRestoreLabel() {
-    const hidden = document.body.classList.contains('hud-hidden');
-    const narrow = window.innerWidth <= 780;
-    restoreBtn.textContent = hidden ? (narrow ? 'Toon UI' : 'Toon UI (H)') : (narrow ? 'Verberg UI' : 'Verberg UI (H)');
-  }
-  function toggleHud() {
-    document.body.classList.toggle('hud-hidden');
-    if (document.body.classList.contains('hud-hidden')) {
-      document.body.classList.remove('mobile-nav-open');
-    }
-    updateRestoreLabel();
-  }
-  restoreBtn.onclick = toggleHud;
-  updateRestoreLabel();
-  window.addEventListener('resize', updateRestoreLabel, { passive: true });
-
-  infoToggleBtn.onclick = () => {
-    const open = infoCardEl.classList.toggle('expanded');
-    infoToggleBtn.textContent = open ? 'Sluit' : 'Info';
-    infoToggleBtn.setAttribute('aria-expanded', String(open));
-  };
-  extraToggleBtn.onclick = () => {
-    const open = controlsBarEl.classList.toggle('extra-open');
-    extraToggleBtn.classList.toggle('active-toggle', open);
-    extraToggleBtn.setAttribute('aria-expanded', String(open));
-  };
-
-  const fsBtn = document.getElementById('btn-fs');
-  if (!document.documentElement.requestFullscreen) {
-    fsBtn.style.display = 'none';
-  }
-  fsBtn.onclick = () => {
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
-    else document.exitFullscreen().catch(() => {});
-  };
-  document.getElementById('btn-snap').onclick = saveSnapshot;
-  document.getElementById('btn-menu-mobile').onclick = () => document.body.classList.toggle('mobile-nav-open');
-  document.getElementById('btn-close-mobile').onclick = () => document.body.classList.remove('mobile-nav-open');
-  backdropEl.onclick = () => document.body.classList.remove('mobile-nav-open');
-  const shareBtn = document.getElementById('btn-share');
-  shareBtn.onclick = () => {
-    const y = YANTRAS[currentIdx];
-    const url = location.href;
-    if (navigator.share && window.innerWidth <= 780) {
-      navigator.share({ title: `${y.id}. ${y.name} | Nalicht`, url }).catch(() => {});
-      return;
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(() => {
-        shareBtn.textContent = 'Gekopieerd';
-        setTimeout(() => { shareBtn.textContent = 'Deel'; }, 1400);
-      }).catch(() => {});
-    }
-  };
-  function saveSnapshot() {
-    const y = YANTRAS[currentIdx];
-    const link = document.createElement('a');
-    link.download = `yantra_${String(y.id).padStart(2, '0')}_${y.name.toLowerCase()}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-  }
-  window.addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT') return;
-    if (e.code === 'ArrowRight' || e.code === 'ArrowDown') { e.preventDefault(); selectYantra(currentIdx + 1); }
-    else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') { e.preventDefault(); selectYantra(currentIdx - 1); }
-    else if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
-    else if (e.key === 'h' || e.key === 'H') toggleHud();
-    else if (e.key === 'f' || e.key === 'F') document.getElementById('btn-fs').click();
-    else if (e.key === 'r' || e.key === 'R') { simTime = 0; drakenManual = false; }
-    else if (e.key === 's' || e.key === 'S') saveSnapshot();
-  });
-
-  // Render loop
-  const hashNum = parseInt(location.hash.replace('#', ''), 10);
-  selectYantra(Number.isFinite(hashNum) && hashNum >= 1 && hashNum <= YANTRAS.length ? hashNum - 1 : 0);
-  let lastNow = performance.now();
-  let fpsAccum = 0, fpsFrames = 0, lastFpsTick = lastNow;
-
-  function frame(now) {
-    if (document.hidden) {
-      lastNow = now;
-      requestAnimationFrame(frame);
-      return;
-    }
-    const dt = Math.min(0.05, Math.max(0, (now - lastNow) * 0.001));
-    lastNow = now;
-    if (playing) simTime += dt * speed;
-
-    const cssW = canvas.clientWidth || window.innerWidth;
-    const cssH = canvas.clientHeight || window.innerHeight;
-    const maxDpr = cssW <= 780 ? 1.5 : 2;
-    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-    const w = Math.max(1, Math.floor(cssW * dpr));
-    const h = Math.max(1, Math.floor(cssH * dpr));
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w; canvas.height = h;
-    }
-    ensureFBO(w, h);
-
-    // Build current geometry primitives
-    resetPrims();
-    YANTRAS[currentIdx].build(simTime);
-
-    const layout = getCanvasLayout(cssW, cssH);
-    const cx = layout.cx * dpr;
-    const cy = layout.cyGl * dpr;
-    const scale = layout.rad * dpr;
-    const s1 = 0.72 * dpr;
-    const s2 = 2.85 * dpr;
-    const pad = 11.5 * dpr;
-    const inv2S1 = 1 / (2 * s1 * s1);
-    const inv2S2 = 1 / (2 * s2 * s2);
-    const hdrScale = useFloat ? 1.0 : 0.05;
-
-    // Accumulate HDR additive Nalicht energy
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.viewport(0, 0, w, h);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
-
-    if (segCount > 0) {
-      gl.useProgram(segProg);
-      gl.bindVertexArray(segVAO);
-      gl.bindBuffer(gl.ARRAY_BUFFER, segInstVBO);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, segBuf.subarray(0, segCount * 5));
-      gl.uniform2f(uSeg.res, w, h);
-      gl.uniform2f(uSeg.center, cx, cy);
-      gl.uniform1f(uSeg.scale, scale);
-      gl.uniform1f(uSeg.pad, pad);
-      gl.uniform1f(uSeg.inv2S1, inv2S1);
-      gl.uniform1f(uSeg.inv2S2, inv2S2);
-      gl.uniform1f(uSeg.pad2, pad * pad);
-      gl.uniform1f(uSeg.hdr, hdrScale);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, segCount);
-    }
-
-    if (cirCount > 0) {
-      gl.useProgram(cirProg);
-      gl.bindVertexArray(cirVAO);
-      gl.bindBuffer(gl.ARRAY_BUFFER, cirInstVBO);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, cirBuf.subarray(0, cirCount * 4));
-      gl.uniform2f(uCir.res, w, h);
-      gl.uniform2f(uCir.center, cx, cy);
-      gl.uniform1f(uCir.scale, scale);
-      gl.uniform1f(uCir.pad, pad);
-      gl.uniform1f(uCir.inv2S1, inv2S1);
-      gl.uniform1f(uCir.inv2S2, inv2S2);
-      gl.uniform1f(uCir.pad2, pad * pad);
-      gl.uniform1f(uCir.hdr, hdrScale);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cirCount);
-    }
-
-    // Tone-map to exact Nalicht sRGB on screen
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, w, h);
-    gl.disable(gl.BLEND);
-    gl.useProgram(toneProg);
-    gl.bindVertexArray(emptyVAO);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, accumTex);
-    gl.uniform1i(uTone.accum, 0);
-    gl.uniform1f(uTone.exp, exposure);
-    gl.uniform1f(uTone.invHdr, 1.0 / hdrScale);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    // Telemetry
-    fpsFrames++;
-    fpsAccum += dt;
-    if (now - lastFpsTick > 350) {
-      const fps = fpsAccum > 0 ? Math.round(fpsFrames / fpsAccum) : 60;
-      fpsEl.textContent = `FPS: ${fps} (${useFloat ? 'HDR16F' : '8-bit'})`;
-      primEl.textContent = `Primitieven: ${segCount > 0 ? segCount + ' seg' : ''}${segCount > 0 && cirCount > 0 ? ' + ' : ''}${cirCount > 0 ? cirCount + ' cir' : ''}`;
-      fpsFrames = 0; fpsAccum = 0; lastFpsTick = now;
-    }
-    timeEl.textContent = `t = ${simTime.toFixed(2)} s`;
-
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-})();
 </script>
+
+<!-- ============================================================
+     STAND B · DE GEOPENDE VORM: alleen drie stille hoek-elementen
+     (moeten ná #home-menu staan: ze verbergen zich via #home-menu:not(.hidden) ~ .vw-chrome)
+     ============================================================ -->
+<button id="btn-open-menu" class="vw-chrome" type="button" aria-controls="home-menu" title="Terug naar het hoofdmenu met alle vormen">
+  <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><rect x="1" y="1" width="5" height="5" rx="1"/><rect x="8" y="1" width="5" height="5" rx="1"/><rect x="1" y="8" width="5" height="5" rx="1"/><rect x="8" y="8" width="5" height="5" rx="1"/></svg>
+  <span class="bom-label">Menu</span>
+</button>
+
+<div id="viewer-dock" class="vw-chrome" role="group" aria-label="Blader door de vormen">
+  <button class="vd-step" id="viewer-prev" type="button" aria-label="Vorige vorm">‹</button>
+  <button id="viewer-title" type="button" title="Open het hoofdmenu">Yantra Nalicht</button>
+  <button class="vd-step" id="viewer-next" type="button" aria-label="Volgende vorm">›</button>
+</div>
+
+<div id="studio-backdrop" class="vw-chrome" aria-hidden="true"></div>
+<button id="studio-toggle" class="vw-chrome" type="button" aria-expanded="false" aria-controls="studio-panel" aria-label="Open instellingen" title="Instellingen van deze vorm">
+  <span class="sri-pulse" aria-hidden="true"></span>
+  <svg class="sri-svg" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <g class="sri-outer">
+      <g class="sri-lotus">
+        <circle class="sri-halo" cx="24" cy="24" r="22.4"/>
+        <g class="sri-petals">
+          <circle cx="44.2" cy="24" r="1.15"/>
+          <circle cx="38.28" cy="38.28" r="1.15"/>
+          <circle cx="24" cy="44.2" r="1.15"/>
+          <circle cx="9.72" cy="38.28" r="1.15"/>
+          <circle cx="3.8" cy="24" r="1.15"/>
+          <circle cx="9.72" cy="9.72" r="1.15"/>
+          <circle cx="24" cy="3.8" r="1.15"/>
+          <circle cx="38.28" cy="9.72" r="1.15"/>
+        </g>
+      </g>
+    </g>
+    <circle class="sri-inner" cx="24" cy="24" r="17.4"/>
+    <g class="sri-shakti">
+      <path d="M11 15 L37 15 L24 39 Z"/>
+      <path d="M14.5 19.5 L33.5 19.5 L24 35.5 Z"/>
+      <path d="M18.5 21.5 L29.5 21.5 L24 30 Z"/>
+    </g>
+    <g class="sri-shiva">
+      <path d="M24 9 L37 33 L11 33 Z"/>
+      <path d="M24 13.5 L33.5 30 L14.5 30 Z"/>
+    </g>
+    <circle class="sri-bindu" cx="24" cy="24" r="1.9"/>
+  </svg>
+</button>
+
+<aside id="studio-panel" class="vw-chrome" aria-label="Instellingen van deze vorm" aria-hidden="true">
+  <div class="sp-grab" id="sp-grab" aria-hidden="true"></div>
+  <div class="sp-head">
+    <div class="sp-head-meta">
+      <div class="sp-head-kicker" id="sp-cat-kicker">Instellingen</div>
+      <div id="sp-world-title">Hiërarchisch Hologram</div>
+      <div id="sp-world-summary">Tiferet · I Tjing Q6 · Naraka &amp; Tijger</div>
+    </div>
+    <div class="sp-head-actions">
+      <button id="btn-switch-world" type="button" aria-controls="home-menu" title="Kies een andere vorm in het hoofdmenu">Andere vorm</button>
+      <button id="studio-close" type="button" aria-label="Sluit instellingen">✕</button>
+    </div>
+  </div>
+
+  <div class="sp-tabs" role="tablist">
+    <button class="sp-tab active" data-tab="lagen" role="tab" type="button">Lagen</button>
+    <button class="sp-tab" data-tab="wiskunde" role="tab" type="button">Wiskunde</button>
+    <button class="sp-tab" data-tab="ruimte" role="tab" type="button">Ruimte</button>
+    <button class="sp-tab" data-tab="smidse" role="tab" type="button">Smidse</button>
+  </div>
+
+  <div class="sp-body">
+    <!-- TAB 1: LAGEN (UNIVERSELE 4-LAAGS MENGTAFEL VOOR ALLE CATEGORIEËN) -->
+    <div class="sp-pane active" data-pane="lagen">
+      <div class="sp-row" style="justify-content:space-between;align-items:center">
+        <span class="sp-hint">Alle vier lagen werken in elke categorie.</span>
+        <label class="sp-check" title="Houd jouw gekozen Kern, Periferie en Horizon vast wanneer je een andere wereld kiest"><input id="chk-lock-layers" type="checkbox"><span>Vergrendel</span></label>
+      </div>
+
+      <div class="layer-card" id="card-kern">
+        <div class="layer-head">
+          <span class="layer-name">Laag 0 · Kern (Sefirot)</span>
+          <div class="layer-btns">
+            <button class="l-mini" id="btn-mute-kern" type="button" title="Demp kern">◉</button>
+            <button class="l-mini" id="btn-solo-kern" type="button" title="Alleen kern">S</button>
+            <button class="l-mini" id="btn-rst-kern" type="button" title="Volg wereld">↺</button>
+          </div>
+        </div>
+        <select id="sel-sefira"></select>
+        <label>
+          <span class="sp-lrow"><span>Sterkte Kern</span><span id="val-sefirot">108%</span></span>
+          <input id="sl-sefirot" type="range" min="0" max="1.6" step="0.02" value="1.08">
+        </label>
+        <div class="sp-row">
+          <label class="sp-check"><input id="chk-bliksem" type="checkbox"><span>Bliksemreis (Keter → Malkuth)</span></label>
+          <label class="sp-check"><input id="chk-logo" type="checkbox" checked><span>IDENTITY logo</span></label>
+        </div>
+      </div>
+
+      <div class="layer-card" id="card-hoofd">
+        <div class="layer-head">
+          <span class="layer-name">Laag 1 · Hoofdvorm &amp; Yantras</span>
+          <div class="layer-btns">
+            <button class="l-mini" id="btn-mute-hoofd" type="button" title="Demp hoofdvorm">◉</button>
+            <button class="l-mini" id="btn-solo-hoofd" type="button" title="Alleen hoofdvorm">S</button>
+          </div>
+        </div>
+        <label>
+          <span class="sp-lrow"><span>Sterkte Hoofdvorm</span><span id="val-yantra">86%</span></span>
+          <input id="sl-yantra" type="range" min="0" max="1.6" step="0.02" value="0.86">
+        </label>
+        <details class="sp-det">
+          <summary>Vrije 24 × 24 Yantra-onderlaag</summary>
+          <div class="sp-grid2">
+            <label>Yantra A <select id="sel-a"></select></label>
+            <label>Yantra B <select id="sel-b"></select></label>
+          </div>
+        </details>
+      </div>
+
+      <div class="layer-card" id="card-perif">
+        <div class="layer-head">
+          <span class="layer-name">Laag 2 · Legendarische Periferie</span>
+          <div class="layer-btns">
+            <button class="l-mini" id="btn-mute-perif" type="button" title="Demp periferie">◉</button>
+            <button class="l-mini" id="btn-solo-perif" type="button" title="Alleen periferie">S</button>
+            <button class="l-mini" id="btn-rst-perif" type="button" title="Volg wereld">↺</button>
+          </div>
+        </div>
+        <select id="sel-perif">
+          <option value="preset">Volg wereld</option>
+          <optgroup label="Legendarische Ringen">
+            <option value="itjing">I Tjing · 64 Hexagrammen (Q6)</option>
+            <option value="sriyantra">Sri Yantra · Meru Chakra</option>
+            <option value="girih">Isfahan · Girih-Koepel</option>
+            <option value="indrasnet">Indra's Net · Juwelen-Hologram</option>
+            <option value="alle4">Alle 4 legendarische lagen samen</option>
+          </optgroup>
+          <optgroup label="Tempelplattegronden 3D">
+            <option value="vastu-ring">Vastu Purusha · 9 × 9 Rasterring</option>
+            <option value="hoysala-ster">Hoysala · 16-Punts Sterring</option>
+            <option value="angkor-ring">Angkor Wat · Gracht &amp; Galerijen</option>
+          </optgroup>
+          <option value="uit">Uit (geen periferie)</option>
+        </select>
+        <label>
+          <span class="sp-lrow"><span>Sterkte Periferie</span><span id="val-perif">96%</span></span>
+          <input id="sl-perif" type="range" min="0" max="1.6" step="0.02" value="0.96">
+        </label>
+      </div>
+
+      <div class="layer-card" id="card-horizon">
+        <div class="layer-head">
+          <span class="layer-name">Laag 3 · Buitenste Horizon</span>
+          <div class="layer-btns">
+            <button class="l-mini" id="btn-mute-horizon" type="button" title="Demp horizon">◉</button>
+            <button class="l-mini" id="btn-solo-horizon" type="button" title="Alleen horizon">S</button>
+            <button class="l-mini" id="btn-rst-horizon" type="button" title="Volg wereld">↺</button>
+          </div>
+        </div>
+        <select id="sel-horizon">
+          <option value="preset">Volg wereld</option>
+          <optgroup label="Tibetaanse Thangka &amp; Doek">
+            <option value="naraka">Naraka &amp; Tijger (Tibetaans Thangka)</option>
+            <option value="vajra">Vajra Mandala (Mahakala &amp; Yamantaka)</option>
+            <option value="schilderij">Ogen-Schilderij (Licht wordt Verf)</option>
+          </optgroup>
+          <optgroup label="Kosmische Horizons">
+            <option value="nakshatra">Nakshatra · 27 Maanhuizen</option>
+            <option value="tempelhorizon">Tempelhorizon · Berg Meru Silhouet</option>
+          </optgroup>
+          <option value="uit">Uit (puur nachtveld)</option>
+        </select>
+        <label>
+          <span class="sp-lrow"><span>Sterkte Horizon</span><span id="val-horizon">74%</span></span>
+          <input id="sl-horizon" type="range" min="0" max="1.2" step="0.02" value="0.74">
+        </label>
+      </div>
+
+      <div class="sp-sec">
+        <label>
+          <span class="sp-lrow"><span>Neurale SIREN-interferentie</span><span id="val-neural">88%</span></span>
+          <input id="sl-neural" type="range" min="0" max="1" step="0.02" value="0.88">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Tijd &amp; Tempo</span><span id="val-tempo">1.0×</span></span>
+          <input id="sl-tempo" type="range" min="0.1" max="2.5" step="0.05" value="1.0">
+        </label>
+      </div>
+    </div>
+
+    <!-- TAB 2: WISKUNDE & GROOTHEDEN-MENGER -->
+    <div class="sp-pane" data-pane="wiskunde">
+      <div class="sp-sec">
+        <div class="sp-title">
+          <span>Basiseenheden van de Wiskunde</span>
+          <button class="l-mini" id="btn-rst-math" type="button" title="Herstel wiskundige constanten">↺</button>
+        </div>
+        <label>
+          <span class="sp-lrow"><span>Symmetrie-orde (N)</span><span id="val-sym-n">Wereld</span></span>
+          <input id="sl-sym-n" type="range" min="0" max="32" step="1" value="0">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Verhoudingsgetal (φ)</span><span id="val-phi">1.618 (φ)</span></span>
+          <input id="sl-phi" type="range" min="1.05" max="2.75" step="0.002" value="1.618">
+        </label>
+        <div class="sp-row">
+          <button class="sp-pill" data-phi="1.4142" type="button">√2</button>
+          <button class="sp-pill" data-phi="1.6180" type="button">φ</button>
+          <button class="sp-pill" data-phi="1.7321" type="button">√3</button>
+          <button class="sp-pill" data-phi="2.0000" type="button">2</button>
+          <button class="sp-pill" data-phi="2.7183" type="button">e</button>
+        </div>
+        <label>
+          <span class="sp-lrow"><span>Ruimtekromming κ (H³ ↔ R³ ↔ S³)</span><span id="val-curv">0.00 · Euclidisch</span></span>
+          <input id="sl-curv" type="range" min="-1.5" max="1.5" step="0.02" value="0">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Dimensie-/Spectraalverval (α)</span><span id="val-alpha">1.00</span></span>
+          <input id="sl-alpha" type="range" min="0.35" max="2.40" step="0.02" value="1.00">
+        </label>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Harmonisch p</span><span id="val-hp">3</span></span>
+            <input id="sl-hp" type="range" min="1" max="13" step="1" value="3">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Harmonisch q</span><span id="val-hq">5</span></span>
+            <input id="sl-hq" type="range" min="1" max="17" step="1" value="5">
+          </label>
+        </div>
+        <label>
+          <span class="sp-lrow"><span>Fractale Recursiediepte (k)</span><span id="val-rec">3</span></span>
+          <input id="sl-rec" type="range" min="1" max="5" step="1" value="3">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Gulden Hoek · Phyllotaxis (ψ)</span><span id="val-ga">137.5°</span></span>
+          <input id="sl-ga" type="range" min="110" max="160" step="0.1" value="137.5">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Priemklok-frequentie (ωp)</span><span id="val-pclock">1.00×</span></span>
+          <input id="sl-pclock" type="range" min="0.2" max="2.4" step="0.05" value="1.0">
+        </label>
+      </div>
+
+      <div class="sp-sec">
+        <div class="sp-title">
+          <span>Grootheden &amp; Eigenschappen Vrij Mengen</span>
+          <button class="l-mini" id="btn-rst-mix" type="button" title="Herstel menging">↺</button>
+        </div>
+        <div class="sp-hint">Kruis de vorm, kleur, bewegingswet en resonantie van willekeurige goden, tempels, oneindigheden en yantras.</div>
+        <label>Tweede Grootheid (Vorm-DNA B)
+          <select id="sel-mix-form"></select>
+        </label>
+        <div class="sp-grid2">
+          <label>Meng-Modus
+            <select id="sel-mix-mode">
+              <option value="superpositie">Superpositie (A + B)</option>
+              <option value="morph">Geodetische 3D-Morph</option>
+              <option value="duoprisma">4D Clifford-Duoprisma</option>
+              <option value="harmonie">Harmonie-Modulatie</option>
+            </select>
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Mengverhouding</span><span id="val-mix-w">50%</span></span>
+            <input id="sl-mix-w" type="range" min="0" max="1" step="0.02" value="0.50">
+          </label>
+        </div>
+        <label>Kleur &amp; Licht-Alchemie (Palet van grootheid)
+          <select id="sel-mix-palet"></select>
+        </label>
+        <label>Bewegingswet (Dynamiek van grootheid)
+          <select id="sel-mix-motion"></select>
+        </label>
+        <label>Veld-Resonantie (SIREN-symmetrie van grootheid)
+          <select id="sel-mix-field"></select>
+        </label>
+        <div class="sp-row">
+          <button class="sp-act prim" id="btn-alchemy" type="button">Alchemie-Mix (Willekeurig)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: RUIMTE (3D-STANDPUNTEN, DIEPTE & 4D/∞D HYPERROTATIE) -->
+    <div class="sp-pane" data-pane="ruimte">
+      <div class="sp-hint">Sleep op het beeld om 3D te draaien · scroll om te zoomen · dubbeltik voor Mandala.</div>
+      <div class="sp-cam-row" role="group" aria-label="3D-standpunten">
+        <button class="sp-act" data-cam="mandala" type="button" title="Recht van boven">Mandala</button>
+        <button class="sp-act" data-cam="iso" type="button" title="Isometrisch 3D">Iso 3D</button>
+        <button class="sp-act" data-cam="tempel" type="button" title="Zijaanzicht">Tempel</button>
+        <button class="sp-act" data-cam="kathedraal" type="button" title="Van onderen omhoog">Gewelf</button>
+        <button class="sp-act" id="btn-hud-orbit" type="button" title="Draai 3D automatisch">Baan</button>
+        <button class="sp-act" data-cam="reset" type="button" title="Standaard standpunt">Reset</button>
+      </div>
+      <div class="sp-sec">
+        <label>
+          <span class="sp-lrow"><span>Automatische 3D-baan</span><span id="val-orbit">0%</span></span>
+          <input id="sl-orbit" type="range" min="0" max="1" step="0.02" value="0">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Zoom</span><span id="val-zoom">1.00×</span></span>
+          <input id="sl-zoom" type="range" min="0.45" max="2.6" step="0.02" value="1.0">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Perspectief (Plat ↔ Groothoek)</span><span id="val-persp">55%</span></span>
+          <input id="sl-persp" type="range" min="0" max="1" step="0.02" value="0.55">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>3D Reliëf &amp; Diepteschaling</span><span id="val-relief">100%</span></span>
+          <input id="sl-relief" type="range" min="0" max="2" step="0.02" value="1.0">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Optische Scherptediepte (DoF)</span><span id="val-dof">28%</span></span>
+          <input id="sl-dof" type="range" min="0" max="1" step="0.02" value="0.28">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Focusvlak (Voorgrond ↔ Achtergrond)</span><span id="val-focus">45%</span></span>
+          <input id="sl-focus" type="range" min="0" max="1" step="0.02" value="0.45">
+        </label>
+      </div>
+      <div class="sp-sec">
+        <div class="sp-title">4D / ∞D Hyperrotatie &amp; Parallax</div>
+        <label>
+          <span class="sp-lrow"><span>Hyperrotatie-snelheid (4D)</span><span id="val-hyperw">0%</span></span>
+          <input id="sl-hyperw" type="range" min="0" max="1" step="0.02" value="0">
+        </label>
+        <div class="sp-grid2">
+          <label>Hypervlak
+            <select id="sel-hplane">
+              <option value="xw">XW-vlak</option>
+              <option value="yw">YW-vlak</option>
+              <option value="zw">ZW-vlak</option>
+            </select>
+          </label>
+          <label class="sp-check" style="align-self:end;padding-bottom:6px">
+            <input id="chk-dimflow" type="checkbox"><span>Dimensiestroom</span>
+          </label>
+        </div>
+        <label>
+          <span class="sp-lrow"><span>Muis-Parallax</span><span id="val-parallax">65%</span></span>
+          <input id="sl-parallax" type="range" min="0" max="1" step="0.02" value="0.65">
+        </label>
+      </div>
+    </div>
+
+    <!-- TAB 4: SMIDSE (ALLE COMBINEERBARE FACTOREN VAN DE LICHTSMIDSE) -->
+    <div class="sp-pane" data-pane="smidse">
+      <div class="sp-hint">Leg de wetten van de Lichtsmidse op elke tempel, god, oneindigheid of fusie. Recept-chips laden alleen de factoren.</div>
+      <div id="fx-recipe-chips" class="sp-row"></div>
+
+      <div class="sp-sec">
+        <div class="sp-title">Lijnkarakter &amp; Tekenstijl</div>
+        <label>Tekenstijl
+          <select id="sel-line-style">
+            <option value="nalicht" selected>Nalicht · goud op nacht</option>
+            <option value="sumi-inkt">Sumi-e Inkt · washi en zwarte inkt</option>
+            <option value="blauwdruk">Blauwdruk · cyanotype en raster</option>
+            <option value="goudgravure">Goudgravure · ets en arcering</option>
+            <option value="neon-laser">Laser · elektrische kern</option>
+            <option value="sterrenstof">Sterrenstof · fonkelende deeltjes</option>
+            <option value="kalligrafie">Penseel · organisch vuurpenseel</option>
+          </select>
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Lijndikte</span><span id="val-line-width">1.00×</span></span>
+          <input id="sl-line-width" type="range" min="0.4" max="2.4" step="0.05" value="1.0">
+        </label>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Korrel &amp; Textuur</span><span id="val-line-grain">0%</span></span>
+            <input id="sl-line-grain" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Energie langs lijn</span><span id="val-line-flow">0%</span></span>
+            <input id="sl-line-flow" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+        </div>
+      </div>
+
+      <div class="sp-sec">
+        <div class="sp-title">Fluid Dynamics · WebGL (Navier-Stokes)</div>
+        <label>Stroming
+          <select id="sel-fluid-mode">
+            <option value="uit" selected>Uit</option>
+            <option value="wierook">Wierook</option>
+            <option value="inkt-water">Inkt in Water</option>
+            <option value="plasma">Plasma</option>
+            <option value="nevel">Nevel</option>
+            <option value="vloeibaar-goud">Vloeibaar Metaal</option>
+          </select>
+        </label>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Stromingssterkte</span><span id="val-fluid-str">78%</span></span>
+            <input id="sl-fluid-str" type="range" min="0" max="1" step="0.02" value="0.78">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Vorticiteit</span><span id="val-fluid-vort">26</span></span>
+            <input id="sl-fluid-vort" type="range" min="0" max="50" step="1" value="26">
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Nalicht / Behoud</span><span id="val-fluid-diss">98.5%</span></span>
+            <input id="sl-fluid-diss" type="range" min="0.90" max="0.996" step="0.002" value="0.985">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Drijfkracht</span><span id="val-fluid-buoy">+0.25</span></span>
+            <input id="sl-fluid-buoy" type="range" min="-1" max="1" step="0.05" value="0.25">
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Meta-geometrie stroming</span><span id="val-meta-flow">0%</span></span>
+            <input id="sl-meta-flow" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Lichtbreking</span><span id="val-fluid-refr">18%</span></span>
+            <input id="sl-fluid-refr" type="range" min="0" max="1" step="0.02" value="0.18">
+          </label>
+        </div>
+        <div class="sp-row">
+          <button class="sp-act" id="btn-fluid-clear" type="button" title="Wis de vloeistofsimulatie direct">Maak vloeistof leeg</button>
+        </div>
+      </div>
+
+      <div class="sp-sec">
+        <div class="sp-title">Metallic Achtergrond · PBR &amp; Spectrum</div>
+        <div class="sp-grid2">
+          <label>Metaal-preset
+            <select id="sel-metal-mode">
+              <option value="uit" selected>Uit</option>
+              <option value="smederij">Smeedijzer</option>
+              <option value="bismut">Bismut Spectrum</option>
+              <option value="chroom">Vloeibaar Chroom</option>
+              <option value="damast">Damast Brons</option>
+              <option value="titanium">Anodisch Titanium</option>
+            </select>
+          </label>
+          <label>Textuur
+            <select id="sel-metal-tex">
+              <option value="geborsteld" selected>Geborsteld staal</option>
+              <option value="gehamerd">Gehamerd brons</option>
+              <option value="damast">Damascus aderen</option>
+              <option value="kwik">Vloeibaar kwik</option>
+              <option value="oxide">Bismut-oxide kristal</option>
+            </select>
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Metaalsterkte</span><span id="val-metal-amt">0%</span></span>
+            <input id="sl-metal-amt" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Ruwheid</span><span id="val-metal-rough">28%</span></span>
+            <input id="sl-metal-rough" type="range" min="0.06" max="0.95" step="0.01" value="0.28">
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Donker / Licht</span><span id="val-metal-contrast">1.25×</span></span>
+            <input id="sl-metal-contrast" type="range" min="0.2" max="2.4" step="0.05" value="1.25">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Geometrie-relatie</span><span id="val-metal-geom">85%</span></span>
+            <input id="sl-metal-geom" type="range" min="0" max="1" step="0.02" value="0.85">
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Spectrum-breedte</span><span id="val-metal-span">75%</span></span>
+            <input id="sl-metal-span" type="range" min="0" max="1" step="0.02" value="0.75">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Spectrum-tempo</span><span id="val-metal-speed">0.55×</span></span>
+            <input id="sl-metal-speed" type="range" min="0" max="2" step="0.05" value="0.55">
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Textuurschaal</span><span id="val-metal-scale">1.00×</span></span>
+            <input id="sl-metal-scale" type="range" min="0.4" max="3.0" step="0.05" value="1.0">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Kleur &amp; Lichthoek</span><span id="val-metal-phase">0°</span></span>
+            <input id="sl-metal-phase" type="range" min="0" max="360" step="1" value="0">
+          </label>
+        </div>
+      </div>
+
+      <div class="sp-sec">
+        <div class="sp-title">Licht, Fosfor &amp; Optiek</div>
+        <label>
+          <span class="sp-lrow"><span>Nalicht · Fosforspoor</span><span id="val-fx-nalicht">0%</span></span>
+          <input id="sl-fx-nalicht" type="range" min="0" max="1" step="0.02" value="0">
+        </label>
+        <label class="sp-check"><input id="chk-fx-p7" type="checkbox"><span>P7 Fosforkleur (blauwe flits, geelgroen nalicht)</span></label>
+        <label>
+          <span class="sp-lrow"><span>Zwaartekrachtlens (Einstein-ring)</span><span id="val-fx-zwaarte">0%</span></span>
+          <input id="sl-fx-zwaarte" type="range" min="0" max="1" step="0.02" value="0">
+        </label>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Prisma-dispersie</span><span id="val-fx-disp">0%</span></span>
+            <input id="sl-fx-disp" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Dunfilm-kleur</span><span id="val-fx-irid">0%</span></span>
+            <input id="sl-fx-irid" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+        </div>
+        <label>
+          <span class="sp-lrow"><span>Vloeibaar Goud (Caustics)</span><span id="val-fx-caust">0%</span></span>
+          <input id="sl-fx-caust" type="range" min="0" max="1" step="0.02" value="0">
+        </label>
+      </div>
+
+      <div class="sp-sec">
+        <div class="sp-title">Vorm, Resonantie &amp; Spiegeling</div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Klankkristal</span><span id="val-fx-klank">0%</span></span>
+            <input id="sl-fx-klank" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Toon (m)</span><span id="val-fx-toon">5</span></span>
+            <input id="sl-fx-toon" type="range" min="1" max="12" step="1" value="5">
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Binnenstebuiten</span><span id="val-fx-inv">0%</span></span>
+            <input id="sl-fx-inv" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Caleidoscoop</span><span id="val-fx-kal">Uit</span></span>
+            <input id="sl-fx-kal" type="range" min="0" max="24" step="1" value="0">
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>SU(2) Torsie</span><span id="val-fx-torsie">0°</span></span>
+            <input id="sl-fx-torsie" type="range" min="0" max="720" step="15" value="0">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Vortex-veld</span><span id="val-fx-vortex">0%</span></span>
+            <input id="sl-fx-vortex" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Fractale Echo's</span><span id="val-fx-echos">0</span></span>
+            <input id="sl-fx-echos" type="range" min="0" max="6" step="1" value="0">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Echoschaal</span><span id="val-fx-eschaal">0.62×</span></span>
+            <input id="sl-fx-eschaal" type="range" min="0.40" max="0.90" step="0.01" value="0.618">
+          </label>
+        </div>
+      </div>
+
+      <div class="sp-sec">
+        <div class="sp-title">Beeldkwaliteit &amp; Bloom</div>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Optische Gloed</span><span id="val-fx-gloed">55%</span></span>
+            <input id="sl-fx-gloed" type="range" min="0" max="1.5" step="0.02" value="0.55">
+          </label>
+          <label>Kwaliteit
+            <select id="sel-quality">
+              <option value="zuinig">Zuinig (batterij)</option>
+              <option value="helder" selected>Helder (standaard)</option>
+              <option value="maximaal">Maximaal (HiDPI 2×)</option>
+            </select>
+          </label>
+        </div>
+        <div class="sp-row">
+          <button class="sp-act prim" id="btn-fx-surprise" type="button">Verras me</button>
+          <button class="sp-act" id="btn-fx-zero" type="button">Factoren op 0</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sp-foot">
+    <div class="sp-foot-main">
+      <button id="btn-prev" class="sp-act" type="button" title="Vorige wereld">‹</button>
+      <button id="btn-pause" class="sp-act" type="button">Pauze</button>
+      <button id="btn-replay" class="sp-act" type="button">Herhaal</button>
+      <button id="btn-save" class="sp-act prim" type="button">Bewaar</button>
+      <button id="btn-next" class="sp-act" type="button" title="Volgende wereld">›</button>
+    </div>
+    <div class="sp-foot-sub">
+      <button id="btn-reset" class="sp-act" type="button">Reset</button>
+      <button id="btn-rotate" class="sp-act" type="button">Rouleer</button>
+      <button id="btn-orig" class="sp-act" type="button">Origineel</button>
+    </div>
+    <div id="save-status" role="status"></div>
+  </div>
+</aside>
+
+<script type="module" src="opening-nieuw.js"></script>
 </body>
 </html>

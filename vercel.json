@@ -1,0 +1,19 @@
+{
+  "redirects": [
+    {
+      "source": "/fusies",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/fusies/",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/fusies/index.html",
+      "destination": "/",
+      "permanent": false
+    }
+  ]
+}

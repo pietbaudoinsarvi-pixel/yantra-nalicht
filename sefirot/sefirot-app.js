@@ -1,7 +1,7 @@
 // Etz Chaim — Live 60fps WebGL2 HDR Sefirot + 24 Yantras + SIREN Neurale Verweving
 
-import { YANTRAS, maakBuffer, bouwYantra, bouwDuoprisma } from '../fusies/yantras-kern.js';
-import { maakNeuralRenderer } from '../fusies/neural-renderer.js';
+import { YANTRAS, maakBuffer, bouwYantra, bouwDuoprisma } from '../yantras-kern.js';
+import { maakNeuralRenderer } from '../neural-renderer.js';
 import { SEFIROT, SEFIROT_POS, PADEN_22, BLIKSEM_VOLGORDE, bouwSefiraBoom } from './sefirot-data.js';
 
 const canvas = document.getElementById('glcanvas');
