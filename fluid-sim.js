@@ -9,6 +9,8 @@ export const FLUID_PRESETS = {
   'vloeibaar-goud': { enabled: true,  strength: 0.64, vorticity: 30, dissipation: 0.970, velDissipation: 0.980, buoyancy: -0.10, refract: 0.22, injectVel: 0.54, dyeMode: 5 },
   hexapool:         { enabled: true,  strength: 0.78, vorticity: 16, dissipation: 0.943, velDissipation: 0.968, buoyancy: 0,     refract: 0.06, injectVel: 0.76, dyeMode: 6 },
   'chroma-sfeer':   { enabled: true,  strength: 0.75, vorticity: 25, dissipation: 0.970, velDissipation: 0.976, buoyancy: 0,     refract: 0.09, injectVel: 0.65, dyeMode: 7 },
+  'dhyanalinga':    { enabled: true,  strength: 0.62, vorticity:  9, dissipation: 0.981, velDissipation: 0.980, buoyancy: 0,     refract: 0.12, injectVel: 0.26, dyeMode: 8 },
+  'linga-bhairavi': { enabled: true,  strength: 0.76, vorticity: 35, dissipation: 0.960, velDissipation: 0.976, buoyancy: 0.94,  refract: 0.07, injectVel: 0.62, dyeMode: 9 },
 };
 
 // Shared by the injection and display passes. Positions are in short-edge units.
@@ -233,6 +235,15 @@ vec2 chromaCurrent(vec2 p) {
   }
   return current;
 }
+
+float jalaseemaPhase(float radius) {
+  return radius * 106.0 - uTime * 0.65;
+}
+
+float kumkumPlume(vec2 p) {
+  return p.x * 91.0 + 2.8 * sin(p.y * 16.0 - uTime * 1.15)
+       + 1.3 * cos(p.y * 24.0 + p.x * 16.0 - uTime * 0.70);
+}
 `;
 
 const INJECT_VEL_FS = SOURCES + `
@@ -285,7 +296,7 @@ void main() {
     float filament = 0.68 * harmonic + 0.32 * (threads(gridPos, 0.085) - 0.46);
     impulse += outward * edge * peel * 2.25 * filament;
   }
-  if (uMode == 6 || uMode == 7) {
+  if (uMode >= 6) {
     vec2 shortP = pc * max(1.0, 1.0 / uAspect);
     vec2 current;
     if (uMode == 6) {
@@ -299,8 +310,17 @@ void main() {
         // speed at the sinks and taper at the hexagon to keep tracing stable.
         current *= 3.4 * support / (7.5 + length(current));
       }
-    } else {
+    } else if (uMode == 7) {
       current = chromaCurrent(shortP) * (1.0 - smoothstep(0.30, 0.54, length(shortP)));
+    } else if (uMode == 8) {
+      float radius = length(shortP);
+      current = (0.18 * cos(jalaseemaPhase(radius)) * radDir + 0.16 * angDir)
+              * smoothstep(0.011, 0.12, radius) * (1.0 - smoothstep(0.34, 0.63, radius));
+    } else {
+      float wave = kumkumPlume(shortP);
+      float curl = cos(shortP.y * 16.0 - uTime * 1.15);
+      current = vec2(-0.54 * curl, 0.62 + 0.45 * cos(wave)) * (0.29 + density * 0.52)
+              * (1.0 - smoothstep(0.22, 0.52, abs(shortP.x)));
     }
     current.x *= uCell.y / (uCell.x * uAspect);
     // Redirect the imposed current at a line as well as deflecting the stored flow above.
@@ -346,6 +366,34 @@ void main() {
   float rad = length(pc);
 
   vec4 dye = fetchCell(uField, cell()) * DYE_RANGE;
+  if (uMode == 8 || uMode == 9) {
+    float deposit;
+    vec3 pigment;
+    if (uMode == 8) {
+      float radius = length(shortP);
+      float ripple = smoothstep(0.52, 0.98, cos(jalaseemaPhase(radius)));
+      float pool = smoothstep(0.035, 0.13, radius) * (1.0 - smoothstep(0.32, 0.60, radius));
+      vec2 petalGrid = shortP * 19.0 + vec2(sin(uTime * 0.25), cos(uTime * 0.15)) * 0.19;
+      float seed = hash21(ivec2(floor(petalGrid)));
+      vec2 leaf = fract(petalGrid) - vec2(0.30 + seed * 0.42, 0.45);
+      leaf.y += leaf.x * (seed - 0.5);
+      float petal = (1.0 - smoothstep(0.48, 1.0, length(leaf * vec2(6.6, 14.0)))) * step(0.83, seed);
+      pigment = mix(vec3(0.69, 0.38, 0.12), vec3(0.75, 0.009, 0.18), petal);
+      deposit = pool * (ripple * 0.25 + 0.13 * petal) + rim * (0.30 + 0.43 * ripple) + w * 0.50;
+    } else {
+      float band = cos(kumkumPlume(shortP));
+      float wisp = smoothstep(-0.22, 0.84, band);
+      float base = exp(-14.0 * abs(shortP.y + 0.24)) * (1.0 - smoothstep(0.075, 0.43, abs(shortP.x)));
+      float heat = smoothstep(0.14, 0.94, 0.55 * wisp + 0.91 * rim + 0.45 * w);
+      pigment = mix(vec3(0.71, 0.009, 0.048), vec3(1.0, 0.53, 0.045), heat);
+      deposit = (base * 0.40 + rim * 1.16) * (0.23 + 0.77 * wisp) + w;
+    }
+    float openSpace = 1.0 - 0.88 * core;
+    dye *= exp(-uDt * 7.0 * core);
+    float headroom = max(0.0, 1.0 - dye.a * 0.68);
+    result = dyeOut(dye + uDt * 3.2 * uStrength * headroom * deposit * openSpace * vec4(pigment, 1.0), 127);
+    return;
+  }
   if (uMode == 6 || uMode == 7) {
     float radius = length(shortP);
     float deposit;
@@ -638,10 +686,10 @@ function program(gl, vertex, source, name) {
 // RGB is dye radiance, A is density. With RGBA8, multiply the sample by 4.
 // In RGBA16F velocity.rg is signed. For RGBA8 the exact velocity decoder
 // is unpackSigned(sample, 8.0) above. Both getters return borrowed textures.
-export function maakFluidSim(gl, { useFloat = true } = {}) {
+export function maakFluidSim(gl, { useFloat = true, maxTextureSize, restoreState = true } = {}) {
   const extFloat = gl.getExtension('EXT_color_buffer_float');
   let floatFields = Boolean(useFloat && extFloat);
-  const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  const limit = maxTextureSize ?? gl.getParameter(gl.MAX_TEXTURE_SIZE);
   const vao = gl.createVertexArray();
   if (!vao) throw new Error('Fluid VAO allocation failed');
   const passes = {};
@@ -709,7 +757,7 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
       // divergence use one half-float channel, or the existing RGBA8 packing.
       const format = floatFields ? (canFilter ? gl.RGBA16F : gl.R16F) : gl.RGBA8;
       gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
-      // RGBA16F is in WebGL2 altijd hardwarematig lineair filterbaar.
+      // WebGL2 supports linear filtering on RGBA16F.
       const filter = canFilter ? gl.LINEAR : gl.NEAREST;
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
@@ -757,7 +805,10 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     if (fields && fields.velocity.read.w === sw && fields.velocity.read.h === sh &&
         fields.dye.read.w === dw && fields.dye.read.h === dh) return;
     if (restoreState) isolated(() => allocateFields(sw, sh, dw, dh));
-    else allocateFields(sw, sh, dw, dh);
+    else {
+      prepareStep();
+      allocateFields(sw, sh, dw, dh);
+    }
   }
 
   function allocateFields(sw, sh, dw, dh) {
@@ -793,31 +844,34 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     destroyed = true;
   }
 
+  function initialize() {
+    try {
+      rebuild(width, height, scale);
+    } catch (error) {
+      if (!floatFields || gl.isContextLost()) throw error;
+      floatFields = false;
+      rebuild(width, height, scale);
+    }
+    let header = '#version 300 es\n';
+    if (!floatFields) header += '#define BYTE_FIELDS\n';
+    const vertex = shader(gl, gl.VERTEX_SHADER, FULL_VS, 'Fluid triangle');
+    try {
+      const fragments = {
+        injectVelocity: INJECT_VEL_FS, injectDye: INJECT_DYE_FS, curl: CURL_FS,
+        confine: VORTICITY_FS, div: DIV_FS, pressure: PRESSURE_FS,
+        project: GRAD_SUB_FS, advect: ADVECT_FS,
+      };
+      for (const [name, fragment] of Object.entries(fragments)) {
+        passes[name] = program(gl, vertex, header + COMMON + fragment, name);
+      }
+    } finally {
+      gl.deleteShader(vertex);
+    }
+  }
+
   try {
-    isolated(() => {
-      try {
-        rebuild(width, height, scale);
-      } catch (error) {
-        if (!floatFields || gl.isContextLost()) throw error;
-        floatFields = false;
-        rebuild(width, height, scale);
-      }
-      let header = '#version 300 es\n';
-      if (!floatFields) header += '#define BYTE_FIELDS\n';
-      const vertex = shader(gl, gl.VERTEX_SHADER, FULL_VS, 'Fluid triangle');
-      try {
-        const fragments = {
-          injectVelocity: INJECT_VEL_FS, injectDye: INJECT_DYE_FS, curl: CURL_FS,
-          confine: VORTICITY_FS, div: DIV_FS, pressure: PRESSURE_FS,
-          project: GRAD_SUB_FS, advect: ADVECT_FS,
-        };
-        for (const [name, fragment] of Object.entries(fragments)) {
-          passes[name] = program(gl, vertex, header + COMMON + fragment, name);
-        }
-      } finally {
-        gl.deleteShader(vertex);
-      }
-    });
+    if (restoreState) isolated(initialize);
+    else initialize();
   } catch (error) {
     destroy();
     throw error;
@@ -828,7 +882,7 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     const w = Math.round(bounded(canvasW, width, 1, 1e7));
     const h = Math.round(bounded(canvasH, height, 1, 1e7));
     if (w === width && h === height) return;
-    rebuild(w, h, scale, true);
+    rebuild(w, h, scale, restoreState);
     width = w;
     height = h;
   }

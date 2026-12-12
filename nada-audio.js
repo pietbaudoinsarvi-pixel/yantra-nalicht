@@ -9,11 +9,18 @@
  * setRaga accepts "auto" or a raga ID. Volume, jawari, reverb and coupling are
  * normalized. updateContext accepts partial, flat Studio snapshots. Omitted
  * fields persist. Send null to clear a custom slot or restore a layer default.
+ * dhyanaAmt and bhairaviAmt blend stillness and voice from zero to one.
+ * advanceStuti skips to the next name. Automatic playback includes all four anchors.
  * Use strike(x, y, intensity) on touch and nudge(control, delta) for accents.
  * getTelemetry returns a borrowed meter with the resolved raga and a separate
  * coupling multiplier for visuals. getState returns a settings snapshot.
  * stop releases audio for later reuse. destroy permanently closes the engine.
  */
+
+import { STUTI_NAMES, STUTI_CYCLE_LENGTH, getStutiCycleEntry, resolveStutiForContext } from './bhairavi-stuti.js';
+
+// Build the formatted lines once. The meter borrows these strings even when silent.
+const STUTI = Array.from({ length: STUTI_CYCLE_LENGTH }, (_, i) => getStutiCycleEntry(i));
 
 export const SHRUTIS_22 = Object.freeze([
   1/1, 256/243, 16/15, 10/9, 9/8, 32/27, 6/5, 5/4, 81/64, 4/3, 27/20,
@@ -26,6 +33,8 @@ export const NADA_PRESETS = Object.freeze([
   { id: 'sacred-bowls', name: 'Sacred Bowls', short: 'Bowls', desc: 'Kala Modal Bells' },
   { id: 'chimera', name: 'Chimera', short: 'Chimera', desc: '4-Corner Harmonic Orbit' },
   { id: 'full-nada', name: 'Yantra Sitar & Drone', short: 'Yantra Sitar', desc: 'Sitar, Pungi, Bass & Pad' },
+  { id: 'dhyanalinga', name: 'Dhyanalinga Silence', short: 'Dhyanalinga', desc: 'Seven-Chakra Granite & Copper Resonance' },
+  { id: 'bhairavi-stuti', name: 'Linga Bhairavi Stuti', short: 'Bhairavi Stuti', desc: '33-Name Devi Vocal Formants, Fire & Bells' },
   { id: 'mic', name: 'Mic Cymatics', short: 'Mic', desc: 'Voice & Room Audio' }
 ].map(Object.freeze));
 
@@ -115,6 +124,8 @@ function readLayers(s, c) {
   const bass = c.wSefirot === undefined ? c.wKern : c.wSefirot;
   const lead = c.wYantra === undefined ? c.wHoofd : c.wYantra;
   s.neuralAmt = unit(c.neuralAmt, s.neuralAmt);
+  s.dhyanaAmt = unit(c.dhyanaAmt, s.dhyanaAmt);
+  s.bhairaviAmt = unit(c.bhairaviAmt, s.bhairaviAmt);
   s.wSefirot = bounded(bass === null ? 1 : bass, s.wSefirot, 0, 1.6);
   s.wYantra = bounded(lead === null ? 1 : lead, s.wYantra, 0, 1.6);
   s.wPerif = bounded(c.wPerif === null ? 1 : c.wPerif, s.wPerif, 0, 1.6);
@@ -146,6 +157,9 @@ function timbre(bass, string, reed, air, light, beat, dew, pulse, glide) {
   return { bass, string, reed, air, light, beat, dew, pulse, glide };
 }
 const STYLES = {
+  dhyanalinga: timbre(1.22, 0.54, 0.58, 0.12, 0.57, 0.36, 0.08, 0, 1.38),
+  'linga-bhairavi': timbre(1.08, 0.96, 1.22, 0.27, 1.2, 1.32, 0.24, 0.36, 1.14),
+  'dhyana-bhairavi-sangam': timbre(1.16, 0.78, 1.04, 0.2, 0.91, 0.78, 0.19, 0.15, 1.28),
   nalicht:       timbre(1,    1,    1,    0.12, 1,    1,   0,    0,    1),
   'sumi-inkt':   timbre(0.52, 0.48, 0.86, 1,    0.54, 0.6, 0,    0,    1.2),
   blauwdruk:     timbre(0.78, 0.81, 0.61, 0.18, 1.17, 0.4, 0.14, 0.24, 0.6),
@@ -178,7 +192,14 @@ const SPACE = /^inf|^onei|cosm|^kos|hypertorus|4d|∞/i;
 const DEITIES = /^god|^deit|devata/i;
 const TIBET = /^tibet/i;
 
+function lingaId(id) {
+  return id === 'dhyanalinga' || id === 'linga-bhairavi' || id === 'dhyana-bhairavi-sangam' ? id : '';
+}
+
 function worldRaga(world, cat, flowing) {
+  if (world === 'dhyanalinga') return MALKAUNS;
+  if (world === 'linga-bhairavi') return BHAIRAV;
+  if (world === 'dhyana-bhairavi-sangam') return BHOOPALI;
   if (WISDOM.test(world) || WISDOM.test(cat)) return YAMAN;
   if (THRESHOLD.test(world) || THRESHOLD.test(cat)) return MARWA;
   if (FIERCE.test(world) || FIERCE.test(cat)) return BHAIRAV;
@@ -423,9 +444,13 @@ function outputGraph(ctx, limiter, meter, settings) {
   const wet = gain(ctx, settings.reverb * 0.8, sum);
   const hall = ctx.createConvolver();
   hall.buffer = velvetHall(ctx);
+  // Keep the dry Om stable as the hall builds. The wet low shelf reduces
+  // phase cancellation and the high shelf softens the late brick reflections.
+  const stone = filter(ctx, 'lowshelf', 220, 1);
+  const dome = filter(ctx, 'highshelf', 1250, 1);
   input.connect(dry);
   input.connect(hall);
-  hall.connect(wet);
+  hall.connect(stone).connect(dome).connect(wet);
 
   const compressor = ctx.createDynamicsCompressor();
   compressor.threshold.value = -12;
@@ -449,19 +474,21 @@ function outputGraph(ctx, limiter, meter, settings) {
   meter.connect(ctx.destination);
   fade(master.gain, 1, ctx.currentTime, FADE);
   const echo = reflections(ctx, input, sum);
-  return { input, dry, wet, echo, volume: sum.gain, master: master.gain };
+  return { input, dry, wet, echo, stone: stone.gain, dome: dome.gain, volume: sum.gain, master: master.gain };
 }
 
-function space(output, s, reverb, liquid, now) {
+function space(output, s, reverb, liquid, now, still) {
   const near = (s.zoom - 0.45) / 2.15;
-  const bloom = reverb * (1.06 - 0.79 * near + 0.28 * s.gloed + 0.21 * s.nalicht + 0.16 * s.dof);
+  const bloom = reverb * (1.06 - 0.79 * near + 0.28 * s.gloed + 0.21 * s.nalicht + 0.16 * s.dof + 0.18 * still);
   smooth(output.wet.gain, 0.92 * bloom, now);
   smooth(output.dry.gain, 1 - 0.36 * bloom, now);
+  smooth(output.stone, -10 * still, now);
+  smooth(output.dome, -6 * still, now);
   const e = output.echo;
   const width = 0.36 + s.caleidoscoop / 48 + 0.12 * s.inversie;
   smooth(e.a, -width, now);
   smooth(e.b, width, now);
-  smooth(e.tone, 1450 + 2400 * s.fluidRefract + 1100 * liquid + 900 * s.iridescentie, now);
+  smooth(e.tone, (1450 + 2400 * s.fluidRefract + 1100 * liquid + 900 * s.iridescentie) * (1 - 0.48 * still), now);
   smooth(e.send, 0.032 + 0.019 * s.echos + 0.07 * liquid + 0.08 * s.nalicht +
     0.004 * s.caleidoscoop + 0.021 * (s.recursion - 1), now);
   smooth(e.feedback, 0.1 + 0.18 * s.nalicht + 0.04 * s.echos + 0.08 * liquid +
@@ -654,8 +681,8 @@ const GONG = { weight: [1, 0.49, 0.16, 0.08], decay: 10.6, attack: 0.11, beat: 1
 const CRYSTAL = { weight: [1, 0.19, 0.22, 0.11], decay: 5.7, attack: 0.024, beat: 0.31 };
 const METALS = [BOWL, BRONZE, GONG, CRYSTAL];
 
-function ring(scene, t, hz, metal, brightness, position, strength) {
-  const { ctx, perif } = scene;
+function ring(scene, t, hz, metal, brightness, position, strength, out = scene.perif) {
+  const { ctx } = scene;
   if (strength <= 0) return;
   // Bound polyphony during pointer drags. Retire the oldest strike smoothly.
   const slot = scene.voices[scene.cursor];
@@ -663,7 +690,7 @@ function ring(scene, t, hz, metal, brightness, position, strength) {
     fade(slot.gate.gain, 0, t, 0.055);
     for (const osc of slot.sources) osc.stop(t + 0.06);
   }
-  const gate = gain(ctx, 1, perif);
+  const gate = gain(ctx, 1, out);
   const sources = [];
   scene.voices[scene.cursor] = { gate, sources, end: t + metal.decay };
   scene.cursor = (scene.cursor + 1) % scene.voices.length;
@@ -807,6 +834,23 @@ function orbit(scene, shape, now) {
   }
 }
 
+function breathNoise(scene) {
+  const { ctx } = scene;
+  const hiss = ctx.createBufferSource();
+  if (!scene.airBuffer) {
+    scene.airBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const data = scene.airBuffer.getChannelData(0);
+    let noise = scene.seed || 1;
+    for (let i = 0; i < data.length; i++) {
+      noise = Math.imul(1664525, noise) + 1013904223 | 0;
+      data[i] = noise / 2147483648;
+    }
+  }
+  hiss.buffer = scene.airBuffer;
+  hiss.loop = true;
+  return hiss;
+}
+
 // The reed holds its breath across plucks. All pitch modulation is in cents,
 // so the same gesture works at every tonic and lands on the exact ratio.
 function been(scene) {
@@ -847,15 +891,7 @@ function been(scene) {
   pitch.connect(overtone.detune);
   turbulence.connect(overtone.detune);
   const air = gain(ctx, 0, throat);
-  const hiss = ctx.createBufferSource();
-  hiss.buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-  const data = hiss.buffer.getChannelData(0);
-  let noise = scene.seed || 1;
-  for (let i = 0; i < data.length; i++) {
-    noise = Math.imul(1664525, noise) + 1013904223 | 0;
-    data[i] = noise / 2147483648;
-  }
-  hiss.loop = true;
+  const hiss = breathNoise(scene);
   hiss.connect(filter(ctx, 'bandpass', 1450, 0.85)).connect(air);
   hiss.connect(filter(ctx, 'bandpass', 340, 0.8)).connect(jet);
   play(scene, hiss, start);
@@ -915,6 +951,7 @@ function tuneBlend(scene, s, now) {
 }
 
 const ALLOYS = {
+  dhyanalinga: 4.008, 'linga-bhairavi': 5.512, 'dhyana-bhairavi-sangam': 6.012,
   smederij: 5.512, bronze: 5.512, bismut: 6.04, bismuth: 6.04, chroom: 8.01,
   chrome: 8.01, damast: 4.98, titanium: 7.03, 'chroma-sfeer': 4.02
 };
@@ -967,6 +1004,9 @@ const RESTS = {
 };
 
 function contour(s) {
+  if (s.linga === 'dhyanalinga') return 'temple';
+  if (s.linga === 'linga-bhairavi') return 'horn';
+  if (s.linga === 'dhyana-bhairavi-sangam') return 'spiral';
   if (s.cat === 'bloemen' || /^bloem|sterrentuin/.test(s.worldId)) return 'flower';
   if (s.cat === 'tempels' || /^temp/.test(s.worldId)) return 'temple';
   if (s.cat === 'tibet' || TIBET.test(s.worldId) || FIERCE.test(s.worldId)) return 'horn';
@@ -1054,7 +1094,8 @@ function shapeReed(scene, s, t, pressure) {
 // Seeded Weyl steps vary the driving air and cycle length independently.
 function neuralBreath(scene, s, t) {
   const { breath: b, drone: d } = scene;
-  const speed = 0.08 + 0.04 * s.vortex + 0.03 * s.primeClock / 2.4;
+  const still = scene.still;
+  const speed = (0.08 + 0.04 * s.vortex + 0.03 * s.primeClock / 2.4) * (1 - 0.48 * still);
   b.phase += 0.05 * speed * (0.88 + 0.24 * b.pace + 0.13 * b.y);
   if (b.phase >= 1) {
     b.phase -= 1;
@@ -1067,12 +1108,19 @@ function neuralBreath(scene, s, t) {
   b.x += 0.23 * (x - b.x);
   b.y += 0.23 * (y - b.y);
   b.accent *= 0.85;
-  const swell = clamp(1.5 * b.x + 0.8 * b.y, -1, 1);
+  const swell = clamp(1.5 * b.x + 0.8 * b.y, -1, 1) * (1 - 0.59 * still);
+  if (scene.copper) {
+    const focus = scene.stuti ? scene.chant.entry.chakra : s.entry.chakra;
+    for (let i = 0; i < 7; i++) {
+      const shimmer = 1 + 0.29 * (i % 2 ? b.y : b.x) + 0.16 * swell;
+      smooth(scene.copper.rings[i], (i + 1 === focus ? 1.65 : 1) * shimmer / (1 + 0.46 * i), t);
+    }
+  }
   if (d) {
     smooth(d.breathing.gain, 0.92 + 0.08 * swell, t);
     smooth(d.silk.frequency, d.cutoff + 380 * swell, t);
-    smooth(d.sub.detune, -8 * d.gravity + (1 + 10 * s.vortex) * swell, t);
-    smooth(d.floor.gain, d.floorLevel + (0.005 + 0.09 * d.gravity) * swell, t);
+    smooth(d.sub.detune, (-8 * d.gravity + (1 + 10 * s.vortex) * swell) * (1 - still), t);
+    smooth(d.floor.gain, d.floorLevel + 0.105 * still + (0.005 + 0.09 * d.gravity) * swell, t);
   }
   if (scene.lead) shapeReed(scene, s, t, clamp(0.52 + 0.38 * swell + 0.16 * b.accent, 0, 1));
   b.next = t + 0.05;
@@ -1204,21 +1252,191 @@ function dew(scene, s) {
   v.dew += (1.16 + (bits & 255) / 180) / ((0.4 + v.glint) * scene.rate);
 }
 
+// One phase-locked stone core, with seven lightly stretched copper modes.
+// Tanpura already owns Sa and its sub-octave. Reinforce its floor in neuralBreath.
+function copperHalo(scene) {
+  const { ctx, root, start, bus, perif } = scene;
+  const halo = gain(ctx, 0, perif);
+  const core = scene.drone ? null : gain(ctx, 0, bus);
+  if (core) {
+    const stone = wave(ctx, [0.86, 1, 0.065, 0.13, 0.02, 0.04], true);
+    tone(scene, root / 2, start, core, Infinity, stone);
+  }
+  const rings = [];
+  for (let i = 0; i < 7; i++) {
+    const level = gain(ctx, 0, pan(ctx, 0.38 * Math.sin(i * 2.4), halo));
+    tone(scene, root * (i + 2) + 0.014 * i * i, start, level);
+    rings.push(level.gain);
+  }
+  return { core: core?.gain, halo: halo.gain, rings, drop: start + 3.8, count: 0 };
+}
+
+// First three resonances from Vak's PLACES, in Hz. Interpolate in log
+// frequency as the tongue moves. Keep a little direct glottal energy.
+const VOWELS = {
+  a: [720, 1050, 2320], i: [310, 2290, 3010], o: [480, 1240, 2050],
+  e: [390, 1850, 2790], u: [290, 780, 2210]
+};
+const GLOTTIS = [1, 0.68, 0.39, 0.29, 0.20, 0.14, 0.10, 0.08];
+for (let k = 9; k <= 24; k++) GLOTTIS.push(0.10 * (9 / k) ** 1.8);
+
+function vak(scene, entry, t, span, out) {
+  const { ctx, root, breath } = scene;
+  const { vowels, shruti, dhyana, bhairavi } = entry;
+  const syllable = span * 0.91 / vowels.length;
+  const length = syllable * vowels.length;
+  const voice = gain(ctx, 0, out);
+  const tract = gain(ctx, 1);
+  tract.connect(gain(ctx, 0.13, voice));
+  const first = VOWELS[vowels[0]];
+  const sutra = SUTRA[entry.chakra - 1];
+  for (let k = 0; k < 3; k++) {
+    const bandwidth = 105 + 48 * k + 32 * sutra[2];
+    const band = filter(ctx, 'bandpass', first[k], first[k] / bandwidth);
+    tract.connect(band).connect(gain(ctx, [1.32, 1.06, 0.76 + 0.35 * sutra[3]][k], voice));
+    for (let j = 0; j < vowels.length; j++) {
+      const f = VOWELS[vowels[j]][k];
+      const onset = t + j * syllable;
+      const q = f / bandwidth;
+      if (j) {
+        const end = onset + Math.min(0.135, syllable * (0.18 + 0.16 * sutra[1]));
+        band.frequency.exponentialRampToValueAtTime(f, end);
+        band.Q.linearRampToValueAtTime(q, end);
+      }
+      band.frequency.setValueAtTime(f, onset + syllable);
+      band.Q.setValueAtTime(q, onset + syllable);
+    }
+  }
+  const air = breathNoise(scene);
+  air.connect(filter(ctx, 'bandpass', 1610, 0.85)).connect(gain(ctx, 0.042 + 0.052 * sutra[4], tract));
+  play(scene, air, t, null, length + 0.02);
+  const hz = root * SHRUTIS_22[shruti];
+  const reed = tone(scene, hz, t, tract, length + 0.02, scene.glottis);
+  scene.chant.sources.push(air, reed);
+  // Karsana draws into pitch, Kampa trembles inside each syllable and
+  // Prenkha swings toward the following shruti before settling on Sa or its degree.
+  const upper = 1200 * Math.log2((SHRUTIS_22[shruti + 1] || 2) / SHRUTIS_22[shruti]);
+  const points = Math.ceil(100 * length);
+  const pitch = new Float32Array(points + 1);
+  const level = new Float32Array(points + 1);
+  for (let i = 0; i <= points; i++) {
+    const age = length * i / points;
+    const u = age / length;
+    const phase = age / syllable;
+    const v = phase - Math.floor(phase);
+    const draw = 1 - smooth5(age / (0.16 + 0.11 * dhyana));
+    const tremor = Math.sin(2 * Math.PI * age * (4.65 + 0.48 * breath.y));
+    const swing = smooth5(1 - Math.abs(u - 0.62) / 0.15);
+    pitch[i] = -(42 + 32 * sutra[0]) * draw + 0.64 * upper * swing +
+      (8 + 10 * bhairavi) * tremor * smooth5(v / 0.35) * smooth5((1 - v) / 0.29);
+    const arc = smooth5(age / 0.14) * smooth5((length - age) / 0.24);
+    level[i] = arc * (0.67 + 0.33 * Math.sin(Math.PI * v) ** 2) * (0.8 + 0.2 * bhairavi);
+  }
+  reed.detune.setValueCurveAtTime(pitch, t, length);
+  voice.gain.setValueCurveAtTime(level, t, length);
+}
+
+function membrane(scene, t, out, weight) {
+  const { ctx, root } = scene;
+  const body = filter(ctx, 'lowpass', 460, -4);
+  body.connect(out);
+  for (let i = 0; i < 2; i++) {
+    const hz = root * (i ? 1.5 : 0.75);
+    const length = i ? 0.36 : 0.74;
+    const env = envelope(ctx, body, t, weight * (i ? 0.021 : 0.084), i ? 0.013 : 0.022, length);
+    const skin = tone(scene, hz, t, env, length + 0.01);
+    scene.chant.sources.push(skin);
+    if (i) skin.type = 'triangle';
+    skin.frequency.setValueAtTime(hz * (i ? 1.17 : 1.36), t);
+    skin.frequency.exponentialRampToValueAtTime(hz, t + 0.105);
+  }
+}
+
+function invocation(scene, entry, t, manual = false) {
+  const { ctx, root, chant: c } = scene;
+  if (c.gate) {
+    fade(c.gate.gain, 0, t, 0.085);
+    // Cancel the second pulse and long vowel tails on rapid manual skips.
+    for (const source of c.sources) if (scene.sources.has(source)) source.stop(t + 0.1);
+    c.sources.length = 0;
+  }
+  const gate = c.gate = gain(ctx, 1);
+  const span = (entry.isAnchor ? 5.7 : 4.65) * (1 + 0.12 * entry.dhyana) / Math.sqrt(scene.rate);
+  gate.connect(c.voice);
+  vak(scene, entry, t + 0.065, span, gate);
+  membrane(scene, t, gate, 1);
+  membrane(scene, t + span * 0.53, gate, 0.56);
+  const bell = gain(ctx, 1, c.bells);
+  if (c.bell) fade(c.bell.gain, 0, t, manual ? 0.12 : 0.48);
+  c.bell = bell;
+  ring(scene, t, root * (entry.isAnchor ? 2 : 3), BRONZE, 0.56, -0.18, manual ? 0.19 : 0.27, bell);
+  ring(scene, t + 0.19, root * SHRUTIS_22[20] * 4, BRONZE, 0.38, 0.34,
+    entry.step === 23 ? 0.115 : 0.046 * entry.bhairavi, bell);
+  c.previous = c.entry;
+  c.entry = entry;
+  c.onset = manual ? ctx.currentTime : t;
+  c.next = t + span;
+  scene.breath.accent = entry.bhairavi;
+}
+
+function tuneLinga(scene, s, now) {
+  const { ctx, still, fire } = scene;
+  if (still && !scene.copper) scene.copper = copperHalo(scene);
+  if (scene.copper) {
+    if (scene.copper.core) smooth(scene.copper.core, 0.172 * still * s.wSefirot, now);
+    smooth(scene.copper.halo, 0.031 * still, now);
+  }
+  if (fire && !scene.chant) {
+    scene.glottis = wave(ctx, GLOTTIS);
+    scene.chant = { voice: gain(ctx, 0, scene.bus), bells: gain(ctx, 0, scene.perif), sources: [],
+      entry: scene.stuti ? scene.initialEntry : s.entry, next: Math.max(scene.start, now + 0.015) };
+  }
+  const c = scene.chant;
+  if (c) {
+    if (!scene.stuti && (c.entry !== s.entry || !c.enabled)) c.next = Math.max(scene.start, now + 0.03);
+    c.enabled = fire > 0;
+    smooth(c.voice.gain, fire * s.wYantra * (scene.stuti ? 0.86 : 0.49), now);
+    smooth(c.bells.gain, fire * (scene.stuti ? 1 : 0.6), now);
+  }
+}
+
+function scheduleLinga(scene, s, now, horizon) {
+  const c = scene.chant;
+  if (c?.enabled && c.next < horizon) {
+    const entry = scene.stuti ? (c.gate ? STUTI[(c.entry.step + 1) % STUTI_CYCLE_LENGTH] : c.entry) : s.entry;
+    invocation(scene, entry, Math.max(c.next, now + 0.008));
+  }
+  const copper = scene.copper;
+  if (scene.silence && copper.drop < horizon) {
+    const bits = hash(copper.count++, scene.seed);
+    const ratios = scene.scale.ratios;
+    ring(scene, Math.max(copper.drop, now + 0.01), scene.root * 4 * ratios[bits % ratios.length],
+      CRYSTAL, 0.38, (bits & 255) / 160 - 0.8, 0.115);
+    copper.drop = now + 12 + (bits >>> 16) / 5500;
+  }
+}
+
 function startScene(session, preset, scale, shape, duration) {
   const { ctx, output } = session;
   const now = ctx.currentTime;
   const start = now + 0.015;
   const full = preset === 'full-nada';
+  const stuti = preset === 'bhairavi-stuti';
+  const silence = preset === 'dhyanalinga';
   const bus = gain(ctx, 0, output.input);
   const field = pan(ctx, 0, bus);
   const tilt = filter(ctx, 'lowpass', 4800, -4);
-  tilt.connect(field);
+  const color = filter(ctx, 'highshelf', 1610, 1);
+  tilt.connect(color).connect(field);
   const scene = {
-    ctx, start, scale, output, sources: new Set(), bus: tilt, field, gate: bus,
+    ctx, start, scale, output, sources: new Set(), bus: tilt, field, gate: bus, color,
+    silence, stuti, linga: shape.linga,
+    initialEntry: stuti && session.scene?.stuti ? session.scene.chant.entry : STUTI[0],
     seed: shape.seed, path: contour(shape), perif: gain(ctx, 0, tilt),
     breath: { x: 0.12, y: -0.18, next: start, accent: 0, phase: shape.seed / 4294967296,
       pace: (shape.seed & 255) / 256, jet: 0, step: 0.25 + 0.5 * (((shape.seed + 1) * 0.61803398875) % 1) },
-    root: shape.worldId || shape.customA || shape.customB ? ROOTS[shape.key % ROOTS.length] : scale.defaultHz,
+    root: silence || stuti || shape.linga ? 136.1 :
+      shape.worldId || shape.customA || shape.customB ? ROOTS[shape.key % ROOTS.length] : scale.defaultHz,
     full, rate: 1, revision: -1, lastNudge: -Infinity,
     nextBell: full || preset === 'sacred-bowls' ? start + (full ? 1.7 : 0.08) : Infinity,
     voices: new Array(12), cursor: 0, step: 0, phase: 0, lastTouch: -Infinity
@@ -1230,7 +1448,7 @@ function startScene(session, preset, scale, shape, duration) {
   scene.tide = tide;
   scene.motion = motion;
   scene.sweep = sweep;
-  if (preset === 'tanpura' || full) scene.drone = tanpura(scene);
+  if (preset === 'tanpura' || full || stuti) scene.drone = tanpura(scene);
   if (preset === 'chimera' || full) scene.pad = chimera(scene);
   if (full) scene.lead = been(scene);
   if (session.scene) {
@@ -1245,10 +1463,13 @@ function startScene(session, preset, scale, shape, duration) {
 function sculpt(scene, settings, s, now) {
   const fluid = s.fluidMode && s.fluidMode !== 'uit' ? hash(s.fluidMode) / 4294967296 : 0;
   const liquid = s.fluidMode === 'uit' ? 0 : (0.82 * s.fluidStrength + 0.18 * fluid);
-  const style = scene.style = Object.hasOwn(STYLES, s.lineStyle) ? STYLES[s.lineStyle] : STYLES.nalicht;
+  const styleId = s.lineStyle === 'nalicht' && s.linga ? s.linga : s.lineStyle;
+  const style = scene.style = Object.hasOwn(STYLES, styleId) ? STYLES[styleId] : STYLES.nalicht;
+  const still = scene.still = scene.silence ? 0.82 + 0.18 * s.still : s.still;
+  const fire = scene.fire = scene.stuti ? 0.78 + 0.22 * s.fire : s.fire;
   const angle = (s.goldenAngle - 110) / 50;
   const speed = Math.sqrt(s.tempo) * (0.78 + 0.22 * s.primeClock) * (0.88 + 0.22 * angle);
-  const rate = clamp(speed, 0.28, 2.15);
+  const rate = clamp(speed * (1 - 0.29 * still), 0.28, 2.15);
   // Preserve the fraction of a beat still to play on tempo changes.
   const stretch = scene.rate / rate;
   if (scene.revision >= 0 && stretch !== 1) {
@@ -1258,8 +1479,9 @@ function sculpt(scene, settings, s, now) {
   }
   scene.rate = rate;
   scene.revision = s.revision;
-  const metal = s.metalMode;
-  scene.metal = metal === 'smederij' || metal === 'bronze' ? BRONZE :
+  const metal = s.metalMode === 'uit' ? s.linga : s.metalMode;
+  scene.metal = metal === 'dhyanalinga' ? BOWL :
+    metal === 'smederij' || metal === 'bronze' || lingaId(metal) ? BRONZE :
     metal === 'damast' || metal === 'bismut' ? GONG :
     Object.hasOwn(ALLOYS, metal) ? CRYSTAL : null;
   scene.bellLevel = scene.full ? 0.34 + 0.32 * s.metalAmt + (scene.seed & 127) / 490 : 1;
@@ -1269,9 +1491,12 @@ function sculpt(scene, settings, s, now) {
     0.14 * s.fluidVorticity / 50 + 0.11 * s.hyperW, now);
   smooth(scene.motion.gain, 0.025 + 0.21 * liquid + 0.09 * s.hyperW + 0.08 * s.vortex, now);
   smooth(scene.sweep.gain, 90 + 650 * liquid + 540 * s.fluidRefract, now);
-  smooth(scene.bus.frequency, 3450 + 970 * s.pitch + 490 * s.curvature + 1400 * style.light +
-    610 * s.dispersie + 310 * Math.cos(s.yaw) + 540 * (1 - s.dimAlpha), now);
-  space(scene.output, s, settings.reverb, liquid, now);
+  const cutoff = 3450 + 970 * s.pitch + 490 * s.curvature + 1400 * style.light +
+    610 * s.dispersie + 310 * Math.cos(s.yaw) + 540 * (1 - s.dimAlpha);
+  smooth(scene.bus.frequency, still ? Math.max(1500, cutoff * (1 - 0.45 * still) + 570 * fire) : cutoff + 570 * fire, now);
+  smooth(scene.color.gain, 2.6 * fire - 5.2 * still, now);
+  space(scene.output, s, settings.reverb, liquid, now, still);
+  tuneLinga(scene, s, now);
   if (scene.drone) tuneDrone(scene, s, settings.jawari, now);
   if (scene.pad) tunePad(scene, s, liquid, now);
   if (scene.lead) tuneLead(scene, s, settings.jawari, liquid, now);
@@ -1281,6 +1506,7 @@ function schedule(scene, settings, shape) {
   const now = scene.ctx.currentTime;
   const horizon = now + 0.16;
   if (scene.revision !== shape.revision) sculpt(scene, settings, shape, now);
+  scheduleLinga(scene, shape, now, horizon);
   const d = scene.drone;
   // A throttled tab must never replay a backlog of missed attacks.
   if (d && d.next < now) {
@@ -1293,15 +1519,15 @@ function schedule(scene, settings, shape) {
     if (v.dew < now) v.dew = now + 0.015;
     if (v.dew < horizon) dew(scene, shape);
   }
-  if (d) {
+  if (d || scene.copper || scene.chant) {
     const b = scene.breath;
     if (b.next < now) b.next = now;
     // Interleave control frames and attacks on the audio clock, independent
     // of display frame rate and timer jitter.
     while (true) {
-      const t = Math.min(b.next, d.next, v ? v.next : Infinity);
+      const t = Math.min(b.next, d ? d.next : Infinity, v ? v.next : Infinity);
       if (t >= horizon) break;
-      if (t === d.next) pluck(scene, d);
+      if (d && t === d.next) pluck(scene, d);
       if (v && t === v.next) phrase(scene, shape);
       if (t === b.next) neuralBreath(scene, shape, t);
     }
@@ -1376,8 +1602,10 @@ export function createNadaAudio() {
     klank: 0, caleidoscoop: 0, inversie: 0,
     torsie: 0, sterrenbloem: 0, neuralAmt: 0.65,
     wSefirot: 1, wYantra: 1, wPerif: 1,
-    wHorizon: 1,
+    wHorizon: 1, dhyanaAmt: 0, bhairaviAmt: 0, still: 0, fire: 0, linga: '',
   };
+  let resolved = resolveStutiForContext(shape);
+  shape.entry = STUTI[resolved.index - 1];
   let scale = BHIMPALASI;
   let flowing = false;
   let session = null, pending = null, destroyed = false;
@@ -1387,7 +1615,8 @@ export function createNadaAudio() {
   const samples = new Float32Array(FFT);
   const meter = {
     active: false, preset: 'uit', raga: scale.id, ragaName: scale.name,
-    rms: 0, bass: 0, mid: 0, high: 0, pulse: 0, coupling: settings.coupling, micError: null
+    rms: 0, bass: 0, mid: 0, high: 0, pulse: 0, coupling: settings.coupling, micError: null,
+    stutiStep: 0, stutiLine: '', stutiShort: '', stutiMeaning: '', stutiChakra: 1
   };
 
   function resetMeter() {
@@ -1396,7 +1625,20 @@ export function createNadaAudio() {
     lastTime = -1;
   }
 
+  function liveEntry() {
+    const scene = session?.scene;
+    if (!scene?.stuti) return shape.entry;
+    const c = scene.chant;
+    return scene.ctx.currentTime < c.onset ? c.previous : c.entry;
+  }
+
   function getTelemetry() {
+    const entry = liveEntry();
+    meter.stutiStep = entry.step;
+    meter.stutiLine = entry.line;
+    meter.stutiShort = entry.short;
+    meter.stutiMeaning = entry.meaning;
+    meter.stutiChakra = entry.chakra;
     meter.preset = settings.preset;
     meter.raga = scale.id;
     meter.ragaName = scale.name;
@@ -1431,15 +1673,30 @@ export function createNadaAudio() {
     return meter;
   }
 
-  function autoScale() {
+  function autoScale(preset = settings.preset) {
+    if (preset === 'bhairavi-stuti') return BHAIRAV;
+    if (shape.bhairaviAmt > 0.65) return shape.linga !== 'linga-bhairavi' &&
+      (THRESHOLD.test(shape.worldId) || THRESHOLD.test(shape.cat)) ? MARWA : BHAIRAV;
+    if (preset === 'dhyanalinga') return MALKAUNS;
+    if (shape.linga) return worldRaga(shape.linga, shape.cat, flowing);
     if (shape.customA || shape.customB || shape.worldId.startsWith('yantra-')) {
       return NADA_RAGAS[(shape.seed >>> 8) % NADA_RAGAS.length];
     }
     return worldRaga(shape.worldId, shape.cat, flowing);
   }
 
+  function colorMic() {
+    // Color the analysis bands only. Never route a live microphone to speakers.
+    const now = session.ctx.currentTime;
+    smooth(session.low.gain, 5 * shape.still, now);
+    smooth(session.high.gain, 3 * shape.fire - 5 * shape.still, now);
+    smooth(session.presence.gain, 4 * shape.fire, now);
+  }
+
   function updateContext(context) {
     if (!context || destroyed) return;
+    const wasFiery = shape.bhairaviAmt > 0.65;
+    const oldLinga = shape.linga;
     readMath(shape, context);
     readCamera(shape, context);
     readSurface(shape, context);
@@ -1459,9 +1716,23 @@ export function createNadaAudio() {
       shape[key] = value;
       identity = true;
     }
+    shape.linga = lingaId(shape.worldId) || lingaId(shape.lineStyle) || lingaId(shape.metalMode) ||
+      lingaId(shape.fluidMode) || lingaId(shape.cat);
+    const union = shape.linga === 'dhyana-bhairavi-sangam';
+    const stone = union ? 0.52 : shape.linga === 'dhyanalinga' ? 0.68 : 0;
+    const flame = union ? 0.48 : shape.linga === 'linga-bhairavi' ? 0.72 : 0;
+    shape.still = stone + (1 - stone) * shape.dhyanaAmt;
+    shape.fire = flame + (1 - flame) * shape.bhairaviAmt;
+    const entry = resolveStutiForContext(shape);
+    // A manual whisper lasts until the semantic context chooses another name.
+    if (resolved !== entry) {
+      resolved = entry;
+      shape.entry = STUTI[entry.index - 1];
+    }
+    if (session?.mic) colorMic();
     shape.revision++;
     const wet = shape.fluidMode !== 'uit' && shape.fluidStrength > (flowing ? 0.55 : 0.78);
-    if (!identity && flowing === wet) return;
+    if (!identity && flowing === wet && oldLinga === shape.linga && wasFiery === (shape.bhairaviAmt > 0.65)) return;
     if (identity) {
       shape.key = fingerprint(shape);
       shape.seed = shape.cat ? hash(shape.cat, shape.key) : shape.key;
@@ -1516,9 +1787,25 @@ export function createNadaAudio() {
       0.055 + 0.15 * Math.min(1, Math.abs(delta)));
   }
 
+  function advanceStuti() {
+    if (destroyed) return;
+    const current = liveEntry();
+    const next = STUTI[current.isAnchor ? 0 : (current.step + 1) % STUTI_NAMES.length];
+    const scene = session?.scene;
+    if (!scene?.stuti) {
+      shape.entry = next;
+      shape.revision++;
+    }
+    if (scene && scene.ctx.state === 'running') {
+      const t = scene.ctx.currentTime + 0.012;
+      if (scene.chant?.enabled) invocation(scene, next, t, true);
+      else ring(scene, t, scene.root * SHRUTIS_22[next.shruti] * 2, BRONZE, 0.42, 0, 0.19);
+    }
+  }
+
   function tick() {
     if (!session?.scene || session.ctx.state !== 'running') return;
-    if (session.scene.scale !== scale || session.scene.seed !== shape.seed) {
+    if (session.scene.scale !== scale || session.scene.seed !== shape.seed || session.scene.linga !== shape.linga) {
       startScene(session, settings.preset, scale, shape, 0.38);
     }
     schedule(session.scene, settings, shape);
@@ -1528,6 +1815,7 @@ export function createNadaAudio() {
     const previous = session;
     session = null;
     settings.preset = 'uit';
+    if (settings.raga === 'auto') scale = autoScale();
     resetMeter();
     if (previous) closing = Promise.all([closing, closeSession(previous)]).then(() => {});
     return closing;
@@ -1564,7 +1852,11 @@ export function createNadaAudio() {
         current.stream = stream;
         current.mic = ctx.createMediaStreamSource(stream);
         // This analyser is a terminal node. No speaker path exists in mic mode.
-        current.mic.connect(analyser);
+        current.low = filter(ctx, 'lowshelf', 220, 1);
+        current.high = filter(ctx, 'highshelf', 1900, 1);
+        current.presence = filter(ctx, 'peaking', 1250, 1.2);
+        current.mic.connect(current.low).connect(current.presence).connect(current.high).connect(analyser);
+        colorMic();
         for (const track of stream.getAudioTracks()) {
           track.onended = () => {
             if (session === current) {
@@ -1579,6 +1871,7 @@ export function createNadaAudio() {
           if (request !== pending) return;
           current.output = outputGraph(ctx, limiter, analyser, settings);
         }
+        if (settings.raga === 'auto') scale = autoScale(id);
         if (settings.preset !== id || !current.scene) startScene(current, id, scale, shape, FADE);
         if (!current.timer) current.timer = setInterval(tick, 50);
       }
@@ -1637,7 +1930,7 @@ export function createNadaAudio() {
     setPreset, setVolume, setRaga, setReverb,
     setJawari(v) { settings.jawari = unit(v, settings.jawari); shape.revision++; },
     setCoupling(v) { settings.coupling = unit(v, settings.coupling); },
-    updateContext, strike, nudge, getTelemetry,
+    updateContext, strike, nudge, advanceStuti, getTelemetry,
     getState() { return { ...settings }; },
     stop, destroy
   };

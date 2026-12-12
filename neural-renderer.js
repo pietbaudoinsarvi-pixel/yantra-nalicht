@@ -1,15 +1,16 @@
-// WebGL2 3D-Diepte HDR Nalicht + SIREN Neurale Interferentie + Multi-Pass Bloom + P7 Fosfor-Spoor
-// + Lichtsmidse Creatieve Shader-Engine (Zwaartekrachtlens, Conforme Inversie, Caleidoscoop,
-// Dunfilm-Prisma, Cymatische Resonantie, Vloeibaar Goud Caustics, AgX Filmic Tonemapping).
-// 100% achterwaarts compatibel met sefirot/sefirot-app.js en klassieke 2D-buffers.
+// WebGL2 HDR renderer with depth, SIREN interference, multi-pass bloom, and P7 phosphor trails.
+// Includes gravitational lensing, conformal inversion, kaleidoscope, thin-film dispersion,
+// cymatic resonance, liquid-gold caustics, and AgX-inspired tone mapping.
+// Supports the 2D buffers used by sefirot/sefirot-app.js.
 
 import { MAX_SEGS, MAX_CIRS } from './yantras-kern.js';
 import { maakFluidSim, FLUID_PRESETS, HEXAPOOL_GLSL } from './fluid-sim.js';
 
-const LINE_STYLES = new Map([
+const LINE_STYLE_ID = new Map([
   ['nalicht', 0], ['sumi-inkt', 1], ['blauwdruk', 2], ['goudgravure', 3],
   ['neon-laser', 4], ['sterrenstof', 5], ['kalligrafie', 6],
   ['sterrentuin', 7], ['hexapool', 8], ['chroma-sfeer', 9],
+  ['dhyanalinga', 10], ['linga-bhairavi', 11],
 ]);
 const DEFAULT_LINES = { style: 0, width: 1, flex: 0, grain: 0, flow: 0, time: 0 };
 const DEFAULT_BASE_COLOR = new Float32Array([0.00182, 0.00212, 0.00304]);
@@ -18,15 +19,21 @@ const DEFAULT_COLOR_B = new Float32Array([0.16, 0.44, 0.62]);
 const DEFAULT_COLOR_S = new Float32Array([0.55, 0.46, 0.28]);
 const DEFAULT_COLOR_CROSS = new Float32Array([0.95, 0.86, 0.62]);
 const ZERO_PARALLAX = new Float32Array(2);
-const BLOOM_GAINS = [1.0, 0.0, 0.20, 0.36, 1.75, 0.60, 0.42, 0.72, 0.28, 0.48];
-const FLUID_SCENE_MODES = [0, 1, 1, 1, 1, 2, 3, 4];
+const BLOOM_GAINS = [1.0, 0.0, 0.20, 0.36, 1.75, 0.60, 0.42, 0.72, 0.28, 0.48, 0.34, 0.74];
+const FLUID_SCENE_MODES = [0, 1, 1, 1, 1, 2, 3, 4, 5, 6];
 const COMPOSITE_TEXTURE_UNITS = [0, 1, 2, 3, 5, 6, 7];
 // Render-scale steps of the frame-time governor (tier 'helder' only, never below 1 CSS pixel).
 const GOVERNOR_SCALES = [1, 0.85, 0.72, 0.61];
 const EMPTY_OPTIONS = {};
-const METAL_MODES = new Map([
+const METAL_MODE_ID = new Map([
   ['uit', 0], ['smederij', 1], ['bismut', 2], ['chroom', 3], ['damast', 4], ['titanium', 5],
   ['chroma-sfeer', 6],
+  ['dhyanalinga', 7], ['linga-bhairavi', 8],
+]);
+const HORIZON_ID = new Map([
+  ['normaal', 0], ['nakshatra', 1], ['tempelhorizon', 2], ['bardo', 3],
+  ['himalaya', 4], ['sterrentuin', 5], ['hexapool', 6],
+  ['dhyanalinga', 7], ['linga-bhairavi', 8],
 ]);
 const METAL_TEXTURES = new Map([
   ['geborsteld', 0], ['gehamerd', 1], ['damast', 2], ['kwik', 3], ['oxide', 4],
@@ -37,12 +44,12 @@ function bounded(value, fallback, min, max) {
 }
 
 function lineSettings(opts, defaults, lines) {
-  lines.style = opts.lineStyle == null ? defaults.style : (LINE_STYLES.get(opts.lineStyle) ?? 0);
+  lines.style = opts.lineStyle == null ? defaults.style : (LINE_STYLE_ID.get(opts.lineStyle) ?? 0);
   lines.width = bounded(opts.lineWidth, defaults.width, 0.15, 4.5);
   lines.flex = bounded(opts.lineFlex, defaults.flex, 0, 1);
   lines.grain = bounded(opts.lineGrain, defaults.grain, 0, 1);
   lines.flow = bounded(opts.lineFlow, defaults.flow, 0, 1);
-  lines.time = Number.isFinite(opts.time) ? opts.time : defaults.time;
+  lines.time = bounded(opts.time, defaults.time, -1e8, 1e8);
 }
 
 function compile(gl, type, src) {
@@ -75,7 +82,7 @@ function makeProg(gl, vs, fs) {
 }
 
 // =========================================================================
-// 1. PRIMITIVE SHADERS (3D Diepte + Energie-behoudende Optische DoF)
+// 1. Primitive shaders with 3D depth and energy-preserving optical depth of field.
 // =========================================================================
 const RASTER_GLSL = `
 vec2 rasterPoint(vec2 pixels, float block) {
@@ -318,7 +325,7 @@ void main() {
     vec2 tangent = uLineStyle == 7 ? ab / max(lengthPx, 0.0001) : vec2(0.0);
     k = strokeCharacter(k, sqrt(d2), core, t, lengthPx, seed, false, e, tangent);
   }
-  // Diepte-sfeerperspectief (~5:1 voorgrond vs. diepe achtergrond voor sterk 3D-reliëf!)
+  // Atmospheric perspective gives the foreground about five times the light of the deepest layer.
   float depthAtten = mix(1.30, 0.42, smoothstep(0.10, 0.88, vzCl));
   float val = vW * k * uHdrScale * mask * depthAtten;
   fragColor = uChannel * val;
@@ -475,7 +482,7 @@ flat out vec3 vCausticCos, vCausticSin;
 `);
 
 // =========================================================================
-// 2. HDR SCÈNE-SHADER (SIREN + 4 Kanalen + Lichtsmidse + Horizon)
+// 2. HDR scene shader with SIREN, four channels, optical effects, and horizons.
 // =========================================================================
 const SCENE_FS = `#version 300 es
 precision highp float;
@@ -494,7 +501,7 @@ uniform sampler2D uThangkaEdge;   // Sobel edges of uThangka, baked once on uplo
 uniform bool uThangkaBaked;
 uniform highp sampler2D uFluidDye;
 uniform highp sampler2D uFluidVel;
-uniform int uFluidMode;        // 0=uit, 1=standaard, 2=vloeibaar-goud, 3=hexapool, 4=chroma-sfeer
+uniform int uFluidMode;        // Off, standard, liquid gold, hexapool, chroma, Jalaseema, Kumkum Ember
 uniform bool uFluidPacked;
 uniform float uFluidStrength;
 uniform float uFluidRefract;
@@ -517,8 +524,11 @@ uniform float uThangkaReveal;
 uniform float uThangkaStrength;
 uniform float uThangkaEdgeFire;
 uniform float uThangkaPeriphery;
-uniform float uHorizonMode;     // 0=normaal, 1=nakshatra, 2=tempelhorizon, 3=bardo, 4=himalaya, 5=sterrentuin, 6=hexapool
+uniform float uHorizonMode;
 uniform float uHorizonGain;
+uniform float uDhyanaAmt;
+uniform float uBhairaviAmt;
+uniform float uStutiChakra;
 uniform vec2 uParallax;
 uniform float uRestDisk;
 uniform float uRestRadius;
@@ -539,7 +549,7 @@ uniform float uMetalSpan;
 uniform float uMetalGeomLink;
 uniform float uMetalScale;
 uniform float uMetalPhase;
-// Lichtsmidse creatieve shader-factoren (0 = exacte identiteit!)
+// Optical effects have no influence at zero.
 uniform float uVortexAmt;
 uniform float uInversionAmt;
 uniform float uKaleidoFold;
@@ -663,6 +673,30 @@ float ruledLine(float coord, float halfWidth) {
          * (1.0 - smoothstep(0.25, 0.75, aa));
 }
 
+// Seven bands, numbered from the base upward. Each has a rolled, lit lip.
+vec2 chakraBands(float height, float aa) {
+  float course = height * 7.0;
+  float slot = floor(course);
+  float y = fract(course) - 0.5;
+  float inlay = (1.0 - smoothstep(0.095, 0.095 + aa, abs(y)))
+              * step(0.0, slot) * (1.0 - step(7.0, slot));
+  float activeBand = 1.0 - step(0.5, abs(slot + 1.0 - uStutiChakra));
+  float breath = 0.5 + 0.5 * sin(uTime * 1.25);
+  return vec2(inlay, inlay * (0.32 + 0.44 * activeBand * breath + 0.24 * smoothstep(0.0, 0.09, y)));
+}
+
+vec3 krishnaShila(vec2 surface, float light) {
+  float mineral = paperHash(floor(surface));
+  float fleck = smoothstep(0.86, 0.995, mineral);
+  return mix(vec3(0.0034, 0.0044, 0.0061), vec3(0.016, 0.022, 0.030),
+             clamp(light * 0.78 + fleck * 0.22, 0.0, 1.0));
+}
+
+float lampFlicker(float seed) {
+  float t = uTime + seed * 5.7;
+  return 0.83 + 0.11 * sin(t * 5.3) + 0.06 * sin(t * 11.7 + seed);
+}
+
 // The fluid textures have a single level, so an explicit LOD reads the same texel and keeps
 // these lookups legal inside per-pixel branches.
 vec4 fluidDye(vec2 uv) {
@@ -671,7 +705,7 @@ vec4 fluidDye(vec2 uv) {
 
 vec2 fluidVelocity(vec2 uv) {
   vec4 encoded = textureLod(uFluidVel, uv, 0.0);
-  // In RGBA8 staan de hoge bytes in RG en de restbytes in BA.
+  // In RGBA8, RG holds the high bytes and BA holds the residuals.
   return uFluidPacked ? ((encoded.rg * 256.0 + encoded.ba) * 255.0 - 32768.0) * (8.0 / 32512.0)
                       : encoded.rg;
 }
@@ -832,6 +866,33 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, vec4 raster, float sample
     color = base * behind + vec3(1.15) * (white + glint + bindu * 0.18)
           + max(0.0, red - white) * vec3(1.08, 0.005, 0.085)
           + max(0.0, blue - white) * vec3(0.049, 0.32, 1.17);
+  } else if (uLineStyle == 10) {
+    float grainScale = 0.55 + 0.40 * uLineGrain;
+    float slope = uv.x - 0.29 - 0.17 * uv.y;
+    float rake = exp(-11.0 * slope * slope);
+    vec3 stone = blendMetalBackground(krishnaShila(px * grainScale, rake), metalLin, metalAmt, metalDelta);
+    vec2 offset = vec2(-0.74, 0.86) * uPixelRatio / uRes * sqrt(uLineWidth);
+    vec4 shifted = textureLod(uAccum, clamp(uv + offset, 0.001, 0.999), 0.0);
+    float relief = max(energy - dot(shifted, vec4(uInvHdr * uExposure)) * sampleCoverage, 0.0);
+    vec2 bands = chakraBands((uv.y - 0.09) / 0.82, 0.19);
+    float harmonic = 0.94 + 0.06 * cos(TAU * uv.y * 7.0 - uTime * 0.65);
+    vec3 copper = mix(vec3(0.26, 0.078, 0.024), vec3(0.86, 0.48, 0.15), core);
+    color = stone + copper * core * (harmonic + bands.y * 0.24)
+          + vec3(0.96, 0.62, 0.31) * (min(relief, 1.0) * 0.30 + bindu * 0.25);
+  } else if (uLineStyle == 11) {
+    vec3 stone = blendMetalBackground(vec3(0.006, 0.0026, 0.0018) * (1.58 - smoothstep(0.12, 1.35, r)),
+                                     metalLin, metalAmt, metalDelta);
+    vec2 lift = vec2(0.0, 2.8) * uPixelRatio / uRes * sqrt(uLineWidth);
+    vec4 below = textureLod(uAccum, clamp(uv - lift, 0.001, 0.999), 0.0);
+    float flank = 1.0 - exp(-dot(below, vec4(uInvHdr * uExposure)) * sampleCoverage * 1.1);
+    float fire = (max(0.0, flank - core) * 0.45 + core * 0.66) * lampFlicker(uv.x * 2.0);
+    float gold = smoothstep(0.22, 0.88, core);
+    float spark = 0.0;
+    if (flank > 0.03) {
+      spark = dewPoints(px - vec2(0.0, uTime * 11.0), 6.4, 0.72, uTime) * flank * (1.0 - gold);
+    }
+    color = stone + vec3(0.92, 0.018, 0.046) * fire
+          + vec3(1.48, 0.67, 0.061) * (gold * 0.88 + spark * 0.72 + bindu * 0.31);
   } else {
     float paper = paperNoise(px * 0.043) * 0.32 + tooth * (0.67 + uLineGrain * 0.4);
     vec3 charcoal = vec3(0.018, 0.010, 0.009) * (0.92 + paper);
@@ -859,7 +920,7 @@ float thangkaEdge(vec2 uv, vec2 px) {
   return clamp(length(vec2(gx, gy)) * 1.35, 0.0, 1.0);
 }
 
-// 3-laags SIREN neuraal netwerk (8 -> 8 -> 2)
+// Three-layer SIREN network (8 -> 8 -> 2).
 vec2 evalSiren(vec4 x0, vec4 x1) {
   const mat4 W1a = mat4(
      0.82, -0.45,  0.64,  0.28,
@@ -908,12 +969,12 @@ vec2 evalSiren(vec4 x0, vec4 x1) {
   return vec2(m, phi);
 }
 
-// Vaste UV-keten voor Lichtsmidse: vortex -> conforme inversie -> caleidoscoop -> zwaartekrachtlens
+// Fixed UV transform order: vortex, conformal inversion, kaleidoscope, gravitational lens.
 vec2 warpCoord(vec2 p, out float lensRing) {
   lensRing = 0.0;
   vec2 q = p;
 
-  // 1. Vortex / Kwantum-torsie UV-werveling
+  // 1. Vortex.
   if (uVortexAmt > 0.001) {
     float r2 = dot(q, q);
     float ang = uVortexAmt * 1.15 * exp(-r2 * 0.95) * (0.65 + 0.35 * sin(uTime * 0.55));
@@ -921,18 +982,18 @@ vec2 warpCoord(vec2 p, out float lensRing) {
     q = mat2(c, -s, s, c) * q;
   }
 
-  // 2. Conforme cirkel-inversie (binnen wordt buiten: z -> r_inv^2 / conj(z))
+  // 2. Conformal circle inversion (z -> r_inv^2 / conj(z)).
   if (uInversionAmt > 0.001) {
     float r2 = dot(q, q);
     float invR2 = 0.46;
     vec2 qInv = vec2(q.x, -q.y) * (invR2 / max(r2, 0.045));
-    // Zachte grens zodat de buitenrand vloeiend blijft
+    // Soften the outer boundary.
     float lim = length(qInv);
     if (lim > 1.85) qInv *= 1.85 / lim;
     q = mix(q, qInv, uInversionAmt);
   }
 
-  // 3. Caleidoscoop / Dihedrale spiegeling (N spiegelsectoren)
+  // 3. Kaleidoscope with dihedral symmetry and N mirrored sectors.
   if (uKaleidoFold >= 1.5) {
     float n = floor(uKaleidoFold + 0.5);
     float sector = TAU / n;
@@ -943,17 +1004,17 @@ vec2 warpCoord(vec2 p, out float lensRing) {
     q = vec2(cos(m), sin(m)) * r;
   }
 
-  // 4. Relativistische Zwaartekrachtlens / Einstein-Ring (beta = theta - theta_E^2 / theta)
+  // 4. Gravitational lens and Einstein ring (beta = theta - theta_E^2 / theta).
   if (uGravityLens > 0.001) {
     float r2 = dot(q, q);
     float r = sqrt(r2);
     float rE = 0.36 + 0.24 * uGravityLens;
     float eps2 = 0.0045;
     float deflect = (uGravityLens * rE * rE) / (r2 + eps2);
-    // Zachte uitloop naar de buitenrand
+    // Fade towards the outer edge.
     float falloff = 1.0 - smoothstep(0.15, 1.9, r);
     q = q * (1.0 - min(deflect * falloff, 1.85));
-    // Gloeiring precies op de Einstein-straal
+    // Place the glow at the Einstein radius.
     float dE = abs(r - rE * sqrt(max(uGravityLens, 0.05)));
     lensRing = exp(-dE * dE * 320.0) * uGravityLens;
   }
@@ -961,14 +1022,14 @@ vec2 warpCoord(vec2 p, out float lensRing) {
   return q;
 }
 
-// Dunnefilm-interferentiekleur (zeepbel / olie op water: 2 n d cos(theta) = m lambda)
+// Thin-film interference color (2 n d cos(theta) = m lambda).
 vec3 thinFilmSpectrum(float thickness, float energy) {
   vec3 phase = thickness * vec3(1.0, 1.12, 1.34) + energy * 1.4;
   vec3 spec = 0.5 + 0.5 * cos(TAU * phase + vec3(0.0, 2.094, 4.188));
   return mix(vec3(1.0), spec * 1.35 + 0.15, 0.82);
 }
 
-// Hoogte, helling, ruwheidsverschil en borstelrichting van het metaaloppervlak.
+// Height, slope, roughness variation, and brushing direction of the metal surface.
 struct MetalSurface {
   float h;
   vec2 dN;
@@ -1071,7 +1132,7 @@ vec3 metalSpectrum(float angle) {
   return srgb * (srgb * (srgb * 0.305306011 + 0.682171111) + 0.012522878);
 }
 
-// Anisotrope GGX-verdeling en Smith-maskering met Schlick-Fresnel.
+// Anisotropic GGX distribution and Smith masking with Schlick Fresnel.
 // viewTerm = (N.V, view half of the Smith term); both are shared by the three lights.
 vec3 metalSpecular(vec3 N, vec3 T, vec3 B, vec3 V, vec3 L, vec2 alpha, vec3 F0, vec2 viewTerm) {
   vec3 H = normalize(V + L);
@@ -1131,7 +1192,36 @@ vec3 evalChromaSphere(vec2 p, float r, float theta, float clock, float strokeEne
   return limb * holdBack * (bands * (1.14 + gloss * 0.23) + vec3(0.65, 0.83, 1.0) * stars * 0.63);
 }
 
+vec3 evalSanctumSurface(vec2 p, float strokeEnergy) {
+  float link = uMetalGeomLink * (1.0 - exp(-strokeEnergy * 1.5));
+  vec2 relief = clamp(vec2(dFdx(strokeEnergy), dFdy(strokeEnergy)), -1.0, 1.0) * uMetalGeomLink;
+  float t = uTime * uMetalSpeed + uMetalPhase;
+  vec2 surface = p * uMetalScale;
+  vec2 lamp = vec2(-0.49 + 0.16 * sin(t), 0.38 + 0.07 * cos(t * 0.7));
+  vec3 light = normalize(vec3(lamp - p * 0.29, 0.57));
+  if (uMetalMode == 7) {
+    float flecks = paperNoise(surface * 131.0);
+    vec2 mineral = vec2(dFdx(flecks), dFdy(flecks));
+    vec3 n = normalize(vec3(p * vec2(0.35, 0.11) - mineral * 0.18 - relief * 0.31, 1.0));
+    float rake = pow(max(dot(n, light), 0.0), mix(29.0, 7.0, uMetalRough));
+    vec2 rings = chakraBands((surface.y + 0.82) / 1.64, 0.13);
+    vec3 granite = krishnaShila(surface * 167.0, rake) + vec3(0.19, 0.091, 0.042) * rake * (0.25 + 0.75 * link);
+    vec3 copper = mix(vec3(0.15, 0.054, 0.020), vec3(0.74, 0.38, 0.13), rings.y + rake * 0.20);
+    return mix(granite, copper * (0.75 + 0.25 * flecks), rings.x * 0.66) * uMetalContrast;
+  }
+  vec2 cell = surface * 34.0;
+  float hammer = paperNoise(cell);
+  float patina = smoothstep(0.31, 0.74, paperNoise(surface * 4.7) + hammer * 0.18);
+  vec2 dent = (fract(cell) - 0.5) * (0.13 + 0.26 * hammer);
+  vec3 n = normalize(vec3(p * 0.27 - dent - relief * 0.36, 1.0));
+  float glint = pow(max(dot(n, light), 0.0), mix(35.0, 9.0, uMetalRough));
+  vec3 plate = mix(vec3(0.20, 0.091, 0.023), vec3(0.20, 0.012, 0.028), patina);
+  return (plate * (0.23 + 0.46 * hammer) + vec3(0.84, 0.39, 0.071) * glint
+        * (0.28 + link * 0.72) * lampFlicker(0.37)) * uMetalContrast;
+}
+
 vec3 evalMetallicBackground(vec2 p, float r, float theta, vec2 sampleUv, vec2 nn, float strokeEnergy) {
+  if (uMetalMode >= 7) return evalSanctumSurface(p, strokeEnergy);
   float clock = uTime * uMetalSpeed;
   if (uMetalMode == 6) return evalChromaSphere(p, r, theta, clock + uMetalPhase, strokeEnergy);
   float link = uMetalGeomLink;
@@ -1213,13 +1303,13 @@ vec3 evalMetallicBackground(vec2 p, float r, float theta, vec2 sampleUv, vec2 nn
            + metalSpecular(N, T, B, V, fill, alpha, fillF0, viewTerm) * 0.083;
   vec3 plate = etched * (mix(shadow, F0, pool) * (0.010 + 0.28 * chiaroscuro)
                + lit * (0.07 + 0.93 * chiaroscuro) * (1.0 + link * (gField * 0.72 + max(edgeLight, 0.0))));
-  // Rol felle reflecties af en geef zwakke lijnen lokaal ruimte boven de metaalplaat.
+  // Roll off bright reflections and leave room for faint strokes over the plate.
   float peak = max(plate.r, max(plate.g, plate.b));
   float headroom = mix(0.49, 0.13, link * smoothstep(0.018, 0.52, strokeEnergy));
   return plate / (1.0 + peak / headroom);
 }
 
-// Analytische Vloeibaar Goud Caustics (drie overlappende golfvelden)
+// Analytic liquid-gold caustics from three overlapping wave fields.
 float evalCaustics(vec2 p, float t) {
   vec2 q = p * 3.2;
   float c = 0.0;
@@ -1234,7 +1324,7 @@ float evalCaustics(vec2 p, float t) {
   return clamp((c - 1.2) * 0.26, 0.0, 2.2);
 }
 
-// Nakshatra · 27 Maanhuizen: vlijmscherp fwidth-astrolabium + fonkelende puntsterren met 4-punts diffractie
+// Nakshatra. The 27 lunar mansions form an antialiased astrolabe with four-point diffraction stars.
 vec3 evalNakshatraHorizon(vec2 p, float r, float theta, float t) {
   float periph = smoothstep(0.45, 0.82, r);
   float aNorm = mod((theta + PI) / TAU, 1.0);
@@ -1242,18 +1332,18 @@ vec3 evalNakshatraHorizon(vec2 p, float r, float theta, float t) {
   float sector = floor(sectorF);
   float fracA = fract(sectorF);
 
-  // Vlijmscherpe 1px astrolabium-ringen
+  // One-pixel astrolabe rings.
   float fwR = max(fwidth(r), 0.0018);
   float ring1 = 1.0 - smoothstep(0.0, fwR * 1.45, abs(r - 0.88));
   float ring2 = 1.0 - smoothstep(0.0, fwR * 1.45, abs(r - 1.06));
   float ring3 = 1.0 - smoothstep(0.0, fwR * 1.35, abs(r - 1.24));
 
-  // Fijne 27-delige graadstreepjes tussen de ringen
+  // Fine ticks divide the space between rings into 27 sectors.
   float tickDist = abs(fracA - 0.5) * (TAU * r / 27.0);
   float fwT = max(fwidth(tickDist), 0.0018);
   float tickLine = (1.0 - smoothstep(0.0, fwT * 1.35, tickDist)) * step(0.88, r) * step(r, 1.06);
 
-  // 27 fonkelende maanhuis-sterren met haarscherpe puntkern & delicate kruis-diffractie
+  // Each lunar mansion has a pinprick core and a faint diffraction cross.
   float h1 = fract(sin(sector * 127.1 + 31.7) * 43758.5453);
   float h2 = fract(sin(sector * 269.5 + 18.3) * 43758.5453);
   float starA = (sector + 0.22 + 0.56 * h1) / 27.0 * TAU - PI;
@@ -1264,7 +1354,7 @@ vec3 evalNakshatraHorizon(vec2 p, float r, float theta, float t) {
   float starCore = exp(-d2 * 36000.0) * 1.25 + exp(-d2 * 3800.0) * 0.22;
   float starCross = (exp(-abs(dS.x) * 260.0) * exp(-abs(dS.y) * 32.0) + exp(-abs(dS.y) * 260.0) * exp(-abs(dS.x) * 32.0)) * 0.35;
 
-  // Subtiele diepe kosmische nachtnevel
+  // Faint night haze.
   float neb = exp(-pow((r - 0.96) * 2.4, 2.0)) * 0.032;
   vec3 brass = vec3(0.46, 0.62, 0.92);
   vec3 starCol = mix(vec3(0.98, 0.90, 0.72), vec3(0.76, 0.88, 1.0), h1);
@@ -1273,16 +1363,16 @@ vec3 evalNakshatraHorizon(vec2 p, float r, float theta, float t) {
   return col * periph;
 }
 
-// Tempelhorizon · subtiele schemergloed + vlijmscherpe 8-richtingen Ashtadikpala kompasringen
+// Temple horizon. Twilight and eight-direction Ashtadikpala compass rings.
 vec3 evalTempelHorizon(vec2 p, float r, float theta, float t) {
   float periph = smoothstep(0.48, 0.88, r);
   float fwR = max(fwidth(r), 0.0018);
 
-  // Twee verfijnde architectonische horizon-kompasringen
+  // Two compass rings frame the horizon.
   float ring1 = 1.0 - smoothstep(0.0, fwR * 1.45, abs(r - 0.92));
   float ring2 = 1.0 - smoothstep(0.0, fwR * 1.40, abs(r - 1.12));
 
-  // 8 Ashtadikpala richtingsstreepjes + fijne 32-voudige verdeling
+  // Eight Ashtadikpala direction marks with 32 subdivisions.
   float a8 = fract(((theta + PI) / TAU) * 8.0);
   float d8 = abs(a8 - 0.5) * (TAU * r / 8.0);
   float fw8 = max(fwidth(d8), 0.0018);
@@ -1292,7 +1382,7 @@ vec3 evalTempelHorizon(vec2 p, float r, float theta, float t) {
   float d32 = abs(a32 - 0.5) * (TAU * r / 32.0);
   float tick32 = (1.0 - smoothstep(0.0, max(fwidth(d32), 0.0018) * 1.35, d32)) * step(0.92, r) * step(r, 1.02);
 
-  // Zeer zachte, rijke avondschemering aan de horizon (geen dikke vage band)
+  // A soft glow along the horizon.
   float aura = exp(-pow((r - 0.86) * 2.2, 2.0)) * 0.048 * (0.88 + 0.12 * sin(t * 0.5));
   vec3 gold = vec3(0.90, 0.64, 0.30);
   vec3 dusk = vec3(0.30, 0.16, 0.36);
@@ -1522,6 +1612,176 @@ vec3 evalHexapoolHorizon() {
        + vec3(0.072, 0.088, 0.10) * ring;
 }
 
+// Staggered courses with recessed mortar and a rough, light-catching lower lip.
+float masonry(vec2 grid, vec2 aa, float roughness) {
+  float row = floor(grid.y);
+  grid.x += mod(row, 2.0) * 0.5;
+  vec2 seed = floor(grid);
+  vec2 edge = min(fract(grid), 1.0 - fract(grid));
+  float grain = paperHash(seed);
+  edge.x += (grain - 0.5) * roughness * 0.12;
+  float joint = smoothstep(0.028, 0.028 + aa.x, edge.x) * smoothstep(0.033, 0.033 + aa.y, edge.y);
+  float lip = 1.0 - smoothstep(0.02, 0.19 + aa.y, fract(grid.y));
+  return mix(0.30, 0.53 + 0.37 * grain + lip * 0.32, joint);
+}
+
+vec3 deepamRows(vec2 uv, bool showBrass) {
+  vec2 grid = vec2(uv.x * 11.0, uv.y * 7.0);
+  grid.y -= 0.21 * sin(grid.x * 1.17);
+  grid.x += mod(floor(grid.y), 2.0) * 0.5;
+  vec2 id = floor(grid);
+  float seed = paperHash(id);
+  vec2 q = fract(grid) - vec2(0.38 + seed * 0.24, 0.55);
+  float fade = smoothstep(0.0, 0.14, min(0.5 - abs(fract(grid.x) - 0.5), 0.5 - abs(fract(grid.y) - 0.5)));
+  vec2 downlight = q * vec2(4.0, 3.2) + vec2(0.0, 0.38);
+  float halo = exp(-dot(downlight, downlight) * 2.2);
+  float flicker = lampFlicker(seed);
+  vec2 flame = q - vec2(0.018 * sin(uTime * 6.1 + seed * TAU), 0.034);
+  float width = mix(0.055, 0.030, smoothstep(0.0, 0.095, flame.y));
+  float point = 1.0 - smoothstep(0.28, 1.0, length(flame / vec2(width, 0.096)));
+  vec3 light = (vec3(0.26, 0.092, 0.019) * halo + vec3(1.02, 0.57, 0.17) * point) * flicker;
+  if (showBrass) {
+    vec2 bowlQ = (q + vec2(0.0, 0.063)) * vec2(10.0, 34.0);
+    float bowl = 1.0 - smoothstep(0.65, 1.0, length(bowlQ));
+    light += vec3(0.50, 0.25, 0.063) * bowl * (0.36 + 0.64 * smoothstep(-0.2, 0.56, bowlQ.y));
+  }
+  return light * fade;
+}
+
+vec3 zariSilk(vec2 uv) {
+  float drape = smoothstep(0.61, 0.98, uv.y + 0.13 * uv.x) * smoothstep(0.61, 0.96, uv.x);
+  float pleat = 0.5 + 0.5 * cos(126.0 * (uv.x + 0.14 * uv.y * uv.y));
+  vec2 weave = abs(fract(uv * vec2(50.0, 45.0)) - 0.5);
+  float zari = (1.0 - smoothstep(0.026, 0.11, abs(weave.x + weave.y - 0.29)))
+             * (1.0 - smoothstep(0.23, 0.52, max(50.0 / uRes.x, 45.0 / uRes.y)));
+  return (mix(vec3(0.10, 0.004, 0.022), vec3(0.56, 0.022, 0.108), pleat)
+          + vec3(0.72, 0.36, 0.085) * zari * 0.48) * drape;
+}
+
+float daylightVents(float x, float height, float aa) {
+  float cell = abs(fract(x * 28.0) - 0.5);
+  float sides = cell - 0.35 * (1.0 - clamp(height, 0.0, 1.0));
+  return 1.0 - smoothstep(0.0, aa, max(sides, max(-height, height - 1.0)));
+}
+
+vec3 dhyanalingaHorizon(vec2 uv, vec2 p) {
+  float x = 2.0 * uv.x - 1.0;
+  float curve = 1.0 - x * x;
+  float spring = 0.42 + 0.10 * curve;
+  float shore = 0.22 + 0.021 * curve;
+  float angular = 0.5 + asin(clamp(x * 0.88, -0.88, 0.88)) / (2.0 * asin(0.88));
+  vec2 pixel = 1.0 / uRes;
+  float ventY = 0.331 + 0.048 * curve;
+  float ventAA = max(pixel.x * 29.0, pixel.y * 16.0);
+  float waterDepth = max(shore - uv.y, 0.0);
+  float mirror = sin(waterDepth * 146.0 - uTime * 0.52 + x * 2.8);
+  vec3 col;
+  if (uv.y < shore) {
+    float reflected = daylightVents(angular + 0.0032 * mirror, (shore + waterDepth * 1.32 - ventY) / 0.056, ventAA);
+    float glint = exp(-waterDepth * 7.2) * (0.58 + 0.42 * mirror);
+    col = mix(vec3(0.006, 0.009, 0.013), vec3(0.056, 0.062, 0.068), glint)
+        + vec3(0.19, 0.24, 0.26) * reflected * glint * 0.50;
+    float stoneX = p.x + mirror * waterDepth * 0.043;
+    float shaftMirror = (1.0 - smoothstep(0.10, 0.158, abs(stoneX))) * exp(-waterDepth * 8.0);
+    col = mix(col, vec3(0.005, 0.008, 0.012), shaftMirror * 0.70);
+    col += vec3(0.130, 0.053, 0.020) * shaftMirror * glint * (0.25 + 0.75 * mirror);
+  } else if (uv.y < spring) {
+    vec2 blocks = vec2(angular * 22.0, uv.y * 27.0 + 1.8 * x * x);
+    float stone = masonry(blocks, pixel * vec2(31.0, 28.0), 0.85);
+    float vent = daylightVents(angular, (uv.y - ventY) / 0.056, ventAA);
+    col = vec3(0.071, 0.068, 0.066) * stone + vec3(0.66, 0.77, 0.85) * vent * 0.68;
+  } else {
+    float vault = smoothstep(0.0, 0.52, uv.y - spring);
+    vec2 bricks = vec2(angular * (34.0 - 12.0 * vault), (uv.y - spring) * (43.0 - vault * 15.0));
+    float firing = masonry(bricks, pixel * vec2(45.0, 44.0), 0.21);
+    float light = (1.0 - vault * 0.76) * (0.46 + 0.54 * curve);
+    col = mix(vec3(0.139, 0.024, 0.009), vec3(0.50, 0.145, 0.042), firing) * light * 0.62;
+  }
+
+  // The shaft, its reflected highlight, and the bronze coils share the waterline.
+  float bodyY = max(0.283 - uv.y, uv.y - 0.578);
+  float shaftX = p.x / 0.143;
+  float shoulder = 1.0 - smoothstep(0.94, 1.04, length(vec2(shaftX, max(0.0, bodyY) / 0.077)));
+  shoulder *= smoothstep(0.266, 0.288, uv.y);
+  float rake = exp(-12.0 * (shaftX + 0.34) * (shaftX + 0.34));
+  vec2 bands = chakraBands((uv.y - 0.295) / 0.302, max(0.10, 23.2 * pixel.y));
+  vec3 granite = krishnaShila(gl_FragCoord.xy, rake) + vec3(0.056, 0.031, 0.014) * rake;
+  vec3 shaft = mix(granite, vec3(0.24, 0.077, 0.026) + vec3(0.39, 0.21, 0.075) * bands.y,
+                   bands.x * (0.45 + 0.49 * rake));
+  col = mix(col, shaft, shoulder);
+  float coilY = (uv.y - 0.241) * 112.0;
+  float front = 1.0 - smoothstep(0.87, 1.0, abs(p.x) / 0.23 + clamp(coilY, 0.0, 7.0) * 0.026);
+  coilY -= 0.80 * clamp(p.x * p.x / 0.051, 0.0, 1.0);
+  float coils = (1.0 - smoothstep(0.24, 0.43 + pixel.y * 35.0, abs(fract(coilY) - 0.5)))
+              * step(0.0, coilY) * (1.0 - step(7.0, coilY)) * front;
+  col += vec3(0.25, 0.089, 0.038) * coils * (0.42 + 0.58 * rake);
+  vec2 lamp = vec2(abs(p.x) - 0.39, uv.y - (shore - 0.012));
+  float flame = 1.0 - smoothstep(0.35, 1.0, length((lamp - vec2(0.0, 0.012)) * vec2(113.0, 94.0)));
+  float brass = 1.0 - smoothstep(0.67, 1.0, length(lamp * vec2(45.0, 235.0)));
+  float reflection = (1.0 - smoothstep(0.24, 1.0, abs(lamp.x + mirror * waterDepth * 0.035) * 55.0))
+                   * exp(-waterDepth * 37.0) * (0.50 + 0.50 * mirror) * step(0.0, -lamp.y);
+  col += vec3(0.78, 0.34, 0.085) * (flame + 0.42 * reflection) * lampFlicker(step(0.0, p.x))
+       + vec3(0.31, 0.12, 0.031) * brass;
+  return col;
+}
+
+vec3 bhairaviHorizon(vec2 uv, vec2 p) {
+  float ripple = sin(uv.x * 13.0) * 0.026;
+  float courses = masonry(vec2(uv.x * 12.0, uv.y * 16.0 + ripple),
+                          vec2(22.0, 18.0) / uRes, 0.91);
+  vec3 stone = mix(vec3(0.061, 0.021, 0.008), vec3(0.231, 0.086, 0.029), courses)
+             * (0.39 + 0.43 * paperNoise(uv * vec2(66.0, 90.0)));
+  float y = uv.y - 0.46;
+  float recess = length(vec2(p.x / 0.40, y / 0.42)) + max(0.0, y) * 1.04;
+  float opening = 1.0 - smoothstep(0.75, 0.97, recess);
+  float ribbed = (0.5 + 0.5 * cos(recess * 120.0)) * smoothstep(0.70, 0.90, recess)
+               * (1.0 - smoothstep(0.96, 1.10, recess));
+  vec3 col = mix(stone + deepamRows(uv, true) * 0.51, vec3(0.017, 0.005, 0.003), opening * 0.96);
+  float face = length(vec2(p.x / 0.188, y / 0.29)) + max(0.0, y) * 1.75;
+  float obsidian = 1.0 - smoothstep(0.88, 1.0, face);
+  col = mix(col, vec3(0.0036, 0.0021, 0.0017) + vec3(0.058, 0.025, 0.010) * face * face, obsidian);
+  col += vec3(0.20, 0.073, 0.023) * ribbed * 0.42;
+  if (opening > 0.2) {
+    vec2 eye = vec2(abs(p.x) - 0.079, y - 0.064);
+    eye.y -= eye.x * 0.23;
+    float lid = abs(eye.x) / 0.048;
+    float lidCurve = sqrt(max(1.0 - lid * lid, 0.0)) * (1.0 - 0.58 * min(lid, 1.0));
+    float almond = (1.0 - smoothstep(-0.19, 0.12, abs(eye.y) / 0.015 - lidCurve))
+                 * (1.0 - smoothstep(0.82, 1.0, lid));
+    float pupil = 1.0 - smoothstep(0.18, 0.56, length(eye * vec2(113.0, 84.0)));
+    float third = length(vec2(p.x / (0.019 - 0.007 * smoothstep(0.142, 0.173, y)), (y - 0.138) / 0.036));
+    float bindu = 1.0 - smoothstep(0.012, 0.022, length(vec2(p.x, (y - 0.084) * 1.7)));
+    float nath = 1.0 - smoothstep(0.002, 0.007, abs(length(vec2(p.x + 0.039, (y - 0.007) * 1.62)) - 0.033));
+    col += vec3(0.66, 0.30, 0.085) * (almond * (1.0 - 0.87 * pupil) + nath * 0.80) * 0.58
+        + vec3(0.80, 0.37, 0.047) * exp(-third * third * 2.8) * lampFlicker(0.8)
+        + vec3(0.61, 0.009, 0.040) * bindu;
+  }
+  return col + zariSilk(uv) * 0.62;
+}
+
+vec3 dhyanaAtmosphere(vec2 uv, vec2 p) {
+  float ellipse = length(vec2(p.x * 0.53, (uv.y - 0.42) * 1.85));
+  float dome = smoothstep(0.40, 0.92, ellipse) * smoothstep(0.42, 0.86, uv.y);
+  float pool = 1.0 - smoothstep(0.035, 0.26, uv.y);
+  vec2 inlay = chakraBands((uv.y - 0.11) / 0.78, 0.14);
+  float lap = 0.50 + 0.50 * cos(uv.y * 154.0 + p.x * p.x * 1.9 - uTime * 0.49);
+  vec3 granite = krishnaShila(gl_FragCoord.xy * 0.74, 0.38 * (1.0 - smoothstep(0.19, 1.34, ellipse)));
+  return granite + vec3(0.21, 0.049, 0.019) * dome
+       + vec3(0.26, 0.105, 0.033) * inlay.y * (0.34 + 0.66 * (1.0 - smoothstep(0.28, 1.52, abs(p.x))))
+       + mix(vec3(0.024, 0.036, 0.046), vec3(0.088, 0.052, 0.029), lap) * pool;
+}
+
+vec3 bhairaviAtmosphere(vec2 uv, vec2 p, float energy) {
+  float periphery = smoothstep(0.56, 1.05, length(vec2(uv.x - 0.5, uv.y - 0.5) * 2.0));
+  float silk = smoothstep(0.51, 0.88, abs(uv.x * 2.0 - 1.0)) * smoothstep(0.63, 0.99, uv.y);
+  float fold = 0.61 + 0.39 * cos(uv.x * 131.0 + uv.y * 14.0);
+  float ember = exp(-dot(p, p) * 2.8) * (0.30 + 0.70 * smoothstep(0.005, 0.23, energy));
+  return vec3(0.008, 0.003, 0.002) + vec3(0.078, 0.028, 0.011) * periphery
+       + deepamRows(uv, false) * periphery * 0.45
+       + (vec3(0.27, 0.014, 0.053) * fold + vec3(0.15, 0.067, 0.012) * smoothstep(0.87, 0.99, fold)) * silk
+       + vec3(0.091, 0.019, 0.0038) * ember * lampFlicker(0.57);
+}
+
 vec3 hexapoolWake(vec2 p, vec4 dye) {
   float density = dye.a;
   float boundary = hexBoundary(p);
@@ -1562,6 +1822,29 @@ vec3 chromaWake(vec2 uv, vec2 p, vec4 dye) {
              detail) * occupied;
 }
 
+vec3 sanctumWake(vec2 p, vec4 dye) {
+  float density = clamp(dye.a, 0.0, 4.0);
+  if (uFluidMode == 5) {
+    float phase = length(p) * 106.0 - uTime * 0.65 + density * 3.2;
+    float span = fwidth(phase);
+    float ripple = smoothstep(0.66 - min(span * 0.35, 0.46), 0.93, cos(phase))
+                 * (1.0 - smoothstep(1.0, 2.8, span));
+    float wet = (1.0 - smoothstep(0.26, 0.71, length(p))) * (0.14 + 0.86 * smoothstep(0.005, 0.18, density));
+    float rose = clamp(dye.b * 3.0 - dye.g * 0.68, 0.0, 1.0);
+    return vec3(0.013, 0.024, 0.033) * wet
+         + vec3(0.29, 0.13, 0.042) * ripple * wet
+         + vec3(0.26, 0.104, 0.021) * dye.g + vec3(0.69, 0.009, 0.075) * rose;
+  }
+  float phase = density * 46.0 + 1.1 * sin(p.x * 23.0 + p.y * 16.0 - uTime * 1.3);
+  float span = fwidth(phase);
+  float contour = smoothstep(0.73 - min(span * 0.35, 0.48), 0.98, cos(phase))
+                * (1.0 - smoothstep(0.9, 2.4, span));
+  float haze = smoothstep(0.018, 0.45, density);
+  float heat = clamp(dye.g / max(density, 0.001), 0.0, 1.0);
+  vec3 core = mix(vec3(0.86, 0.11, 0.025), vec3(1.18, 0.56, 0.065), heat);
+  return dye.rgb * vec3(0.45, 0.20, 0.24) + core * haze * (0.15 + 0.60 * contour);
+}
+
 void main() {
   vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
   vec2 p = (vUv - 0.5) * aspect * 2.0;
@@ -1588,15 +1871,14 @@ void main() {
     dye = fluidDye(rasterUv);
   }
 
-  // Houd de yantra-geometrie loepzuiver: de vloeistof verrijkt de ruimte, gloed en achtergrond
-  // met slechts een subtiele ademhaling op de kernlijnen zelf.
+  // Fluid refracts the background and gently bends the core strokes in the legacy modes.
   float lensRing = 0.0;
   vec2 geomP = uFluidMode == 1 || uFluidMode == 2 ? mix(p, backgroundP, 0.14) : p;
   vec2 q = warpCoord(geomP, lensRing);
   vec2 sampleUv = (q / (aspect * 2.0)) + 0.5;
   float inBounds = step(0.0, sampleUv.x) * step(sampleUv.x, 1.0) * step(0.0, sampleUv.y) * step(sampleUv.y, 1.0);
 
-  // Optionele spectrale prisma-dispersie (Cauchy radiale R/G/B offset)
+  // Optional prism dispersion with a radial Cauchy offset per color channel.
   vec4 acc;
   vec3 dispBoost = vec3(1.0);
   if (uDispersion > 0.001) {
@@ -1606,7 +1888,7 @@ void main() {
     vec4 accG = texture(uAccum, clamp(sampleUv, 0.001, 0.999));
     vec4 accB = texture(uAccum, clamp(sampleUv - radDir * dOff, 0.001, 0.999));
     acc = (accR + accG + accB) * (1.0 / 3.0) * uInvHdr * uExposure * inBounds;
-    // Bereken spectrale kleursplitsing per kanaal
+    // Separate the spectrum per channel.
     float eR = (accR.r + accR.g + accR.b + accR.a) * uInvHdr * uExposure;
     float eG = (accG.r + accG.g + accG.b + accG.a) * uInvHdr * uExposure;
     float eB = (accB.r + accB.g + accB.b + accB.a) * uInvHdr * uExposure;
@@ -1618,7 +1900,7 @@ void main() {
   float EA = max(acc.r, 0.0);
   float EB = max(acc.g, 0.0);
   float ES = max(acc.b, 0.0);
-  float EP = max(acc.a, 0.0); // 4e onafhankelijke kanaal (Periferie / Secundaire laag!)
+  float EP = max(acc.a, 0.0); // Independent fourth channel for peripheral geometry.
 
   float r = length(q);
   bool neuralActive = uNeuralAmt > 0.002;
@@ -1628,10 +1910,10 @@ void main() {
   // Most of the frame holds no line light at all. There the neural field only matters when the
   // metal plate or the thangka reads it, and every channel colour below is exactly zero.
   bool lit = EA + EB + ES + EP > 0.0;
-  bool fieldActive = neuralActive && (lit || (metalActive && uMetalMode != 6) || thangkaActive);
+  bool fieldActive = neuralActive && (lit || (metalActive && uMetalMode < 6) || thangkaActive);
   float theta = fieldActive || iridescenceActive ? hexAngle(q) : 0.0;
 
-  // Coincidentie-energie tussen hoofdkanalen A en B (plus kruising met Periferie als B leeg is)
+  // Intersection energy between A and B, or between A and the periphery when B is empty.
   float crossE = sqrt(EA * EB) + 0.45 * sqrt(EA * EP);
   float sumE = EA + EB + EP * 0.75;
 
@@ -1645,7 +1927,7 @@ void main() {
     nn = evalSiren(x0, x1);
   }
 
-  // Haarscherpe fwidth-geantialiasde SIREN isolijnen
+  // SIREN contours with derivative-based antialiasing.
   float isoEnergy = 0.0;
   if (neuralActive) {
     float isoField = 8.5 * r + 0.48 * nn.y;
@@ -1656,7 +1938,7 @@ void main() {
     isoEnergy = isoLine * isoMask * 0.92;
   }
 
-  // Cymatische Staande-Golf Resonantie (Chladni knooplijnen: cos(m*pi*x)cos(n*pi*y) - cos(n*pi*x)cos(m*pi*y) = 0)
+  // Cymatic standing-wave resonance (Chladni nodal lines).
   float cymaticEnergy = 0.0;
   if (uCymaticAmt > 0.001) {
     float m = floor(uCymaticMode + 0.5);
@@ -1671,7 +1953,7 @@ void main() {
     cymaticEnergy = nodal * env * uCymaticAmt * 1.25;
   }
 
-  // Nalicht-fysica per kanaal (4 kanalen + kruisvuur + cymatica)
+  // Radiance per channel, including intersections and cymatics.
   float crossFire = 0.0;
   vec3 geomLin = vec3(0.0);
   bool glowing = lit || cymaticEnergy > 0.0;
@@ -1684,12 +1966,12 @@ void main() {
     vec3 cP = 1.0 - exp(-uColP * (EP * (0.85 + 0.35 * modGain)));
     vec3 cX = 1.0 - exp(-uColCross * (crossFire + isoEnergy + cymaticEnergy));
 
-    // Combineer lineaire kanaal-radiantie (rijke verzadigde juweelkleuren + subtiele HDR-overshoot voor bloom)
+    // Combine linear radiance with HDR headroom for bloom.
     vec3 screenMix = 1.0 - (1.0 - cA) * (1.0 - cB) * (1.0 - cS) * (1.0 - cP) * (1.0 - cX);
     float hotCore = max(0.0, (crossFire + ES * 0.50 + EA * 0.14 + EB * 0.14 + cymaticEnergy) - 1.25);
     geomLin = screenMix + uColCross * hotCore * 0.24;
 
-    // Prisma / Dunfilm-iridescentie & spectrale dispersie
+    // Thin-film iridescence and prism dispersion.
     if (uDispersion > 0.001) {
       geomLin *= mix(vec3(1.0), dispBoost, clamp(uDispersion * 0.85, 0.0, 0.95));
     }
@@ -1700,13 +1982,13 @@ void main() {
     }
   }
 
-  // Einstein-ring accretiegloed bij zwaartekrachtlens
+  // Accretion glow around the Einstein ring.
   if (lensRing > 0.001) {
     float ringEnergy = 0.28 + 0.85 * clamp(sumE + ES, 0.0, 1.5);
     geomLin += mix(uColCross, vec3(0.68, 0.86, 1.0), 0.32) * lensRing * ringEnergy * 1.35;
   }
 
-  // Vloeibaar Goud Caustics
+  // Liquid-gold caustics.
   if (uCausticsAmt > 0.001) {
     float cMask = (1.0 - smoothstep(0.15, 1.6, r)) * (0.24 + 0.76 * clamp(sumE + ES + 0.15, 0.0, 1.2));
     if (cMask > 0.0) {
@@ -1715,7 +1997,7 @@ void main() {
     }
   }
 
-  // Subtiele Bindu-kern lichtpuls
+  // Soft pulse at the bindu.
   float bindu = exp(-rOrig * rOrig * 180.0) * uBinduGlow * 1.15 + exp(-rOrig * rOrig * 24.0) * uBinduGlow * 0.22;
   float strokeEnergy = sumE + ES;
   float metalAmt = 0.0;
@@ -1723,7 +2005,7 @@ void main() {
   bool horizonActive = uHorizonGain > 0.001 && uHorizonMode > 0.5;
   bool gardenHorizon = horizonActive && uHorizonMode >= 4.5 && uHorizonMode < 5.5;
   bool nativeRain = gardenHorizon || uLineStyle == 7;
-  float backgroundTheta = metalActive || (horizonActive && uHorizonMode < 2.5)
+  float backgroundTheta = (metalActive && uMetalMode < 7) || (horizonActive && uHorizonMode < 2.5)
     ? hexAngle(backgroundP) : 0.0;
   if (metalActive) {
     metalAmt = uMetalAmt;
@@ -1737,7 +2019,7 @@ void main() {
   if (uMetalMode == 6 && metalActive) {
     baseBg = metalLin * metalAmt;
     metalDelta = baseBg;
-  } else if (uFluidMode >= 3 && !metalActive) {
+  } else if ((uFluidMode == 3 || uFluidMode == 4) && !metalActive) {
     baseBg = vec3(0.0);
   }
   vec3 lin = baseBg + (1.0 - baseBg) * geomLin + uColCross * bindu;
@@ -1765,20 +2047,39 @@ void main() {
   float fluidMask = mix(1.0, 0.03, smoothstep(0.015, 0.28, maskEnergy));
   if (uLineStyle != 0) {
     vec2 materialPx = backgroundUv * uRes / uPixelRatio;
-    vec3 inkOpticalDepth = min(
+    vec3 inkOpticalDepth = uFluidMode >= 5 ? vec3(0.0) : min(
       vec3(1.24, 1.15, 1.05) * (dye.a * 0.48 + luma(dye.rgb) * 0.34 + fluidFiligree * 0.72) * uFluidStrength * fluidMask,
       vec3(0.92)
     );
-    // Op washi laten goudreflecties plaatselijk meer papierkleur door.
+    // Gold reflections let more washi show through.
     inkOpticalDepth *= 1.0 - clamp(metal * 0.52, 0.0, 0.65);
     lin = drawMaterial(materialPx, sampleUv, backgroundR, acc, raster, inBounds, strokeEnergy, crossE,
                        bindu, geomLin, inkOpticalDepth, metalLin, metalAmt, metalDelta);
   }
 
+  // Uniform branches skip the sanctuary shading in worlds that leave these controls off.
+  if (uDhyanaAmt > 0.001 || uBhairaviAmt > 0.001) {
+    float dhyana = uDhyanaAmt > 0.001 ? uDhyanaAmt : 0.0;
+    float bhairavi = uBhairaviAmt > 0.001 ? uBhairaviAmt : 0.0;
+    dhyana *= 0.32 + 0.68 * dhyana;
+    bhairavi *= 0.32 + 0.68 * bhairavi;
+    vec3 atmosphere = vec3(0.0);
+    if (dhyana > 0.0) atmosphere += dhyanaAtmosphere(backgroundUv, backgroundP) * dhyana;
+    if (bhairavi > 0.0) atmosphere += bhairaviAtmosphere(backgroundUv, backgroundP, strokeEnergy) * bhairavi;
+    if (uLineStyle == 1) {
+      lin *= exp(-clamp(luma(atmosphere), 0.0, 0.33) * vec3(0.47, 0.87, 1.09) * fluidMask);
+    } else {
+      float weight = 1.0 - (1.0 - dhyana) * (1.0 - bhairavi);
+      float transmission = 1.0 - 0.64 * weight * fluidMask;
+      lin = lin * transmission + atmosphere * fluidMask * (weight / (dhyana + bhairavi));
+      bareGain *= transmission;
+    }
+  }
+
   vec2 screenPx = gl_FragCoord.xy / uPixelRatio;
   vec3 rain = nativeRain ? starlightRain(screenPx, uTime) : vec3(0.0);
   vec3 garden = vec3(0.0);
-  // Laag 3 · Procedurele horizons
+  // Procedural horizons.
   if (horizonActive) {
     bool paper = uLineStyle == 1;
     vec3 horizon;
@@ -1802,8 +2103,14 @@ void main() {
               + vec3(0.80, 0.58, 0.29) * dewPoints(screenPx, 10.1, 0.86, uTime) * 0.38;
       if (paper) horizon = luma(horizon) * vec3(0.47, 0.69, 0.92);
       horizon *= uHorizonGain * mix(0.32, 1.0, fluidMask);
-    } else {
+    } else if (uHorizonMode < 6.5) {
       horizon = evalHexapoolHorizon() * uHorizonGain * fluidMask;
+    } else {
+      vec2 horizonUv = mix(vUv, backgroundUv, 0.24);
+      vec2 horizonP = mix(p, backgroundP, 0.24);
+      horizon = uHorizonMode < 7.5 ? dhyanalingaHorizon(horizonUv, horizonP) : bhairaviHorizon(horizonUv, horizonP);
+      horizon *= min(uHorizonGain, 1.25) * fluidMask;
+      if (paper) horizon = min(luma(horizon), 0.32) * vec3(0.53, 0.81, 1.08);
     }
     if (uHorizonMode < 2.5) horizon *= uHorizonGain * (paper ? 0.45 : 1.0);
     if (paper) {
@@ -1831,15 +2138,23 @@ void main() {
     // Subtle luminous edge kiss where fluid wakes deflect along geometry contours.
     float kiss = smoothstep(0.03, 0.38, dye.a + fluidFiligree * 0.25) * smoothstep(0.05, 0.55, strokeEnergy) * uFluidStrength;
     lin += geomLin * kiss * 0.16;
-  } else if (uLineStyle != 1 && uFluidMode >= 3) {
+  } else if (uLineStyle != 1 && (uFluidMode == 3 || uFluidMode == 4)) {
     float shortEdge = min(uRes.x, uRes.y);
     vec2 fluidP = (rasterUv - 0.5) * uRes / shortEdge;
     vec3 wake = uFluidMode == 3 ? hexapoolWake(fluidP, dye) : chromaWake(vUv, fluidP, dye);
     float strength = clamp(uFluidStrength * 1.35, 0.0, 1.20);
     lin += wake * strength * fluidMask;
+  } else if (uFluidMode >= 5) {
+    vec2 fluidP = (backgroundUv - 0.5) * uRes / min(uRes.x, uRes.y);
+    vec3 wake = sanctumWake(fluidP, dye) * min(uFluidStrength, 1.25) * fluidMask;
+    if (uLineStyle == 1) {
+      lin *= exp(-min(luma(wake), 0.32) * vec3(0.57, 0.91, 1.13));
+    } else {
+      lin += wake;
+    }
   }
 
-  // Laag 3 · Licht-wordt-Verf (Piet's schilderij + 16-bit groeikaart)
+  // Piet's painting and its 16-bit growth map.
   if (uPaintReveal > 0.001 && uPaintStrength > 0.001) {
     vec2 pq = (vec2(backgroundUv.x, 1.0 - backgroundUv.y) - 0.5 + uParallax * vec2(1.0, -1.0)) * uPaintCover + 0.5;
     pq = clamp(pq, vec2(0.001), vec2(0.999));
@@ -1859,7 +2174,7 @@ void main() {
     bareGain *= 1.0 - 0.58 * pMix;
   }
 
-  // Laag 3 · Levende Thangka, met stabiele Sobel-contouren
+  // Animated thangka with stable Sobel contours.
   if (thangkaActive) {
     vec2 texPx = 1.0 / max(vec2(textureSize(uThangka, 0)), vec2(1.0));
     vec2 pad = min(2.0 * texPx, vec2(0.24));
@@ -1934,14 +2249,14 @@ void main() {
     }
   }
 
-  // Zacht radiaal museumvignet
+  // Soft radial vignette.
   if (uLineStyle != 1) {
     float vig = 1.0 - smoothstep(0.74, 1.66, backgroundR) * 0.40;
     lin *= vig;
     bareGain *= vig;
   }
 
-  // Fluwelen rustzone achter het logo
+  // Quiet area behind the logo.
   if (uRestDisk > 0.001) {
     vec2 dp = (vUv - vec2(0.5, 0.48)) * uRes;
     float rx = uRestRadius * 1.15;
@@ -1983,7 +2298,7 @@ void main() {
 }`;
 
 // =========================================================================
-// 3. P7 FOSFOR-NALICHT PING-PONG SHADER (Temporeel lichtspoor)
+// 3. P7 phosphor ping-pong shader for temporal light trails.
 // =========================================================================
 const HIST_FS = `#version 300 es
 precision highp float;
@@ -2005,20 +2320,20 @@ void main() {
     histUv = clamp(vUv - vel * uFluidAdvect * (min(size.x, size.y) / size), 0.001, 0.999);
   }
   vec3 prev = texture(uPrevHist, histUv).rgb * uDecay;
-  // P7 dual-decay fosfor: koel-blauw verdwijnt sneller dan warm geelgroen nalicht
+  // P7 phosphor decays faster in cool blue than in warm yellow-green.
   if (uPhosphorP7 > 0.5) {
     prev *= vec3(0.985, 1.0, 0.84);
     float lum = dot(prev, vec3(0.2126, 0.7152, 0.0722));
     prev = mix(prev, vec3(0.62, 0.96, 0.24) * lum, 0.06);
   }
   vec3 cur = texture(uScene, vUv).rgb;
-  // max() zorgt ervoor dat stilstaande lijnen niet opstapelen, terwijl draaiende lijnen zijdezachte sporen tekenen!
+  // Use max() to preserve moving trails without building up static strokes.
   vec3 nextH = min(max(prev, cur), vec3(4.0));
   fragColor = vec4(nextH, 1.0);
 }`;
 
 // =========================================================================
-// 4. MULTI-PASS HDR BLOOM SHADERS (Bright-pass + Separabele 9-tap Gauss)
+// 4. Multi-pass HDR bloom with bright extraction and a separable nine-tap Gaussian.
 // =========================================================================
 const BRIGHT_FS = `#version 300 es
 precision highp float;
@@ -2052,7 +2367,7 @@ void main() {
 }`;
 
 // =========================================================================
-// 5. FINALE COMPOSITOR (Scène + Fosforspoor + Dual-Scale Bloom + AgX + sRGB + IGN Dither)
+// 5. Final scene, phosphor, bloom, tone mapping, and dithering.
 // =========================================================================
 const FINAL_FS = `#version 300 es
 precision highp float;
@@ -2068,9 +2383,9 @@ uniform float uMasterFade;
 uniform int uDisplayMode;
 out vec4 fragColor;
 
-// AgX-geïnspireerde filmische tonemapper: behoudt rijke juweelkleuren en rolt felle kernen vloeiend naar witgoud
+// AgX-inspired tone mapping preserves saturated hues and rolls bright cores towards white gold.
 vec3 agxTonemap(vec3 col) {
-  // Inset-matrix (verzacht primaire tintverschuiving in hoge luminantie)
+  // The inset matrix limits primary hue shifts at high luminance.
   const mat3 agxIn = mat3(
     0.84247906, 0.04232824, 0.04237565,
     0.07843360, 0.87846864, 0.07843360,
@@ -2082,10 +2397,10 @@ vec3 agxTonemap(vec3 col) {
     -0.09902975, -0.09896118,  1.15107367
   );
   vec3 x = max(agxIn * col, vec3(0.0));
-  // Vloeiende filmische S-curve zonder harde clip
+  // Smooth filmic curve with soft clipping.
   vec3 mapped = x / (1.0 + x * 0.34);
   vec3 outC = max(agxOut * mapped, vec3(0.0));
-  // Subtiele lichte desaturatie bij extreme HDR-pieken voor gloeiend witgoud
+  // Extreme highlights desaturate towards white gold.
   float peak = max(outC.r, max(outC.g, outC.b));
   float roll = smoothstep(1.15, 2.4, peak);
   return mix(outC, vec3(dot(outC, vec3(0.28, 0.56, 0.16))), roll * 0.16);
@@ -2095,7 +2410,7 @@ void main() {
   vec3 scene = texture(uScene, vUv).rgb;
   vec3 lin = scene;
 
-  // Fosfor-nalicht spoor (alleen de nagloeiende staart bovenop het directe beeld)
+  // Add only the afterglow tail to the current frame.
   if (uPhosphorAmt > 0.001) {
     vec3 hist = texture(uHist, vUv).rgb;
     vec3 trail = max(hist - scene, vec3(0.0));
@@ -2106,7 +2421,7 @@ void main() {
     lin += trail * uPhosphorAmt * 1.12;
   }
 
-  // Optische multi-scale HDR Bloom (half + kwart resolutie)
+  // HDR bloom at half and quarter resolution.
   if (uBloomAmt > 0.001) {
     vec3 bH = texture(uBloomHalf, vUv).rgb;
     vec3 bQ = texture(uBloomQuarter, vUv).rgb;
@@ -2125,7 +2440,7 @@ void main() {
   }
   lin *= uMasterFade;
 
-  // Exacte sRGB transfer + Interleaved Gradient Noise dithering tegen 8-bit kleurbanding
+  // sRGB conversion and interleaved gradient noise to reduce 8-bit banding.
   vec3 srgb = mix(12.92 * lin, 1.055 * pow(max(lin, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
   float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   srgb += (ign - 0.5) / 255.0;
@@ -2162,7 +2477,7 @@ export function maakNeuralRenderer(canvas) {
   const blurProg = makeProg(gl, FULL_VS, BLUR_FS);
   const finalProg = makeProg(gl, FULL_VS, FINAL_FS);
 
-  // Quad & Instance buffers (inclusief optionele 3D-diepte VBO's!)
+  // Quad and instance buffers with optional 3D depth.
   const segQuadVBO = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, segQuadVBO);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -2224,7 +2539,7 @@ export function maakNeuralRenderer(canvas) {
 
   const emptyVAO = gl.createVertexArray();
 
-  // Standaard 1x1 dummy textures
+  // Default 1x1 placeholder textures.
   function makeDummyTex(isInt = false) {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -2312,7 +2627,7 @@ export function maakNeuralRenderer(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
-  // FBO-fabriek met strikte cleanup & RGBA8-terugval
+  // Framebuffer allocation with cleanup and an RGBA8 fallback.
   function createTarget(tw, th, linear = true) {
     const tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
@@ -2473,6 +2788,7 @@ export function maakNeuralRenderer(canvas) {
     'uSymOrder', 'uNeuralAmt', 'uNeuralSeed', 'uPaintReveal', 'uPaintStrength',
     'uThangkaReveal', 'uThangkaStrength', 'uThangkaEdgeFire', 'uThangkaPeriphery',
     'uHorizonMode', 'uHorizonGain', 'uParallax', 'uRestDisk', 'uRestRadius', 'uBinduGlow',
+    'uDhyanaAmt', 'uBhairaviAmt', 'uStutiChakra',
     'uBaseCol', 'uColA', 'uColB', 'uColS', 'uColP', 'uColCross',
     'uMetalMode', 'uMetalTex', 'uMetalAmt', 'uMetalRough', 'uMetalContrast', 'uMetalSpeed',
     'uMetalSpan', 'uMetalGeomLink', 'uMetalScale', 'uMetalPhase',
@@ -2598,7 +2914,7 @@ export function maakNeuralRenderer(canvas) {
     ensureFBOs(w, h);
     if (!fluidUnavailable) {
       try {
-        fluid ??= maakFluidSim(gl, { useFloat });
+        fluid ??= maakFluidSim(gl, { useFloat, maxTextureSize, restoreState: false });
         fluid?.resize(w, h);
       } catch (error) {
         disableFluid(error);
@@ -2639,7 +2955,7 @@ export function maakNeuralRenderer(canvas) {
     } = opts;
     const lines = layerLines;
     lineSettings(opts, frameLines, lines);
-    // Het eerste expliciete laagkarakter kan het materiaal voor het frame kiezen.
+    // The first explicit layer style can select the material for the frame.
     if (layerSetsFrameStyle && opts.lineStyle != null) {
       frameLines.style = lines.style;
       layerSetsFrameStyle = false;
@@ -2727,18 +3043,21 @@ export function maakNeuralRenderer(canvas) {
     const fluidPreset = Object.hasOwn(FLUID_PRESETS, fluidMode) ? FLUID_PRESETS[fluidMode] : FLUID_PRESETS.uit;
     const requestedFluidPass = FLUID_SCENE_MODES[fluidPreset.dyeMode] ?? 0;
     const opticalFluid = requestedFluidPass >= 3;
-    const hexapool = requestedFluidPass === 3 || lines.style === 8 || opts.horizonMode === 6;
+    const horizonMode = HORIZON_ID.get(opts.horizonMode) ?? bounded(opts.horizonMode, 0, 0, 8);
+    const hexapool = requestedFluidPass === 3 || lines.style === 8 || horizonMode === 6;
+    const dhyanaAmt = bounded(opts.dhyanaAmt, 0, 0, 1);
+    const bhairaviAmt = bounded(opts.bhairaviAmt, 0, 0, 1);
     const symOrder = bounded(opts.symOrder, hexapool ? 6 : 7, 2, 32);
     const floraAmt = bounded(opts.floraAmt, 0, 0, 1);
-    const fluidStrength = bounded(opts.fluidStrength, 0.78, 0, 4);
+    const fluidStrength = bounded(opts.fluidStrength, requestedFluidPass >= 5 ? fluidPreset.strength : 0.78, 0, 4);
     const dt = bounded(opts.dt, 0.016, 0, 0.25);
-    const metalMode = METAL_MODES.get(opts.metalMode) ?? 0;
+    const metalMode = METAL_MODE_ID.get(opts.metalMode) ?? 0;
     const metalTex = METAL_TEXTURES.get(opts.metalTexture) ?? 0;
     const metalAmt = bounded(opts.metalAmt, metalMode === 0 ? 0 : 0.78, 0, 1);
     const phosphorAmt = useFloat && lines.style !== 1 ? (opts.phosphorAmt ?? 0) : 0;
     const phosphorActive = phosphorAmt > 0.001;
     const phosphorP7 = opts.phosphorP7 ? 1.0 : 0.0;
-    // Leg het lichtspoor vast zonder metaalplaat, zodat die ook na uitschakelen uit het beeld verdwijnt.
+    // Record the light trail without the metal plate so the plate leaves no afterimage.
     // The scene shader writes that metal-free copy to a second attachment in the same pass; only
     // when the driver refuses it do we fall back to shading the scene twice.
     const metalOn = metalMode !== 0 && metalAmt > 0.002;
@@ -2796,7 +3115,7 @@ export function maakNeuralRenderer(canvas) {
     if (thangkaEdgeDirty) bakeThangkaEdges();
 
     // -----------------------------------------------------------------
-    // PASS 1: HDR Scène-samenstelling (SIREN + 4 kanalen + Lichtsmidse + Horizon) -> sceneTgt
+    // Pass 1. Render the HDR scene to sceneTgt.
     // -----------------------------------------------------------------
     gl.bindFramebuffer(gl.FRAMEBUFFER, mrtFbo || sceneTgt.fbo);
     gl.viewport(0, 0, w, h);
@@ -2856,8 +3175,11 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uScene.uThangkaStrength, activeThangka ? (opts.thangkaStrength ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaEdgeFire, activeThangka ? (opts.thangkaEdgeFire ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaPeriphery, opts.thangkaPeriphery ?? 0);
-    gl.uniform1f(uScene.uHorizonMode, opts.horizonMode ?? 0);
-    gl.uniform1f(uScene.uHorizonGain, opts.horizonGain ?? 0);
+    gl.uniform1f(uScene.uHorizonMode, horizonMode);
+    gl.uniform1f(uScene.uHorizonGain, Number.isFinite(opts.horizonGain) ? opts.horizonGain : horizonMode >= 7 ? 1 : 0);
+    gl.uniform1f(uScene.uDhyanaAmt, dhyanaAmt);
+    gl.uniform1f(uScene.uBhairaviAmt, bhairaviAmt);
+    gl.uniform1f(uScene.uStutiChakra, Math.round(bounded(opts.stutiChakra, 1, 1, 7)));
     const plx = opts.parallax || ZERO_PARALLAX;
     gl.uniform2f(uScene.uParallax, plx[0], plx[1]);
     gl.uniform1f(uScene.uRestDisk, opts.restDisk ?? 0);
@@ -2896,7 +3218,7 @@ export function maakNeuralRenderer(canvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // -----------------------------------------------------------------
-    // PASS 2: P7 Fosfor-Nalicht Historie (ping-pong op ½ resolutie, alleen als actief)
+    // Pass 2. Update phosphor history at half resolution when enabled.
     // -----------------------------------------------------------------
     if (historyLineStyle !== lines.style) {
       historyLineStyle = lines.style;
@@ -2947,7 +3269,7 @@ export function maakNeuralRenderer(canvas) {
     }
 
     // -----------------------------------------------------------------
-    // PASS 3: Multi-Scale HDR Bloom (Half + Quarter Separabele Gauss)
+    // Pass 3. Apply separable HDR bloom at half and quarter resolution.
     // -----------------------------------------------------------------
     const requestedBloom = opts.bloomAmt ?? 0.52;
     const bloomAmt = useFloat && qualityTier !== 'zuinig' && requestedBloom > 0.001
@@ -2995,7 +3317,7 @@ export function maakNeuralRenderer(canvas) {
     }
 
     // -----------------------------------------------------------------
-    // PASS 4: Finale Compositor -> Scherm (AgX + sRGB + IGN Dither)
+    // Pass 4. Apply tone mapping, sRGB conversion, and dithering for display.
     // -----------------------------------------------------------------
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
@@ -3025,12 +3347,13 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uFinal.uPhosphorP7, phosphorP7);
     gl.uniform1f(uFinal.uBloomAmt, bloomActive ? bloomAmt : 0);
     gl.uniform1f(uFinal.uMasterFade, opts.masterFade ?? 1.0);
-    const opticalDisplay = lines.style >= 8 || fluidPass >= 3 || (metalOn && metalMode === 6);
+    const opticalDisplay = lines.style === 8 || lines.style === 9 || fluidPass === 3 || fluidPass === 4
+      || (metalOn && metalMode === 6);
     gl.uniform1i(uFinal.uDisplayMode, lines.style === 1 ? 1 : opticalDisplay ? 2 : 0);
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    // Ontbind na finale pas
+    // Unbind textures after the final pass.
     for (let i = 0; i < COMPOSITE_TEXTURE_UNITS.length; i++) {
       gl.activeTexture(gl.TEXTURE0 + COMPOSITE_TEXTURE_UNITS[i]);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -3039,7 +3362,8 @@ export function maakNeuralRenderer(canvas) {
     // The thangka fades in and out by itself, so it is left out of the set of user-chosen effects.
     governorTick((fluidPass ? 1 : 0) | (metalOn ? 2 : 0) | (phosphorActive ? 4 : 0) | (bloomActive ? 8 : 0)
       | ((opts.causticsAmt ?? 0) > 0.001 ? 16 : 0) | ((opts.neuralAmt ?? 0.85) > 0.002 ? 32 : 0)
-      | (floraAmt > 0.001 ? 64 : 0));
+      | (floraAmt > 0.001 ? 64 : 0)
+      | (dhyanaAmt > 0.001 || bhairaviAmt > 0.001 || horizonMode >= 7 || lines.style >= 10 ? 128 : 0));
   }
 
   function destroy() {
@@ -3092,6 +3416,7 @@ export function maakNeuralRenderer(canvas) {
     beginAccum,
     drawLayer,
     composite,
+    render: composite,
     uploadPainting,
     uploadThangka,
     destroy,

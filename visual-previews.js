@@ -49,6 +49,8 @@ export const LINE_STYLE_META = [
   { id: 'sterrentuin',  label: 'Starlight Flora',  sub: 'Golden starlight rain over glowing blossoms' },
   { id: 'hexapool',     label: 'Hexapole Matrix',  sub: 'Pixel streamlines between six poles' },
   { id: 'chroma-sfeer', label: 'Chromatic Op-Orb', sub: 'Op-art contours with RGB edge fringes' },
+  { id: 'dhyanalinga',    label: 'Obsidian & Copper', sub: 'Granite and 7 copper rings' },
+  { id: 'linga-bhairavi', label: 'Kumkum Fire',       sub: 'Vermilion and lamp gold' },
 ];
 
 export const FLUID_MODE_META = [
@@ -60,6 +62,8 @@ export const FLUID_MODE_META = [
   { id: 'vloeibaar-goud', label: 'Liquid Metal',     sub: 'Molten gold filigree flowing around' },
   { id: 'hexapool',       label: 'Hexapole Field',   sub: 'Pixel field arcs between six dark poles' },
   { id: 'chroma-sfeer',   label: 'Chromatic Moire',  sub: 'Swirling zebra bands with RGB fringes' },
+  { id: 'dhyanalinga',    label: 'Jalaseema Mirror', sub: 'Obsidian water ripples' },
+  { id: 'linga-bhairavi', label: 'Kumkum Ember',     sub: 'Rising vermilion flames' },
 ];
 
 export const METAL_MODE_META = [
@@ -70,6 +74,8 @@ export const METAL_MODE_META = [
   { id: 'damast',       label: 'Damascus Bronze',  sub: 'Folded steel bands in copper and bronze' },
   { id: 'titanium',     label: 'Anodic Titanium',  sub: 'Cobalt, royal purple and anodized gold' },
   { id: 'chroma-sfeer', label: 'Chromatic Op-Orb', sub: 'A 3D op-art globe with RGB fringes' },
+  { id: 'dhyanalinga',    label: 'Oiled Granite',  sub: 'Black stone and copper' },
+  { id: 'linga-bhairavi', label: 'Sanctum Brass',  sub: 'Hammered brass, kumkum' },
 ];
 
 export const METAL_TEX_META = [
@@ -92,6 +98,8 @@ export const HORIZON_META = [
   { id: 'himalaya',      label: 'Himalaya',            sub: 'Snow ridges under lungta prayer flags' },
   { id: 'sterrentuin',   label: 'Starlight Garden',    sub: 'Falling starlight over night flowers' },
   { id: 'hexapool',      label: 'Hexapole Telemetry',  sub: 'Ruler ticks, hex reticle, polar rings' },
+  { id: 'dhyanalinga',   label: 'Brick Dome',          sub: '76-ft dome and water' },
+  { id: 'linga-bhairavi', label: 'Sanctum Lamps',      sub: 'Wall of brass deepams' },
 ];
 
 export const PERIF_META = [
@@ -105,6 +113,8 @@ export const PERIF_META = [
   { id: 'vastu-ring',   label: 'Vastu 9 x 9',      sub: 'The Vastu Purusha grid as a ring' },
   { id: 'hoysala-ster', label: 'Hoysala Star',     sub: 'A stellate 16-point temple star' },
   { id: 'angkor-ring',  label: 'Angkor Wat',       sub: 'Moat, galleries and five towers' },
+  { id: 'avudaiyar',       label: '7-Coiled Avudaiyar', sub: 'Seven kundalini rings' },
+  { id: 'bhairavi-yantra', label: 'Bhairavi Yantra',    sub: 'Devi trikona and lotus' },
 ];
 
 export const CAM_META = [
@@ -123,6 +133,8 @@ export const SOUND_META = [
   { id: 'chimera',      label: 'Chimera',           sub: 'A glowing harmonic Lissajous orbit' },
   { id: 'full-nada',    label: 'Yantra Sitar',      sub: 'Sitar, pungi, bass drone and pad' },
   { id: 'mic',          label: 'Mic Cymatics',      sub: 'Your voice becomes a Chladni mandala' },
+  { id: 'dhyanalinga',    label: 'Dhyanalinga',     sub: 'Seven-chakra stillness' },
+  { id: 'bhairavi-stuti', label: 'Bhairavi Stuti',  sub: '33 names, fire and bells' },
 ];
 
 export const FX_RECIPE_META = [
@@ -137,6 +149,8 @@ export const FX_RECIPE_META = [
   { id: 'hexapool',     label: 'Hexapole Matrix',   sub: 'Six-pole complex potential' },
   { id: 'chroma-sfeer', label: 'Chromatic Op-Orb',  sub: 'Op-art orb with RGB fringes' },
   { id: 'flora',        label: 'Sparkling Flowers', sub: 'Night blossoms and star rain over any form' },
+  { id: 'dhyana-presence',   label: 'Dhyanalinga',    sub: 'Granite stillness over any form' },
+  { id: 'bhairavi-presence', label: 'Linga Bhairavi', sub: 'Three-eyed Devi fire over any form' },
 ];
 
 export const PREVIEW_META = {
@@ -182,6 +196,9 @@ const RECIPE_ALIASES = {
   'hexapool-veld': 'hexapool',
   'sterrentuin-hof': 'sterrentuin',
   'chroma-sfeer-oog': 'chroma-sfeer',
+  dhyanalinga: 'dhyana-presence',
+  'linga-bhairavi': 'bhairavi-presence',
+  'dhyana-bhairavi-sangam': 'linga-sangam',
 };
 
 export function getPreviewMeta(group, id) {
@@ -530,6 +547,348 @@ function glowYantra(ctx, cx, cy, r, core = '#fff0c8', glow = 'rgba(245,190,90,0.
   ctx.lineWidth = lw;
   strokeLines(ctx, geo.lines);
   glowDot(ctx, cx, cy, r * 0.22, core, 'rgba(0,0,0,0)');
+  ctx.restore();
+}
+
+// ===========================================================================
+// 3b. CONSECRATED LINGAS (shared silhouettes for Dhyanalinga and Linga Bhairavi)
+// ===========================================================================
+//   Dhyanalinga: a tall black granite (Krishna Shila) ellipsoid banded by seven copper
+//   rings, rising from the seven-coiled copper Avudaiyar serpent.
+//   Linga Bhairavi: a glossy obsidian flame-tip Devi with two golden almond eyes, the
+//   vertical flaming Trinetra, a kumkum bindu, a golden nath and crimson zari silk.
+
+// An upward flame: a pointed tongue with a hot base and a cool, fading tip.
+function flameTongue(ctx, x, y, h, w, hot = 'rgba(255,244,200,0.95)', cool = 'rgba(255,110,40,0)') {
+  const g = ctx.createLinearGradient(x, y, x, y - h);
+  g.addColorStop(0, hot);
+  g.addColorStop(1, cool);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(x, y - h);
+  ctx.bezierCurveTo(x + w * 0.4, y - h * 0.6, x + w * 1.1, y - h * 0.25, x, y);
+  ctx.bezierCurveTo(x - w * 1.1, y - h * 0.25, x - w * 0.4, y - h * 0.6, x, y - h);
+  ctx.fill();
+}
+
+// A brass ghee lamp (deepam): a burnished cup, a warm halo on the wall and a living flame.
+function drawDeepam(ctx, x, y, s, flick = 1) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  glowDot(ctx, x, y - s * 1.2, s * 4.4, `rgba(255,150,50,${0.20 * flick})`, 'rgba(255,120,40,0)');
+  ctx.restore();
+  ctx.save();
+  const g = ctx.createLinearGradient(x - s, 0, x + s, 0);
+  g.addColorStop(0, '#4a2e0c');
+  g.addColorStop(0.42, '#f2c463');
+  g.addColorStop(0.6, '#c8902e');
+  g.addColorStop(1, '#4a2e0c');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(x, y, s, s * 0.46, 0, 0, Math.PI);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,226,150,0.9)';
+  ctx.lineWidth = Math.max(0.2, s * 0.14);
+  ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.stroke();
+  ctx.globalCompositeOperation = 'lighter';
+  flameTongue(ctx, x, y - s * 0.1, s * 1.7 * flick, s * 0.42, 'rgba(255,236,170,0.95)', 'rgba(255,90,30,0)');
+  glowDot(ctx, x, y - s * 0.45, s * 0.42, 'rgba(255,255,240,1)', 'rgba(255,220,150,0)');
+  ctx.restore();
+}
+
+// The seven copper rings of the Dhyanalinga, spaced along its height like the seven chakras.
+function dhyanaRingLevels(cy, ry, n = 7) {
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const t = -0.78 + (k / (n - 1)) * 1.56;
+    out.push({ t, y: cy + t * ry });
+  }
+  return out;
+}
+
+// One burnished copper band as a 3D tube seen slightly from above: front arc only by default.
+function copperBand(ctx, cx, y, w, d, lw, a0 = 0.05, a1 = Math.PI - 0.05, glow = 1) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(70,30,10,0.95)';
+  ctx.lineWidth = lw * 1.55;
+  ctx.beginPath(); ctx.ellipse(cx, y, w, d, 0, a0, a1); ctx.stroke();
+  if (glow > 0) setGlow(ctx, `rgba(255,150,70,${Math.min(1, 0.75 * glow)})`, 3 * glow);
+  const cg = ctx.createLinearGradient(cx - w, 0, cx + w, 0);
+  cg.addColorStop(0, '#5e2a0e');
+  cg.addColorStop(0.28, '#f7bd7e');
+  cg.addColorStop(0.5, '#d88c4a');
+  cg.addColorStop(0.8, '#a85a26');
+  cg.addColorStop(1, '#4a200a');
+  ctx.strokeStyle = cg;
+  ctx.lineWidth = lw;
+  ctx.beginPath(); ctx.ellipse(cx, y, w, d, 0, a0, a1); ctx.stroke();
+  noGlow(ctx);
+  // Specular glint on the front arc only (the back half of a coil has none).
+  const h0 = Math.max(a0, Math.PI * 0.22), h1 = Math.min(a1, Math.PI * 0.6);
+  if (h1 > h0) {
+    ctx.strokeStyle = 'rgba(255,238,206,0.85)';
+    ctx.lineWidth = lw * 0.3;
+    ctx.beginPath(); ctx.ellipse(cx, y - lw * 0.22, w, d, 0, h0, h1); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Black granite ellipsoid with its seven copper rings. opts.body = false draws only the rings.
+function drawDhyanalinga(ctx, cx, cy, rx, ry, opts = {}) {
+  const { alpha = 1, rings = 7, ringGlow = 1, body = true } = opts;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (body) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU);
+    const g = ctx.createRadialGradient(cx - rx * 0.38, cy - ry * 0.5, ry * 0.04, cx, cy, ry * 1.05);
+    g.addColorStop(0, '#55504c');
+    g.addColorStop(0.16, '#1e1b1a');
+    g.addColorStop(0.62, '#0a0908');
+    g.addColorStop(1, '#020202');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    // Warm lamp bounce on the right flank, a cool oiled highlight streak on the left.
+    const rim = ctx.createLinearGradient(cx + rx * 0.2, 0, cx + rx, 0);
+    rim.addColorStop(0, 'rgba(216,140,74,0)');
+    rim.addColorStop(1, 'rgba(216,140,74,0.38)');
+    ctx.fillStyle = rim;
+    ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+    const sx = cx - rx * 0.44;
+    const sp = ctx.createLinearGradient(sx - rx * 0.14, 0, sx + rx * 0.14, 0);
+    sp.addColorStop(0, 'rgba(230,238,250,0)');
+    sp.addColorStop(0.5, 'rgba(230,238,250,0.30)');
+    sp.addColorStop(1, 'rgba(230,238,250,0)');
+    ctx.fillStyle = sp;
+    ctx.fillRect(sx - rx * 0.14, cy - ry * 0.82, rx * 0.28, ry * 1.25);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(183,205,224,0.22)';
+    ctx.lineWidth = Math.max(0.25, rx * 0.03);
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, Math.PI * 0.9, Math.PI * 1.45); ctx.stroke();
+  }
+  if (rings > 0) {
+    const lw = Math.max(0.5, ry * 0.05);
+    for (const { t, y } of dhyanaRingLevels(cy, ry, rings)) {
+      const w = rx * Math.sqrt(1 - t * t) * 1.03;
+      copperBand(ctx, cx, y, w, w * 0.2, lw, 0.05, Math.PI - 0.05, ringGlow);
+    }
+  }
+  ctx.restore();
+}
+
+// The seven-coiled Avudaiyar serpent pedestal. part: 'back', 'front' or 'all'.
+function drawAvudaiyar(ctx, cx, topY, w, h, part = 'all', coils = 7) {
+  const step = h / coils;
+  for (let k = coils - 1; k >= 0; k--) {
+    const y = topY + k * step + step * 0.5;
+    const rx = w * (0.78 + 0.045 * k);
+    const ry = rx * 0.2;
+    const lw = step * 1.05;
+    if (part !== 'front') copperBand(ctx, cx, y, rx, ry, lw, Math.PI, TAU, 0.5);
+    if (part !== 'back') copperBand(ctx, cx, y, rx, ry, lw, 0, Math.PI, 0.6);
+  }
+}
+
+// Avudaiyar, granite body and rings in the right overlap order.
+function drawDhyanalingaShrine(ctx, cx, cy, rx, ry, opts = {}) {
+  const coilW = rx * 1.75, coilH = ry * 0.42;
+  const top = cy + ry * 0.86;
+  drawAvudaiyar(ctx, cx, top, coilW, coilH, 'back');
+  drawDhyanalinga(ctx, cx, cy, rx, ry, { ...opts, rings: 0 });
+  drawAvudaiyar(ctx, cx, top, coilW, coilH, 'front');
+  drawDhyanalinga(ctx, cx, cy, rx, ry, { ...opts, body: false });
+}
+
+// Arching terracotta brick courses of the columnless dome, as a halo above a form.
+function brickDomeHalo(ctx, cx, cy, r0, n, alpha = 1) {
+  const cols = ['#682b18', '#9a4827', '#c46d3d'];
+  ctx.save();
+  ctx.lineCap = 'butt';
+  for (let i = 0; i < n; i++) {
+    const r = r0 + i * 4.2;
+    ctx.strokeStyle = hexA(cols[i % 3], (0.62 - i * 0.035) * alpha);
+    ctx.lineWidth = 3.3;
+    ctx.setLineDash([5.2 - i * 0.12, 0.7]);
+    ctx.lineDashOffset = (i % 2) * 2.6;
+    ctx.beginPath(); ctx.ellipse(cx, cy, r * 1.35, r, 0, Math.PI * 1.04, Math.PI * 1.96); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// A triangular daylight vent of the Dhyanalinga ring wall.
+function ventGlow(ctx, x, baseY, w, h, a = 1) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  glowDot(ctx, x, baseY - h * 0.4, w * 1.8, `rgba(255,214,150,${0.28 * a})`, 'rgba(255,180,100,0)');
+  const g = ctx.createLinearGradient(0, baseY - h, 0, baseY);
+  g.addColorStop(0, `rgba(255,250,232,${0.95 * a})`);
+  g.addColorStop(1, `rgba(255,206,130,${0.8 * a})`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(x, baseY - h); ctx.lineTo(x + w / 2, baseY); ctx.lineTo(x - w / 2, baseY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// The flame-tip outline of the Linga Bhairavi (s is about half its height).
+function bhairaviPath(ctx, cx, cy, s) {
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 1.18 * s);
+  ctx.bezierCurveTo(cx + 0.16 * s, cy - 0.86 * s, cx + 0.68 * s, cy - 0.42 * s, cx + 0.64 * s, cy + 0.2 * s);
+  ctx.bezierCurveTo(cx + 0.62 * s, cy + 0.62 * s, cx + 0.42 * s, cy + 0.92 * s, cx, cy + 0.94 * s);
+  ctx.bezierCurveTo(cx - 0.42 * s, cy + 0.92 * s, cx - 0.62 * s, cy + 0.62 * s, cx - 0.64 * s, cy + 0.2 * s);
+  ctx.bezierCurveTo(cx - 0.68 * s, cy - 0.42 * s, cx - 0.16 * s, cy - 0.86 * s, cx, cy - 1.18 * s);
+  ctx.closePath();
+}
+
+function drawBhairavi(ctx, cx, cy, s, opts = {}) {
+  const { alpha = 1, aura = 1, drape = true, eyeGlow = 1 } = opts;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  // Fire aura: a crimson glow and a crown of flame tongues along the upper outline.
+  if (aura > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    glowDot(ctx, cx, cy - 0.15 * s, 1.7 * s, `rgba(230,38,60,${0.30 * aura})`, 'rgba(0,0,0,0)');
+    const n = 17;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const a = Math.PI * (1.04 + t * 0.92);
+      const px = cx + Math.cos(a) * 0.72 * s, py = cy - 0.02 * s + Math.sin(a) * 1.1 * s;
+      const len = (0.16 + 0.22 * Math.pow(Math.sin(t * Math.PI), 2)) * s * aura;
+      flameTongue(ctx, px, py + 0.12 * s, len, 0.085 * s,
+        i % 2 ? 'rgba(255,184,61,0.85)' : 'rgba(255,90,50,0.85)', 'rgba(230,38,60,0)');
+    }
+    ctx.restore();
+  }
+  // Glossy obsidian body.
+  bhairaviPath(ctx, cx, cy, s);
+  const body = ctx.createRadialGradient(cx - 0.24 * s, cy - 0.52 * s, 0.04 * s, cx, cy, 1.25 * s);
+  body.addColorStop(0, '#5a4644');
+  body.addColorStop(0.2, '#1c1214');
+  body.addColorStop(0.6, '#0a0607');
+  body.addColorStop(1, '#020101');
+  setGlow(ctx, `rgba(230,38,60,${0.85 * Math.min(1, aura + 0.3)})`, 5);
+  ctx.fillStyle = body;
+  ctx.fill();
+  noGlow(ctx);
+  ctx.save();
+  ctx.clip();
+  const sx = cx - 0.36 * s;
+  const sp = ctx.createLinearGradient(sx - 0.1 * s, 0, sx + 0.1 * s, 0);
+  sp.addColorStop(0, 'rgba(255,230,220,0)');
+  sp.addColorStop(0.5, 'rgba(255,230,220,0.22)');
+  sp.addColorStop(1, 'rgba(255,230,220,0)');
+  ctx.fillStyle = sp;
+  ctx.fillRect(sx - 0.1 * s, cy - 0.8 * s, 0.2 * s, 1.0 * s);
+  if (drape) {
+    // Magenta-crimson silk with gold zari, crossed by a jasmine and rose garland.
+    const dy = cy + 0.36 * s;
+    ctx.beginPath();
+    ctx.moveTo(cx - s, dy + 0.12 * s);
+    ctx.quadraticCurveTo(cx, dy - 0.14 * s, cx + s, dy + 0.12 * s);
+    ctx.lineTo(cx + s, cy + s); ctx.lineTo(cx - s, cy + s);
+    ctx.closePath();
+    const silk = ctx.createLinearGradient(0, dy - 0.1 * s, 0, cy + s);
+    silk.addColorStop(0, '#e8306a');
+    silk.addColorStop(0.45, '#c0143e');
+    silk.addColorStop(1, '#5e0618');
+    ctx.fillStyle = silk;
+    ctx.fill();
+    ctx.lineWidth = Math.max(0.2, 0.025 * s);
+    for (let i = -5; i <= 5; i++) {
+      const x = cx + i * 0.14 * s;
+      ctx.strokeStyle = i % 2 ? 'rgba(60,0,12,0.35)' : 'rgba(255,140,170,0.18)';
+      ctx.beginPath(); ctx.moveTo(x, dy); ctx.quadraticCurveTo(x + 0.05 * s, cy + 0.65 * s, x - 0.03 * s, cy + s); ctx.stroke();
+    }
+    const zari = (off, lw) => {
+      ctx.strokeStyle = 'rgba(255,206,110,0.95)';
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(cx - s, dy + 0.12 * s + off);
+      ctx.quadraticCurveTo(cx, dy - 0.14 * s + off, cx + s, dy + 0.12 * s + off);
+      ctx.stroke();
+    };
+    zari(0.02 * s, Math.max(0.3, 0.06 * s));
+    zari(0.12 * s, Math.max(0.2, 0.022 * s));
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
+      const x = mix(cx - 0.7 * s, cx + 0.7 * s, t);
+      const y = (1 - t) * (1 - t) * (dy + 0.06 * s) + 2 * (1 - t) * t * (dy + 0.3 * s) + t * t * (dy + 0.06 * s);
+      ctx.fillStyle = i % 3 === 1 ? '#ff3a4e' : '#fffaf0';
+      ctx.beginPath(); ctx.arc(x, y + 0.08 * s, Math.max(0.35, 0.038 * s), 0, TAU); ctx.fill();
+    }
+  }
+  ctx.restore();
+  // Two wide golden-rimmed almond eyes, slightly lifted at the outer corners.
+  const ey = cy - 0.1 * s, ew = 0.2 * s, eh = 0.085 * s;
+  for (const side of [-1, 1]) {
+    const x = cx + side * 0.26 * s;
+    const ox = x + side * ew, oy = ey - eh * 0.6;
+    const ix = x - side * ew, iy = ey + eh * 0.2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(ix, iy);
+    ctx.quadraticCurveTo(x, ey - eh * 2.2, ox, oy);
+    ctx.quadraticCurveTo(x, ey + eh * 1.7, ix, iy);
+    ctx.closePath();
+    setGlow(ctx, `rgba(255,200,90,${0.9 * eyeGlow})`, 4 * eyeGlow);
+    ctx.fillStyle = '#fff3dc';
+    ctx.fill();
+    noGlow(ctx);
+    ctx.clip();
+    ctx.fillStyle = '#160807';
+    ctx.beginPath(); ctx.arc(x - side * 0.015 * s, ey - eh * 0.15, eh * 0.95, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,236,190,0.95)';
+    ctx.beginPath(); ctx.arc(x - side * 0.015 * s - eh * 0.3, ey - eh * 0.45, eh * 0.26, 0, TAU); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = '#ffcf6a';
+    ctx.lineWidth = Math.max(0.25, 0.03 * s);
+    ctx.beginPath();
+    ctx.moveTo(ix, iy);
+    ctx.quadraticCurveTo(x, ey - eh * 2.2, ox, oy);
+    ctx.quadraticCurveTo(x, ey + eh * 1.7, ix, iy);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Trinetra: the vertical flaming third eye, with the kumkum bindu below it.
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const ty = cy - 0.43 * s, th = 0.13 * s, tw = 0.05 * s;
+  flameTongue(ctx, cx, ty - th * 0.6, th * 1.3, tw * 1.2, 'rgba(255,184,61,0.9)', 'rgba(230,38,60,0)');
+  setGlow(ctx, `rgba(255,200,90,${eyeGlow})`, 5 * eyeGlow);
+  const tg = ctx.createLinearGradient(0, ty - th, 0, ty + th);
+  tg.addColorStop(0, '#fff0c8');
+  tg.addColorStop(0.5, '#ffb83d');
+  tg.addColorStop(1, '#e6263c');
+  ctx.fillStyle = tg;
+  ctx.beginPath();
+  ctx.moveTo(cx, ty - th);
+  ctx.quadraticCurveTo(cx + tw * 2, ty, cx, ty + th);
+  ctx.quadraticCurveTo(cx - tw * 2, ty, cx, ty - th);
+  ctx.fill();
+  noGlow(ctx);
+  ctx.restore();
+  ctx.save();
+  glowDot(ctx, cx, cy - 0.24 * s, 0.1 * s, 'rgba(255,80,80,0.8)', 'rgba(230,38,60,0)');
+  ctx.fillStyle = '#e6263c';
+  ctx.beginPath(); ctx.arc(cx, cy - 0.24 * s, Math.max(0.45, 0.042 * s), 0, TAU); ctx.fill();
+  // Golden nath: a single circular nose ring with a small ruby.
+  ctx.strokeStyle = '#ffcf6a';
+  ctx.lineWidth = Math.max(0.25, 0.026 * s);
+  setGlow(ctx, 'rgba(255,200,90,0.8)', 2);
+  ctx.beginPath(); ctx.arc(cx + 0.07 * s, cy + 0.12 * s, 0.075 * s, -Math.PI * 0.35, Math.PI * 1.45); ctx.stroke();
+  noGlow(ctx);
+  ctx.fillStyle = '#ff3a4e';
+  ctx.beginPath(); ctx.arc(cx + 0.07 * s, cy + 0.195 * s, Math.max(0.3, 0.022 * s), 0, TAU); ctx.fill();
+  ctx.restore();
   ctx.restore();
 }
 
@@ -1284,6 +1643,106 @@ function lsChroma(ctx, rnd) {
   chromaOrb(ctx, rnd, CX, CY, 40);
 }
 
+// Dark wet granite: near-black stone, faint feldspar mottling and pin-point mica glints.
+function wetGranite(ctx, sheenY = 30) {
+  paintPixels(ctx, 0, 0, W, H, (u, v, o) => {
+    const vr = voronoi(u / 2.6, v / 2.6, 0.95);
+    const mott = fbm(u * 0.09, v * 0.09, 3);
+    const d = Math.hypot((u - CX) / 1.5, v - CY);
+    const g = 0.026 + vr.id * 0.022 + (mott - 0.5) * 0.02;
+    const glint = vr.id > 0.965 ? smooth(0.35, 0.0, vr.d1) * 0.5 : 0;
+    const wet = Math.exp(-Math.pow((v - sheenY - (u - CX) * 0.08) / 9, 2)) * 0.05;
+    const fade = clamp(1.15 - d / 110);
+    o[0] = (g + wet + glint * 0.9) * fade + 0.004;
+    o[1] = (g * 0.96 + wet * 0.75 + glint * 0.8) * fade;
+    o[2] = (g * 0.94 + wet * 0.6 + glint * 0.72) * fade;
+  });
+}
+
+// Obsidian & Copper: crisp warm copper yantra lines over a translucent granite Dhyanalinga.
+function lsDhyanalinga(ctx, rnd) {
+  wetGranite(ctx, 30);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  glowDot(ctx, CX, CY, 50, 'rgba(216,140,74,0.12)', 'rgba(0,0,0,0)');
+  ctx.restore();
+  drawDhyanalinga(ctx, CX, CY, 12.5, 30, { alpha: 0.92, rings: 0 });
+  const geo = yantraGeometry(CX, CY, 36, 7);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  setGlow(ctx, 'rgba(216,140,74,0.9)', 6);
+  ctx.strokeStyle = 'rgba(216,140,74,0.5)';
+  ctx.lineWidth = 2.2;
+  strokeLines(ctx, geo.lines);
+  noGlow(ctx);
+  ctx.strokeStyle = 'rgba(255,214,168,0.95)';
+  ctx.lineWidth = 0.7;
+  strokeLines(ctx, geo.lines);
+  ctx.restore();
+  drawDhyanalinga(ctx, CX, CY, 12.5, 30, { body: false, ringGlow: 1.2 });
+  // The seven chakra points glow where each ring crosses the front of the stone.
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const { t, y } of dhyanaRingLevels(CY, 30)) {
+    const w = 12.5 * Math.sqrt(1 - t * t);
+    glowDot(ctx, CX, y + w * 0.2, 2.2, 'rgba(255,226,170,0.9)', 'rgba(244,199,120,0)');
+  }
+  starField(ctx, rnd, 10, '255,226,190', 0.3, 0.35);
+  ctx.restore();
+}
+
+// Kumkum Fire: crimson-vermilion and molten turmeric-gold lines, with flame sparks rising off them.
+function lsLingaBhairavi(ctx, rnd) {
+  radialBg(ctx, '#2c0907', '#060102', CX, CY + 8, 100);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 8; i++) {
+    const x = 8 + i * 20.6;
+    glowDot(ctx, x, H - 5, 15, 'rgba(255,140,50,0.15)', 'rgba(0,0,0,0)');
+    glowDot(ctx, x, H - 6, 1.3, 'rgba(255,232,170,0.95)', 'rgba(255,160,60,0)');
+  }
+  ctx.restore();
+  const cy = CY - 2;
+  const geo = yantraGeometry(CX, cy, 35, 9);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  setGlow(ctx, 'rgba(230,38,60,0.95)', 7);
+  ctx.strokeStyle = 'rgba(230,38,60,0.62)';
+  ctx.lineWidth = 2.6;
+  strokeLines(ctx, geo.lines);
+  setGlow(ctx, 'rgba(255,184,61,0.9)', 3);
+  ctx.strokeStyle = 'rgba(255,184,61,0.85)';
+  ctx.lineWidth = 1.05;
+  strokeLines(ctx, geo.lines);
+  noGlow(ctx);
+  ctx.strokeStyle = 'rgba(255,244,214,0.95)';
+  ctx.lineWidth = 0.38;
+  strokeLines(ctx, geo.lines);
+  // Warm flame sparks lifting off the lines.
+  for (const ln of geo.lines) {
+    const pts = resample(ln.pts, ln.closed, 6.5);
+    for (let i = 0; i < pts.length; i += 2) {
+      if (rnd() > 0.32) continue;
+      const h = 2.2 + rnd() * 3.2;
+      flameTongue(ctx, pts[i], pts[i + 1], h, 0.9 + rnd() * 0.5,
+        rnd() < 0.5 ? 'rgba(255,214,120,0.85)' : 'rgba(255,100,60,0.8)', 'rgba(230,38,60,0)');
+    }
+  }
+  glowDot(ctx, CX, cy, 8, 'rgba(255,200,120,0.85)', 'rgba(230,38,60,0)');
+  ctx.restore();
+  ctx.save();
+  ctx.fillStyle = '#e6263c';
+  ctx.beginPath(); ctx.arc(CX, cy, 1.9, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,214,120,0.95)';
+  ctx.lineWidth = 0.4;
+  ctx.stroke();
+  ctx.restore();
+}
+
 const LINE_STYLES = {
   nalicht: lsNalicht,
   'sumi-inkt': lsSumi,
@@ -1295,6 +1754,8 @@ const LINE_STYLES = {
   sterrentuin: lsSterrentuin,
   hexapool: lsHexapool,
   'chroma-sfeer': lsChroma,
+  dhyanalinga: lsDhyanalinga,
+  'linga-bhairavi': lsLingaBhairavi,
 };
 
 // ===========================================================================
@@ -1492,6 +1953,109 @@ function fluidChroma(ctx, rnd) {
   glowYantra(ctx, CX, CY, 19, '#ffffff', 'rgba(200,230,255,0.4)', 0.55, 2);
 }
 
+// A floating rose petal on still water: a soft shadow, a curled crimson blade and a light edge.
+function rosePetal(ctx, x, y, s, ang, col = '#e0405a') {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(0.5, 0.7, s * 1.05, s * 0.6, 0, 0, TAU); ctx.fill();
+  const g = ctx.createRadialGradient(-s * 0.3, -s * 0.2, 0.1, 0, 0, s * 1.1);
+  g.addColorStop(0, '#ff9aa8');
+  g.addColorStop(0.45, col);
+  g.addColorStop(1, '#7a0c22');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(-s, 0);
+  ctx.quadraticCurveTo(-s * 0.2, -s * 0.85, s, -s * 0.12);
+  ctx.quadraticCurveTo(s * 0.1, s * 0.75, -s, 0);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,214,220,0.55)';
+  ctx.lineWidth = 0.22;
+  ctx.beginPath(); ctx.moveTo(-s * 0.8, -s * 0.08); ctx.quadraticCurveTo(-s * 0.1, -s * 0.62, s * 0.85, -s * 0.14); ctx.stroke();
+  ctx.restore();
+}
+
+// Jalaseema Mirror: calm concentric ripples on dark water, copper lamp reflections and rose petals.
+function fluidDhyanalinga(ctx, rnd) {
+  const refl = [[18, 0.30], [CX - 40, 0.20], [CX + 40, 0.20], [W - 18, 0.30]];
+  paintPixels(ctx, 0, 0, W, H, (u, v, o) => {
+    const dx = u - CX, dy = (v - CY) * 1.7;
+    const d = Math.hypot(dx, dy);
+    const warp = (fbm(u * 0.04, v * 0.06, 2) - 0.5) * 3;
+    const rip = Math.sin(d * 0.52 + warp) * Math.exp(-d / 95);
+    const crest = Math.pow(Math.max(0, rip), 3);
+    let r = 0;
+    for (const [x0, a] of refl) r += Math.exp(-Math.pow((u - x0 + rip * 2.4) / 3.2, 2)) * a;
+    r *= (0.35 + 0.65 * smooth(6, 80, v)) * (0.55 + 0.45 * Math.sin(v * 0.95 + rip * 3));
+    const base = 0.018 + 0.028 * (v / H);
+    o[0] = base + crest * 0.30 + r * 0.85 + rip * 0.012;
+    o[1] = base * 1.06 + crest * 0.30 + r * 0.52 + rip * 0.012;
+    o[2] = base * 1.3 + crest * 0.36 + r * 0.28 + rip * 0.016;
+  });
+  glowYantra(ctx, CX, CY, 22, '#fff0c8', 'rgba(244,199,120,0.6)', 0.8, 5);
+  // Rose petals drifting on the ripple crests, with two jasmine buds among them.
+  for (let i = 0; i < 12; i++) {
+    const a = rnd() * TAU;
+    const ring = 30 + Math.floor(rnd() * 4) * 12;
+    const x = CX + Math.cos(a) * ring, y = CY + Math.sin(a) * ring / 1.7;
+    if (x < 4 || x > W - 4 || y < 4 || y > H - 4) continue;
+    rosePetal(ctx, x, y, 2.1 + rnd() * 1.1, rnd() * TAU, i % 4 === 0 ? '#c8283e' : '#e0405a');
+  }
+  for (const [x, y] of [[CX - 58, CY + 18], [CX + 52, CY - 22]]) {
+    glowDot(ctx, x, y, 2.4, 'rgba(255,252,240,0.95)', 'rgba(255,250,235,0)');
+  }
+}
+
+// Kumkum Ember: luminous vermilion, magenta-crimson and molten gold wisps rising around the yantra.
+function fluidLingaBhairavi(ctx, rnd) {
+  radialBg(ctx, '#1e0405', '#040001', CX, CY + 22, 100);
+  const cols = [[255, 72, 40], [217, 30, 91], [255, 184, 61]];
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 15; i++) {
+    const x0 = 5 + i * 10.7 + (rnd() - 0.5) * 6;
+    const [cr, cg, cb] = cols[i % 3];
+    const amp = 3 + rnd() * 7;
+    const freq = 0.08 + rnd() * 0.07;
+    const ph = rnd() * TAU;
+    const top = 2 + rnd() * 34;
+    const pts = [];
+    for (let y = H + 2; y > top; y -= 1.2) {
+      const k = (H - y) / H;
+      const push = (x0 - CX) * 0.42 * Math.exp(-Math.pow((y - CY) / 24, 2));
+      pts.push(x0 + Math.sin(y * freq + ph) * amp * (0.25 + k) + push, y);
+    }
+    const passes = [[6.5, 0.05], [3.4, 0.10], [1.6, 0.22], [0.55, 0.55]];
+    for (const [lw, a] of passes) {
+      const g = ctx.createLinearGradient(0, H, 0, top);
+      g.addColorStop(0, `rgba(255,226,150,${a})`);
+      g.addColorStop(0.4, `rgba(${cr},${cg},${cb},${a})`);
+      g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+      ctx.strokeStyle = g;
+      ctx.lineWidth = lw;
+      ctx.beginPath(); tracePoly(ctx, pts, false); ctx.stroke();
+    }
+  }
+  // A bed of flame tongues along the bottom and embers drifting upward.
+  for (let x = 2; x < W; x += 6 + rnd() * 4) {
+    flameTongue(ctx, x, H + 1, 8 + rnd() * 12, 2.6 + rnd() * 1.6,
+      rnd() < 0.5 ? 'rgba(255,200,90,0.75)' : 'rgba(255,80,60,0.7)', 'rgba(217,30,91,0)');
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = rnd() * W, y = rnd() * H * 0.9;
+    if (Math.hypot(x - CX, (y - CY) * 1.4) < 28) continue;
+    glowDot(ctx, x, y, 1.1 + rnd() * 1.2, 'rgba(255,214,130,0.9)', 'rgba(255,90,40,0)');
+  }
+  ctx.restore();
+  glowYantra(ctx, CX, CY, 23, '#fff0c8', 'rgba(255,184,61,0.7)', 0.8, 5);
+  ctx.save();
+  ctx.fillStyle = '#e6263c';
+  ctx.beginPath(); ctx.arc(CX, CY, 1.5, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
 const FLUID_MODES = {
   uit: fluidUit,
   wierook: fluidWierook,
@@ -1501,6 +2065,8 @@ const FLUID_MODES = {
   'vloeibaar-goud': fluidVloeibaarGoud,
   hexapool: fluidHexapool,
   'chroma-sfeer': fluidChroma,
+  dhyanalinga: fluidDhyanalinga,
+  'linga-bhairavi': fluidLingaBhairavi,
 };
 
 // ===========================================================================
@@ -1667,6 +2233,73 @@ function metalChroma(ctx, rnd) {
   chromaOrb(ctx, rnd, CX, CY, 42, { tilt: 0.55, freq: 8.2 });
 }
 
+// Oiled Granite: polished Krishna Shila with mineral speckle and raking copper-gold reflection
+// bands that bow with the curvature of the stone.
+function metalDhyanalinga(ctx) {
+  paintPixels(ctx, 0, 0, W, H, (u, v, o) => {
+    const vr = voronoi(u / 3.2, v / 3.2, 0.95);
+    const mott = fbm(u * 0.05, v * 0.05, 4);
+    const g = 0.03 + vr.id * 0.03 + (mott - 0.5) * 0.03;
+    const mica = vr.id > 0.955 ? smooth(0.4, 0.0, vr.d1) * 0.4 : 0;
+    const yy = v - 0.0042 * (u - CX) * (u - CX);
+    const oil = (fbm(u * 0.03 + 7, v * 0.12, 3) - 0.5) * 5;
+    const b1 = Math.exp(-Math.pow((yy - 20 + oil) / 3.0, 2));
+    const b2 = Math.exp(-Math.pow((yy - 44 + oil) / 6.5, 2)) * 0.5;
+    const b3 = Math.exp(-Math.pow((yy - 68 + oil) / 2.2, 2)) * 0.8;
+    const side = 0.5 + 0.5 * Math.cos(((u - CX) / W) * Math.PI * 1.3);
+    const band = (b1 + b2 + b3) * side;
+    const core = Math.pow(b1 * side, 3) * 0.5;
+    o[0] = g + band * 0.86 + core + mica * 0.8;
+    o[1] = g * 0.97 + band * 0.52 + core * 0.95 + mica * 0.76;
+    o[2] = g * 0.95 + band * 0.25 + core * 0.8 + mica * 0.72;
+  });
+  // A faint cool Jalaseema glint across the oiled stone.
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createLinearGradient(0, H, W, 0);
+  g.addColorStop(0.3, 'rgba(183,205,224,0)');
+  g.addColorStop(0.55, 'rgba(183,205,224,0.07)');
+  g.addColorStop(0.8, 'rgba(183,205,224,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  vignette(ctx, 0.45);
+}
+
+// Sanctum Brass: hammered temple brass, crimson kumkum pooled in the dents and streaked
+// down the surface, lit by warm ghee-lamp highlights.
+function metalLingaBhairavi(ctx) {
+  const lamps = [[24, 18], [72, 10], [130, 22], [44, 72], [114, 76]];
+  paintPixels(ctx, 0, 0, W, H, (u, v, o) => {
+    const vr = voronoi(u / 6.5, v / 6.5, 0.9);
+    const a = vr.id * TAU;
+    const tilt = 0.32 + hash2(vr.id * 997 | 0, 3) * 0.3;
+    const nx = Math.cos(a) * tilt + vr.dx * 0.4, ny = Math.sin(a) * tilt + vr.dy * 0.4;
+    shadeMetal(nx, ny, 1, [0.70, 0.50, 0.20], [1.0, 0.86, 0.52], 0.05, o);
+    const edge = smooth(0.0, 0.06, vr.d2 - vr.d1);
+    const k = mix(0.4, 1, edge);
+    let r = o[0] * k, g = o[1] * k, b = o[2] * k;
+    const smear = smooth(0.5, 0.78, fbm(u * 0.03, v * 0.012 + 3, 4));
+    const kum = clamp(smear * 0.78 + (1 - edge) * 0.22);
+    r = mix(r, r * 0.45 + 0.52 * (0.45 + 0.55 * k), kum);
+    g = mix(g, g * 0.16, kum);
+    b = mix(b, b * 0.22 + 0.04, kum);
+    let L = 0;
+    for (const [lx, ly] of lamps) { const dx = u - lx, dy = v - ly; L += Math.exp(-(dx * dx + dy * dy) / 260); }
+    o[0] = r + L * 0.34;
+    o[1] = g + L * 0.22;
+    o[2] = b + L * 0.06;
+  });
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [x, y] of lamps) {
+    glowDot(ctx, x, y, 7, 'rgba(255,214,140,0.38)', 'rgba(255,150,60,0)');
+    sparkle(ctx, x, y, 2.2, 'rgba(255,244,214,0.85)', 0.3);
+  }
+  ctx.restore();
+  vignette(ctx, 0.4, '30,4,4');
+}
+
 const METAL_MODES = {
   uit: metalUit,
   smederij: metalSmederij,
@@ -1675,6 +2308,8 @@ const METAL_MODES = {
   damast: metalDamast,
   titanium: metalTitanium,
   'chroma-sfeer': metalChroma,
+  dhyanalinga: metalDhyanalinga,
+  'linga-bhairavi': metalLingaBhairavi,
 };
 
 function texGeborsteld(ctx) {
@@ -2178,6 +2813,162 @@ function horHexapool(ctx, rnd) {
   ctx.restore();
 }
 
+// Brick Dome: the columnless terracotta brick dome arching in rising courses, the grey stone
+// ring wall with its glowing triangular vents, and the still Jalaseema pool mirroring it all.
+function horDhyanalinga(ctx, rnd) {
+  const WALL0 = 52, WALL1 = 64, POOL = 67;
+  const BR = [[0x68, 0x2b, 0x18], [0x9a, 0x48, 0x27], [0xc4, 0x6d, 0x3d]].map(c => c.map(x => x / 255));
+  const DOME_CY = WALL0 + 30;
+  paintPixels(ctx, 0, 0, W, H, (u, v, o) => {
+    let y = v, mirror = false;
+    if (v > POOL) {
+      y = POOL - (v - POOL) * 1.6 + Math.sin(v * 1.5 + u * 0.06) * 0.7;
+      mirror = true;
+    }
+    let r, g, b;
+    if (y < WALL0) {
+      const ex = (u - CX) / 1.55, ey = DOME_CY - y;
+      const rr = Math.hypot(ex, ey);
+      const course = Math.floor(rr / 2.6);
+      const fc = fract(rr / 2.6);
+      const cell = (Math.atan2(ex, ey) * rr) / 5.2 + (course % 2) * 0.5;
+      const fb = fract(cell);
+      const mortar = Math.max(smooth(0.16, 0.0, fc), smooth(0.86, 1.0, fc), smooth(0.07, 0.0, fb), smooth(0.93, 1.0, fb));
+      const pick = hash2(course, Math.floor(cell));
+      const c = pick < 0.4 ? BR[0] : pick < 0.78 ? BR[1] : BR[2];
+      const n = 0.82 + fbm(u * 0.3, y * 0.3, 2) * 0.32;
+      const lit = 0.3 + 0.8 * smooth(0, WALL0, y);
+      r = mix(c[0] * n * lit, 0.09 * lit, mortar * 0.75);
+      g = mix(c[1] * n * lit, 0.055 * lit, mortar * 0.75);
+      b = mix(c[2] * n * lit, 0.04 * lit, mortar * 0.75);
+    } else if (y < WALL1) {
+      const row = Math.floor((y - WALL0) / 6);
+      const joint = Math.max(smooth(0.06, 0, fract(u / 10 + (row % 2) * 0.5)), smooth(0.1, 0, fract((y - WALL0) / 6)));
+      const s = (0.2 + fbm(u * 0.25, y * 0.4, 3) * 0.12) * (1 - joint * 0.5);
+      r = s * 0.96; g = s * 0.94; b = s * 0.9;
+    } else {
+      const s = 0.4 + fbm(u * 0.3, y * 0.8, 2) * 0.12;
+      r = s * 0.95; g = s * 0.94; b = s * 0.92;
+    }
+    if (mirror) {
+      const k = 0.36 * (1 - ((v - POOL) / (H - POOL)) * 0.35);
+      const shimmer = Math.pow(0.5 + 0.5 * Math.sin(v * 2.1 + u * 0.15), 8) * 0.05;
+      r = r * k + 0.008 + shimmer; g = g * k + 0.014 + shimmer; b = b * k + 0.03 + shimmer * 1.2;
+    }
+    o[0] = r; o[1] = g; o[2] = b;
+  });
+  // The same mirror as the pixel pass above: a point at height y reflects to POOL * 1.625 - 0.625 * y.
+  const inPool = (fn) => {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, POOL + 0.6, W, H - POOL); ctx.clip();
+    ctx.translate(0, POOL * 1.625);
+    ctx.scale(1, -0.625);
+    fn();
+    ctx.restore();
+  };
+  // Triangular daylight vents in the ring wall, and their trembling reflections.
+  for (let x = 8; x < W; x += 16) {
+    if (Math.abs(x - CX) < 9) continue;
+    ventGlow(ctx, x, WALL1 - 2.2, 6.4, 7.4, 1);
+    inPool(() => ventGlow(ctx, x, WALL1 - 2.2, 6.4, 7.4, 0.3));
+  }
+  // The Dhyanalinga in the heart of the dome, reflected in the Jalaseema.
+  inPool(() => {
+    ctx.globalAlpha = 0.32;
+    drawDhyanalingaShrine(ctx, CX, 40, 6.2, 14, { ringGlow: 0.5, alpha: 0.32 });
+  });
+  drawDhyanalingaShrine(ctx, CX, 40, 6.2, 14, { ringGlow: 0.8 });
+  // Thin pale-granite rim of the pool.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(215,212,205,0.55)';
+  ctx.lineWidth = 0.6;
+  ctx.beginPath(); ctx.moveTo(0, POOL + 0.3); ctx.lineTo(W, POOL + 0.3); ctx.stroke();
+  ctx.restore();
+}
+
+// Sanctum Lamps: a rough ochre sandstone wall studded with a constellation of brass ghee
+// lamps, and a crimson silk drape with gold zari at the right.
+function horLingaBhairavi(ctx, rnd) {
+  const lamps = [];
+  for (let row = 0; row < 5; row++) {
+    const y = 15 + row * 16;
+    for (let x = 8 + (row % 2) * 6.5; x < 116; x += 13) {
+      if (rnd() < 0.12) continue;
+      lamps.push([x + (rnd() - 0.5) * 2, y + (rnd() - 0.5) * 1.5, 0.75 + rnd() * 0.4]);
+    }
+  }
+  paintPixels(ctx, 0, 0, W, H, (u, v, o) => {
+    const row = Math.floor(v / 11);
+    const bx = u / 17 + (row % 2) * 0.5;
+    const joint = Math.max(smooth(0.05, 0, fract(bx)), smooth(0.08, 0, fract(v / 11)));
+    const blockTone = 0.85 + hash2(Math.floor(bx), row) * 0.3;
+    const rough = fbm(u * 0.35, v * 0.35, 3);
+    const pits = Math.pow(noise2(u * 1.3, v * 1.3), 6) * 0.4;
+    const soot = 0.55 + 0.45 * smooth(0, 70, v);
+    let L = 0;
+    for (const [lx, ly] of lamps) { const dx = u - lx, dy = v - ly + 2; L += Math.exp(-(dx * dx + dy * dy) / 70); }
+    const s = blockTone * (0.7 + rough * 0.5) * (1 - pits) * (1 - joint * 0.55) * soot;
+    o[0] = 0.30 * s + L * 0.30;
+    o[1] = 0.18 * s + L * 0.16;
+    o[2] = 0.08 * s + L * 0.04;
+  });
+  for (const [x, y, f] of lamps) drawDeepam(ctx, x, y, 2.1, f);
+  // Crimson-gold silk drape at the right.
+  ctx.save();
+  const x0 = 126;
+  ctx.beginPath();
+  ctx.moveTo(x0, 0);
+  for (let y = 0; y <= H; y += 4) ctx.lineTo(x0 + Math.sin(y * 0.18) * 2.2 - (y / H) * 4, y);
+  ctx.lineTo(W, H); ctx.lineTo(W, 0);
+  ctx.closePath();
+  const silk = ctx.createLinearGradient(x0, 0, W, 0);
+  silk.addColorStop(0, '#9a0a2c');
+  silk.addColorStop(0.35, '#e6263c');
+  silk.addColorStop(0.7, '#d91e5b');
+  silk.addColorStop(1, '#6a0620');
+  ctx.fillStyle = silk;
+  setGlow(ctx, 'rgba(0,0,0,0.7)', 5);
+  ctx.fill();
+  noGlow(ctx);
+  ctx.clip();
+  for (let i = 0; i < 7; i++) {
+    const fx = x0 + 3 + i * 5;
+    const g = ctx.createLinearGradient(fx - 2.5, 0, fx + 2.5, 0);
+    g.addColorStop(0, 'rgba(60,0,14,0)');
+    g.addColorStop(0.5, i % 2 ? 'rgba(60,0,14,0.4)' : 'rgba(255,150,180,0.22)');
+    g.addColorStop(1, 'rgba(60,0,14,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(fx - 2.5, 0, 5, H);
+  }
+  // Gold zari: a border band along the fold edge and two woven bands near the hem.
+  ctx.strokeStyle = 'rgba(255,206,110,0.95)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let y = 0; y <= H; y += 2) {
+    const x = x0 + 3 + Math.sin(y * 0.18) * 2.2 - (y / H) * 4;
+    if (y === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  for (const by of [H - 16, H - 9]) {
+    ctx.fillStyle = 'rgba(255,200,100,0.9)';
+    ctx.fillRect(x0 - 6, by, W - x0 + 6, 1.4);
+    ctx.fillStyle = 'rgba(255,236,170,0.95)';
+    for (let x = x0 - 2; x < W; x += 3.2) {
+      ctx.beginPath(); ctx.moveTo(x, by - 1.6); ctx.lineTo(x + 0.9, by - 0.4); ctx.lineTo(x, by + 0.8); ctx.lineTo(x - 0.9, by - 0.4); ctx.closePath(); ctx.fill();
+    }
+  }
+  ctx.restore();
+  // A garland of jasmine and red flowers hanging along the drape edge.
+  ctx.save();
+  for (let y = 4; y < H - 4; y += 3.4) {
+    const x = x0 - 1 + Math.sin(y * 0.18) * 2.2 - (y / H) * 4;
+    const red = Math.floor(y / 3.4) % 4 === 0;
+    ctx.fillStyle = red ? '#ff3a4e' : '#fffaf0';
+    ctx.beginPath(); ctx.arc(x, y, red ? 1.25 : 0.95, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+
 const HORIZONS = {
   preset: horPreset,
   uit: horUit,
@@ -2190,6 +2981,8 @@ const HORIZONS = {
   himalaya: horHimalaya,
   sterrentuin: horSterrentuin,
   hexapool: horHexapool,
+  dhyanalinga: horDhyanalinga,
+  'linga-bhairavi': horLingaBhairavi,
 };
 
 // ===========================================================================
@@ -2571,6 +3364,82 @@ function perifUit(ctx, rnd) {
   centerYantra(ctx);
 }
 
+// 7-Coiled Avudaiyar: seven concentric burnished copper-bronze serpent coils around the yantra.
+function perifAvudaiyar(ctx, rnd) {
+  radialBg(ctx, '#1a0f08', '#030202', CX, CY, 96);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  starField(ctx, rnd, 12, '255,226,190', 0.22, 0.3);
+  glowDot(ctx, CX, CY, 44, 'rgba(216,140,74,0.10)', 'rgba(0,0,0,0)');
+  ctx.restore();
+  for (let k = 6; k >= 0; k--) {
+    const r = 17 + k * 4;
+    const rx = r * 1.42, ry = r * 0.96;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(40,16,4,0.95)';
+    ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.ellipse(CX, CY, rx, ry, 0, 0, TAU); ctx.stroke();
+    const g = ctx.createLinearGradient(CX - rx, CY - ry, CX + rx, CY + ry);
+    g.addColorStop(0, '#f2b77a');
+    g.addColorStop(0.3, '#b8692e');
+    g.addColorStop(0.55, '#d88c4a');
+    g.addColorStop(0.8, '#7a3a14');
+    g.addColorStop(1, '#4a200a');
+    setGlow(ctx, 'rgba(255,150,70,0.45)', 2.5);
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    noGlow(ctx);
+    // Serpent scales: fine dark ticks along each coil.
+    ctx.setLineDash([0.5, 1.3]);
+    ctx.lineDashOffset = k * 0.6;
+    ctx.strokeStyle = 'rgba(50,20,6,0.45)';
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255,236,206,0.8)';
+    ctx.lineWidth = 0.4;
+    ctx.beginPath(); ctx.ellipse(CX, CY - 0.6, rx, ry, 0, Math.PI * 1.08, Math.PI * 1.5); ctx.stroke();
+    ctx.restore();
+  }
+  centerYantra(ctx);
+}
+
+// Bhairavi Yantra: interlocking crimson-gold Shakti triangles, two lotus rings and the square sanctum gate.
+function perifBhairaviYantra(ctx, rnd) {
+  radialBg(ctx, '#2a0608', '#060102', CX, CY, 96);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  setGlow(ctx, 'rgba(255,184,61,0.7)', 3);
+  drawBhupura(ctx, 40, 'rgba(255,184,61,0.9)', 0.6);
+  setGlow(ctx, 'rgba(217,30,91,0.8)', 3);
+  lotusRing(ctx, 27, 34, 16, 'rgba(217,30,91,0.95)', 0.55);
+  setGlow(ctx, 'rgba(255,184,61,0.7)', 3);
+  lotusRing(ctx, 20.5, 26.5, 8, 'rgba(255,200,110,0.9)', 0.55);
+  ctx.lineJoin = 'miter';
+  setGlow(ctx, 'rgba(230,38,60,0.9)', 4);
+  ctx.strokeStyle = 'rgba(230,38,60,0.95)';
+  ctx.lineWidth = 0.85;
+  ctx.beginPath(); tracePoly(ctx, polyPts(CX, CY, 18, 3, Math.PI / 2), true); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,200,110,0.9)';
+  ctx.lineWidth = 0.6;
+  ctx.beginPath(); tracePoly(ctx, polyPts(CX, CY, 18, 3, -Math.PI / 2), true); ctx.stroke();
+  noGlow(ctx);
+  ctx.fillStyle = 'rgba(230,38,60,0.28)';
+  ctx.strokeStyle = 'rgba(255,90,90,0.95)';
+  ctx.lineWidth = 0.6;
+  ctx.beginPath(); tracePoly(ctx, polyPts(CX, CY + 1, 9.5, 3, Math.PI / 2), true); ctx.fill(); ctx.stroke();
+  glowDot(ctx, CX, CY, 6, 'rgba(255,200,120,0.8)', 'rgba(230,38,60,0)');
+  ctx.restore();
+  ctx.save();
+  ctx.fillStyle = '#e6263c';
+  ctx.beginPath(); ctx.arc(CX, CY, 1.7, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,214,120,0.95)';
+  ctx.lineWidth = 0.4;
+  ctx.stroke();
+  ctx.restore();
+}
+
 const PERIFS = {
   preset: perifPreset,
   uit: perifUit,
@@ -2582,6 +3451,8 @@ const PERIFS = {
   'vastu-ring': perifVastu,
   'hoysala-ster': perifHoysala,
   'angkor-ring': perifAngkor,
+  avudaiyar: perifAvudaiyar,
+  'bhairavi-yantra': perifBhairaviYantra,
 };
 
 // ===========================================================================
@@ -3054,6 +3925,116 @@ const SOUNDS = {
     ctx.beginPath(); ctx.moveTo(80, CY); ctx.lineTo(90, CY); ctx.stroke();
     ctx.restore();
   },
+  // Dhyanalinga: the dark ellipsoid in stillness, its seven copper rings resonating outward
+  // as calm wavelets, inside slow concentric sound rings.
+  dhyanalinga: (ctx, rnd) => {
+    radialBg(ctx, '#15100c', '#020203', CX, CY, 100);
+    const cy = CY + 1, rx = 11, ry = 27;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 1; i <= 9; i++) {
+      const r = 16 + i * 8.5;
+      ctx.strokeStyle = `rgba(216,140,74,${0.42 * (1 - i / 10)})`;
+      ctx.lineWidth = 0.55;
+      ctx.beginPath(); ctx.ellipse(CX, cy, r * 1.25, r * 0.62, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.lineCap = 'round';
+    for (const { t, y } of dhyanaRingLevels(cy, ry)) {
+      const w = rx * Math.sqrt(1 - t * t) + 3;
+      for (const side of [-1, 1]) {
+        const g = ctx.createLinearGradient(CX + side * w, 0, CX + side * 76, 0);
+        g.addColorStop(0, 'rgba(255,210,150,0.85)');
+        g.addColorStop(0.5, 'rgba(216,140,74,0.4)');
+        g.addColorStop(1, 'rgba(216,140,74,0)');
+        ctx.strokeStyle = g;
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        for (let dx = 0; dx <= 76 - w; dx += 0.8) {
+          const x = CX + side * (w + dx);
+          const yy = y + 1.3 * Math.sin(dx * 0.42 + t * 3) * Math.exp(-dx / 34);
+          if (dx === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+        }
+        ctx.stroke();
+      }
+    }
+    glowDot(ctx, CX, cy, 40, 'rgba(244,199,120,0.12)', 'rgba(0,0,0,0)');
+    ctx.restore();
+    drawDhyanalinga(ctx, CX, cy, rx, ry, { ringGlow: 1.4 });
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const { t, y } of dhyanaRingLevels(cy, ry)) {
+      const w = rx * Math.sqrt(1 - t * t);
+      glowDot(ctx, CX, y + w * 0.2, 2.4, 'rgba(255,226,170,0.95)', 'rgba(244,199,120,0)');
+    }
+    ctx.restore();
+  },
+  // Bhairavi Stuti: the three-eyed Devi in her fire, a mala of 33 golden beads for the 33 names,
+  // rhythmic vocal formant waves on both sides and two temple bells.
+  'bhairavi-stuti': (ctx, rnd) => {
+    radialBg(ctx, '#270609', '#050102', CX, CY, 100);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const formants = [
+      [1.0, 0.55, 'rgba(255,200,90,0.95)', 0.8],
+      [0.6, 1.1, 'rgba(255,130,60,0.7)', 0.55],
+      [0.35, 1.9, 'rgba(230,38,60,0.65)', 0.45],
+    ];
+    for (const side of [-1, 1]) {
+      for (const [amp, freq, col, lw] of formants) {
+        setGlow(ctx, col, 3);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        for (let d = 0; d <= 54; d += 0.5) {
+          const x = CX + side * (24 + d);
+          const syll = Math.pow(Math.abs(Math.sin(d * 0.2)), 2.4);
+          const fade = Math.sin(Math.PI * Math.min(1, d / 54)) * 0.6 + 0.4 * (1 - d / 54);
+          const y = CY + 4 + 9 * amp * syll * fade * Math.sin(d * freq * 2.2);
+          if (d === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    }
+    noGlow(ctx);
+    // The mala: 33 beads arching over the Devi, one for each sacred name.
+    for (let i = 0; i < 33; i++) {
+      const a = Math.PI * (1.12 + (i / 32) * 0.76);
+      const x = CX + Math.cos(a) * 46, y = CY + 14 + Math.sin(a) * 40;
+      glowDot(ctx, x, y, 1.5, i % 11 === 0 ? 'rgba(255,90,90,0.95)' : 'rgba(255,214,130,0.95)', 'rgba(255,170,60,0)');
+    }
+    ctx.restore();
+    // Two hanging brass temple bells (ghanta).
+    const bell = (x, y) => {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,214,150,0.55)';
+      ctx.lineWidth = 0.35;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, y - 4.5); ctx.stroke();
+      const g = ctx.createLinearGradient(x - 4, 0, x + 4, 0);
+      g.addColorStop(0, '#5a3a12'); g.addColorStop(0.45, '#f4c86a'); g.addColorStop(1, '#5a3a12');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x - 1.2, y - 4.6);
+      ctx.quadraticCurveTo(x - 2.6, y - 3.6, x - 2.8, y);
+      ctx.quadraticCurveTo(x - 3.2, y + 1.8, x - 4.2, y + 2.4);
+      ctx.lineTo(x + 4.2, y + 2.4);
+      ctx.quadraticCurveTo(x + 3.2, y + 1.8, x + 2.8, y);
+      ctx.quadraticCurveTo(x + 2.6, y - 3.6, x + 1.2, y - 4.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f4c86a';
+      ctx.beginPath(); ctx.arc(x, y + 3.4, 0.9, 0, TAU); ctx.fill();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 1; i <= 3; i++) {
+        ctx.strokeStyle = `rgba(255,214,130,${0.5 - i * 0.13})`;
+        ctx.lineWidth = 0.4;
+        ctx.beginPath(); ctx.arc(x, y + 1, 4 + i * 2.6, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+      }
+      ctx.restore();
+    };
+    bell(14, 18);
+    bell(W - 14, 18);
+    drawBhairavi(ctx, CX, CY + 4, 22, { eyeGlow: 1.3 });
+  },
 };
 
 // ===========================================================================
@@ -3259,6 +4240,47 @@ const RECIPES = {
       glowDot(ctx, x, y, 3.2, 'rgba(255,236,190,0.35)', 'rgba(255,200,120,0)');
     }
     ctx.restore();
+  },
+  // Dhyanalinga presence over any form: the golden yantra merged with a translucent black granite
+  // Dhyanalinga, its seven copper rings, the coiled Avudaiyar and a terracotta brick dome halo.
+  'dhyana-presence': (ctx, rnd) => {
+    radialBg(ctx, '#1d0e08', '#030202', CX, CY + 6, 100);
+    brickDomeHalo(ctx, CX, CY + 44, 46, 8, 1);
+    for (const x of [14, 34, W - 34, W - 14]) ventGlow(ctx, x, H - 6, 5, 6, 0.8);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    starField(ctx, rnd, 10, '255,226,190', 0.25, 0.3);
+    ctx.restore();
+    glowYantra(ctx, CX, CY - 2, 36, '#fff0c8', 'rgba(244,199,120,0.6)', 0.8, 5);
+    drawDhyanalingaShrine(ctx, CX, CY - 6, 11, 25, { alpha: 0.8, ringGlow: 1.2 });
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    glowDot(ctx, CX, CY - 2, 5, 'rgba(255,240,200,0.9)', 'rgba(244,199,120,0)');
+    ctx.restore();
+  },
+  // Linga Bhairavi presence over any form: the golden yantra infused with the obsidian flame-tip
+  // Devi, her three radiant eyes, kumkum bindu and golden nath, in a constellation of brass lamps.
+  'bhairavi-presence': (ctx, rnd) => {
+    radialBg(ctx, '#290709', '#040101', CX, CY, 100);
+    for (const [x0, x1] of [[6, 42], [W - 42, W - 6]]) {
+      for (let row = 0; row < 4; row++) {
+        const y = 22 + row * 20;
+        for (let x = x0 + (row % 2) * 5; x <= x1; x += 11) drawDeepam(ctx, x, y, 1.7, 0.8 + rnd() * 0.35);
+      }
+    }
+    glowYantra(ctx, CX, CY, 36, '#fff0c8', 'rgba(255,184,61,0.6)', 0.8, 5);
+    drawBhairavi(ctx, CX, CY + 6, 24, { alpha: 0.95, eyeGlow: 1.4 });
+  },
+  // Stillness & Fire (world card only): Dhyanalinga and Linga Bhairavi side by side in one yantra.
+  'linga-sangam': (ctx, rnd) => {
+    linearBg(ctx, [[0, '#1d0e08'], [0.5, '#120607'], [1, '#290709']], 0, 0, W, 0);
+    brickDomeHalo(ctx, CX - 30, CY + 38, 32, 6, 0.8);
+    for (let row = 0; row < 3; row++) {
+      for (let x = W - 30 + (row % 2) * 5; x <= W - 6; x += 10) drawDeepam(ctx, x, 26 + row * 22, 1.5, 0.9);
+    }
+    glowYantra(ctx, CX, CY, 38, '#fff0c8', 'rgba(244,199,120,0.55)', 0.75, 5);
+    drawDhyanalingaShrine(ctx, CX - 28, CY - 5, 8, 19, { alpha: 0.9 });
+    drawBhairavi(ctx, CX + 28, CY + 6, 18, { aura: 0.8 });
   },
   default: (ctx, rnd) => {
     radialBg(ctx, '#0a1a22', '#020406', CX, CY, 100);

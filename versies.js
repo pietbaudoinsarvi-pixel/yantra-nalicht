@@ -5,12 +5,13 @@
 // 4. Deities · Devata (14 great Indian / Vedantic deities, each in its own mathematical 3D yantra)
 // 5. Tibetan Buddhism, Flowers 4D+, Ironwork
 // 6. Light Forge (9 boundary-pushing creative synthesis worlds with freely combinable factors)
+// Consecrated Lingas: Dhyanalinga (Temples), Linga Bhairavi (Deities) and their union, Stillness & Fire (Source).
 
 export const CATEGORIEEN = [
   { id: 'bron',       naam: 'Source',      ondertitel: 'Sefirot, legends, thangkas and neural fusions',  accent: '#f5d68f' },
   { id: 'tempels',    naam: 'Temples',     ondertitel: 'Indian temple architecture and Angkor Wat in 3D', accent: '#e6b07a' },
   { id: 'oneindig',   naam: 'Infinite ∞D', ondertitel: 'What infinite-dimensional space looks like',      accent: '#9cc8ff' },
-  { id: 'goden',      naam: 'Deities',     ondertitel: 'Devata · the One in fourteen mathematical forms', accent: '#ff9e5e' },
+  { id: 'goden',      naam: 'Deities',     ondertitel: 'Devata · the One in fifteen mathematical forms', accent: '#ff9e5e' },
   { id: 'tibet',      naam: 'Tibetan Buddhism', ondertitel: 'A living Vajrayana pantheon: true characters in motion', accent: '#f0944d' },
   { id: 'bloemen',    naam: 'Flowers 4D+', ondertitel: 'Higher-dimensional flora · from 4D to ∞D',        accent: '#ff88c8' },
   { id: 'ijzerwerk',  naam: 'Ironwork',    ondertitel: '3D iron rod lattices · Level I to VI',            accent: '#c8d6e8' },
@@ -137,6 +138,17 @@ export const PALETTEN = {
   'hexapool':     P([0.0, 0.0, 0.0],          [1.00, 0.86, 0.06], [0.00, 0.88, 1.00], [1.00, 0.06, 0.78], [1.00, 1.00, 1.00], '#ffe600', '#00e5ff', [0.96, 0.10, 0.22]),
   // Chromatic Op-Orb: pure black, optical white, electric cobalt, fiery crimson, cyan-white, cyan as path color.
   'chroma-sfeer': P([0.0, 0.0, 0.0],          [0.98, 0.98, 1.00], [0.10, 0.30, 1.00], [1.00, 0.10, 0.16], [0.80, 0.98, 1.00], '#f4f8ff', '#2f5bff', [0.00, 0.85, 1.00]),
+
+  // Consecrated Lingas · Dhyanalinga & Linga Bhairavi (colours taken from photographs of both sanctums)
+  // Dhyanalinga: obsidian granite night (#080707), burnished copper (#d88c4a), terracotta ochre (#b85d32),
+  // seven-chakra gold (#f4c778), Jalaseema silver-water (#b7cde0) as the crossing glint, copper as the Avudaiyar ring colour.
+  dhyanalinga:          P([0.00049, 0.00037, 0.00037], [0.847, 0.549, 0.290], [0.722, 0.365, 0.196], [0.957, 0.780, 0.471], [0.718, 0.804, 0.878], '#f4c778', '#b7cde0', [0.847, 0.549, 0.290]),
+  // Linga Bhairavi: candlelit obsidian (#0b0505), kumkum crimson (#e6263c), turmeric-ghee gold (#ffb83d),
+  // white-gold third-eye core (#fff0c8), magenta-zari silk (#d91e5b) as the periphery colour.
+  lingaBhairavi:        P([0.00099, 0.00018, 0.00018], [0.902, 0.149, 0.235], [1.000, 0.722, 0.239], [1.000, 0.941, 0.784], [1.000, 0.860, 0.620], '#e6263c', '#ffb83d', [0.851, 0.118, 0.357]),
+  // Stillness & Fire: volcanic charcoal (#090607), copper-rose (#e06848), crimson heart (#d4223a),
+  // obsidian gold (#f0c06c), moonlit water (#9ec4df) as the crossing glint.
+  dhyanaBhairaviSangam: P([0.00064, 0.00026, 0.00037], [0.878, 0.408, 0.282], [0.831, 0.133, 0.227], [0.941, 0.753, 0.424], [0.620, 0.769, 0.875], '#f0c06c', '#9ec4df'),
 };
 
 // Every world specifies its own default layers (recept) and optional camera/factors.
@@ -406,6 +418,35 @@ export const VERSIES = [
     recept: { kern: 'uit', periferie: 'uit', horizon: 'uit', wKern: 0.95, wHoofd: 1.0, wPerif: 0.85, wHorizon: 0.74 },
     tag: 'COSMOS 24 · ALL 24 YANTRAS',
   },
+  {
+    // Stillness & Fire: the seven-chakra granite stillness of Dhyanalinga united with the
+    // three-eyed crimson fire of Linga Bhairavi in one source world.
+    id: 'dhyana-bhairavi-sangam',
+    cat: 'bron',
+    groep: 'Consecrated Lingas · Dhyanalinga & Bhairavi',
+    naam: 'Dhyanalinga & Bhairavi · Stillness & Fire',
+    korteNaam: 'Linga Sangam',
+    kort: 'Seven-chakra granite stillness united with three-eyed crimson Devi fire',
+    ondertitel: 'Seven-chakra granite stillness united with three-eyed crimson Devi fire',
+    duur: 10.2,
+    palet: 'dhyanaBhairaviSangam',
+    vorm: 'dhyana-bhairavi-sangam',
+    symOrder: 7,
+    neuralSeed: 0.27,
+    neuralAmt: 0.70,
+    sharpMix: 0.42,
+    yantraA: 3,
+    yantraB: 21,
+    camStart: { yaw: 0.0, pitch: 0.28, zoom: 1.04, persp: 0.70, orbitSpeed: 0.09 },
+    defaultLineStyle: 'dhyanalinga',
+    defaultFluidMode: 'linga-bhairavi',
+    defaultMetalMode: 'dhyanalinga',
+    metalStart: { mode: 'dhyanalinga', tex: 'kwik', amt: 0.66 },
+    defaultDhyana: 0.72,
+    defaultBhairavi: 0.72,
+    recept: { kern: 'bindu', periferie: 'bhairavi-yantra', horizon: 'dhyanalinga', wKern: 0.50, wHoofd: 1.0, wPerif: 0.88, wHorizon: 0.88 },
+    tag: 'STILLNESS & FIRE · SEVEN COPPER RINGS · THREE GOLDEN EYES · LINGA SANGAM',
+  },
 
   // =========================================================================
   // CATEGORY: INDIAN TEMPLE ARCHITECTURE (rotatable 3D sanctuaries)
@@ -549,6 +590,36 @@ export const VERSIES = [
     camStart: { yaw: 0.64, pitch: 1.04, zoom: 1.06, persp: 0.64, orbitSpeed: 0.18 },
     recept: { kern: 'uit', periferie: 'uit', horizon: 'tempelhorizon', wKern: 0.9, wHoofd: 1.06, wPerif: 0.8, wHorizon: 0.64 },
     tag: 'ANGKOR WAT · FIVE LOTUS PRASAT TOWERS · MOUNT MERU · VISHNU',
+  },
+  {
+    // Dhyanalinga: a black granite (Krishna Shila) ellipsoid banded by seven copper rings, rising from
+    // the seven-coiled copper Avudaiyar serpent above the Jalaseema pool, under a columnless
+    // terracotta brick dome with triangular daylight vents. `vorm` is the geometry hook for Wave 2.
+    id: 'dhyanalinga',
+    cat: 'tempels',
+    groep: 'Consecrated Lingas · Dhyanalinga & Bhairavi',
+    naam: 'Dhyanalinga · Seven-Chakra Stillness',
+    korteNaam: 'Dhyanalinga',
+    kort: 'Black granite ellipsoid, seven copper rings, coiled Avudaiyar and terracotta dome',
+    ondertitel: 'Black granite ellipsoid, seven copper rings, coiled Avudaiyar and terracotta dome',
+    duur: 10.4,
+    palet: 'dhyanalinga',
+    vorm: 'dhyanalinga',
+    symOrder: 7,
+    neuralSeed: 0.17,
+    neuralAmt: 0.62,
+    sharpMix: 0.48,
+    yantraA: 3,
+    yantraB: 16,
+    camStart: { yaw: 0.0, pitch: 0.30, zoom: 1.04, persp: 0.72, orbitSpeed: 0.08 },
+    defaultLineStyle: 'dhyanalinga',
+    defaultFluidMode: 'dhyanalinga',
+    defaultMetalMode: 'dhyanalinga',
+    metalStart: { mode: 'dhyanalinga', tex: 'kwik', amt: 0.72 },
+    defaultDhyana: 0.92,
+    defaultBhairavi: 0.0,
+    recept: { kern: 'bindu', periferie: 'avudaiyar', horizon: 'dhyanalinga', wKern: 0.55, wHoofd: 1.0, wPerif: 0.92, wHorizon: 0.92 },
+    tag: 'DHYANALINGA · KRISHNA SHILA · SEVEN COPPER RINGS · AVUDAIYAR · JALASEEMA',
   },
 
   // =========================================================================
@@ -921,6 +992,36 @@ export const VERSIES = [
     camStart: { yaw: 0.46, pitch: 0.36, zoom: 1.05, persp: 0.58, orbitSpeed: 0.18 },
     recept: { kern: 'uit', periferie: 'uit', horizon: 'nakshatra', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.62 },
     tag: 'INDRA · 3D VAJRA SPINDLE · HYPERBOLIC POINCARÉ NET',
+  },
+  {
+    // Linga Bhairavi: a glossy obsidian flame-tip Devi Linga with two golden almond eyes, the
+    // vertical flaming Trinetra, a kumkum bindu and a golden nath, draped in crimson silk with
+    // gold zari, before a sandstone wall of brass ghee lamps. `vorm` is the geometry hook for Wave 2.
+    id: 'linga-bhairavi',
+    cat: 'goden',
+    groep: 'Consecrated Lingas · Dhyanalinga & Bhairavi',
+    naam: 'Linga Bhairavi · Three-Eyed Devi Fire',
+    korteNaam: 'Linga Bhairavi',
+    kort: 'Flame-tip obsidian Devi, three golden eyes, kumkum fire and sanctum ghee lamps',
+    ondertitel: 'Flame-tip obsidian Devi, three golden eyes, kumkum fire and sanctum ghee lamps',
+    duur: 9.8,
+    palet: 'lingaBhairavi',
+    vorm: 'linga-bhairavi',
+    symOrder: 9,
+    neuralSeed: 0.33,
+    neuralAmt: 0.72,
+    sharpMix: 0.38,
+    yantraA: 21,
+    yantraB: 14,
+    camStart: { yaw: 0.0, pitch: 0.24, zoom: 1.05, persp: 0.66, orbitSpeed: 0.10 },
+    defaultLineStyle: 'linga-bhairavi',
+    defaultFluidMode: 'linga-bhairavi',
+    defaultMetalMode: 'linga-bhairavi',
+    metalStart: { mode: 'linga-bhairavi', tex: 'gehamerd', amt: 0.70 },
+    defaultDhyana: 0.0,
+    defaultBhairavi: 0.95,
+    recept: { kern: 'bindu', periferie: 'bhairavi-yantra', horizon: 'linga-bhairavi', wKern: 0.50, wHoofd: 1.0, wPerif: 0.94, wHorizon: 0.94 },
+    tag: 'LINGA BHAIRAVI · TRINETRA · KUMKUM BINDU · GOLDEN NATH · BRASS DEEPAMS',
   },
 
   // =========================================================================

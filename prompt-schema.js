@@ -52,6 +52,14 @@ export const PROMPT_VOORBEELDEN = [
     tekst: 'Keep the current form, but give it a completely new custom colour palette of deep obsidian, emerald green, copper and moon white, with thin-film iridescence, 3 fractal golden-ratio echoes and more sharpness.',
   },
   {
+    label: 'Dhyanalinga Sanctuary',
+    tekst: 'Enter the Dhyanalinga sanctuary: black granite stillness with seven gleaming copper rings, the coiled Avudaiyar, the terracotta brick dome and the calm Jalaseema mirror, very slow breathing, a pronounced Dhyanalinga presence and the Dhyanalinga seven-chakra soundscape.',
+  },
+  {
+    label: 'Linga Bhairavi Fire & Stuti',
+    tekst: 'Awaken Linga Bhairavi: the three-eyed obsidian Devi in crimson kumkum fire, rising vermilion embers, hammered sanctum brass, a wall of glowing brass ghee lamps, a pronounced Bhairavi presence with a subtle touch of Dhyanalinga stillness, and the Bhairavi Stuti chant of 33 names with temple bells.',
+  },
+  {
     label: 'Calmer & Deeper',
     tekst: 'Halve the tempo, lower the busyness and glow a little, and increase the 3D relief and depth of field for a calm, meditative museum image.',
   },
@@ -143,6 +151,13 @@ HOW TO WORK, AT DEPTH:
 6. With \`lineStyle: "sumi-inkt"\` the canvas becomes light, warm washi paper with dark ink: do not turn a dark metal background up high unless explicitly asked.
 7. For the living Tibetan figures (every world in the Tibetan Buddhism category, plus \`naraka\` = Yama & the Wheel of Life and \`vajra\` = Vajrabhairava) the frontal view is \`yaw\` around 3.14 (2.75 to 3.55) and \`pitch\` between 0.96 and 1.32; never use a negative pitch on Tibetan figures.
 8. Always write \`samenvatting\` in clear, concise English (1-2 sentences), also when the user writes in another language. Never use em-dashes, and never use en-dashes as a dash; use a comma, a colon or two short sentences instead.
+9. The two Consecrated Linga presences can be laid over ANY world, independently of each other:
+   - \`smidse.dhyanaAmt\` (0..1) = Dhyanalinga: black granite stillness, seven copper chakra rings, the coiled Avudaiyar, a terracotta dome glow and calm Jalaseema ripples. It slows and centres the image.
+   - \`smidse.bhairaviAmt\` (0..1) = Linga Bhairavi: the three-eyed obsidian Devi, kumkum crimson fire, golden eyes, nath and the warm light of brass ghee lamps. It warms and intensifies the image.
+   - Dial them by intent: subtle 0.15-0.35 (a hint under the current world), balanced 0.4-0.65 (clearly present, the world still leads), pronounced 0.7-1.0 (the Linga becomes the heart of the image). Use 0 to switch one off.
+   - Both at once is allowed and beautiful: stillness and fire in balance (for example 0.6 and 0.6). When both are high, keep \`gloed\` around 0.6-0.9 so the copper and crimson stay readable.
+   - The worlds \`dhyanalinga\`, \`linga-bhairavi\` and \`dhyana-bhairavi-sangam\` bring these presences, styles and horizons by default. Outside those worlds, raise the amounts only when the user asks for Dhyanalinga, Linga Bhairavi, Devi, stillness, kumkum or sanctum moods.
+   - Matching soundscapes: \`klank.preset\` = \`dhyanalinga\` for seven-chakra stillness, \`bhairavi-stuti\` for the Linga Bhairavi Stuti (33 sacred names with fire and temple bells).
 
 Some enum values below are Dutch words. They are fixed keys the app reads: always use them exactly as written. The English meaning is given in brackets.
 
@@ -153,8 +168,8 @@ ${wereldenPerCat}
 ${yantraLijst}
 
 SEFIROT CORE (\`lagen.kern\`): preset (world default), uit (off), bindu, ${sefirotLijst}
-PERIPHERY (\`lagen.periferie\`): preset (world default), uit (off), itjing (I Ching Q6 ring), sriyantra, girih, indrasnet (Indra's Net), alle4 (all four combined), vastu-ring, hoysala-ster (Hoysala star), angkor-ring
-HORIZON (\`lagen.horizon\`): preset (world default), uit (off), naraka, vajra, schilderij (painting: light becomes paint), nakshatra, tempelhorizon (temple horizon), bardo, himalaya, sterrentuin (nocturnal starlight flower garden), hexapool (hexapole telemetry reticle)
+PERIPHERY (\`lagen.periferie\`): preset (world default), uit (off), itjing (I Ching Q6 ring), sriyantra, girih, indrasnet (Indra's Net), alle4 (all four combined), vastu-ring, hoysala-ster (Hoysala star), angkor-ring, avudaiyar (seven-coiled copper Avudaiyar serpent rings), bhairavi-yantra (crimson-gold Devi trikona, lotus and sanctum gate)
+HORIZON (\`lagen.horizon\`): preset (world default), uit (off), naraka, vajra, schilderij (painting: light becomes paint), nakshatra, tempelhorizon (temple horizon), bardo, himalaya, sterrentuin (nocturnal starlight flower garden), hexapool (hexapole telemetry reticle), dhyanalinga (terracotta brick dome, triangular light vents and the Jalaseema pool), linga-bhairavi (sandstone sanctum wall of brass ghee lamps with crimson zari silk)
 
 PALETTES (\`menger.paletteSource\`): wereld (follow the world), sefira:<id>, or one of these palette keys (in brackets: the world or colour scheme it comes from): ${paletLijst}
 (Or choose \`diep.eigenPalet\` with custom #RRGGBB hex colours for a unique colour harmony.)
@@ -162,12 +177,13 @@ PALETTES (\`menger.paletteSource\`): wereld (follow the world), sefira:<id>, or 
 MOTION LAWS (\`menger.motionLaw\`): ${bewegingsLijst}
 BLEND MODES (\`menger.mixMode\`): superpositie (superposition), morph, duoprisma (duoprism), harmonie (harmony)
 CAMERA PRESETS (\`ruimte.preset\`): mandala, tempel (temple), iso, kathedraal (cathedral), schuin (oblique), reset
-LINE CHARACTER (\`stijl.lineStyle\`): nalicht (afterglow), sumi-inkt (sumi ink), blauwdruk (blueprint), goudgravure (gold engraving), neon-laser, sterrenstof (stardust), kalligrafie (calligraphy), sterrentuin (starlight flora with nocturnal jewel glow & falling starlight rain), hexapool (quantized pixel-dithered CMYK/RGB complex potential matrix), chroma-sfeer (high-contrast white/black op-art with electric RGB edge fringes)
-FLUID DYNAMICS (\`stijl.fluidMode\`): uit (off), wierook (incense), inkt-water (ink in water), plasma, nevel (nebula), vloeibaar-goud (liquid metal / liquid gold), hexapool (N-pole complex logarithmic potential streams), chroma-sfeer (op-art chromatic moire interference flow)
-PBR METAL & SURFACE (\`stijl.metalMode\`): uit (off), smederij (forge), bismut (bismuth), chroom (chrome), damast (damascus steel), titanium, chroma-sfeer (3D spherical op-art chromatic interference orb)
+LINE CHARACTER (\`stijl.lineStyle\`): nalicht (afterglow), sumi-inkt (sumi ink), blauwdruk (blueprint), goudgravure (gold engraving), neon-laser, sterrenstof (stardust), kalligrafie (calligraphy), sterrentuin (starlight flora with nocturnal jewel glow & falling starlight rain), hexapool (quantized pixel-dithered CMYK/RGB complex potential matrix), chroma-sfeer (high-contrast white/black op-art with electric RGB edge fringes), dhyanalinga (Obsidian & Copper: crisp warm copper lines on dark wet granite), linga-bhairavi (Kumkum Fire: crimson-vermilion and molten turmeric-gold lines with flame sparks)
+FLUID DYNAMICS (\`stijl.fluidMode\`): uit (off), wierook (incense), inkt-water (ink in water), plasma, nevel (nebula), vloeibaar-goud (liquid metal / liquid gold), hexapool (N-pole complex logarithmic potential streams), chroma-sfeer (op-art chromatic moire interference flow), dhyanalinga (Jalaseema Mirror: calm dark water ripples with copper reflections and rose petals), linga-bhairavi (Kumkum Ember: rising vermilion, magenta and gold flame wisps)
+PBR METAL & SURFACE (\`stijl.metalMode\`): uit (off), smederij (forge), bismut (bismuth), chroom (chrome), damast (damascus steel), titanium, chroma-sfeer (3D spherical op-art chromatic interference orb), dhyanalinga (Oiled Granite: polished black Krishna Shila with raking copper reflections), linga-bhairavi (Sanctum Brass: hammered temple brass with kumkum wash and lamp highlights)
 METAL TEXTURE (\`stijl.metalTexture\`): geborsteld (brushed), gehamerd (hammered), damast (damascus), kwik (mercury), oxide
 SPARKLING FLOWERS OVERLAY (\`smidse.sterrenbloem\`): 0..1 overlays nocturnal sparkling flowers, golden starlight rain threads and twinkling dew motes onto ANY world or style.
-NADA SHESHA SOUND (\`klank.preset\`): uit (off), tanpura (22-shruti 4-string Adhara Shadja tanpura drone), sacred-bowls (Kala modal singing bowls & temple bells), chimera (4-corner harmonic Lissajous pad), full-nada (Yantra Sitar & Drone: the complete instrument with sitar, pungi, sub-bass drone, pad and bowls), mic (live microphone cymatics)
+CONSECRATED LINGA PRESENCES (\`smidse.dhyanaAmt\`, \`smidse.bhairaviAmt\`): 0..1 each, see rule 9.
+NADA SHESHA SOUND (\`klank.preset\`): uit (off), tanpura (22-shruti 4-string Adhara Shadja tanpura drone), sacred-bowls (Kala modal singing bowls & temple bells), chimera (4-corner harmonic Lissajous pad), full-nada (Yantra Sitar & Drone: the complete instrument with sitar, pungi, sub-bass drone, pad and bowls), mic (live microphone cymatics), dhyanalinga (seven-chakra stillness: a deep resonant drone that rises calmly through seven copper-ring overtones), bhairavi-stuti (the Linga Bhairavi Stuti: 33 sacred names as vocal formants with fire and temple bells)
 NADA RAGAS (\`klank.raga\`): auto, bhairav, malkauns, bhimpalasi, desh, yaman, marwa, bhoopali
 RENDER QUALITY (\`smidse.kwaliteit\`): zuinig (economical), helder (clear), maximaal (maximum)`;
 
@@ -221,8 +237,8 @@ export const APPLY_SETTINGS_TOOL = {
           kern: { type: 'string', enum: ['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)], description: 'Core layer: "preset" = world default, "uit" = off, "bindu", or a sefira id.' },
           bliksem: { type: 'boolean', description: 'Lightning flash path through the Tree of Life.' },
           toonLogo: { type: 'boolean', description: 'Show the logo.' },
-          periferie: { type: 'string', enum: ['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring'], description: 'Periphery ring: "preset" = world default, "uit" = off.' },
-          horizon: { type: 'string', enum: ['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool'], description: 'Horizon layer: "preset" = world default, "uit" = off, "sterrentuin" = starlight flower garden, "hexapool" = hexapole telemetry reticle.' },
+          periferie: { type: 'string', enum: ['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring', 'avudaiyar', 'bhairavi-yantra'], description: 'Periphery ring: "preset" = world default, "uit" = off, "avudaiyar" = seven-coiled copper serpent rings, "bhairavi-yantra" = Devi trikona, lotus and sanctum gate.' },
+          horizon: { type: 'string', enum: ['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi'], description: 'Horizon layer: "preset" = world default, "uit" = off, "sterrentuin" = starlight flower garden, "hexapool" = hexapole telemetry reticle, "dhyanalinga" = terracotta brick dome over the Jalaseema pool, "linga-bhairavi" = sandstone wall of brass ghee lamps.' },
           wSefirot: { type: ['number', 'null'], minimum: 0, maximum: 1.6, description: 'Weight of the Sefirot core, or null for the world default.' },
           wYantra: { type: ['number', 'null'], minimum: 0, maximum: 1.6, description: 'Weight of the main yantra form, or null for the world default.' },
           wPerif: { type: ['number', 'null'], minimum: 0, maximum: 1.6, description: 'Weight of the periphery, or null for the world default.' },
@@ -298,19 +314,19 @@ export const APPLY_SETTINGS_TOOL = {
         additionalProperties: false,
         description: 'Style: line character, fluid dynamics and PBR metal background.',
         properties: {
-          lineStyle: { type: 'string', enum: ['nalicht', 'sumi-inkt', 'blauwdruk', 'goudgravure', 'neon-laser', 'sterrenstof', 'kalligrafie', 'sterrentuin', 'hexapool', 'chroma-sfeer'], description: 'nalicht = afterglow, sumi-inkt = sumi ink, blauwdruk = blueprint, goudgravure = gold engraving, sterrenstof = stardust, kalligrafie = calligraphy, sterrentuin = starlight flora, hexapool = hexapole matrix, chroma-sfeer = chromatic op-orb.' },
+          lineStyle: { type: 'string', enum: ['nalicht', 'sumi-inkt', 'blauwdruk', 'goudgravure', 'neon-laser', 'sterrenstof', 'kalligrafie', 'sterrentuin', 'hexapool', 'chroma-sfeer', 'dhyanalinga', 'linga-bhairavi'], description: 'nalicht = afterglow, sumi-inkt = sumi ink, blauwdruk = blueprint, goudgravure = gold engraving, sterrenstof = stardust, kalligrafie = calligraphy, sterrentuin = starlight flora, hexapool = hexapole matrix, chroma-sfeer = chromatic op-orb, dhyanalinga = obsidian and copper, linga-bhairavi = kumkum fire.' },
           lineWidth: { type: 'number', minimum: 0.15, maximum: 4.5, description: 'Line thickness multiplier: 0.15 = hairline filigree, 1.0 = default, 2.5 to 4.5 = bold sculptural strokes.' },
           lineFlex: { type: 'number', minimum: 0, maximum: 1, description: 'Malleable organic line thickness: 0 = uniform width, 1 = breathing taper, traveling swell wave and strong 3D depth thickness contrast.' },
           lineGrain: { type: 'number', minimum: 0, maximum: 1 },
           lineFlow: { type: 'number', minimum: 0, maximum: 1 },
-          fluidMode: { type: 'string', enum: ['uit', 'wierook', 'inkt-water', 'plasma', 'nevel', 'vloeibaar-goud', 'hexapool', 'chroma-sfeer'], description: 'uit = off, wierook = incense, inkt-water = ink in water, nevel = nebula, vloeibaar-goud = liquid metal, hexapool = complex pole field, chroma-sfeer = op-art chromatic moire.' },
+          fluidMode: { type: 'string', enum: ['uit', 'wierook', 'inkt-water', 'plasma', 'nevel', 'vloeibaar-goud', 'hexapool', 'chroma-sfeer', 'dhyanalinga', 'linga-bhairavi'], description: 'uit = off, wierook = incense, inkt-water = ink in water, nevel = nebula, vloeibaar-goud = liquid metal, hexapool = complex pole field, chroma-sfeer = op-art chromatic moire, dhyanalinga = Jalaseema mirror ripples, linga-bhairavi = rising kumkum embers.' },
           fluidStrength: { type: 'number', minimum: 0, maximum: 1 },
           fluidVorticity: { type: 'number', minimum: 0, maximum: 50 },
           fluidDissipation: { type: 'number', minimum: 0.9, maximum: 0.996 },
           fluidBuoyancy: { type: 'number', minimum: -1, maximum: 1 },
           fluidRefract: { type: 'number', minimum: 0, maximum: 1 },
           metaFlow: { type: 'number', minimum: 0, maximum: 1, description: 'Couples the 3D geometry itself to the fluid flow.' },
-          metalMode: { type: 'string', enum: ['uit', 'smederij', 'bismut', 'chroom', 'damast', 'titanium', 'chroma-sfeer'], description: 'uit = off, smederij = forge, bismut = bismuth, chroom = chrome, damast = damascus steel, chroma-sfeer = 3D chromatic op-art interference orb.' },
+          metalMode: { type: 'string', enum: ['uit', 'smederij', 'bismut', 'chroom', 'damast', 'titanium', 'chroma-sfeer', 'dhyanalinga', 'linga-bhairavi'], description: 'uit = off, smederij = forge, bismut = bismuth, chroom = chrome, damast = damascus steel, chroma-sfeer = 3D chromatic op-art interference orb, dhyanalinga = oiled black granite with copper reflections, linga-bhairavi = hammered sanctum brass with kumkum.' },
           metalTexture: { type: 'string', enum: ['geborsteld', 'gehamerd', 'damast', 'kwik', 'oxide'], description: 'geborsteld = brushed, gehamerd = hammered, damast = damascus, kwik = mercury.' },
           metalAmt: { type: 'number', minimum: 0, maximum: 1 },
           metalRough: { type: 'number', minimum: 0.06, maximum: 0.95 },
@@ -343,6 +359,8 @@ export const APPLY_SETTINGS_TOOL = {
           echoSchaal: { type: 'number', minimum: 0.4, maximum: 0.9, description: 'Scale factor of each successive echo.' },
           gloed: { type: 'number', minimum: 0, maximum: 1.5, description: 'HDR optical bloom (glow).' },
           sterrenbloem: { type: 'number', minimum: 0, maximum: 1, description: 'Universal Sparkling Flowers & Starlight Rain overlay (0 = off, 1 = lush nocturnal sparkling botanicals and falling golden starlight threads everywhere).' },
+          dhyanaAmt: { type: 'number', minimum: 0, maximum: 1, description: 'Dhyanalinga presence over any world: black granite stillness, seven copper chakra rings, coiled Avudaiyar and calm Jalaseema ripples. 0 = off, 0.15-0.35 subtle, 0.4-0.65 balanced, 0.7-1.0 pronounced.' },
+          bhairaviAmt: { type: 'number', minimum: 0, maximum: 1, description: 'Linga Bhairavi presence over any world: the three-eyed obsidian Devi, kumkum crimson fire, golden eyes and nath, and brass ghee-lamp light. 0 = off, 0.15-0.35 subtle, 0.4-0.65 balanced, 0.7-1.0 pronounced.' },
           kwaliteit: { type: 'string', enum: ['zuinig', 'helder', 'maximaal'], description: 'Render quality: zuinig = economical, helder = clear, maximaal = maximum.' },
         },
       },
@@ -351,7 +369,7 @@ export const APPLY_SETTINGS_TOOL = {
         additionalProperties: false,
         description: 'Nada Shesha Web Audio soundscape and audio-visual cymatics.',
         properties: {
-          preset: { type: 'string', enum: ['uit', 'tanpura', 'sacred-bowls', 'chimera', 'full-nada', 'mic'], description: 'Soundscape preset: uit = off, tanpura = 22-shruti drone, sacred-bowls = Kala singing bowls, chimera = harmonic orbit, full-nada = Yantra Sitar & Drone (sitar, pungi, drone, pad and bowls), mic = live mic cymatics.' },
+          preset: { type: 'string', enum: ['uit', 'tanpura', 'sacred-bowls', 'chimera', 'full-nada', 'mic', 'dhyanalinga', 'bhairavi-stuti'], description: 'Soundscape preset: uit = off, tanpura = 22-shruti drone, sacred-bowls = Kala singing bowls, chimera = harmonic orbit, full-nada = Yantra Sitar & Drone (sitar, pungi, drone, pad and bowls), mic = live mic cymatics, dhyanalinga = seven-chakra stillness drone, bhairavi-stuti = Linga Bhairavi Stuti with 33 names, fire and bells.' },
           raga: { type: 'string', enum: ['auto', 'bhairav', 'malkauns', 'bhimpalasi', 'desh', 'yaman', 'marwa', 'bhoopali'], description: 'Hindustani raga for 22-shruti tuning, or "auto" to follow the active world.' },
           volume: { type: 'number', minimum: 0, maximum: 1 },
           jawari: { type: 'number', minimum: 0, maximum: 1, description: 'Tanpura curved-bridge harmonic brightness.' },
@@ -520,6 +538,7 @@ const KEY_LABELS = {
   // periphery
   itjing: 'I Ching Q6', sriyantra: 'Sri Yantra', girih: 'Girih Dome', indrasnet: "Indra's Net", alle4: 'All 4 Legendary',
   'vastu-ring': 'Vastu 9×9', 'hoysala-ster': 'Hoysala Star', 'angkor-ring': 'Angkor Wat',
+  avudaiyar: '7-Coiled Avudaiyar', 'bhairavi-yantra': 'Bhairavi Yantra',
   // horizon
   naraka: 'Naraka & Tiger', vajra: 'Vajra Mandala', schilderij: 'Light Becomes Paint', nakshatra: 'Nakshatra 27',
   tempelhorizon: 'Temple Horizon', bardo: 'Bardo Thödol', himalaya: 'Himalaya · Lungta',
@@ -542,7 +561,16 @@ const KEY_LABELS = {
 const TEXTURE_LABELS = {
   geborsteld: 'Brushed steel', gehamerd: 'Hammered bronze', damast: 'Damascus veins', kwik: 'Liquid mercury', oxide: 'Bismuth oxide crystal',
 };
-const keyLabel = key => KEY_LABELS[key] || key;
+// The Consecrated Linga keys mean something different in each category, so they get per-category
+// labels (same wording as the preview cards in visual-previews.js).
+const CATEGORY_LABELS = {
+  line: { dhyanalinga: 'Obsidian & Copper', 'linga-bhairavi': 'Kumkum Fire' },
+  fluid: { dhyanalinga: 'Jalaseema Mirror', 'linga-bhairavi': 'Kumkum Ember' },
+  metal: { dhyanalinga: 'Oiled Granite', 'linga-bhairavi': 'Sanctum Brass' },
+  horizon: { dhyanalinga: 'Brick Dome', 'linga-bhairavi': 'Sanctum Lamps' },
+  sound: { dhyanalinga: 'Dhyanalinga', 'bhairavi-stuti': 'Bhairavi Stuti' },
+};
+const keyLabel = (key, category) => (category && CATEGORY_LABELS[category]?.[key]) || KEY_LABELS[key] || key;
 function sefiraLabel(id) {
   const s = SEFIROT.find(x => x.id === id);
   return s ? s.naam : keyLabel(id);
@@ -573,7 +601,7 @@ export function summarizePatchChips(patch) {
     if (l.kern && l.kern !== 'preset') chips.push({ cat: 'Core', txt: sefiraLabel(l.kern) });
     if (l.bliksem === true) chips.push({ cat: 'Core', txt: 'Lightning path' });
     if (l.periferie && l.periferie !== 'preset') chips.push({ cat: 'Periphery', txt: keyLabel(l.periferie) });
-    if (l.horizon && l.horizon !== 'preset') chips.push({ cat: 'Horizon', txt: keyLabel(l.horizon) });
+    if (l.horizon && l.horizon !== 'preset') chips.push({ cat: 'Horizon', txt: keyLabel(l.horizon, 'horizon') });
     if (typeof l.tempo === 'number') chips.push({ cat: 'Tempo', txt: `${l.tempo.toFixed(2)}×` });
     if (typeof l.neuralAmt === 'number') chips.push({ cat: 'SIREN', txt: `${Math.round(l.neuralAmt * 100)}%` });
   }
@@ -610,11 +638,11 @@ export function summarizePatchChips(patch) {
   }
   if (patch.stijl) {
     const s = patch.stijl;
-    if (s.lineStyle) chips.push({ cat: 'Line', txt: keyLabel(s.lineStyle) });
+    if (s.lineStyle) chips.push({ cat: 'Line', txt: keyLabel(s.lineStyle, 'line') });
     if (typeof s.lineWidth === 'number') chips.push({ cat: 'Thickness', txt: `${s.lineWidth.toFixed(2)}×` });
     if (typeof s.lineFlex === 'number' && s.lineFlex > 0.01) chips.push({ cat: 'Flex', txt: `${Math.round(s.lineFlex * 100)}%` });
-    if (s.fluidMode) chips.push({ cat: 'Fluid', txt: keyLabel(s.fluidMode) });
-    if (s.metalMode) chips.push({ cat: 'Metal', txt: keyLabel(s.metalMode) });
+    if (s.fluidMode) chips.push({ cat: 'Fluid', txt: keyLabel(s.fluidMode, 'fluid') });
+    if (s.metalMode) chips.push({ cat: 'Metal', txt: keyLabel(s.metalMode, 'metal') });
     if (s.metalTexture) chips.push({ cat: 'Texture', txt: TEXTURE_LABELS[s.metalTexture] || s.metalTexture });
   }
   if (patch.smidse) {
@@ -632,10 +660,12 @@ export function summarizePatchChips(patch) {
     if (typeof f.echos === 'number' && f.echos > 0) chips.push({ cat: 'Echo', txt: `${f.echos}×` });
     if (typeof f.gloed === 'number') chips.push({ cat: 'Glow', txt: `${Math.round(f.gloed * 100)}%` });
     if (typeof f.sterrenbloem === 'number' && f.sterrenbloem > 0.01) chips.push({ cat: 'Flora', txt: `${Math.round(f.sterrenbloem * 100)}%` });
+    if (typeof f.dhyanaAmt === 'number') chips.push({ cat: 'Linga', txt: f.dhyanaAmt > 0.01 ? `Dhyanalinga ${Math.round(f.dhyanaAmt * 100)}%` : 'Dhyanalinga off' });
+    if (typeof f.bhairaviAmt === 'number') chips.push({ cat: 'Linga', txt: f.bhairaviAmt > 0.01 ? `Linga Bhairavi ${Math.round(f.bhairaviAmt * 100)}%` : 'Linga Bhairavi off' });
   }
   if (patch.klank) {
     const k = patch.klank;
-    if (k.preset) chips.push({ cat: 'Nada', txt: keyLabel(k.preset) });
+    if (k.preset) chips.push({ cat: 'Nada', txt: keyLabel(k.preset, 'sound') });
     if (k.raga && k.raga !== 'auto') chips.push({ cat: 'Raga', txt: k.raga[0].toUpperCase() + k.raga.slice(1) });
   }
   if (patch.diep) {

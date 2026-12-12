@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#05060a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Yantra Nalicht: 3D Temples, Deities, Tibetan Pantheon &amp; Light Forge Studio</title>
-<meta name="description" content="Explore 71 three-dimensional sacred forms in your browser: temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds, sparkling flora, Nada Shesha sound and a prompt-driven Light Forge." />
+<meta name="description" content="Explore 74 three-dimensional sacred forms in your browser: Dhyanalinga, Linga Bhairavi, temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds, sparkling flora, Nada Shesha sound and a prompt-driven Light Forge." />
 <meta property="og:title" content="Yantra Nalicht: 3D Temples, Deities, Tibetan Pantheon &amp; Light Forge Studio" />
-<meta property="og:description" content="Explore 71 three-dimensional sacred forms in your browser: temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds, sparkling flora, Nada Shesha sound and a prompt-driven Light Forge." />
+<meta property="og:description" content="Explore 74 three-dimensional sacred forms in your browser: Dhyanalinga, Linga Bhairavi, temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds, sparkling flora, Nada Shesha sound and a prompt-driven Light Forge." />
 <meta property="og:image" content="/og-preview.jpg" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306070a'/%3E%3Cpolygon points='32,8 54,48 10,48' fill='none' stroke='%23f5d68f' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='35' r='10' fill='none' stroke='%23daaf6c' stroke-width='2'/%3E%3C/svg%3E" />
 <style>
@@ -159,13 +159,218 @@ html.ingebed #meta-tag { display: block; }
   transition: opacity .42s ease, transform .52s cubic-bezier(.22,1,.36,1), visibility .52s ease,
               backdrop-filter 0s linear .52s, -webkit-backdrop-filter 0s linear .52s;
 }
+.hm-shell {
+  width: 100%;
+  min-height: 100%;
+  display: grid;
+  grid-template-columns: minmax(170px, 248px) minmax(0, 1020px) minmax(170px, 248px);
+  justify-content: center;
+  align-items: start;
+  gap: clamp(10px, 1.8vw, 26px);
+  padding: 0 max(clamp(10px, 1.6vw, 24px), env(safe-area-inset-right)) max(42px, env(safe-area-inset-bottom)) max(clamp(10px, 1.6vw, 24px), env(safe-area-inset-left));
+}
 .hm-inner {
-  width: min(1180px, 100%);
+  width: 100%;
+  min-width: 0;
   margin: 0 auto;
-  padding: 0 max(28px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
+  padding: 0 12px 16px;
   transition: transform .52s cubic-bezier(.22,1,.36,1);
 }
 #home-menu.hidden .hm-inner { transform: translateY(14px); }
+
+/* Flanking feathered Linga sanctuaries (Dhyanalinga left, Linga Bhairavi right) */
+.hm-shrine {
+  position: sticky;
+  top: max(22px, env(safe-area-inset-top));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px 12px;
+  background: transparent;
+  border: none;
+  color: #efe7d8;
+  cursor: pointer;
+  text-align: center;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .42s cubic-bezier(.22,1,.36,1), opacity .35s ease;
+}
+.hm-shrine:hover { transform: translateY(-3px); }
+.hm-shrine:focus-visible { outline: 2px solid rgba(245, 214, 143, .75); outline-offset: 6px; border-radius: 18px; }
+.hm-shrine-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4.05;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+}
+.hm-shrine-art::before {
+  content: "";
+  position: absolute;
+  inset: -6%;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 56% 54% at 50% 50%, rgba(212, 134, 72, .22) 0%, rgba(128, 56, 26, .08) 54%, transparent 78%);
+  transition: opacity .4s ease, transform .5s ease;
+}
+.hm-shrine-bhairavi .hm-shrine-art::before {
+  background: radial-gradient(ellipse 56% 54% at 50% 50%, rgba(232, 54, 78, .24) 0%, rgba(255, 168, 54, .09) 52%, transparent 78%);
+}
+.hm-shrine:hover .hm-shrine-art::before { opacity: 1; transform: scale(1.06); }
+.hm-shrine-photo {
+  position: relative;
+  z-index: 1;
+  width: 84%;
+  height: 84%;
+  object-fit: cover;
+  object-position: center 44%;
+  border-radius: 50%;
+  /* Seamless multi-stop elliptical feather dissolves every rectangular edge into the night ground */
+  -webkit-mask-image: radial-gradient(ellipse 46% 47% at 50% 49%, #000 40%, rgba(0,0,0,.84) 58%, rgba(0,0,0,.32) 76%, transparent 98%);
+  mask-image: radial-gradient(ellipse 46% 47% at 50% 49%, #000 40%, rgba(0,0,0,.84) 58%, rgba(0,0,0,.32) 76%, transparent 98%);
+  filter: contrast(1.06) saturate(1.08) brightness(.96);
+  transition: transform .55s cubic-bezier(.22,1,.36,1), filter .4s ease;
+}
+.hm-shrine:hover .hm-shrine-photo {
+  transform: scale(1.045);
+  filter: contrast(1.1) saturate(1.14) brightness(1.04);
+}
+.shrine-aura-canvas {
+  position: absolute;
+  inset: -10%;
+  width: 120%;
+  height: 120%;
+  z-index: 2;
+  pointer-events: none;
+}
+.hm-shrine-name {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: rgba(248, 224, 170, .92);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .85);
+}
+.hm-shrine-sub {
+  font-size: 10px;
+  letter-spacing: .06em;
+  color: rgba(188, 178, 160, .74);
+  line-height: 1.35;
+  max-width: 190px;
+}
+.hm-shrine-tribute {
+  margin-top: 6px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(245, 214, 143, .16);
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: 11px;
+  letter-spacing: .12em;
+  color: rgba(245, 214, 143, .76);
+}
+.hm-tribute-foot {
+  margin-top: 30px;
+  padding: 18px 12px 6px;
+  border-top: 1px solid rgba(245, 214, 143, .14);
+  text-align: center;
+  display: grid;
+  gap: 5px;
+}
+.hm-tribute-foot strong {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  font-size: clamp(13px, 1.5vw, 16px);
+  letter-spacing: .24em;
+  text-transform: uppercase;
+  color: rgba(248, 226, 176, .92);
+}
+.hm-tribute-foot span {
+  font-size: 11px;
+  letter-spacing: .06em;
+  color: rgba(176, 166, 148, .76);
+}
+
+/* Subtle live Stuti semantic whisper floating above the viewer dock */
+#stuti-whisper {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 50px);
+  transform: translateX(-50%);
+  z-index: 28;
+  max-width: min(560px, calc(100vw - 36px));
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: rgba(8, 8, 13, .56);
+  border: 1px solid rgba(245, 214, 143, .22);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(248, 232, 194, .92);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 11.5px;
+  letter-spacing: .04em;
+  text-align: center;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: .84;
+  transition: opacity .25s ease, border-color .25s ease, transform .25s ease;
+}
+#stuti-whisper[hidden] { display: none; }
+#stuti-whisper:hover { opacity: 1; border-color: rgba(245, 214, 143, .52); }
+#stuti-whisper .sw-sanskrit { color: #f8dfa6; font-style: italic; }
+#stuti-whisper .sw-meaning {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 10.5px;
+  color: rgba(226, 218, 204, .76);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.studio-open #stuti-whisper { opacity: 0; pointer-events: none; }
+html.ingebed #stuti-whisper { display: none; }
+/* Narrow screens: the name and its meaning stack, so the meaning is not squeezed down to a few letters */
+@media (max-width: 560px) {
+  #stuti-whisper {
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px 14px 6px;
+    border-radius: 16px;
+  }
+  #stuti-whisper .sw-sanskrit,
+  #stuti-whisper .sw-meaning {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+body.light-paper #stuti-whisper {
+  background: rgba(250, 245, 234, .82);
+  border-color: rgba(34, 28, 20, .22);
+  color: #241d15;
+}
+body.light-paper #stuti-whisper .sw-sanskrit { color: #7a2a1a; }
+body.light-paper #stuti-whisper .sw-meaning { color: rgba(34, 28, 20, .74); }
+
+@media (max-width: 1120px) {
+  .hm-shell {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "left right"
+      "main main";
+    gap: 12px;
+    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(36px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  .hm-shrine-dhyana { grid-area: left; position: static; padding-top: 4px; }
+  .hm-shrine-bhairavi { grid-area: right; position: static; padding-top: 4px; }
+  .hm-inner { grid-area: main; padding: 0; }
+  .hm-shrine-art { max-width: 188px; }
+  .hm-shrine-tribute { display: none; }
+}
 
 .hm-top {
   position: sticky;
@@ -1790,6 +1995,52 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
   border-top: 1px solid rgba(245, 214, 143, .16);
 }
 #yantra-tip .yt-sound[hidden] { display: none; }
+#yantra-tip .yt-stuti {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: 10.5px;
+  line-height: 1.38;
+  color: rgba(235, 176, 152, .88);
+  padding-top: 4px;
+  border-top: 1px dashed rgba(245, 214, 143, .14);
+}
+#yantra-tip .yt-stuti[hidden] { display: none; }
+body.light-paper #yantra-tip .yt-stuti { color: #8c3528; border-top-color: rgba(34, 28, 20, .14); }
+.nada-stuti-box {
+  display: grid;
+  gap: 5px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(168, 34, 52, .12), rgba(212, 134, 72, .08));
+  border: 1px solid rgba(245, 214, 143, .22);
+}
+#nada-stuti-line {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: 12.5px;
+  color: #f8dfa6;
+  line-height: 1.35;
+}
+#nada-stuti-meaning {
+  font-size: 10.5px;
+  color: rgba(226, 218, 204, .82);
+  line-height: 1.4;
+}
+.nada-stuti-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+.nada-stuti-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: rgba(235, 229, 218, .85);
+  cursor: pointer;
+}
 #yantra-tip .yt-meta {
   font-size: 10.5px;
   line-height: 1.3;
@@ -1892,7 +2143,18 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
      STATE A · MAIN MENU: all forms, one logical structure
      ============================================================ -->
 <div id="home-menu" role="dialog" aria-modal="true" aria-labelledby="hm-title">
-  <div class="hm-inner">
+  <div class="hm-shell">
+    <button id="btn-shrine-dhyana" class="hm-shrine hm-shrine-dhyana" type="button" title="Enter Dhyanalinga · Seven-Chakra Stillness">
+      <span class="hm-shrine-art">
+        <img class="hm-shrine-photo" src="assets/dhyanalinga-portrait.jpg" alt="Dhyanalinga black granite ellipsoid with seven copper rings and seven-coiled Avudaiyar inside the terracotta brick dome" loading="eager" decoding="async" draggable="false">
+        <canvas class="shrine-aura-canvas" data-shrine="dhyanalinga" aria-hidden="true"></canvas>
+      </span>
+      <span class="hm-shrine-name">Dhyanalinga</span>
+      <span class="hm-shrine-sub">Seven-chakra granite stillness &amp; copper rings</span>
+      <span class="hm-shrine-tribute">A Tribute to Sadhguru</span>
+    </button>
+
+    <div class="hm-inner">
     <div class="hm-top">
       <header class="hm-head">
         <div class="hm-brand">
@@ -1905,7 +2167,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           </svg>
           <div>
             <h2 id="hm-title">Yantra Nalicht</h2>
-            <p class="hm-sub">71 three-dimensional forms in Rust WebAssembly · Choose a form to explore</p>
+            <p class="hm-sub">74 three-dimensional forms in Rust WebAssembly · Choose a form to explore</p>
           </div>
         </div>
         <div class="hm-actions">
@@ -1937,6 +2199,8 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <button class="style-chip vp-card" type="button" data-line-style="sterrentuin" data-preview-group="lineStyle" data-preview-id="sterrentuin" aria-pressed="false" title="Starlight Flora: golden starlight rain over glowing night blossoms"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Starlight Flora</span><span class="vp-sub">Blooms and star rain</span></button>
           <button class="style-chip vp-card" type="button" data-line-style="hexapool" data-preview-group="lineStyle" data-preview-id="hexapool" aria-pressed="false" title="Hexapole Matrix: pixel streamlines between six poles"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Hexapole Matrix</span><span class="vp-sub">Six-pole pixel field</span></button>
           <button class="style-chip vp-card" type="button" data-line-style="chroma-sfeer" data-preview-group="lineStyle" data-preview-id="chroma-sfeer" aria-pressed="false" title="Chromatic Op-Orb: op-art contours with RGB edge fringes"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chromatic Op-Orb</span><span class="vp-sub">Op-art RGB bands</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="dhyanalinga" data-preview-group="lineStyle" data-preview-id="dhyanalinga" aria-pressed="false" title="Obsidian and Copper: wet black granite void with seven-chakra copper lines"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Obsidian &amp; Copper</span><span class="vp-sub">Dhyanalinga granite</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="linga-bhairavi" data-preview-group="lineStyle" data-preview-id="linga-bhairavi" aria-pressed="false" title="Kumkum Fire: blazing vermilion and turmeric gold firelines"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Kumkum Fire</span><span class="vp-sub">Bhairavi vermilion</span></button>
         </div>
       </div>
       <div class="hss-row">
@@ -1950,6 +2214,8 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <button class="fluid-chip vp-card" type="button" data-fluid-mode="vloeibaar-goud" data-preview-group="fluidMode" data-preview-id="vloeibaar-goud" aria-pressed="false" title="Liquid Metal: molten gold filigree flowing around"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Liquid Metal</span><span class="vp-sub">Molten gold flow</span></button>
           <button class="fluid-chip vp-card" type="button" data-fluid-mode="hexapool" data-preview-group="fluidMode" data-preview-id="hexapool" aria-pressed="false" title="Hexapole Field: pixel field arcs between six dark poles"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Hexapole Field</span><span class="vp-sub">Arcs between poles</span></button>
           <button class="fluid-chip vp-card" type="button" data-fluid-mode="chroma-sfeer" data-preview-group="fluidMode" data-preview-id="chroma-sfeer" aria-pressed="false" title="Chromatic Moire: swirling zebra bands with RGB fringes"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chromatic Moire</span><span class="vp-sub">Zebra RGB bands</span></button>
+          <button class="fluid-chip vp-card" type="button" data-fluid-mode="dhyanalinga" data-preview-group="fluidMode" data-preview-id="dhyanalinga" aria-pressed="false" title="Jalaseema Mirror: calm obsidian water ripples with copper lamp reflections"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Jalaseema Mirror</span><span class="vp-sub">Dhyanalinga water</span></button>
+          <button class="fluid-chip vp-card" type="button" data-fluid-mode="linga-bhairavi" data-preview-group="fluidMode" data-preview-id="linga-bhairavi" aria-pressed="false" title="Kumkum Ember: rising crimson, magenta and molten turmeric flames"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Kumkum Ember</span><span class="vp-sub">Bhairavi fire flow</span></button>
         </div>
       </div>
       <div class="hss-row">
@@ -1962,19 +2228,25 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <button class="metal-chip vp-card" type="button" data-metal-mode="damast" data-preview-group="metalMode" data-preview-id="damast" aria-pressed="false" title="Damascus Bronze: folded steel bands in copper and bronze"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Damascus Bronze</span><span class="vp-sub">Folded copper bands</span></button>
           <button class="metal-chip vp-card" type="button" data-metal-mode="titanium" data-preview-group="metalMode" data-preview-id="titanium" aria-pressed="false" title="Anodic Titanium: cobalt, royal purple and anodized gold"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Anodic Titanium</span><span class="vp-sub">Cobalt, violet, gold</span></button>
           <button class="metal-chip vp-card" type="button" data-metal-mode="chroma-sfeer" data-preview-group="metalMode" data-preview-id="chroma-sfeer" aria-pressed="false" title="Chromatic Op-Orb: a 3D op-art globe with RGB fringes"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chromatic Op-Orb</span><span class="vp-sub">Op-art globe</span></button>
+          <button class="metal-chip vp-card" type="button" data-metal-mode="dhyanalinga" data-preview-group="metalMode" data-preview-id="dhyanalinga" aria-pressed="false" title="Oiled Granite: polished Krishna Shila stone with copper reflections"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Oiled Granite</span><span class="vp-sub">Black stone, copper</span></button>
+          <button class="metal-chip vp-card" type="button" data-metal-mode="linga-bhairavi" data-preview-group="metalMode" data-preview-id="linga-bhairavi" aria-pressed="false" title="Sanctum Brass: hammered temple brass glowing with crimson kumkum"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sanctum Brass</span><span class="vp-sub">Brass and kumkum</span></button>
         </div>
       </div>
       <div class="hss-row">
-        <div class="hss-label"><strong>Flowers &amp; Sound</strong><span>Sparkling flora and Nada Shesha on any form</span></div>
+        <div class="hss-label"><strong>Lingas &amp; Sound</strong><span>Dhyanalinga, Bhairavi, flora &amp; Nada</span></div>
         <div class="hss-chips">
+          <button id="btn-home-dhyana" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="dhyana-presence" aria-pressed="false" title="Dhyanalinga Presence: cycle off, subtle, balanced, or full black granite ellipsoid, seven copper rings and stillness over any world"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Dhyanalinga</span><span class="vp-sub">Off · Subtle · Full</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
+          <button id="btn-home-bhairavi" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="bhairavi-presence" aria-pressed="false" title="Linga Bhairavi Presence: cycle off, subtle, balanced, or full three-eyed Devi, Shakti trikona and crimson fire over any world"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Linga Bhairavi</span><span class="vp-sub">Off · Subtle · Full</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
           <button id="btn-home-flora" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="flora" aria-pressed="false" title="Sparkling Flowers: glowing night blossoms and golden starlight rain over every world, in any style"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sparkling Flowers</span><span class="vp-sub">Starlight flora everywhere</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
           <span class="hss-divider" aria-hidden="true"></span>
           <div id="home-sound-chips" role="group" aria-label="Nada Shesha sound">
             <button class="sound-chip vp-card active" type="button" data-sound-preset="uit" data-preview-group="sound" data-preview-id="uit" aria-pressed="true" title="Off: silence"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sound Off</span><span class="vp-sub">Silence</span></button>
+            <button class="sound-chip vp-card" type="button" data-sound-preset="dhyanalinga" data-preview-group="sound" data-preview-id="dhyanalinga" aria-pressed="false" title="Dhyanalinga Silence: 136.1 Hz Om drone, seven copper harmonics and water bells"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Dhyanalinga</span><span class="vp-sub">Seven-chakra stillness</span></button>
+            <button class="sound-chip vp-card" type="button" data-sound-preset="bhairavi-stuti" data-preview-group="sound" data-preview-id="bhairavi-stuti" aria-pressed="false" title="Linga Bhairavi Stuti: 33 sacred names in Sanskrit vowel formants, fire and temple bells"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Bhairavi Stuti</span><span class="vp-sub">33 names &amp; fire</span></button>
+            <button class="sound-chip vp-card" type="button" data-sound-preset="full-nada" data-preview-group="sound" data-preview-id="full-nada" aria-pressed="false" title="Yantra Sitar and Drone: evolving sitar, snake-charmer pungi, sub-bass drone, and pad shaped by every figure and slider"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Yantra Sitar</span><span class="vp-sub">Sitar, pungi &amp; bass</span></button>
             <button class="sound-chip vp-card" type="button" data-sound-preset="tanpura" data-preview-group="sound" data-preview-id="tanpura" aria-pressed="false" title="Tanpura Drone: four golden strings tuned to 22 shrutis"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Tanpura Drone</span><span class="vp-sub">Four golden strings</span></button>
             <button class="sound-chip vp-card" type="button" data-sound-preset="sacred-bowls" data-preview-group="sound" data-preview-id="sacred-bowls" aria-pressed="false" title="Sacred Bowls: bronze singing bowls and temple bells"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sacred Bowls</span><span class="vp-sub">Bronze bowl ripples</span></button>
             <button class="sound-chip vp-card" type="button" data-sound-preset="chimera" data-preview-group="sound" data-preview-id="chimera" aria-pressed="false" title="Chimera Harmonic: a glowing four-corner Lissajous orbit"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chimera</span><span class="vp-sub">Harmonic orbit</span></button>
-            <button class="sound-chip vp-card" type="button" data-sound-preset="full-nada" data-preview-group="sound" data-preview-id="full-nada" aria-pressed="false" title="Yantra Sitar and Drone: evolving sitar, snake-charmer pungi, sub-bass drone, and pad shaped by every figure and slider"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Yantra Sitar</span><span class="vp-sub">Sitar, pungi &amp; bass</span></button>
             <button class="sound-chip vp-card" type="button" data-sound-preset="mic" data-preview-group="sound" data-preview-id="mic" aria-pressed="false" title="Mic Cymatics: your voice becomes a Chladni mandala (asks for microphone access)"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Mic Cymatics</span><span class="vp-sub">Your voice as form</span></button>
           </div>
         </div>
@@ -1982,6 +2254,21 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
     </section>
 
     <div id="version-list"></div>
+    <footer class="hm-tribute-foot" aria-label="Dedication">
+      <strong>A Tribute to Sadhguru</strong>
+      <span>Dhyanalinga · Linga Bhairavi · Linga Bhairavi Stuti woven in geometry, light and sound</span>
+    </footer>
+  </div>
+
+    <button id="btn-shrine-bhairavi" class="hm-shrine hm-shrine-bhairavi" type="button" title="Enter Linga Bhairavi · Three-Eyed Devi Fire">
+      <span class="hm-shrine-art">
+        <img class="hm-shrine-photo" src="assets/linga-bhairavi-portrait.jpg" alt="Linga Bhairavi flame-tip obsidian Devi with three golden eyes, crimson kumkum bindu, golden nose ring and brass oil lamps" loading="eager" decoding="async" draggable="false">
+        <canvas class="shrine-aura-canvas" data-shrine="linga-bhairavi" aria-hidden="true"></canvas>
+      </span>
+      <span class="hm-shrine-name">Linga Bhairavi</span>
+      <span class="hm-shrine-sub">Three-eyed crimson Devi fire &amp; brass lamps</span>
+      <span class="hm-shrine-tribute">A Tribute to Sadhguru</span>
+    </button>
   </div>
 </div>
 <script>
@@ -2011,6 +2298,11 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
   <span class="sq-dot" aria-hidden="true"></span>
   <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 5.2h2.2L7.4 2.6v8.8L4.2 8.8H2z"/><path d="M9.4 4.6c.9.7.9 4.1 0 4.8"/><path d="M11.1 3.1c1.9 1.6 1.9 6.2 0 7.8"/></svg>
   <span class="sq-label">Sound</span>
+</button>
+
+<button id="stuti-whisper" class="vw-chrome" type="button" hidden title="Linga Bhairavi Stuti resonance: click to step through the 33 sacred names">
+  <span class="sw-sanskrit"></span>
+  <span class="sw-meaning"></span>
 </button>
 
 <div id="viewer-dock" class="vw-chrome" role="group" aria-label="Browse the forms">
@@ -2202,6 +2494,10 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
             <option value="hoysala-ster">Hoysala · 16-Point Star Ring</option>
             <option value="angkor-ring">Angkor Wat · Moat &amp; Galleries</option>
           </optgroup>
+          <optgroup label="Sacred Linga Sanctuaries">
+            <option value="avudaiyar">Dhyanalinga · 7-Coiled Avudaiyar</option>
+            <option value="bhairavi-yantra">Linga Bhairavi · Trikona Yantra</option>
+          </optgroup>
           <option value="uit">Off (no periphery)</option>
         </select>
         <div id="perif-visual-grid" class="vp-strip" role="group" aria-label="Periphery previews"></div>
@@ -2236,6 +2532,10 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <optgroup label="Living Fields">
             <option value="sterrentuin">Starlight Flora · Nocturnal Garden</option>
             <option value="hexapool">Hexapole · Telemetry Reticle</option>
+          </optgroup>
+          <optgroup label="Sacred Sanctums">
+            <option value="dhyanalinga">Dhyanalinga · 76-ft Terracotta Dome</option>
+            <option value="linga-bhairavi">Linga Bhairavi · Sanctum Lamp Wall</option>
           </optgroup>
           <option value="uit">Off (pure night sky)</option>
         </select>
@@ -2436,6 +2736,8 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
             <option value="sterrentuin">Starlight Flora · nocturnal blooms &amp; rain</option>
             <option value="hexapool">Hexapole Matrix · CMYK pole field</option>
             <option value="chroma-sfeer">Chromatic Op-Orb · op-art RGB bands</option>
+            <option value="dhyanalinga">Obsidian &amp; Copper · Dhyanalinga granite</option>
+            <option value="linga-bhairavi">Kumkum Fire · Bhairavi vermilion &amp; gold</option>
           </select>
         </label>
         <label>
@@ -2478,6 +2780,8 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
             <option value="vloeibaar-goud">Liquid Metal</option>
             <option value="hexapool">Hexapole Field</option>
             <option value="chroma-sfeer">Chromatic Moire</option>
+            <option value="dhyanalinga">Jalaseema Mirror (Dhyanalinga)</option>
+            <option value="linga-bhairavi">Kumkum Ember (Linga Bhairavi)</option>
           </select>
         </label>
         <div class="sp-grid2">
@@ -2528,6 +2832,8 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
               <option value="damast">Damascus Bronze</option>
               <option value="titanium">Anodic Titanium</option>
               <option value="chroma-sfeer">Chromatic Op-Orb</option>
+              <option value="dhyanalinga">Oiled Black Granite (Dhyanalinga)</option>
+              <option value="linga-bhairavi">Sanctum Brass &amp; Kumkum (Bhairavi)</option>
             </select>
           </label>
           <label>Texture
@@ -2588,6 +2894,14 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
         <label title="Glowing night blossoms and golden starlight rain over any world, in any style">
           <span class="sp-lrow"><span>Sparkling Flowers &amp; Starlight Rain</span><span id="val-fx-flora">0%</span></span>
           <input id="sl-fx-flora" type="range" min="0" max="1" step="0.02" value="0">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Dhyanalinga Pronunciation · Stillness</span><span id="val-fx-dhyana">0%</span></span>
+          <input id="sl-fx-dhyana" type="range" min="0" max="1" step="0.02" value="0">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Linga Bhairavi Pronunciation · Fire</span><span id="val-fx-bhairavi">0%</span></span>
+          <input id="sl-fx-bhairavi" type="range" min="0" max="1" step="0.02" value="0">
         </label>
         <label>
           <span class="sp-lrow"><span>Afterglow · Phosphor Trail</span><span id="val-fx-nalicht">0%</span></span>
@@ -2700,6 +3014,17 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <div id="nada-status" role="status" aria-live="polite">Silent. Choose a soundscape or strike a bowl.</div>
           <div class="nada-meter" aria-hidden="true"><div id="nada-meter-fill"></div></div>
         </div>
+        <div class="nada-stuti-box" aria-live="polite">
+          <div id="nada-stuti-line">Jai Bhairavi Devi Linga Roopini Namah Shri</div>
+          <div id="nada-stuti-meaning">She who stands in the primordial ellipsoid form of the Linga</div>
+          <div class="nada-stuti-row">
+            <label class="nada-stuti-chk">
+              <input id="chk-stuti-whisper" type="checkbox" checked>
+              <span>Whisper on canvas</span>
+            </label>
+            <button id="btn-stuti-next" class="sp-act" type="button" title="Step to the next of the 33 sacred names of the Linga Bhairavi Stuti">Next Name ›</button>
+          </div>
+        </div>
         <button id="btn-nada-strike" class="sp-act prim" type="button" title="Strike a resonant singing bowl. Starts the bowls if sound is off.">Strike Singing Bowl</button>
         <div class="sp-hint">While sound plays, tap the image to strike a bowl at that spot. Higher up rings brighter.</div>
       </div>
@@ -2748,6 +3073,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
   <div class="yt-body"></div>
   <div class="yt-pal" hidden></div>
   <div class="yt-sound" hidden></div>
+  <div class="yt-stuti" hidden></div>
   <div class="yt-meta" hidden></div>
 </div>
 

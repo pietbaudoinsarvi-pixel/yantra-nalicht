@@ -10,6 +10,7 @@
 // browser never shows a second tooltip on top, and they are restored when the tip closes.
 
 import { getPreviewDataUrl } from './visual-previews.js';
+import { formatStutiWhisper } from './bhairavi-stuti.js';
 
 const VISUAL_ONLY = 'Visual only: the sound keeps playing as it is.';
 
@@ -65,6 +66,16 @@ const GROUP_TIPS = {
       body: 'High-contrast black and white op-art bands wrapped around the form, with vivid cobalt-blue and crimson-red fringes on every edge.',
       sound: 'A hypnotic binaural beating pad over a deep sub-bass.',
     },
+    dhyanalinga: {
+      title: 'Obsidian & Copper (Dhyanalinga)',
+      body: 'Deep wet-oiled Krishna Shila black granite night with warm burnished copper strokes and subtle seven-chakra harmonic shimmer.',
+      sound: 'Deepens obsidian sub-bass grounding and hushed seven-chakra copper overtones.',
+    },
+    'linga-bhairavi': {
+      title: 'Kumkum Fire (Linga Bhairavi)',
+      body: 'Candlelit sanctum obsidian illuminated by blazing crimson vermilion firelines, molten turmeric-gold cores and rising ghee-lamp sparks.',
+      sound: 'Awakens fiery Bhairavi reed formants and warm temple bronze overtones.',
+    },
   },
   fluidMode: {
     uit: {
@@ -107,6 +118,16 @@ const GROUP_TIPS = {
       body: 'Fluid wakes turn into stark black and white op-art ribbons with intense electric-blue and crimson fringes.',
       sound: 'Phase-sweeping binaural waves that follow the flow speed.',
     },
+    dhyanalinga: {
+      title: 'Jalaseema Mirror (Dhyanalinga)',
+      body: 'Slow, deeply still dark obsidian water-mirror rings catching warm copper-gold lamp reflections and rose petals around the geometry.',
+      sound: 'Calms liquid modulation into hushed, meditative water-pool reverb.',
+    },
+    'linga-bhairavi': {
+      title: 'Kumkum Ember (Linga Bhairavi)',
+      body: 'Buoyant crimson vermilion, magenta silk and molten turmeric-gold flame currents rising and curling around the form.',
+      sound: 'Energizes fiery vocal-reed formant motion and warm temple resonance.',
+    },
   },
   metalMode: {
     uit: {
@@ -144,6 +165,16 @@ const GROUP_TIPS = {
       body: 'A full 3D fisheye op-art globe with undulating zebra bands, oval eye vortices, RGB fringes and stars in the dark bands.',
       sound: 'Adds hypnotic binaural beating and a deep, round resonance.',
     },
+    dhyanalinga: {
+      title: 'Oiled Black Granite (Dhyanalinga)',
+      body: 'Polished Krishna Shila black granite with natural mineral grain and seven horizontal hammered copper reflection bands linked to the geometry.',
+      sound: 'Adds grounded obsidian stone resonance and warm copper-ring harmonics.',
+    },
+    'linga-bhairavi': {
+      title: 'Sanctum Brass & Kumkum (Bhairavi)',
+      body: 'Hand-hammered burnished temple brass glowing with crimson kumkum patina and flickering warm ghee-lamp highlights.',
+      sound: 'Adds resonant temple-bronze overtones and fiery upper shimmer.',
+    },
   },
   metalTex: {
     geborsteld: { title: 'Brushed Steel', body: 'Fine directional satin grooves that stretch the highlights across the plate.', sound: VISUAL_ONLY },
@@ -164,6 +195,8 @@ const GROUP_TIPS = {
     himalaya: { title: 'Himalaya & Lungta Flags', body: 'Snow-capped Himalayan peaks beneath fluttering five-color prayer flags.', sound: 'Horizon Strength sets how much temple atmosphere surrounds the sitar.' },
     sterrentuin: { title: 'Starlight Flora Garden', body: 'A deep midnight sky with falling golden starlight and layers of backlit night blossoms along the bottom.', sound: 'Horizon Strength sets how much temple atmosphere surrounds the sitar.' },
     hexapool: { title: 'Hexapole Telemetry Reticle', body: 'A pitch-black technical frame with ruler ticks, a thin hexagon and rings around the six poles.', sound: 'Horizon Strength sets how much temple atmosphere surrounds the sitar.' },
+    dhyanalinga: { title: 'Dhyanalinga 76-ft Brick Dome', body: 'Curved terracotta fired-brick vault courses overhead, stone ring wall with glowing triangular vents and the still Jalaseema water pool below.', sound: 'Horizon Strength shapes the hushed brick-dome temple space around the sound.' },
+    'linga-bhairavi': { title: 'Bhairavi Sanctum Lamp Wall', body: 'Warm candlelit sandstone blocks studded with a flickering constellation of brass ghee lamps and magenta-gold silk drapery.', sound: 'Horizon Strength sets the glowing sanctum atmosphere around the sound.' },
   },
   perif: {
     preset: { title: 'Follow World Periphery', body: 'Uses the outer sacred-geometry ring chosen for the active world.', sound: 'Periphery Strength sets the shimmer of the sympathetic taraf strings and bowls.' },
@@ -176,6 +209,8 @@ const GROUP_TIPS = {
     'vastu-ring': { title: 'Vastu Purusha 9 x 9 Ring', body: 'The sacred 81-square temple floor plan, drawn as a ring around the main form.', sound: 'Periphery Strength sets the shimmer of the sympathetic taraf strings and bowls.' },
     'hoysala-ster': { title: 'Hoysala 16-Point Star', body: 'A stellate South Indian temple plinth turning with sharp architectural symmetry.', sound: 'Periphery Strength sets the shimmer of the sympathetic taraf strings and bowls.' },
     'angkor-ring': { title: 'Angkor Wat Moat & Galleries', body: 'Concentric Khmer galleries and an outer lotus moat framing the central form.', sound: 'Periphery Strength sets the shimmer of the sympathetic taraf strings and bowls.' },
+    avudaiyar: { title: '7-Coiled Avudaiyar (Dhyanalinga)', body: 'Seven concentric stacked copper-bronze Kundalini serpent coils and octagonal Jalaseema water boundary framing any form.', sound: 'Periphery Strength sets the shimmer of the sympathetic taraf strings and bowls.' },
+    'bhairavi-yantra': { title: 'Bhairavi Trikona Yantra', body: 'Three interlocking Shakti and Shiva triangles, twelve crimson lotus petals and the four-gated Bhupura sanctum frame.', sound: 'Periphery Strength sets the shimmer of the sympathetic taraf strings and bowls.' },
   },
   cam: {
     mandala: { title: 'Mandala (Top View)', body: 'Looks straight down from above, so the exact rotational symmetry is visible.', sound: 'Centers the stereo image with grounded, balanced bass.' },
@@ -211,6 +246,16 @@ const GROUP_TIPS = {
       body: 'The complete yantra instrument: a sinuous sitar and snake-charmer pungi melody over a deep sub-bass drone, a harmonic pad and Kala bowls.',
       sound: 'Every figure plays its own motif, and every visual setting audibly sculpts the timbre.',
     },
+    dhyanalinga: {
+      title: 'Dhyanalinga Silence',
+      body: 'Hushed terracotta-dome stillness: a mono-coherent 136.1 Hz Om drone, seven gently breathing copper-ring harmonics and sparse Jalaseema water bells.',
+      sound: 'Designed for profound stillness; Dhyanalinga and Linga Bhairavi sliders shape its warmth.',
+    },
+    'bhairavi-stuti': {
+      title: 'Linga Bhairavi Stuti',
+      body: 'Cycles through all 33 sacred names and four concluding mantras using Sivasutra Sanskrit vowel formants, fiery Bhairavi glides, bronze temple bells and earthy drum pulses.',
+      sound: 'Synchronizes with the canvas Stuti whisper and pulses the active chakra ring.',
+    },
     mic: {
       title: 'Mic Cymatics',
       body: 'Listens to your voice, instrument or room (never sent to the speakers) and lets that sound breathe through line thickness and glow. The browser asks for microphone access first.',
@@ -228,6 +273,8 @@ const GROUP_TIPS = {
     'cat5-totaalsynthese': { title: 'Purnam: Fullness', body: 'A total synthesis of several Light Forge laws at once, layered over the current world.', sound: 'Combines the delay, shimmer and swell of the recipes it contains.' },
     'hexapool-veld': { title: 'Hexapole Complex Field', body: 'Six alternating poles stream pixel light through a sixfold hexagon.', sound: 'Glassy chimes pulsing between the stereo poles.' },
     flora: { title: 'Sparkling Flowers', body: 'Glowing night blossoms, golden starlight rain and dew sparkles growing over any form, in any line style.', sound: 'Floats crystal dew-chime overtones over the sitar.' },
+    'dhyana-presence': { title: 'Dhyanalinga Presence', body: 'Weaves the black granite ellipsoid, seven copper chakra rings, coiled Avudaiyar and terracotta dome stillness progressively into any world.', sound: 'Deepens 136.1 Hz grounding, hushed dome acoustics and seven-chakra copper warmth.' },
+    'bhairavi-presence': { title: 'Linga Bhairavi Presence', body: 'Weaves the flame-tip obsidian Devi, three golden eyes, Shakti trikona, crimson kumkum glow and wall of brass lamps progressively into any world.', sound: 'Infuses fiery Bhairavi vocal-reed formants, radiant temple bells and rhythmic Devi vitality.' },
   },
 };
 
@@ -277,6 +324,57 @@ const ID_TIPS = {
     body: 'Grows glowing night tulips, peonies and cobalt delphinium spires along the bottom of any world, with golden starlight rain and twinkling dew motes, in any line style. Click to switch on or off.',
     sound: 'Floats delicate crystal dew-chime overtones above the sitar drone.',
     preview: FX_PREVIEW.flora,
+  },
+  'btn-home-dhyana': {
+    title: 'Dhyanalinga Presence Everywhere',
+    body: 'Click to cycle off, subtle (34%), balanced (66%), or full (95%) Dhyanalinga presence across any world: black granite ellipsoid, seven copper rings, coiled Avudaiyar and terracotta dome stillness.',
+    sound: 'Deepens sub-bass granite grounding, seven-chakra copper harmonics and hushed dome stillness.',
+    preview: ['fxRecipe', 'dhyana-presence'],
+  },
+  'btn-home-bhairavi': {
+    title: 'Linga Bhairavi Presence Everywhere',
+    body: 'Click to cycle off, subtle (34%), balanced (66%), or full (95%) Linga Bhairavi presence across any world: flame-tip three-eyed Devi, downward Shakti trikona, crimson kumkum glow and brass lamps.',
+    sound: 'Awakens fiery Bhairavi vocal formants, bronze temple bells and ecstatic Devi energy.',
+    preview: ['fxRecipe', 'bhairavi-presence'],
+  },
+  'btn-shrine-dhyana': {
+    title: 'Dhyanalinga · Seven-Chakra Stillness',
+    body: 'Click to enter the Dhyanalinga sanctuary directly: 13 ft 9 in black granite ellipsoid, seven copper chakra rings, seven-coiled Kundalini Avudaiyar, Jalaseema water pool and 76-ft brick dome.',
+    sound: 'Tunes the sanctuary into deep 136.1 Hz stillness and seven-chakra copper resonance.',
+    stuti: formatStutiWhisper('dhyanalinga', 'dhyanalinga'),
+  },
+  'btn-shrine-bhairavi': {
+    title: 'Linga Bhairavi · Three-Eyed Devi Fire',
+    body: 'Click to enter the Linga Bhairavi sanctum directly: flame-tip obsidian Devi with three golden eyes, crimson kumkum bindu, golden nose ring, Bhairavi Trikona Yantra and constellation of brass ghee lamps.',
+    sound: 'Tunes the sanctum into fierce, radiant Raga Bhairav with resonant temple bells and Stuti formants.',
+    stuti: formatStutiWhisper('linga-bhairavi', 'linga-bhairavi'),
+  },
+  'sl-fx-dhyana': {
+    title: 'Dhyanalinga Pronunciation (0% to 100%)',
+    body: 'Dial Dhyanalinga subtly (15-35%) as an inner spine and seven copper rings inside any yantra, balanced (40-70%) with the coiled Avudaiyar, or pronounced (75-100%) with the full terracotta dome and Jalaseema mirror.',
+    sound: 'Smoothly deepens obsidian sub-bass grounding, seven-chakra copper shimmer and hushed brick-dome warmth.',
+    preview: ['fxRecipe', 'dhyana-presence'],
+  },
+  'sl-fx-bhairavi': {
+    title: 'Linga Bhairavi Pronunciation (0% to 100%)',
+    body: 'Dial Linga Bhairavi subtly (15-35%) as a fiery Shakti trikona and third-eye bindu inside any yantra, balanced (40-70%) with her three golden eyes and nose ring, or pronounced (75-100%) with the full Trishula and lamp wall.',
+    sound: 'Smoothly infuses fiery Sivasutra vocal-reed formants, crimson temple bells and radiant Devi energy.',
+    preview: ['fxRecipe', 'bhairavi-presence'],
+  },
+  'stuti-whisper': {
+    title: 'Linga Bhairavi Stuti Resonance',
+    body: 'Shows the active sacred name from the 33-name Linga Bhairavi Stuti resonating with the current form and settings. Click to step smoothly to the next sacred name.',
+    sound: 'In Linga Bhairavi Stuti soundscape, clicking advances the live vocal-formant chant with a soft bell.',
+  },
+  'btn-stuti-next': {
+    title: 'Next Sacred Name of the Stuti',
+    body: 'Steps forward to the next sacred name of the Linga Bhairavi Stuti, pulsing the matching chakra ring on the Linga geometry.',
+    sound: 'Advances the Sanskrit vowel-formant chant or chimes a subtle accent.',
+  },
+  'chk-stuti-whisper': {
+    title: 'Whisper Stuti on Canvas',
+    body: 'Shows or hides the quiet translucent Sanskrit and English Stuti resonance line above the viewer bar.',
+    sound: VISUAL_ONLY,
   },
   'btn-home-resume': {
     title: 'Back to Your Form',
@@ -899,7 +997,12 @@ function resolveTip(target) {
     const inner = el.querySelector('input[id], select[id], textarea[id]');
     if (inner) id = inner.id;
   }
-  const withMeta = data => data && { ...data, meta: data.meta ?? metaFor(el, id) };
+  const withMeta = data => {
+    if (!data) return null;
+    const stutiKey = pid || id || el.getAttribute('data-versie') || el.getAttribute('data-cat') || '';
+    const stuti = data.stuti ?? (stutiKey ? formatStutiWhisper(stutiKey, data.title || '') : '');
+    return { ...data, stuti, meta: data.meta ?? metaFor(el, id) };
+  };
 
   // 1. Direct ID match takes precedence (an element's own preview attributes win).
   const byId = id && (ID_TIPS[id] || layerButtonTip(id));
@@ -970,10 +1073,12 @@ function resolveTip(target) {
     const name = el.querySelector('strong')?.textContent?.trim() || 'Form';
     const desc = el.querySelector(':scope > span')?.textContent?.trim() || '';
     const palette = Array.from(el.querySelectorAll('.v-dots i')).map(i => i.style.background).filter(Boolean);
+    const vId = el.getAttribute('data-id') || el.dataset?.versie || name;
     return {
       title: name,
       body: desc || 'Opens this 3D form.',
       sound: 'Opening this world tunes its own raga, bass drone and sitar motif.',
+      stuti: formatStutiWhisper(vId, name),
       palette,
       paletteLabel: 'Palette: line color, second color, accent',
       meta: el.classList.contains('active') ? 'Showing now' : 'Click to open this world',
@@ -1046,6 +1151,7 @@ export function initRichTooltips() {
   const titleEl = tip.querySelector('.yt-title');
   const bodyEl = tip.querySelector('.yt-body');
   const soundEl = tip.querySelector('.yt-sound');
+  const stutiEl = tip.querySelector('.yt-stuti');
   const metaEl = tip.querySelector('.yt-meta');
   const palEl = tip.querySelector('.yt-pal');
 
@@ -1147,6 +1253,14 @@ export function initRichTooltips() {
     } else {
       soundEl.hidden = true;
     }
+    if (stutiEl) {
+      if (data.stuti) {
+        stutiEl.textContent = data.stuti;
+        stutiEl.hidden = false;
+      } else {
+        stutiEl.hidden = true;
+      }
+    }
     if (metaEl) {
       metaEl.textContent = data.meta || '';
       metaEl.hidden = !data.meta;
@@ -1177,7 +1291,12 @@ export function initRichTooltips() {
     tip.classList.add('open');
     tip.setAttribute('aria-hidden', 'false');
     // On short windows the image goes first, so the text always fits on screen.
-    if (tip.getBoundingClientRect().height > window.innerHeight - PAD * 2) tip.classList.add('compact');
+    // The tip is capped at the window height, so clipped content shows up as scrollHeight, not as a taller box.
+    const overflows = () => tip.scrollHeight > tip.clientHeight + 1 ||
+      tip.getBoundingClientRect().height > window.innerHeight - PAD * 2;
+    if (overflows()) tip.classList.add('compact');
+    // Still too tall without the image: the Stuti whisper gives way before any explanation is cut off.
+    if (stutiEl && !stutiEl.hidden && overflows()) stutiEl.hidden = true;
   }
 
   function activate(host, from, via) {

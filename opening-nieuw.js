@@ -29,6 +29,13 @@ import {
   HORIZON_META, PERIF_META, SOUND_META,
 } from './visual-previews.js';
 import { initRichTooltips } from './tooltips.js';
+import {
+  maakLingaBuf, clearLingaBuf,
+  bouwDhyanalinga3D, bouwLingaBhairavi3D,
+  bouwAvudaiyarPerif3D, bouwBhairaviYantraPerif3D,
+} from './linga-geometrie.js';
+import { resolveStutiForContext, getStutiCycleEntry, STUTI_CYCLE_LENGTH } from './bhairavi-stuti.js';
+import { initShrineAuras } from './shrine-aura.js';
 
 const params = new URLSearchParams(location.search);
 const ambientBridge = startAmbientBridge(params);
@@ -102,6 +109,8 @@ const FX_DEFAULTS = {
   echoSchaal: 0.618,
   gloed: 0.58,
   sterrenbloem: 0,         // Sparkling Flowers & Starlight Rain overlay (0..1), works on every world and style
+  dhyanaAmt: 0,            // Dhyanalinga pronunciation (0..1): black granite ellipsoid, 7 copper rings, terracotta stillness
+  bhairaviAmt: 0,          // Linga Bhairavi pronunciation (0..1): flame-tip three-eyed Devi, trikona, crimson fire
   kwaliteit: 'helder',
 };
 
@@ -117,11 +126,13 @@ const METAL_PRESETS = {
   damast:   { tex: 'damast',     amt: 0.82, rough: 0.30, contrast: 1.42, speed: 0.42, span: 0.58, geomLink: 0.86, scale: 1.35, phase: 48 },
   titanium: { tex: 'gehamerd',   amt: 0.84, rough: 0.24, contrast: 1.35, speed: 0.65, span: 0.88, geomLink: 0.90, scale: 1.15, phase: 245 },
   'chroma-sfeer': { tex: 'kwik', amt: 0.92, rough: 0.14, contrast: 1.55, speed: 0.52, span: 0.95, geomLink: 0.92, scale: 1.05, phase: 0 },
+  dhyanalinga:    { tex: 'geborsteld', amt: 0.84, rough: 0.22, contrast: 1.48, speed: 0.28, span: 0.48, geomLink: 0.90, scale: 1.05, phase: 24 },
+  'linga-bhairavi': { tex: 'gehamerd', amt: 0.86, rough: 0.26, contrast: 1.46, speed: 0.56, span: 0.72, geomLink: 0.92, scale: 1.15, phase: 14 },
 };
 
 const VALID_LINE_STYLES = new Set([
   'nalicht', 'sumi-inkt', 'blauwdruk', 'goudgravure', 'neon-laser', 'sterrenstof', 'kalligrafie',
-  'sterrentuin', 'hexapool', 'chroma-sfeer',
+  'sterrentuin', 'hexapool', 'chroma-sfeer', 'dhyanalinga', 'linga-bhairavi',
 ]);
 // Line styles whose preset also sets "Energy Along Line"; leaving them returns that energy to 0
 const FLOW_LINE_STYLES = new Set(['sterrentuin', 'hexapool', 'chroma-sfeer']);
@@ -255,6 +266,14 @@ let userFluidChoice = false;
 let lineFromWorld = false;
 let fluidFromWorld = false;
 let userFlora = null;      // null = follow the world; a number = the user's own Sparkling Flowers amount
+let userDhyana = null;     // null = follow the world; a number = the user's own Dhyanalinga pronunciation (0..1)
+let userBhairavi = null;   // null = follow the world; a number = the user's own Linga Bhairavi pronunciation (0..1)
+let showStutiWhisper = true;
+let manualStutiStep = -1;
+let shrineAuras = null;
+const bufLingaA = maakLingaBuf(6000, 900);
+const bufLingaB = maakLingaBuf(6000, 900);
+const bufLingaPerif = maakLingaBuf(3600, 400);
 // Nada Shesha audio engine: created once, opens its AudioContext only on the first user gesture
 let nada = null;
 try { nada = createNadaAudio(); } catch (err) { console.warn('Nada Shesha audio unavailable:', err); nada = null; }
@@ -760,6 +779,7 @@ const nadaCtx = {
   metalMode: 'uit', metalAmt: 0, metalRough: 0.28,
   nalicht: 0, zwaarte: 0, dispersie: 0, iridescentie: 0, caustics: 0, klank: 0,
   inversie: 0, caleidoscoop: 0, torsie: 0, vortex: 0, echos: 0, gloed: 0.55, sterrenbloem: 0,
+  dhyanaAmt: 0, bhairaviAmt: 0,
   wSefirot: 1, wYantra: 1, wPerif: 1, wHorizon: 0.7, neuralAmt: 0.85,
 };
 let lastNadaWorldId = '';
@@ -819,6 +839,8 @@ function syncNadaContext() {
   nadaCtx.echos = fx.echos;
   nadaCtx.gloed = fx.gloed;
   nadaCtx.sterrenbloem = fx.sterrenbloem;
+  nadaCtx.dhyanaAmt = fx.dhyanaAmt;
+  nadaCtx.bhairaviAmt = fx.bhairaviAmt;
   const rec = eff.rec;
   nadaCtx.wSefirot = (holo.wSefirot !== null ? holo.wSefirot : (rec.wKern ?? 0.95)) * layerAudioGain('kern');
   nadaCtx.wYantra = (holo.wYantra !== null ? holo.wYantra : (rec.wHoofd ?? 1.0)) * layerAudioGain('hoofd');
@@ -832,6 +854,8 @@ function syncNadaContext() {
 }
 
 function configureerVersie(versie, { reset = true, applyWorldDefaults = true } = {}) {
+  // A hand-stepped Stuti name belongs to the world it was stepped in
+  if (versie.id !== actieveVersie.id) manualStutiStep = -1;
   actieveVersie = versie;
   actieveCat = versie.cat || 'bron';
   metrics.versie = versie.id;
@@ -858,6 +882,17 @@ function configureerVersie(versie, { reset = true, applyWorldDefaults = true } =
       fx.sterrenbloem = userFlora;
     } else if (typeof versie.fx?.sterrenbloem !== 'number') {
       fx.sterrenbloem = floraDefaultFor(versie);
+    }
+    // Dhyanalinga & Linga Bhairavi pronunciation: user choice persists across worlds, else follow world default
+    if (userDhyana !== null) {
+      fx.dhyanaAmt = userDhyana;
+    } else if (typeof versie.fx?.dhyanaAmt !== 'number') {
+      fx.dhyanaAmt = typeof versie.defaultDhyana === 'number' ? versie.defaultDhyana : 0;
+    }
+    if (userBhairavi !== null) {
+      fx.bhairaviAmt = userBhairavi;
+    } else if (typeof versie.fx?.bhairaviAmt !== 'number') {
+      fx.bhairaviAmt = typeof versie.defaultBhairavi === 'number' ? versie.defaultBhairavi : 0;
     }
     // Pas optionele wereld-eigen mixer toe (bijv. Pūrṇam totaalsynthese!)
     if (versie.mixerStart) {
@@ -1287,6 +1322,20 @@ function tekenFrame(t, dt = 0.016) {
   wasm.clearSlot(SLOT_MIX_B);
   clear2DBuf(bufC);
   clear2DBuf(bufSyn);
+  clearLingaBuf(bufLingaA);
+  clearLingaBuf(bufLingaB);
+  clearLingaBuf(bufLingaPerif);
+
+  // Resolve the active Linga Bhairavi Stuti resonance (drives chakra ring pulse & whispered invocation)
+  const audioTelPre = nada !== null ? nada.getTelemetry() : null;
+  let activeStutiChakra = 4;
+  if (audioTelPre && audioTelPre.active && audioTelPre.preset === 'bhairavi-stuti' && Number.isFinite(audioTelPre.stutiChakra)) {
+    activeStutiChakra = audioTelPre.stutiChakra;
+  } else if (manualStutiStep >= 0) {
+    activeStutiChakra = getStutiCycleEntry(manualStutiStep).chakra;
+  } else {
+    activeStutiChakra = resolveStutiForContext(nadaCtx).chakra;
+  }
 
   let exposure = 0.92;
   const binduGlow = smooth(t / 0.55) * (1 - smooth((t - 1.2) / 1.4));
@@ -1334,6 +1383,31 @@ function tekenFrame(t, dt = 0.016) {
         geoOpts(0.98, 0.98 * wH * weightA, extraTorsionRad, hyperAngle));
       tibetBuilt = true;
       exposure = 1.02;
+    } else if (v.vorm === 'dhyanalinga' || v.vorm === 'linga-bhairavi' || v.vorm === 'dhyana-bhairavi-sangam') {
+      const lOpts = {
+        scale: 0.98,
+        weight: 0.98 * wH * weightA,
+        torsionRad: extraTorsionRad,
+        hyperAngle,
+        curvature: math.curvature,
+        stutiChakra: activeStutiChakra,
+      };
+      if (v.vorm === 'dhyanalinga') {
+        bouwDhyanalinga3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOpts, pronunciation: Math.max(0.75, fx.dhyanaAmt || 0.92) });
+        if (fx.bhairaviAmt > 0.02) {
+          bouwLingaBhairavi3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOpts, pronunciation: fx.bhairaviAmt, weight: lOpts.weight * 0.85 });
+        }
+      } else if (v.vorm === 'linga-bhairavi') {
+        bouwLingaBhairavi3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOpts, pronunciation: Math.max(0.75, fx.bhairaviAmt || 0.95) });
+        if (fx.dhyanaAmt > 0.02) {
+          bouwDhyanalinga3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOpts, pronunciation: fx.dhyanaAmt, weight: lOpts.weight * 0.82 });
+        }
+      } else {
+        // Sacred Union (Sangam): Dhyanalinga stillness + Linga Bhairavi crimson fire interwoven in 3D
+        bouwDhyanalinga3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOpts, pronunciation: Math.max(0.45, fx.dhyanaAmt || 0.72), weight: lOpts.weight * 0.88 });
+        bouwLingaBhairavi3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOpts, pronunciation: Math.max(0.45, fx.bhairaviAmt || 0.72), weight: lOpts.weight * 0.90 });
+      }
+      exposure = 1.04;
     } else if (v.kind === 'tempel' || v.kind === 'dimensie' || v.kind === 'god' || v.kind === 'bloem' || v.kind === 'ijzerwerk') {
       // True 3D temples, ∞D spaces, Vedantic deities, 4D+ flowers & 3D ironwork. No flat 2D disc behind them.
       bouwVormInSlot(v.id, simT, SLOT_A, activeCam, 0.98, 0.98 * wH * weightA, extraTorsionRad, hyperAngle);
@@ -1445,6 +1519,23 @@ function tekenFrame(t, dt = 0.016) {
     if (fx.echos > 0) {
       wasm.fractaleEchos(SLOT_A, echoOpts(fx.echos, fx.echoSchaal, 0.24 + 0.06 * Math.sin(simT * 0.3)));
     }
+    // Universal Linga geometry pronunciation: weave Dhyanalinga & Linga Bhairavi progressively into ANY world
+    if (v.vorm !== 'dhyanalinga' && v.vorm !== 'linga-bhairavi' && v.vorm !== 'dhyana-bhairavi-sangam') {
+      const lBase = {
+        scale: 0.96,
+        weight: 0.92 * wH * weightA,
+        torsionRad: extraTorsionRad * 0.65,
+        hyperAngle,
+        curvature: math.curvature,
+        stutiChakra: activeStutiChakra,
+      };
+      if (fx.dhyanaAmt > 0.02) {
+        bouwDhyanalinga3D(simT, bufLingaA, bufLingaB, activeCam, { ...lBase, pronunciation: fx.dhyanaAmt });
+      }
+      if (fx.bhairaviAmt > 0.02) {
+        bouwLingaBhairavi3D(simT, bufLingaA, bufLingaB, activeCam, { ...lBase, pronunciation: fx.bhairaviAmt });
+      }
+    }
   }
 
   // =========================================================================
@@ -1461,6 +1552,10 @@ function tekenFrame(t, dt = 0.016) {
       wasm.setCamera(camWithTurntable(activeCam, pTurntable));
       wasm.bouwBron3D(SLOT_PERIF, eff.periferie, simT * 0.85,
         geoOpts(1.02, pWeight, extraTorsionRad * 0.35, 0, 0, true));
+    } else if (eff.periferie === 'avudaiyar') {
+      bouwAvudaiyarPerif3D(simT * 0.85, bufLingaPerif, activeCam, { scale: 1.0, weight: pWeight, torsionRad: extraTorsionRad * 0.3, curvature: math.curvature });
+    } else if (eff.periferie === 'bhairavi-yantra') {
+      bouwBhairaviYantraPerif3D(simT * 0.85, bufLingaPerif, activeCam, { scale: 1.0, weight: pWeight, torsionRad: extraTorsionRad * 0.3, curvature: math.curvature });
     } else if (eff.periferie === 'alle4') {
       wasm.setCamera(camWithTurntable(activeCam, 'y'));
       wasm.bouwBron3D(SLOT_PERIF, 'itjing', simT * 0.85, geoOpts(1.04, pWeight * 0.42, 0, 0, 0, true, false));
@@ -1510,6 +1605,12 @@ function tekenFrame(t, dt = 0.016) {
     } else if (eff.horizon === 'hexapool') {
       horizonMode = 6.0;
       horizonGain = eff.wHorizon * revFast;
+    } else if (eff.horizon === 'dhyanalinga') {
+      horizonMode = 7.0;
+      horizonGain = eff.wHorizon * revFast;
+    } else if (eff.horizon === 'linga-bhairavi') {
+      horizonMode = 8.0;
+      horizonGain = eff.wHorizon * revFast;
     }
   }
 
@@ -1544,16 +1645,25 @@ function tekenFrame(t, dt = 0.016) {
     // Layer 2 · Periphery on its own 4th channel A ([0, 0, 0, 1])
     drawOptsPerif.revealR = revealB * 1.25;
     renderer.drawLayer(wasm.view(SLOT_PERIF), CHAN_PERIF, drawOptsPerif);
+    if (bufLingaPerif.segCount > 0 || bufLingaPerif.cirCount > 0) {
+      renderer.drawLayer(bufLingaPerif, CHAN_PERIF, drawOptsPerif);
+    }
 
     // Layer 1 · Main form A on channel R ([1, 0, 0, 0])
     drawOptsA.revealR = revealA;
     drawOptsA.sharpMix = sharpMix;
     renderer.drawLayer(wasm.view(SLOT_A), CHAN_A, drawOptsA);
+    if (bufLingaA.segCount > 0 || bufLingaA.cirCount > 0) {
+      renderer.drawLayer(bufLingaA, CHAN_A, drawOptsA);
+    }
 
     // Layer 1 · Main form B / second form on channel G ([0, 1, 0, 0])
     drawOptsB.revealR = revealB;
     drawOptsB.sharpMix = sharpMix;
     renderer.drawLayer(wasm.view(SLOT_B), CHAN_B, drawOptsB);
+    if (bufLingaB.segCount > 0 || bufLingaB.cirCount > 0) {
+      renderer.drawLayer(bufLingaB, CHAN_B, drawOptsB);
+    }
     if (drawMixSlotB) {
       renderer.drawLayer(wasm.view(SLOT_MIX_B), CHAN_B, drawOptsB);
     }
@@ -1623,6 +1733,9 @@ function tekenFrame(t, dt = 0.016) {
     c.cymaticMode = fx.toon;
     c.causticsAmt = fx.caustics;
     c.floraAmt = fx.sterrenbloem || 0;
+    c.dhyanaAmt = fx.dhyanaAmt || 0;
+    c.bhairaviAmt = fx.bhairaviAmt || 0;
+    c.stutiChakra = activeStutiChakra;
     c.fieldWarp = motion.fieldWarp;
     // Line character & WebGL2 fluid dynamics (Navier-Stokes)
     c.lineStyle = style.lineStyle;
@@ -1770,6 +1883,8 @@ const slFxEchos = document.getElementById('sl-fx-echos'), valFxEchos = document.
 const slFxEschaal = document.getElementById('sl-fx-eschaal'), valFxEschaal = document.getElementById('val-fx-eschaal');
 const slFxGloed = document.getElementById('sl-fx-gloed'), valFxGloed = document.getElementById('val-fx-gloed');
 const slFxFlora = document.getElementById('sl-fx-flora'), valFxFlora = document.getElementById('val-fx-flora');
+const slFxDhyana = document.getElementById('sl-fx-dhyana'), valFxDhyana = document.getElementById('val-fx-dhyana');
+const slFxBhairavi = document.getElementById('sl-fx-bhairavi'), valFxBhairavi = document.getElementById('val-fx-bhairavi');
 const selQuality = document.getElementById('sel-quality');
 
 // Visual preview strips in the settings drawer (filled from the preview metadata, synced with the selects)
@@ -1783,6 +1898,15 @@ const spSoundGrid = document.getElementById('sp-sound-grid');
 
 // Sparkling Flowers & Nada Shesha DOM (Main Menu, Nada tab, quiet sound pill)
 const btnHomeFlora = document.getElementById('btn-home-flora');
+const btnHomeDhyana = document.getElementById('btn-home-dhyana');
+const btnHomeBhairavi = document.getElementById('btn-home-bhairavi');
+const btnShrineDhyana = document.getElementById('btn-shrine-dhyana');
+const btnShrineBhairavi = document.getElementById('btn-shrine-bhairavi');
+const stutiWhisperEl = document.getElementById('stuti-whisper');
+const nadaStutiLineEl = document.getElementById('nada-stuti-line');
+const nadaStutiMeaningEl = document.getElementById('nada-stuti-meaning');
+const btnStutiNext = document.getElementById('btn-stuti-next');
+const chkStutiWhisper = document.getElementById('chk-stuti-whisper');
 const homeSoundChips = document.querySelectorAll('#home-sound-chips .sound-chip');
 const selNadaPreset = document.getElementById('sel-nada-preset');
 const selNadaRaga = document.getElementById('sel-nada-raga');
@@ -1974,12 +2098,62 @@ const METER_WIDTHS = Array.from({ length: 101 }, (_, i) => `${i}%`);
 let nadaMeterAt = 0;
 let nadaMeterIdx = -1;
 let nadaWasActive = false;
+let lastStutiLine = '';
+let lastStutiCtxEntry = null;
+let lastStutiCtxLine = '';
+function syncStutiDisplay(tel) {
+  let line = '';
+  let meaning = '';
+  const stutiPlaying = tel && tel.active && tel.preset === 'bhairavi-stuti' && tel.stutiLine;
+  if (stutiPlaying) {
+    line = tel.stutiLine;
+    meaning = tel.stutiMeaning || '';
+  } else if (manualStutiStep >= 0) {
+    const e = getStutiCycleEntry(manualStutiStep);
+    line = e.line;
+    meaning = e.meaning;
+  } else {
+    const e = resolveStutiForContext(nadaCtx);
+    // Runs every frame: only rebuild the line when the resonating name changes
+    if (e !== lastStutiCtxEntry) {
+      lastStutiCtxEntry = e;
+      lastStutiCtxLine = `Jai Bhairavi Devi ${e.sanskrit}`;
+    }
+    line = lastStutiCtxLine;
+    meaning = e.meaning;
+  }
+  if (line !== lastStutiLine) {
+    lastStutiLine = line;
+    if (nadaStutiLineEl) nadaStutiLineEl.textContent = line;
+    if (nadaStutiMeaningEl) nadaStutiMeaningEl.textContent = meaning;
+    if (stutiWhisperEl) {
+      const sEl = stutiWhisperEl.querySelector('.sw-sanskrit');
+      const mEl = stutiWhisperEl.querySelector('.sw-meaning');
+      if (sEl) sEl.textContent = line;
+      if (mEl) mEl.textContent = meaning;
+    }
+  }
+  if (stutiWhisperEl) {
+    const shouldShow = showStutiWhisper && (
+      stutiPlaying ||
+      fx.bhairaviAmt > 0.05 ||
+      fx.dhyanaAmt > 0.05 ||
+      actieveVersie.vorm === 'dhyanalinga' ||
+      actieveVersie.vorm === 'linga-bhairavi' ||
+      actieveVersie.vorm === 'dhyana-bhairavi-sangam' ||
+      manualStutiStep >= 0
+    );
+    stutiWhisperEl.hidden = !shouldShow;
+  }
+}
+
 function tickNadaMeter(tel, nowMs) {
   if (tel.active !== nadaWasActive) {
     // Sound started or stopped by itself (for example the microphone was unplugged)
     nadaWasActive = tel.active;
     updateNadaUI();
   }
+  syncStutiDisplay(tel);
   if (!studioOpen || actieveTab !== 'nada' || !nadaMeterFill) return;
   if (nowMs - nadaMeterAt < 66) return;
   nadaMeterAt = nowMs;
@@ -2220,9 +2394,13 @@ function initStudioUI() {
     chip.append(img, label);
     chip.onclick = () => {
       const keepFlora = fx.sterrenbloem;
+      const keepDhyana = fx.dhyanaAmt;
+      const keepBhairavi = fx.bhairaviAmt;
       fx = { ...FX_DEFAULTS, ...(v.fx || {}), kwaliteit: fx.kwaliteit };
-      // A recipe loads only its own factors: Sparkling Flowers stays as it was unless the recipe sets it
+      // A recipe loads only its own factors: Sparkling Flowers and both Linga presences stay as they were unless the recipe sets them
       if (typeof v.fx?.sterrenbloem !== 'number') fx.sterrenbloem = keepFlora;
+      if (typeof v.fx?.dhyanaAmt !== 'number') fx.dhyanaAmt = keepDhyana;
+      if (typeof v.fx?.bhairaviAmt !== 'number') fx.bhairaviAmt = keepBhairavi;
       renderer?.resetHistory();
       updateStudioUI();
       requestRender();
@@ -2493,6 +2671,87 @@ function initStudioUI() {
     };
   }
 
+  // Dhyanalinga & Linga Bhairavi universal pronunciation controls (0..100%, works on every world)
+  const LINGA_STEPS = [0, 0.34, 0.66, 0.95];
+  const nextLingaStep = (cur) => {
+    for (const s of LINGA_STEPS) if (cur < s - 0.06) return s;
+    return 0;
+  };
+  const setDhyana = (amount, message = '') => {
+    fx.dhyanaAmt = clamp(amount, 0, 1);
+    userDhyana = fx.dhyanaAmt;
+    updateFxUI();
+    ensureLoopRunning();
+    requestRender();
+    if (message) saveStatus.textContent = message;
+  };
+  const setBhairavi = (amount, message = '') => {
+    fx.bhairaviAmt = clamp(amount, 0, 1);
+    userBhairavi = fx.bhairaviAmt;
+    updateFxUI();
+    ensureLoopRunning();
+    requestRender();
+    if (message) saveStatus.textContent = message;
+  };
+  if (slFxDhyana) slFxDhyana.oninput = () => setDhyana(parseFloat(slFxDhyana.value));
+  if (slFxBhairavi) slFxBhairavi.oninput = () => setBhairavi(parseFloat(slFxBhairavi.value));
+  if (btnHomeDhyana) {
+    btnHomeDhyana.onclick = () => {
+      const next = nextLingaStep(fx.dhyanaAmt);
+      setDhyana(next, next > 0
+        ? `Dhyanalinga presence ${Math.round(next * 100)}%: black granite stillness & seven copper rings woven into every form.`
+        : 'Dhyanalinga overlay off.');
+    };
+  }
+  if (btnHomeBhairavi) {
+    btnHomeBhairavi.onclick = () => {
+      const next = nextLingaStep(fx.bhairaviAmt);
+      setBhairavi(next, next > 0
+        ? `Linga Bhairavi presence ${Math.round(next * 100)}%: three-eyed Devi, Shakti trikona & crimson fire woven into every form.`
+        : 'Linga Bhairavi overlay off.');
+    };
+  }
+
+  // Side sanctuary portraits flanking the Main Menu open their sacred worlds directly
+  const openSacredWorld = (id) => {
+    const target = VERSIES.find(v => v.id === id);
+    if (!target) return;
+    // Same clean start as a world card in the menu
+    customA = null;
+    customB = null;
+    customNeural = null;
+    laatsteSefiraId = '';
+    configureerVersie(target, { reset: true, applyWorldDefaults: true });
+    paused = false;
+    btnPause.textContent = 'Pause';
+    setHomeMenuOpen(false);
+    ensureLoopRunning();
+    requestRender();
+  };
+  if (btnShrineDhyana) btnShrineDhyana.onclick = () => openSacredWorld('dhyanalinga');
+  if (btnShrineBhairavi) btnShrineBhairavi.onclick = () => openSacredWorld('linga-bhairavi');
+
+  // Stuti whisper stepping & visibility toggle
+  const stepStuti = () => {
+    const tel = nada ? nada.getTelemetry() : null;
+    if (tel && tel.active && tel.preset === 'bhairavi-stuti' && typeof nada.advanceStuti === 'function') {
+      nada.advanceStuti();
+    } else {
+      manualStutiStep = (manualStutiStep + 1) % STUTI_CYCLE_LENGTH;
+      if (nada && tel && tel.active) nada.nudge('stuti', 0.65);
+    }
+    syncStutiDisplay(nada ? nada.getTelemetry() : null);
+    requestRender();
+  };
+  if (stutiWhisperEl) stutiWhisperEl.onclick = stepStuti;
+  if (btnStutiNext) btnStutiNext.onclick = stepStuti;
+  if (chkStutiWhisper) {
+    chkStutiWhisper.onchange = () => {
+      showStutiWhisper = chkStutiWhisper.checked;
+      syncStutiDisplay(nada ? nada.getTelemetry() : null);
+    };
+  }
+
   homeLineChips.forEach(btn => {
     btn.onclick = () => applyLineStylePreset(btn.dataset.lineStyle, { fromUser: true });
   });
@@ -2609,7 +2868,11 @@ function initStudioUI() {
   document.getElementById('btn-fx-zero').onclick = () => {
     fx = { ...FX_DEFAULTS, gloed: 0.55, kwaliteit: fx.kwaliteit };
     fx.sterrenbloem = 0;
+    fx.dhyanaAmt = 0;
+    fx.bhairaviAmt = 0;
     userFlora = null; // the next world may bloom again by itself
+    userDhyana = null;
+    userBhairavi = null;
     renderer?.resetHistory();
     updateFxUI();
     requestRender();
@@ -2621,8 +2884,12 @@ function initStudioUI() {
     configureerVersie(w, { reset: false, applyWorldDefaults: true });
     const smidse = pick(VERSIES.filter(v => v.cat === 'lichtsmidse'));
     const keepFlora = fx.sterrenbloem;
+    const keepDhyana = fx.dhyanaAmt;
+    const keepBhairavi = fx.bhairaviAmt;
     fx = { ...FX_DEFAULTS, ...(smidse.fx || {}), kwaliteit: fx.kwaliteit };
     if (typeof smidse.fx?.sterrenbloem !== 'number') fx.sterrenbloem = keepFlora;
+    if (typeof smidse.fx?.dhyanaAmt !== 'number') fx.dhyanaAmt = keepDhyana;
+    if (typeof smidse.fx?.bhairaviAmt !== 'number') fx.bhairaviAmt = keepBhairavi;
     holo.periferie = pick(['itjing', 'sriyantra', 'girih', 'indrasnet', 'vastu-ring', 'hoysala-ster', 'uit']);
     holo.horizon = pick(['nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'naraka', 'vajra', 'sterrentuin', 'hexapool', 'uit']);
     syncHorizonAssets(w);
@@ -2668,6 +2935,9 @@ function initStudioUI() {
     lineFromWorld = false;
     fluidFromWorld = false;
     userFlora = null;
+    userDhyana = null;
+    userBhairavi = null;
+    manualStutiStep = -1;
     document.body.classList.remove('light-paper');
     layerMute.kern = layerMute.hoofd = layerMute.perif = layerMute.horizon = false;
     layerSolo = null;
@@ -2911,8 +3181,8 @@ function initStudioUI() {
   // 14. DIEP PROMPTVENSTER VIA CLAUDE API (alleen binnen #studio-panel)
   // =========================================================================
   const VALID_KERN = new Set(['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)]);
-  const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring']);
-  const VALID_HORIZON = new Set(['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool']);
+  const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring', 'avudaiyar', 'bhairavi-yantra']);
+  const VALID_HORIZON = new Set(['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi']);
   const VALID_MIX_MODES = new Set(['superpositie', 'morph', 'duoprisma', 'harmonie']);
   const VALID_MOTION = new Set(BEWEGINGSWETTEN.map(b => b.id));
   // VALID_LINE_STYLES lives at module level (all 10 drawing styles), shared with the world defaults
@@ -2947,6 +3217,8 @@ function initStudioUI() {
       lineFromWorld,
       fluidFromWorld,
       userFlora,
+      userDhyana,
+      userBhairavi,
       klank: nada ? nada.getState() : null,
       layerMute: { ...layerMute },
       layerSolo,
@@ -2998,7 +3270,11 @@ function initStudioUI() {
     lineFromWorld = Boolean(snap.lineFromWorld);
     fluidFromWorld = Boolean(snap.fluidFromWorld);
     userFlora = typeof snap.userFlora === 'number' ? snap.userFlora : null;
+    userDhyana = typeof snap.userDhyana === 'number' ? snap.userDhyana : null;
+    userBhairavi = typeof snap.userBhairavi === 'number' ? snap.userBhairavi : null;
     if (typeof fx.sterrenbloem !== 'number') fx.sterrenbloem = 0;
+    if (typeof fx.dhyanaAmt !== 'number') fx.dhyanaAmt = 0;
+    if (typeof fx.bhairaviAmt !== 'number') fx.bhairaviAmt = 0;
     if (snap.klank) applyKlank(snap.klank, { quiet: false });
     Object.assign(layerMute, snap.layerMute || { kern: false, hoofd: false, perif: false, horizon: false });
     layerSolo = snap.layerSolo ?? null;
@@ -3100,6 +3376,9 @@ function initStudioUI() {
       lineFromWorld = false;
       fluidFromWorld = false;
       userFlora = null;
+      userDhyana = null;
+      userBhairavi = null;
+      manualStutiStep = -1;
       layerMute.kern = layerMute.hoofd = layerMute.perif = layerMute.horizon = false;
       layerSolo = null;
       customA = null;
@@ -3310,6 +3589,14 @@ function initStudioUI() {
       if (numIn(f.sterrenbloem, 0, 1) !== undefined) {
         fx.sterrenbloem = numIn(f.sterrenbloem, 0, 1);
         userFlora = fx.sterrenbloem;
+      }
+      if (numIn(f.dhyanaAmt, 0, 1) !== undefined) {
+        fx.dhyanaAmt = numIn(f.dhyanaAmt, 0, 1);
+        userDhyana = fx.dhyanaAmt;
+      }
+      if (numIn(f.bhairaviAmt, 0, 1) !== undefined) {
+        fx.bhairaviAmt = numIn(f.bhairaviAmt, 0, 1);
+        userBhairavi = fx.bhairaviAmt;
       }
       if (typeof f.kwaliteit === 'string' && VALID_QUALITY.has(f.kwaliteit)) {
         fx.kwaliteit = f.kwaliteit;
@@ -3701,6 +3988,9 @@ function initStudioUI() {
     },
     setFx: (f) => {
       Object.assign(fx, f);
+      // Linga presences set from outside count as the user's own choice, like the sliders
+      if (f && typeof f.dhyanaAmt === 'number') userDhyana = fx.dhyanaAmt = clamp(f.dhyanaAmt, 0, 1);
+      if (f && typeof f.bhairaviAmt === 'number') userBhairavi = fx.bhairaviAmt = clamp(f.bhairaviAmt, 0, 1);
       updateFxUI();
       tekenFrame(elapsed, 0.016);
     },
@@ -3822,7 +4112,7 @@ function updateFxUI() {
   slFxGloed.value = String(fx.gloed); valFxGloed.textContent = Math.round(fx.gloed * 100) + '%';
   selQuality.value = fx.kwaliteit;
 
-  // Sparkling Flowers: slider in the Forge and the one-click card in the Main Menu
+  // Sparkling Flowers & Linga pronunciations: Forge sliders and Main Menu cards
   const flora = fx.sterrenbloem || 0;
   if (slFxFlora) { slFxFlora.value = String(flora); valFxFlora.textContent = Math.round(flora * 100) + '%'; }
   if (btnHomeFlora) {
@@ -3830,6 +4120,25 @@ function updateFxUI() {
     btnHomeFlora.setAttribute('aria-pressed', String(floraOn));
     btnHomeFlora.classList.toggle('active', floraOn);
   }
+  const dhyana = fx.dhyanaAmt || 0;
+  if (slFxDhyana) { slFxDhyana.value = String(dhyana); valFxDhyana.textContent = Math.round(dhyana * 100) + '%'; }
+  if (btnHomeDhyana) {
+    const on = dhyana >= 0.02;
+    btnHomeDhyana.setAttribute('aria-pressed', String(on));
+    btnHomeDhyana.classList.toggle('active', on);
+    const sub = btnHomeDhyana.querySelector('.vp-sub');
+    if (sub) sub.textContent = !on ? 'Off · Subtle · Full' : dhyana < 0.48 ? `Subtle (${Math.round(dhyana * 100)}%)` : dhyana < 0.80 ? `Balanced (${Math.round(dhyana * 100)}%)` : `Full (${Math.round(dhyana * 100)}%)`;
+  }
+  const bhairavi = fx.bhairaviAmt || 0;
+  if (slFxBhairavi) { slFxBhairavi.value = String(bhairavi); valFxBhairavi.textContent = Math.round(bhairavi * 100) + '%'; }
+  if (btnHomeBhairavi) {
+    const on = bhairavi >= 0.02;
+    btnHomeBhairavi.setAttribute('aria-pressed', String(on));
+    btnHomeBhairavi.classList.toggle('active', on);
+    const sub = btnHomeBhairavi.querySelector('.vp-sub');
+    if (sub) sub.textContent = !on ? 'Off · Subtle · Full' : bhairavi < 0.48 ? `Subtle (${Math.round(bhairavi * 100)}%)` : bhairavi < 0.80 ? `Balanced (${Math.round(bhairavi * 100)}%)` : `Full (${Math.round(bhairavi * 100)}%)`;
+  }
+  syncStutiDisplay(nada ? nada.getTelemetry() : null);
 
   // Line character, fluid & metal: Main Menu cards, drawer swatches and selects stay in sync
   setCardGroup(homeLineChips, 'data-line-style', style.lineStyle);
@@ -3867,6 +4176,7 @@ function updateFxUI() {
   const fxActive = fx.nalicht > 0 || fx.zwaarte > 0 || fx.dispersie > 0 || fx.iridescentie > 0 ||
                    fx.caustics > 0 || fx.klank > 0 || fx.inversie > 0 || fx.caleidoscoop >= 2 ||
                    fx.torsie > 0 || fx.vortex > 0 || fx.echos > 0 || flora > 0.01 ||
+                   dhyana > 0.01 || bhairavi > 0.01 ||
                    style.lineStyle !== 'nalicht' || style.fluidMode !== 'uit' ||
                    (style.metalMode !== 'uit' && style.metalAmt > 0.01);
   document.querySelector('[data-tab="smidse"]')?.classList.toggle('modified', fxActive);
@@ -4035,6 +4345,7 @@ function loop(now) {
 async function start() {
   initStudioUI();
   initRichTooltips();
+  shrineAuras = initShrineAuras(homeMenuEl);
   // Visual previews: the Main Menu cards paint right away (when the menu is showing), the drawer
   // swatches paint lazily as soon as they scroll into view.
   paintHomePreviews();
@@ -4085,6 +4396,7 @@ canvas?.addEventListener('webglcontextrestored', () => location.reload());
 window.addEventListener('pagehide', ev => {
   if (ev.persisted) return; // kept in the back/forward cache: the page may return alive
   cancelAnimationFrame(raf);
+  shrineAuras?.destroy();
   ambientBridge.destroy();
   renderer?.destroy();
   try { nada?.destroy(); } catch {}
