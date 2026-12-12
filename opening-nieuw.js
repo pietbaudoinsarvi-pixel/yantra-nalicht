@@ -89,6 +89,8 @@ const HOLO_DEFAULTS = {
   wHorizon: null,
   parallax: 0.65,
   tempo: 1.0,
+  layerSpread: 0.0,        // 0 = unified center; 1 = panoramic gallery separation (ultrawide-friendly)
+  autoBalance: true,       // Automatically prevents overlapping layers/effects from turning into visual clutter
   toonLogo: false,         // In Studio standaard schoon op de geometrie; voor klassieke opening aan via versie/URL
 };
 
@@ -133,9 +135,10 @@ const METAL_PRESETS = {
 const VALID_LINE_STYLES = new Set([
   'nalicht', 'sumi-inkt', 'blauwdruk', 'goudgravure', 'neon-laser', 'sterrenstof', 'kalligrafie',
   'sterrentuin', 'hexapool', 'chroma-sfeer', 'dhyanalinga', 'linga-bhairavi',
+  'cobalt-trance', 'cathedral-glass',
 ]);
 // Line styles whose preset also sets "Energy Along Line"; leaving them returns that energy to 0
-const FLOW_LINE_STYLES = new Set(['sterrentuin', 'hexapool', 'chroma-sfeer']);
+const FLOW_LINE_STYLES = new Set(['sterrentuin', 'hexapool', 'chroma-sfeer', 'cobalt-trance', 'cathedral-glass']);
 
 const STYLE_DEFAULTS = {
   lineStyle: 'nalicht',
@@ -714,6 +717,8 @@ const HORIZON_LABELS = {
   himalaya: 'HIMALAYA · LUNGTA',
   sterrentuin: 'STARLIGHT FLORA GARDEN',
   hexapool: 'HEXAPOLE TELEMETRY',
+  'cobalt-trance': 'COBALT TRANCE MANDALA',
+  'cathedral-glass': 'BIOLUMINESCENT CATHEDRAL',
   uit: 'NIGHT FIELD',
 };
 
@@ -795,6 +800,8 @@ function applyLineStylePreset(styleId, { fromUser = false } = {}) {
   else if (style.lineStyle === 'sterrentuin') { style.lineWidth = 1.05; style.lineGrain = 0.28; style.lineFlow = 0.35; }
   else if (style.lineStyle === 'hexapool') { style.lineWidth = 1.15; style.lineGrain = 0.45; style.lineFlow = 0.55; }
   else if (style.lineStyle === 'chroma-sfeer') { style.lineWidth = 1.10; style.lineGrain = 0.12; style.lineFlow = 0.35; }
+  else if (style.lineStyle === 'cobalt-trance') { style.lineWidth = 1.25; style.lineGrain = 0.08; style.lineFlow = 0.58; }
+  else if (style.lineStyle === 'cathedral-glass') { style.lineWidth = 1.45; style.lineGrain = 0.22; style.lineFlow = 0.42; }
   if (FLOW_LINE_STYLES.has(prev) && !FLOW_LINE_STYLES.has(style.lineStyle)) style.lineFlow = 0.0;
   updateFxUI();
   requestRender();
@@ -1342,6 +1349,11 @@ function tekenFrame(t, dt = 0.016) {
   const pAmp = holo.parallax;
   // Reused per frame (zero GC): copy cam, then override the animated fields
   Object.assign(activeCam, cam);
+  const phiRatio = (math.phi || 1.6180339887) / 1.6180339887;
+  if (Math.abs(phiRatio - 1) > 0.002) {
+    activeCam.relief = clamp(cam.relief * Math.pow(phiRatio, 1.45), 0.05, 3.2);
+    activeCam.zoom = clamp(cam.zoom * (0.72 + 0.28 * phiRatio), 0.35, 3.2);
+  }
   activeCam.turntable = turntable;
   activeCam.yaw = cam.yaw + orbitYaw + motion.extraYaw + parallaxX * 0.055 * pAmp;
   activeCam.pitch = clamp(cam.pitch + motion.extraPitch + parallaxY * 0.038 * pAmp, -1.55, 1.55);
@@ -1349,10 +1361,11 @@ function tekenFrame(t, dt = 0.016) {
   const extraTorsionRad = (fx.torsie * Math.PI / 180) + motion.extraTorsion;
   const hyperAngle = (cam.hyperW > 0.001 ? t * cam.hyperW * 0.72 : 0) + motion.extraHyperW;
 
-  // Upload camera, wiskundige basiseenheden & 3D Meta-Geometrie stroming naar Rust WASM
+  // Upload camera, mathematical constants & unified Fluid Line Warp 3D vertex flow to Rust WASM
   wasm.setCamera(activeCam);
   wasm.setMath(math);
-  wasm.setMetaFlow(style.fluidMode, style.metaFlow, simT);
+  const effMetaFlow = style.fluidMode !== 'uit' ? Math.max(style.metaFlow || 0, clamp(style.fluidRefract * 0.45, 0, 1)) : 0;
+  wasm.setMetaFlow(style.fluidMode, effMetaFlow, simT);
 
   // Live Sefira + Palet + Veld-Resonantie
   const activeSefira = (eff.kern !== 'uit' && eff.kern !== 'bindu') ? actieveSefiraOpTijd(eff.kern, t) : null;
@@ -1669,11 +1682,14 @@ function tekenFrame(t, dt = 0.016) {
       }
     }
 
-    // Geometrische Lichtsmidse-bewerkingen op Hoofdvorm (Klankkristal Chladni + Fractale Echo's in Rust!)
-    if (fx.klank > 0.002) {
-      wasm.chladni(SLOT_A, fx.klank, fx.toon, simT);
-      wasm.chladni(SLOT_B, fx.klank * 0.7, fx.toon, simT);
-      if (drawMixSlotB) wasm.chladni(SLOT_MIX_B, fx.klank * 0.7, fx.toon, simT);
+    // Universal Harmonic (p, q) + Cymatic Chladni 3D sculpting in Rust WASM!
+    const harmonicActive = math.harmonicP !== 3 || math.harmonicQ !== 5;
+    const effKlank = Math.max(fx.klank || 0, harmonicActive ? 0.52 : 0);
+    const effToon = harmonicActive ? ((math.harmonicP * 1.1 + math.harmonicQ * 0.7) % 12) + 1 : fx.toon;
+    if (effKlank > 0.002) {
+      wasm.chladni(SLOT_A, effKlank, effToon, simT);
+      wasm.chladni(SLOT_B, effKlank * 0.7, effToon, simT);
+      if (drawMixSlotB) wasm.chladni(SLOT_MIX_B, effKlank * 0.7, effToon, simT);
     }
     // Universal Fractal Recursion Depth (k = 1..6) + Light Forge Fractal Echoes in Rust WASM!
     // k = 1 renders the pure base form; k = 2..6 nests (k - 1) self-similar golden-ratio (1/phi)
@@ -1782,6 +1798,12 @@ function tekenFrame(t, dt = 0.016) {
     } else if (eff.horizon === 'linga-bhairavi') {
       horizonMode = 8.0;
       horizonGain = eff.wHorizon * revFast;
+    } else if (eff.horizon === 'cobalt-trance') {
+      horizonMode = 9.0;
+      horizonGain = eff.wHorizon * revFast;
+    } else if (eff.horizon === 'cathedral-glass') {
+      horizonMode = 10.0;
+      horizonGain = eff.wHorizon * revFast;
     }
   }
 
@@ -1813,9 +1835,90 @@ function tekenFrame(t, dt = 0.016) {
     accumOpts.time = t * holo.tempo;
     renderer.beginAccum(accumOpts);
 
+    // Ultrawide-native Layer Spread & Smart Anti-Clutter Auto-Balance (zero GC per frame)
+    const spread = clamp(holo.layerSpread || 0, 0, 1);
+    const aspectBoost = clamp((viewW / Math.max(viewH, 1)) / 1.55, 0.78, 1.85);
+    const vSlotA = wasm.view(SLOT_A);
+    const vSlotB = wasm.view(SLOT_B);
+    const vSlotTree = wasm.view(SLOT_TREE);
+    const vSlotPerif = wasm.view(SLOT_PERIF);
+    const hasTree = vSlotTree.segCount > 0 || vSlotTree.cirCount > 0;
+    const hasB = vSlotB.segCount > 0 || vSlotB.cirCount > 0 || bufLingaB.segCount > 0 || bufLingaB.cirCount > 0 || drawMixSlotB;
+    const hasPerif = vSlotPerif.segCount > 0 || vSlotPerif.cirCount > 0 || bufLingaPerif.segCount > 0 || bufLingaPerif.cirCount > 0;
+
+    const baseScale = 0.48;
+    drawOptsPerif.centerXShift = 0; drawOptsPerif.scaleMul = baseScale;
+    drawOptsA.centerXShift = 0;     drawOptsA.scaleMul = baseScale;
+    drawOptsB.centerXShift = 0;     drawOptsB.scaleMul = baseScale;
+    drawOptsDuo.centerXShift = 0;   drawOptsDuo.scaleMul = baseScale;
+    drawOptsSyn.centerXShift = 0;   drawOptsSyn.scaleMul = baseScale;
+    drawOptsTree.centerXShift = 0;  drawOptsTree.scaleMul = baseScale;
+
+    if (spread > 0.002) {
+      const dx = 0.21 * spread * aspectBoost;
+      const shrink = 1.0 - 0.17 * spread;
+      if (hasTree && hasB) {
+        drawOptsTree.centerXShift = -dx * 1.08;
+        drawOptsTree.scaleMul = baseScale * shrink;
+        drawOptsA.centerXShift = 0;
+        drawOptsA.scaleMul = baseScale * (1.0 - 0.09 * spread);
+        drawOptsB.centerXShift = dx * 1.08;
+        drawOptsB.scaleMul = baseScale * shrink;
+        drawOptsPerif.centerXShift = 0;
+        drawOptsPerif.scaleMul = baseScale * (1.0 + 0.22 * spread);
+      } else if (hasTree && hasPerif) {
+        drawOptsTree.centerXShift = -dx * 1.05;
+        drawOptsTree.scaleMul = baseScale * shrink;
+        drawOptsA.centerXShift = 0;
+        drawOptsA.scaleMul = baseScale * (1.0 - 0.09 * spread);
+        drawOptsPerif.centerXShift = dx * 1.05;
+        drawOptsPerif.scaleMul = baseScale * shrink;
+      } else if (hasB && hasPerif) {
+        drawOptsA.centerXShift = -dx * 0.94;
+        drawOptsA.scaleMul = baseScale * shrink;
+        drawOptsB.centerXShift = 0;
+        drawOptsB.scaleMul = baseScale * shrink;
+        drawOptsPerif.centerXShift = dx * 0.98;
+        drawOptsPerif.scaleMul = baseScale * shrink;
+      } else if (hasTree) {
+        drawOptsTree.centerXShift = -dx * 0.88;
+        drawOptsTree.scaleMul = baseScale * shrink;
+        drawOptsA.centerXShift = dx * 0.82;
+        drawOptsA.scaleMul = baseScale * shrink;
+      } else if (hasB) {
+        drawOptsA.centerXShift = -dx * 0.85;
+        drawOptsA.scaleMul = baseScale * shrink;
+        drawOptsB.centerXShift = dx * 0.85;
+        drawOptsB.scaleMul = baseScale * shrink;
+      } else if (hasPerif) {
+        drawOptsA.centerXShift = -dx * 0.85;
+        drawOptsA.scaleMul = baseScale * shrink;
+        drawOptsPerif.centerXShift = dx * 0.85;
+        drawOptsPerif.scaleMul = baseScale * shrink;
+      } else {
+        drawOptsA.scaleMul = baseScale * (1.0 - 0.14 * spread);
+      }
+    }
+
+    // Smart Auto-Balance gently harmonizes overlapping background effects when layers are centered,
+    // preventing whiteout clutter while restoring 100% presence as soon as layers spread apart.
+    let crowd = 0;
+    if (holo.autoBalance !== false) {
+      const geoStack = (hasTree ? 0.62 : 0) + (hasB ? 0.56 : 0) + (hasPerif ? 0.52 : 0);
+      const bgStack = (horizonGain > 0.05 || thangkaStrength > 0.05 || paintStrength > 0.05 ? 0.50 : 0)
+        + (style.fluidMode !== 'uit' ? 0.48 * clamp(style.fluidStrength, 0, 1) : 0)
+        + (style.metalMode !== 'uit' ? 0.44 * style.metalAmt : 0)
+        + (fx.sterrenbloem > 0.05 ? 0.40 * fx.sterrenbloem : 0);
+      crowd = clamp((geoStack + bgStack - 0.68) * 0.46, 0, 0.62) * (1.0 - spread * 0.85);
+    }
+    const effHorizonGain = horizonGain * (1.0 - 0.30 * crowd);
+    const effThangkaStrength = thangkaStrength * (1.0 - 0.26 * crowd);
+    const effFluidStrength = style.fluidStrength * (1.0 - 0.30 * crowd);
+    const effMetalAmt = style.metalAmt * (1.0 - 0.26 * crowd);
+
     // Layer 2 · Periphery on its own 4th channel A ([0, 0, 0, 1])
     drawOptsPerif.revealR = revealB * 1.25;
-    renderer.drawLayer(wasm.view(SLOT_PERIF), CHAN_PERIF, drawOptsPerif);
+    renderer.drawLayer(vSlotPerif, CHAN_PERIF, drawOptsPerif);
     if (bufLingaPerif.segCount > 0 || bufLingaPerif.cirCount > 0) {
       renderer.drawLayer(bufLingaPerif, CHAN_PERIF, drawOptsPerif);
     }
@@ -1823,7 +1926,7 @@ function tekenFrame(t, dt = 0.016) {
     // Layer 1 · Main form A on channel R ([1, 0, 0, 0])
     drawOptsA.revealR = revealA;
     drawOptsA.sharpMix = sharpMix;
-    renderer.drawLayer(wasm.view(SLOT_A), CHAN_A, drawOptsA);
+    renderer.drawLayer(vSlotA, CHAN_A, drawOptsA);
     if (bufLingaA.segCount > 0 || bufLingaA.cirCount > 0) {
       renderer.drawLayer(bufLingaA, CHAN_A, drawOptsA);
     }
@@ -1831,7 +1934,7 @@ function tekenFrame(t, dt = 0.016) {
     // Layer 1 · Main form B / second form on channel G ([0, 1, 0, 0])
     drawOptsB.revealR = revealB;
     drawOptsB.sharpMix = sharpMix;
-    renderer.drawLayer(wasm.view(SLOT_B), CHAN_B, drawOptsB);
+    renderer.drawLayer(vSlotB, CHAN_B, drawOptsB);
     if (bufLingaB.segCount > 0 || bufLingaB.cirCount > 0) {
       renderer.drawLayer(bufLingaB, CHAN_B, drawOptsB);
     }
@@ -1839,17 +1942,19 @@ function tekenFrame(t, dt = 0.016) {
       renderer.drawLayer(wasm.view(SLOT_MIX_B), CHAN_B, drawOptsB);
     }
 
-    // 4D duoprism & synapses (subtle coupling in R/G/B)
-    const revealMin = Math.min(revealA, revealB);
-    drawOptsDuo.revealR = revealMin;
-    drawOptsDuo.sharpMix = sharpMix + 0.12;
-    renderer.drawLayer(wasm.view(SLOT_DUO), CHAN_DUO, drawOptsDuo);
-    drawOptsSyn.revealR = revealMin;
-    renderer.drawLayer(bufSyn, CHAN_SYN, drawOptsSyn);
+    // 4D duoprism & synapses (fade out cleanly as components separate across the stage)
+    if (spread < 0.72) {
+      const revealMin = Math.min(revealA, revealB) * (1.0 - spread * 0.9);
+      drawOptsDuo.revealR = revealMin;
+      drawOptsDuo.sharpMix = sharpMix + 0.12;
+      renderer.drawLayer(wasm.view(SLOT_DUO), CHAN_DUO, drawOptsDuo);
+      drawOptsSyn.revealR = revealMin;
+      renderer.drawLayer(bufSyn, CHAN_SYN, drawOptsSyn);
+    }
 
     // Layer 0 · Sefirot / Bindu core on channel B ([0, 0, 1, 0], sharpest foreground)
     drawOptsTree.revealR = revealA * 1.2;
-    renderer.drawLayer(wasm.view(SLOT_TREE), CHAN_TREE, drawOptsTree);
+    renderer.drawLayer(vSlotTree, CHAN_TREE, drawOptsTree);
 
     parallaxArr[0] = parallaxX * 0.022 * pAmp;
     parallaxArr[1] = parallaxY * 0.016 * pAmp;
@@ -1865,7 +1970,7 @@ function tekenFrame(t, dt = 0.016) {
 
     const c = compOpts;
     c.dt = paused ? 0 : dt;
-    c.exposure = clamp(exposure * holdDim * (deep.exposureMul || 1.0) * (style.lineClarity || 1.28), 0.35, 3.8);
+    c.exposure = clamp(exposure * holdDim * (deep.exposureMul || 1.0) * (style.lineClarity || 1.28) * (1.0 - 0.40 * crowd), 0.35, 3.8);
     c.time = t * holo.tempo;
     c.symOrder = symOrder;
     c.neuralAmt = neuralAmt;
@@ -1873,12 +1978,12 @@ function tekenFrame(t, dt = 0.016) {
     c.paintReveal = paintReveal;
     c.paintStrength = paintStrength;
     c.thangkaReveal = thangkaReveal;
-    c.thangkaStrength = thangkaStrength;
+    c.thangkaStrength = effThangkaStrength;
     c.thangkaEdgeFire = thangkaEdgeFire;
     c.thangkaPeriphery = thangkaPeriphery;
     c.expectedThangkaKey = expectedThangkaKey;
     c.horizonMode = horizonMode;
-    c.horizonGain = horizonGain;
+    c.horizonGain = effHorizonGain;
     c.parallax = parallaxArr;
     c.restDisk = restDisk;
     c.restRadiusCss = restRadiusCss;
@@ -1905,12 +2010,13 @@ function tekenFrame(t, dt = 0.016) {
     c.bloomAmt = fx.gloed;
     c.vortexAmt = fx.vortex;
     c.inversionAmt = fx.inversie;
-    c.kaleidoFold = fx.caleidoscoop;
+    c.kaleidoFold = math.symOverride >= 3 ? Math.max(fx.caleidoscoop, math.symOverride) : fx.caleidoscoop;
     c.gravityLens = fx.zwaarte;
     c.dispersion = fx.dispersie;
     c.iridescence = fx.iridescentie;
-    c.cymaticAmt = fx.klank;
-    c.cymaticMode = fx.toon;
+    const hActiveShader = math.harmonicP !== 3 || math.harmonicQ !== 5;
+    c.cymaticAmt = Math.max(fx.klank || 0, hActiveShader ? 0.56 : 0);
+    c.cymaticMode = hActiveShader ? ((math.harmonicP * 1.1 + math.harmonicQ * 0.7) % 12) + 1 : fx.toon;
     c.causticsAmt = fx.caustics;
     c.floraAmt = fx.sterrenbloem || 0;
     c.dhyanaAmt = fx.dhyanaAmt || 0;
@@ -1923,7 +2029,7 @@ function tekenFrame(t, dt = 0.016) {
     c.lineGrain = style.lineGrain;
     c.lineFlow = style.lineFlow;
     c.fluidMode = style.fluidMode;
-    c.fluidStrength = style.fluidStrength;
+    c.fluidStrength = effFluidStrength;
     c.fluidVorticity = style.fluidVorticity;
     c.fluidDissipation = style.fluidDissipation;
     c.fluidBuoyancy = style.fluidBuoyancy;
@@ -1932,7 +2038,7 @@ function tekenFrame(t, dt = 0.016) {
     // PBR anisotropic metallic background (linked to geometry & full spectrum)
     c.metalMode = style.metalMode;
     c.metalTexture = style.metalTexture;
-    c.metalAmt = style.metalAmt;
+    c.metalAmt = effMetalAmt;
     c.metalRough = style.metalRough;
     c.metalContrast = style.metalContrast;
     c.metalSpeed = style.metalSpeed;
@@ -1982,6 +2088,9 @@ const slNeural = document.getElementById('sl-neural');
 const valNeural = document.getElementById('val-neural');
 const slTempo = document.getElementById('sl-tempo');
 const valTempo = document.getElementById('val-tempo');
+const slLayerSpread = document.getElementById('sl-layer-spread');
+const valLayerSpread = document.getElementById('val-layer-spread');
+const chkAutoBalance = document.getElementById('chk-auto-balance');
 const selA = document.getElementById('sel-a');
 const selB = document.getElementById('sel-b');
 
@@ -1989,12 +2098,9 @@ const selB = document.getElementById('sel-b');
 const slSymN = document.getElementById('sl-sym-n'), valSymN = document.getElementById('val-sym-n');
 const slPhi = document.getElementById('sl-phi'), valPhi = document.getElementById('val-phi');
 const slCurv = document.getElementById('sl-curv'), valCurv = document.getElementById('val-curv');
-const slAlpha = document.getElementById('sl-alpha'), valAlpha = document.getElementById('val-alpha');
 const slHp = document.getElementById('sl-hp'), valHp = document.getElementById('val-hp');
 const slHq = document.getElementById('sl-hq'), valHq = document.getElementById('val-hq');
 const slRec = document.getElementById('sl-rec'), valRec = document.getElementById('val-rec');
-const slGa = document.getElementById('sl-ga'), valGa = document.getElementById('val-ga');
-const slPclock = document.getElementById('sl-pclock'), valPclock = document.getElementById('val-pclock');
 const selMixForm = document.getElementById('sel-mix-form');
 const selMixMode = document.getElementById('sel-mix-mode');
 const slMixW = document.getElementById('sl-mix-w'), valMixW = document.getElementById('val-mix-w');
@@ -2008,11 +2114,9 @@ const slZoom = document.getElementById('sl-zoom'), valZoom = document.getElement
 const slPersp = document.getElementById('sl-persp'), valPersp = document.getElementById('val-persp');
 const slRelief = document.getElementById('sl-relief'), valRelief = document.getElementById('val-relief');
 const slDof = document.getElementById('sl-dof'), valDof = document.getElementById('val-dof');
-const slFocus = document.getElementById('sl-focus'), valFocus = document.getElementById('val-focus');
 const slHyperW = document.getElementById('sl-hyperw'), valHyperW = document.getElementById('val-hyperw');
 const selHplane = document.getElementById('sel-hplane');
 const chkDimFlow = document.getElementById('chk-dimflow');
-const slParallax = document.getElementById('sl-parallax'), valParallax = document.getElementById('val-parallax');
 
 // Lijnkarakter & Fluid Dynamics DOM (Hoofdmenu + Sri Yantra Settings)
 const homeLineChips = document.querySelectorAll('#home-line-chips .style-chip');
@@ -2035,7 +2139,6 @@ const slFluidVort = document.getElementById('sl-fluid-vort'), valFluidVort = doc
 const slFluidDiss = document.getElementById('sl-fluid-diss'), valFluidDiss = document.getElementById('val-fluid-diss');
 const slFluidBuoy = document.getElementById('sl-fluid-buoy'), valFluidBuoy = document.getElementById('val-fluid-buoy');
 const slFluidRefr = document.getElementById('sl-fluid-refr'), valFluidRefr = document.getElementById('val-fluid-refr');
-const slMetaFlow = document.getElementById('sl-meta-flow'), valMetaFlow = document.getElementById('val-meta-flow');
 const btnFluidClear = document.getElementById('btn-fluid-clear');
 
 // Metallic Achtergrond DOM (Hoofdmenu + Sri Yantra Settings)
@@ -2046,10 +2149,7 @@ const slMetalAmt = document.getElementById('sl-metal-amt'), valMetalAmt = docume
 const slMetalRough = document.getElementById('sl-metal-rough'), valMetalRough = document.getElementById('val-metal-rough');
 const slMetalContrast = document.getElementById('sl-metal-contrast'), valMetalContrast = document.getElementById('val-metal-contrast');
 const slMetalGeom = document.getElementById('sl-metal-geom'), valMetalGeom = document.getElementById('val-metal-geom');
-const slMetalSpan = document.getElementById('sl-metal-span'), valMetalSpan = document.getElementById('val-metal-span');
 const slMetalSpeed = document.getElementById('sl-metal-speed'), valMetalSpeed = document.getElementById('val-metal-speed');
-const slMetalScale = document.getElementById('sl-metal-scale'), valMetalScale = document.getElementById('val-metal-scale');
-const slMetalPhase = document.getElementById('sl-metal-phase'), valMetalPhase = document.getElementById('val-metal-phase');
 
 // Smidse DOM
 const fxRecipeChips = document.getElementById('fx-recipe-chips');
@@ -2065,8 +2165,6 @@ const slFxInv = document.getElementById('sl-fx-inv'), valFxInv = document.getEle
 const slFxKal = document.getElementById('sl-fx-kal'), valFxKal = document.getElementById('val-fx-kal');
 const slFxTorsie = document.getElementById('sl-fx-torsie'), valFxTorsie = document.getElementById('val-fx-torsie');
 const slFxVortex = document.getElementById('sl-fx-vortex'), valFxVortex = document.getElementById('val-fx-vortex');
-const slFxEchos = document.getElementById('sl-fx-echos'), valFxEchos = document.getElementById('val-fx-echos');
-const slFxEschaal = document.getElementById('sl-fx-eschaal'), valFxEschaal = document.getElementById('val-fx-eschaal');
 const slFxGloed = document.getElementById('sl-fx-gloed'), valFxGloed = document.getElementById('val-fx-gloed');
 const slFxFlora = document.getElementById('sl-fx-flora'), valFxFlora = document.getElementById('val-fx-flora');
 const slFxDhyana = document.getElementById('sl-fx-dhyana'), valFxDhyana = document.getElementById('val-fx-dhyana');
@@ -2689,6 +2787,22 @@ function initStudioUI() {
     syncNadaContext();
     requestRender();
   };
+  if (slLayerSpread) {
+    slLayerSpread.oninput = () => {
+      holo.layerSpread = clamp(parseFloat(slLayerSpread.value), 0, 1);
+      if (valLayerSpread) {
+        const pct = Math.round(holo.layerSpread * 100);
+        valLayerSpread.textContent = pct === 0 ? '0% (Unified)' : pct >= 85 ? `${pct}% (Panoramic)` : `${pct}% (Spread)`;
+      }
+      requestRender();
+    };
+  }
+  if (chkAutoBalance) {
+    chkAutoBalance.onchange = () => {
+      holo.autoBalance = chkAutoBalance.checked;
+      requestRender();
+    };
+  }
 
   // Mengtafel Mute / Solo / Reset per laag
   const wireMuteSolo = (key) => {
@@ -2721,12 +2835,9 @@ function initStudioUI() {
   slSymN.oninput = () => { math.symOverride = parseInt(slSymN.value, 10); updateMathUI(); requestRender(); };
   slPhi.oninput = () => { math.phi = parseFloat(slPhi.value); updateMathUI(); requestRender(); };
   slCurv.oninput = () => { math.curvature = parseFloat(slCurv.value); updateMathUI(); requestRender(); };
-  slAlpha.oninput = () => { math.dimAlpha = parseFloat(slAlpha.value); updateMathUI(); requestRender(); };
   slHp.oninput = () => { math.harmonicP = parseInt(slHp.value, 10); updateMathUI(); requestRender(); };
   slHq.oninput = () => { math.harmonicQ = parseInt(slHq.value, 10); updateMathUI(); requestRender(); };
   slRec.oninput = () => { math.recursion = parseInt(slRec.value, 10); updateMathUI(); requestRender(); };
-  slGa.oninput = () => { math.goldenAngle = parseFloat(slGa.value); updateMathUI(); requestRender(); };
-  slPclock.oninput = () => { math.primeClock = parseFloat(slPclock.value); updateMathUI(); requestRender(); };
 
   document.querySelectorAll('[data-phi]').forEach(btn => {
     btn.onclick = () => { math.phi = parseFloat(btn.dataset.phi); updateMathUI(); requestRender(); };
@@ -2812,11 +2923,9 @@ function initStudioUI() {
   slPersp.oninput = () => { cam.persp = parseFloat(slPersp.value); updateSpaceUI(); requestRender(); };
   slRelief.oninput = () => { cam.relief = parseFloat(slRelief.value); updateSpaceUI(); requestRender(); };
   slDof.oninput = () => { cam.dof = parseFloat(slDof.value); updateSpaceUI(); requestRender(); };
-  slFocus.oninput = () => { cam.focusZ = parseFloat(slFocus.value); updateSpaceUI(); requestRender(); };
   slHyperW.oninput = () => { cam.hyperW = parseFloat(slHyperW.value); updateSpaceUI(); requestRender(); };
   selHplane.onchange = () => { cam.hyperPlane = selHplane.value; requestRender(); };
   chkDimFlow.onchange = () => { cam.dimFlow = chkDimFlow.checked; requestRender(); };
-  slParallax.oninput = () => { holo.parallax = parseFloat(slParallax.value); valParallax.textContent = Math.round(holo.parallax * 100) + '%'; requestRender(); };
 
   // 11. Lichtsmidse FX handlers
   const bindFxSlider = (el, key, onChangeExtra) => {
@@ -2834,13 +2943,16 @@ function initStudioUI() {
   bindFxSlider(slFxIrid, 'iridescentie');
   bindFxSlider(slFxCaust, 'caustics');
   bindFxSlider(slFxKlank, 'klank');
-  bindFxSlider(slFxToon, 'toon');
+  slFxToon.oninput = () => {
+    fx.toon = parseFloat(slFxToon.value);
+    if (fx.klank < 0.05) fx.klank = 0.65;
+    updateFxUI();
+    requestRender();
+  };
   bindFxSlider(slFxInv, 'inversie');
   bindFxSlider(slFxKal, 'caleidoscoop');
   bindFxSlider(slFxTorsie, 'torsie');
   bindFxSlider(slFxVortex, 'vortex');
-  bindFxSlider(slFxEchos, 'echos');
-  bindFxSlider(slFxEschaal, 'echoSchaal');
   bindFxSlider(slFxGloed, 'gloed');
 
   // Sparkling Flowers & Starlight Rain: works on every world and every style.
@@ -3013,7 +3125,6 @@ function initStudioUI() {
   if (slFluidDiss) slFluidDiss.oninput = () => { style.fluidDissipation = parseFloat(slFluidDiss.value); updateFxUI(); requestRender(); };
   if (slFluidBuoy) slFluidBuoy.oninput = () => { style.fluidBuoyancy = parseFloat(slFluidBuoy.value); updateFxUI(); requestRender(); };
   if (slFluidRefr) slFluidRefr.oninput = () => { style.fluidRefract = parseFloat(slFluidRefr.value); updateFxUI(); requestRender(); };
-  if (slMetaFlow) slMetaFlow.oninput = () => { style.metaFlow = parseFloat(slMetaFlow.value); updateFxUI(); requestRender(); };
   if (btnFluidClear) btnFluidClear.onclick = () => { renderer?.resetHistory(); requestRender(); };
 
   homeMetalChips.forEach(btn => {
@@ -3034,10 +3145,7 @@ function initStudioUI() {
   if (slMetalRough) slMetalRough.oninput = () => { style.metalRough = parseFloat(slMetalRough.value); updateFxUI(); requestRender(); };
   if (slMetalContrast) slMetalContrast.oninput = () => { style.metalContrast = parseFloat(slMetalContrast.value); updateFxUI(); requestRender(); };
   if (slMetalGeom) slMetalGeom.oninput = () => { style.metalGeomLink = parseFloat(slMetalGeom.value); updateFxUI(); requestRender(); };
-  if (slMetalSpan) slMetalSpan.oninput = () => { style.metalSpan = parseFloat(slMetalSpan.value); updateFxUI(); requestRender(); };
   if (slMetalSpeed) slMetalSpeed.oninput = () => { style.metalSpeed = parseFloat(slMetalSpeed.value); updateFxUI(); requestRender(); };
-  if (slMetalScale) slMetalScale.oninput = () => { style.metalScale = parseFloat(slMetalScale.value); updateFxUI(); requestRender(); };
-  if (slMetalPhase) slMetalPhase.oninput = () => { style.metalPhase = parseFloat(slMetalPhase.value); updateFxUI(); requestRender(); };
 
   selQuality.onchange = () => { fx.kwaliteit = selQuality.value; renderer?.setQuality(fx.kwaliteit); requestRender(); };
 
@@ -3412,7 +3520,7 @@ function initStudioUI() {
   // =========================================================================
   const VALID_KERN = new Set(['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)]);
   const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring', 'avudaiyar', 'bhairavi-yantra']);
-  const VALID_HORIZON = new Set(['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi']);
+  const VALID_HORIZON = new Set(['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass']);
   const VALID_MIX_MODES = new Set(['superpositie', 'morph', 'duoprisma', 'harmonie']);
   const VALID_MOTION = new Set(BEWEGINGSWETTEN.map(b => b.id));
   // VALID_LINE_STYLES lives at module level (all 10 drawing styles), shared with the world defaults
@@ -4233,6 +4341,11 @@ function initStudioUI() {
       updateFxUI();
       tekenFrame(elapsed, 0.016);
     },
+    setHolo: (h) => {
+      Object.assign(holo, h);
+      updateStudioUI();
+      tekenFrame(elapsed, 0.016);
+    },
     sampleFrame: () => {
       tekenFrame(elapsed, 0.016);
       const tmp = document.createElement('canvas');
@@ -4283,14 +4396,10 @@ function updateMathUI() {
   valCurv.textContent = math.curvature < -0.04 ? `${math.curvature.toFixed(2)} · Hyperbolic H³`
                       : math.curvature > 0.04 ? `+${math.curvature.toFixed(2)} · Spherical S³`
                       : '0.00 · Euclidean';
-  slAlpha.value = String(math.dimAlpha);
-  valAlpha.textContent = math.dimAlpha.toFixed(2);
   slHp.value = String(math.harmonicP); valHp.textContent = String(math.harmonicP);
   slHq.value = String(math.harmonicQ); valHq.textContent = String(math.harmonicQ);
   slRec.value = String(math.recursion);
   valRec.textContent = math.recursion <= 1 ? '1 (Base)' : `${math.recursion} (${math.recursion - 1} nested)`;
-  slGa.value = String(math.goldenAngle); valGa.textContent = math.goldenAngle.toFixed(1) + '°';
-  slPclock.value = String(math.primeClock); valPclock.textContent = math.primeClock.toFixed(2) + '×';
   syncNadaContext();
 }
 
@@ -4300,11 +4409,9 @@ function updateSpaceUI() {
   slPersp.value = String(cam.persp); valPersp.textContent = Math.round(cam.persp * 100) + '%';
   slRelief.value = String(cam.relief); valRelief.textContent = Math.round(cam.relief * 100) + '%';
   slDof.value = String(cam.dof); valDof.textContent = Math.round(cam.dof * 100) + '%';
-  slFocus.value = String(cam.focusZ); valFocus.textContent = Math.round(cam.focusZ * 100) + '%';
   slHyperW.value = String(cam.hyperW); valHyperW.textContent = Math.round(cam.hyperW * 100) + '%';
   selHplane.value = cam.hyperPlane;
   chkDimFlow.checked = cam.dimFlow;
-  slParallax.value = String(holo.parallax); valParallax.textContent = Math.round(holo.parallax * 100) + '%';
   if (btnHudOrbit) btnHudOrbit.classList.toggle('active', cam.orbitSpeed > 0.05);
   syncNadaContext();
 }
@@ -4338,8 +4445,6 @@ function updateFxUI() {
   slFxKal.value = String(fx.caleidoscoop); valFxKal.textContent = fx.caleidoscoop >= 2 ? `${fx.caleidoscoop}×` : 'Off';
   slFxTorsie.value = String(fx.torsie); valFxTorsie.textContent = `${fx.torsie}°`;
   slFxVortex.value = String(fx.vortex); valFxVortex.textContent = Math.round(fx.vortex * 100) + '%';
-  slFxEchos.value = String(fx.echos); valFxEchos.textContent = String(fx.echos);
-  slFxEschaal.value = String(fx.echoSchaal); valFxEschaal.textContent = fx.echoSchaal.toFixed(2) + '×';
   slFxGloed.value = String(fx.gloed); valFxGloed.textContent = Math.round(fx.gloed * 100) + '%';
   selQuality.value = fx.kwaliteit;
 
@@ -4390,7 +4495,6 @@ function updateFxUI() {
   if (slFluidDiss) { slFluidDiss.value = String(style.fluidDissipation); valFluidDiss.textContent = (style.fluidDissipation * 100).toFixed(1) + '%'; }
   if (slFluidBuoy) { slFluidBuoy.value = String(style.fluidBuoyancy); valFluidBuoy.textContent = (style.fluidBuoyancy >= 0 ? '+' : '') + style.fluidBuoyancy.toFixed(2); }
   if (slFluidRefr) { slFluidRefr.value = String(style.fluidRefract); valFluidRefr.textContent = Math.round(style.fluidRefract * 100) + '%'; }
-  if (slMetaFlow) { slMetaFlow.value = String(style.metaFlow); valMetaFlow.textContent = Math.round(style.metaFlow * 100) + '%'; }
 
   setCardGroup(homeMetalChips, 'data-metal-mode', style.metalMode);
   syncSwatchStrip(spMetalGrid, style.metalMode);
@@ -4401,10 +4505,7 @@ function updateFxUI() {
   if (slMetalRough) { slMetalRough.value = String(style.metalRough); valMetalRough.textContent = Math.round(style.metalRough * 100) + '%'; }
   if (slMetalContrast) { slMetalContrast.value = String(style.metalContrast); valMetalContrast.textContent = style.metalContrast.toFixed(2) + '×'; }
   if (slMetalGeom) { slMetalGeom.value = String(style.metalGeomLink); valMetalGeom.textContent = Math.round(style.metalGeomLink * 100) + '%'; }
-  if (slMetalSpan) { slMetalSpan.value = String(style.metalSpan); valMetalSpan.textContent = Math.round(style.metalSpan * 100) + '%'; }
   if (slMetalSpeed) { slMetalSpeed.value = String(style.metalSpeed); valMetalSpeed.textContent = style.metalSpeed.toFixed(2) + '×'; }
-  if (slMetalScale) { slMetalScale.value = String(style.metalScale); valMetalScale.textContent = style.metalScale.toFixed(2) + '×'; }
-  if (slMetalPhase) { slMetalPhase.value = String(style.metalPhase); valMetalPhase.textContent = Math.round(style.metalPhase) + '°'; }
 
   const fxActive = fx.nalicht > 0 || fx.zwaarte > 0 || fx.dispersie > 0 || fx.iridescentie > 0 ||
                    fx.caustics > 0 || fx.klank > 0 || fx.inversie > 0 || fx.caleidoscoop >= 2 ||
@@ -4455,6 +4556,15 @@ function updateStudioUI() {
   const nVal = customNeural !== null ? customNeural : actieveVersie.neuralAmt;
   slNeural.value = String(nVal); valNeural.textContent = Math.round(nVal * 100) + '%';
   slTempo.value = String(holo.tempo); valTempo.textContent = holo.tempo.toFixed(2) + '×';
+  if (slLayerSpread) {
+    const sp = clamp(holo.layerSpread || 0, 0, 1);
+    slLayerSpread.value = String(sp);
+    if (valLayerSpread) {
+      const pct = Math.round(sp * 100);
+      valLayerSpread.textContent = pct === 0 ? '0% (Unified)' : pct >= 85 ? `${pct}% (Panoramic)` : `${pct}% (Spread)`;
+    }
+  }
+  if (chkAutoBalance) chkAutoBalance.checked = holo.autoBalance !== false;
 
   // Mute/Solo/Override markers
   document.getElementById('card-kern')?.classList.toggle('overridden', holo.kern !== 'preset');

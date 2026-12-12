@@ -49,8 +49,10 @@ export const LINE_STYLE_META = [
   { id: 'sterrentuin',  label: 'Starlight Flora',  sub: 'Golden starlight rain over glowing blossoms' },
   { id: 'hexapool',     label: 'Hexapole Matrix',  sub: 'Pixel streamlines between six poles' },
   { id: 'chroma-sfeer', label: 'Chromatic Op-Orb', sub: 'Op-art contours with RGB edge fringes' },
-  { id: 'dhyanalinga',    label: 'Obsidian & Copper', sub: 'Granite and 7 copper rings' },
-  { id: 'linga-bhairavi', label: 'Kumkum Fire',       sub: 'Vermilion and lamp gold' },
+  { id: 'dhyanalinga',     label: 'Obsidian & Copper', sub: 'Granite and 7 copper rings' },
+  { id: 'linga-bhairavi',  label: 'Kumkum Fire',       sub: 'Vermilion and lamp gold' },
+  { id: 'cobalt-trance',   label: 'Cobalt Trance',     sub: 'Electric cyan to royal violet' },
+  { id: 'cathedral-glass', label: 'Cathedral Glass',   sub: 'Leaded bioluminescent jewel glass' },
 ];
 
 export const FLUID_MODE_META = [
@@ -98,8 +100,10 @@ export const HORIZON_META = [
   { id: 'himalaya',      label: 'Himalaya',            sub: 'Snow ridges under lungta prayer flags' },
   { id: 'sterrentuin',   label: 'Starlight Garden',    sub: 'Falling starlight over night flowers' },
   { id: 'hexapool',      label: 'Hexapole Telemetry',  sub: 'Ruler ticks, hex reticle, polar rings' },
-  { id: 'dhyanalinga',   label: 'Brick Dome',          sub: '76-ft dome and water' },
-  { id: 'linga-bhairavi', label: 'Sanctum Lamps',      sub: 'Wall of brass deepams' },
+  { id: 'dhyanalinga',     label: 'Brick Dome',        sub: '76-ft dome and water' },
+  { id: 'linga-bhairavi',  label: 'Sanctum Lamps',     sub: 'Wall of brass deepams' },
+  { id: 'cobalt-trance',   label: 'Cobalt Mandala',    sub: '12-fold kinetic cloisonne rings' },
+  { id: 'cathedral-glass', label: 'Rose Cathedral',    sub: 'Gothic stained glass rose vault' },
 ];
 
 export const PERIF_META = [
@@ -149,8 +153,10 @@ export const FX_RECIPE_META = [
   { id: 'hexapool',     label: 'Hexapole Matrix',   sub: 'Six-pole complex potential' },
   { id: 'chroma-sfeer', label: 'Chromatic Op-Orb',  sub: 'Op-art orb with RGB fringes' },
   { id: 'flora',        label: 'Sparkling Flowers', sub: 'Night blossoms and star rain over any form' },
-  { id: 'dhyana-presence',   label: 'Dhyanalinga',    sub: 'Granite stillness over any form' },
-  { id: 'bhairavi-presence', label: 'Linga Bhairavi', sub: 'Three-eyed Devi fire over any form' },
+  { id: 'dhyana-presence',   label: 'Dhyanalinga',     sub: 'Granite stillness over any form' },
+  { id: 'bhairavi-presence', label: 'Linga Bhairavi',  sub: 'Three-eyed Devi fire over any form' },
+  { id: 'cobalt-trance',     label: 'Cobalt Trance',   sub: 'Kinetic cyan-cobalt mandala pulse' },
+  { id: 'biolum-cathedral',  label: 'Cathedral Glass', sub: 'Bioluminescent leaded rose glass' },
 ];
 
 export const PREVIEW_META = {
@@ -199,6 +205,8 @@ const RECIPE_ALIASES = {
   dhyanalinga: 'dhyana-presence',
   'linga-bhairavi': 'bhairavi-presence',
   'dhyana-bhairavi-sangam': 'linga-sangam',
+  'cobalt-trance': 'cobalt-trance',
+  'biolum-cathedral': 'biolum-cathedral',
 };
 
 export function getPreviewMeta(group, id) {
@@ -1798,6 +1806,89 @@ function lsLingaBhairavi(ctx, rnd) {
   ctx.restore();
 }
 
+// Cobalt Trance (@majimagart kinetic cloisonne mandala): pure obsidian black with concentric
+// 12/24-fold scalloped jewel rings pulsing electric cyan -> royal cobalt -> ultraviolet magenta.
+function lsCobaltTrance(ctx) {
+  fillBg(ctx, '#000000');
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const rings = [
+    { r: 38, folds: 24, col: '#9e28ff', lw: 1.05, amp: 2.8 },
+    { r: 30, folds: 12, col: '#2856ff', lw: 1.15, amp: 3.2 },
+    { r: 22, folds: 12, col: '#00d8ff', lw: 1.25, amp: 2.6 },
+    { r: 13, folds: 12, col: '#58f4ff', lw: 1.10, amp: 1.8 },
+  ];
+  for (const rg of rings) {
+    setGlow(ctx, rg.col, 5);
+    ctx.strokeStyle = rg.col;
+    ctx.lineWidth = rg.lw;
+    ctx.beginPath();
+    for (let i = 0; i <= 144; i++) {
+      const a = (i / 144) * TAU;
+      const rr = rg.r + Math.sin(a * rg.folds) * rg.amp;
+      const x = CX + Math.cos(a) * rr * 1.12;
+      const y = CY + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    // Parallel inner cloisonne contour
+    noGlow(ctx);
+    ctx.strokeStyle = 'rgba(220,248,255,0.62)';
+    ctx.lineWidth = 0.4;
+    ctx.beginPath();
+    for (let i = 0; i <= 144; i++) {
+      const a = (i / 144) * TAU;
+      const rr = rg.r - 2.2 + Math.sin(a * rg.folds) * (rg.amp * 0.8);
+      const x = CX + Math.cos(a) * rr * 1.12;
+      const y = CY + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+  // 12 lotus-bud jewels between rings
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * TAU;
+    const jx = CX + Math.cos(a) * 26 * 1.12;
+    const jy = CY + Math.sin(a) * 26;
+    glowDot(ctx, jx, jy, 3.2, k % 2 ? 'rgba(60,240,255,0.95)' : 'rgba(170,70,255,0.95)', 'rgba(20,60,255,0)');
+  }
+  glowDot(ctx, CX, CY, 8, 'rgba(160,250,255,0.95)', 'rgba(30,90,255,0)');
+  ctx.restore();
+}
+
+// Bioluminescent Cathedral Glass: Gothic leaded rose window cells filled with jewel cyan, emerald, cobalt, and warm gold.
+function lsCathedralGlass(ctx) {
+  paintPixels(ctx, 0, 0, W, H, (u, v, o) => {
+    const dx = (u - CX) / 44, dy = (v - CY) / 44;
+    const r = Math.hypot(dx, dy);
+    const a = Math.atan2(dy, dx);
+    const petal = Math.abs(Math.sin(a * 6.0));
+    const ring = Math.abs(Math.sin(r * 9.5));
+    const lead = smooth(0.06, 0.14, petal) * smooth(0.06, 0.14, ring);
+    const sec = Math.floor(((a + Math.PI) / TAU) * 12) % 4;
+    const glow = Math.exp(-r * 0.95) * (0.45 + 0.55 * (1 - Math.abs(r - 0.65)));
+    const cols = [[0.08, 0.78, 0.94], [0.16, 0.86, 0.56], [0.95, 0.64, 0.18], [0.68, 0.24, 0.92]];
+    const c = cols[sec];
+    o[0] = c[0] * glow * lead + 0.015;
+    o[1] = c[1] * glow * lead + 0.020;
+    o[2] = c[2] * glow * lead + 0.050;
+  });
+  const geo = yantraGeometry(CX, CY, 35, 12);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(14,16,24,0.92)';
+  ctx.lineWidth = 2.1;
+  strokeLines(ctx, geo.lines);
+  ctx.globalCompositeOperation = 'lighter';
+  setGlow(ctx, 'rgba(90,235,255,0.85)', 4);
+  ctx.strokeStyle = 'rgba(215,250,255,0.92)';
+  ctx.lineWidth = 0.75;
+  strokeLines(ctx, geo.lines);
+  glowDot(ctx, CX, CY, 9, 'rgba(255,236,180,0.95)', 'rgba(60,220,255,0)');
+  ctx.restore();
+}
+
 const LINE_STYLES = {
   nalicht: lsNalicht,
   'sumi-inkt': lsSumi,
@@ -1811,6 +1902,8 @@ const LINE_STYLES = {
   'chroma-sfeer': lsChroma,
   dhyanalinga: lsDhyanalinga,
   'linga-bhairavi': lsLingaBhairavi,
+  'cobalt-trance': lsCobaltTrance,
+  'cathedral-glass': lsCathedralGlass,
 };
 
 // ===========================================================================
@@ -3038,6 +3131,8 @@ const HORIZONS = {
   hexapool: horHexapool,
   dhyanalinga: horDhyanalinga,
   'linga-bhairavi': horLingaBhairavi,
+  'cobalt-trance': lsCobaltTrance,
+  'cathedral-glass': lsCathedralGlass,
 };
 
 // ===========================================================================
@@ -4337,6 +4432,8 @@ const RECIPES = {
     drawDhyanalingaShrine(ctx, CX - 28, CY - 5, 8, 19, { alpha: 0.9 });
     drawBhairavi(ctx, CX + 28, CY + 6, 18, { aura: 0.8 });
   },
+  'cobalt-trance': lsCobaltTrance,
+  'biolum-cathedral': lsCathedralGlass,
   default: (ctx, rnd) => {
     radialBg(ctx, '#0a1a22', '#020406', CX, CY, 100);
     ctx.save();

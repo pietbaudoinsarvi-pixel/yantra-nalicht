@@ -11,6 +11,7 @@ const LINE_STYLE_ID = new Map([
   ['neon-laser', 4], ['sterrenstof', 5], ['kalligrafie', 6],
   ['sterrentuin', 7], ['hexapool', 8], ['chroma-sfeer', 9],
   ['dhyanalinga', 10], ['linga-bhairavi', 11],
+  ['cobalt-trance', 12], ['cathedral-glass', 13],
 ]);
 const DEFAULT_LINES = { style: 0, width: 1, flex: 0, grain: 0, flow: 0, time: 0 };
 const DEFAULT_BASE_COLOR = new Float32Array([0.00182, 0.00212, 0.00304]);
@@ -19,7 +20,7 @@ const DEFAULT_COLOR_B = new Float32Array([0.16, 0.44, 0.62]);
 const DEFAULT_COLOR_S = new Float32Array([0.55, 0.46, 0.28]);
 const DEFAULT_COLOR_CROSS = new Float32Array([0.95, 0.86, 0.62]);
 const ZERO_PARALLAX = new Float32Array(2);
-const BLOOM_GAINS = [1.0, 0.0, 0.20, 0.36, 1.75, 0.60, 0.42, 0.72, 0.28, 0.48, 0.34, 0.74];
+const BLOOM_GAINS = [1.0, 0.0, 0.20, 0.36, 1.75, 0.60, 0.42, 0.72, 0.28, 0.48, 0.34, 0.74, 0.64, 0.58];
 const FLUID_SCENE_MODES = [0, 1, 1, 1, 1, 2, 3, 4, 5, 6];
 const COMPOSITE_TEXTURE_UNITS = [0, 1, 2, 3, 4, 5, 6, 7];
 // Render-scale steps of the frame-time governor (tier 'helder' only, never below 1 CSS pixel).
@@ -34,6 +35,7 @@ const HORIZON_ID = new Map([
   ['normaal', 0], ['nakshatra', 1], ['tempelhorizon', 2], ['bardo', 3],
   ['himalaya', 4], ['sterrentuin', 5], ['hexapool', 6],
   ['dhyanalinga', 7], ['linga-bhairavi', 8],
+  ['cobalt-trance', 9], ['cathedral-glass', 10],
 ]);
 const METAL_TEXTURES = new Map([
   ['geborsteld', 0], ['gehamerd', 1], ['damast', 2], ['kwik', 3], ['oxide', 4],
@@ -196,18 +198,36 @@ float strokeCharacter(float k, float d, float core, float t, float lengthPx, flo
     rib += (1.0 - smoothstep(0.12, 0.12 + aa, abs(radius - 1.92))) * 0.48;
     rib += (1.0 - smoothstep(0.09, 0.09 + aa, abs(radius - 3.06))) * 0.26;
     return rib * (1.07 + 0.18 * uLineFlow * sin(t * STROKE_TAU - uTime * 3.0 + seed));
+  } else if (uLineStyle == 12) {
+    // @majimagart Cobalt Trance: razor-sharp triple parallel cloisonne filigree contours with dark negative space.
+    float radius = abs(d) / core;
+    float aa = clamp(0.32 * uPixelRatio / core, 0.05, 0.55);
+    float inner = 1.0 - smoothstep(max(0.0, 0.68 - aa), 0.68 + aa, radius);
+    float twin  = 1.0 - smoothstep(0.14, 0.14 + aa, abs(radius - 2.05));
+    float outer = 1.0 - smoothstep(0.11, 0.11 + aa, abs(radius - 3.25));
+    float wave = 0.85 + 0.35 * sin(t * STROKE_TAU * 2.0 - uTime * 3.6 + seed);
+    return (inner * 1.12 + twin * 0.68 + outer * 0.36) * mix(1.0, wave, 0.35 + 0.65 * uLineFlow);
+  } else if (uLineStyle == 13) {
+    // Bioluminescent Cathedral Glass: bold leaded outline with luminous inner crystal bevel.
+    float radius = abs(d) / core;
+    float aa = clamp(0.34 * uPixelRatio / core, 0.05, 0.58);
+    float lead = 1.0 - smoothstep(max(0.0, 0.85 - aa), 0.85 + aa, radius);
+    float bevel = (1.0 - smoothstep(0.18, 0.18 + aa, abs(radius - 1.75))) * 0.72;
+    return lead * 1.05 + bevel;
   }
 
   if (grainAmount > 0.0) {
     vec2 pixel = gl_FragCoord.xy / uPixelRatio;
-    float tooth = strokeHash(floor(pixel * vec2(0.61, 1.13) + seed));
-    float fibers = strokeHash(floor(pixel * vec2(0.23, 1.65)));
-    float edge = smoothstep(0.35, 2.55, abs(d) / core);
-    k *= mix(1.0, 0.30 + 0.81 * mix(tooth, fibers, edge * 0.6), grainAmount * (0.50 + 0.50 * edge));
+    float tooth = strokeHash(floor(pixel * vec2(0.55, 1.05) + seed));
+    float fibers = strokeHash(floor(pixel * vec2(0.20, 1.55)));
+    float edge = smoothstep(0.22, 2.20, abs(d) / core);
+    float grit = mix(tooth, fibers, edge * 0.65);
+    k *= mix(1.0, 0.08 + 1.48 * grit * grit, grainAmount * (0.68 + 0.32 * edge));
   }
   if (uLineFlow > 0.0) {
-    float wave = STROKE_TAU * t - uTime * 4.1 + seed;
-    float pulse = 0.83 + 0.39 * cos(wave) + 0.22 * cos(wave * 3.0 + t * STROKE_TAU);
+    float wave = STROKE_TAU * t - uTime * 4.4 + seed;
+    float bead = pow(0.5 + 0.5 * cos(wave), 2.2);
+    float pulse = 0.16 + 1.85 * bead + 0.35 * (0.5 + 0.5 * cos(wave * 3.0 + t * STROKE_TAU));
     k *= mix(1.0, pulse, uLineFlow);
   }
   return k;
@@ -294,9 +314,9 @@ void main() {
     float phase = t * 9.0 + seed;
     profile = strokeWidth(t, phase);
     if (uLineFlex > 0.0) {
-      float taper = 0.42 + 1.05 * sin(t * 3.14159265);
-      float breath = 1.0 + 0.36 * sin(t * STROKE_TAU - uTime * 2.2 + seed);
-      profile *= mix(1.0, max(0.22, taper * breath), uLineFlex);
+      float taper = 0.14 + 1.95 * sin(t * 3.14159265);
+      float breath = 1.0 + 0.52 * sin(t * STROKE_TAU - uTime * 2.5 + seed);
+      profile *= mix(1.0, max(0.12, taper * breath), uLineFlex);
     }
     if (uLineStyle == 6) {
       vec2 normal = l2 > 1e-6 ? vec2(-ab.y, ab.x) * inversesqrt(l2) : vec2(0.0, 1.0);
@@ -950,6 +970,28 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, vec4 raster, float sample
     }
     color = stone + vec3(0.92, 0.018, 0.046) * fire
           + vec3(1.48, 0.67, 0.061) * (gold * 0.88 + spark * 0.72 + bindu * 0.31);
+  } else if (uLineStyle == 12) {
+    // Cobalt Trance (@majimagart): pure obsidian ground + outward-pulsing cyan -> royal cobalt -> ultraviolet-magenta trance wave.
+    vec3 bg = blendMetalBackground(vec3(0.0012, 0.0018, 0.006), metalLin, metalAmt, metalDelta);
+    float wave = fract(r * 1.65 - uTime * 0.24);
+    vec3 cCyan = vec3(0.02, 0.94, 1.08);
+    vec3 cCobalt = vec3(0.12, 0.42, 1.18);
+    vec3 cViolet = vec3(0.68, 0.24, 1.12);
+    vec3 tranceCol = wave < 0.33
+      ? mix(cCyan, cCobalt, wave * 3.0)
+      : (wave < 0.66 ? mix(cCobalt, cViolet, (wave - 0.33) * 3.0) : mix(cViolet, cCyan, (wave - 0.66) * 3.0));
+    float crisp = smoothstep(0.06, 0.78, core);
+    float jewel = smoothstep(0.45, 1.35, crossE + acc.b * 0.45);
+    color = bg + tranceCol * crisp * 1.18 + mix(cCyan, vec3(0.95, 0.98, 1.0), 0.55) * (jewel * 0.85 + bindu * 0.35);
+  } else if (uLineStyle == 13) {
+    // Bioluminescent Cathedral Glass: deep sapphire leaded glass panes lit from within by bioluminescent cyan-gold refractions.
+    vec3 bg = blendMetalBackground(vec3(0.003, 0.006, 0.015), metalLin, metalAmt, metalDelta);
+    float phase = r * 5.2 + sin(uTime * 0.45 + uv.x * 8.0) * 0.45;
+    vec3 glassCol = mix(vec3(0.04, 0.76, 0.88), vec3(0.95, 0.68, 0.22), 0.5 + 0.5 * cos(phase));
+    glassCol = mix(glassCol, vec3(0.56, 0.22, 0.96), 0.32 * (0.5 + 0.5 * sin(phase * 1.7)));
+    float leadEdge = smoothstep(0.05, 0.55, core);
+    float brightSpine = smoothstep(0.52, 1.25, core);
+    color = bg + glassCol * leadEdge * 1.10 + vec3(0.85, 0.98, 1.0) * (brightSpine * 0.58 + bindu * 0.30);
   } else {
     float paper = paperNoise(px * 0.043) * 0.32 + tooth * (0.67 + uLineGrain * 0.4);
     vec3 charcoal = vec3(0.018, 0.010, 0.009) * (0.92 + paper);
@@ -1665,7 +1707,7 @@ vec4 hyperFlora(vec2 uv, vec2 px, float t, vec3 lightCol) {
     vec3 fb = gardenBlossoms(px, t);
     return vec4(fb, clamp(luma(fb) * 2.8, 0.0, 1.0));
   }
-  if (uv.y >= 0.70) return vec4(0.0);
+  if (uv.y >= 0.82) return vec4(0.0);
 
   // Exact ~13.5 fps quantum-superposition collapse cadence matching ref1_jenpanepinto_1.mp4.
   float qTick = floor(t * 13.5);
@@ -1673,7 +1715,7 @@ vec4 hyperFlora(vec2 uv, vec2 px, float t, vec3 lightCol) {
   float aspect = uRes.x / max(uRes.y, 1.0);
   float uScale = clamp(aspect / (16.0 / 9.0), 0.74, 2.45);
   float rawU = (uv.x - 0.5) * uScale + 0.5;
-  float hNorm = clamp(uv.y / 0.56, 0.0, 1.0);
+  float hNorm = clamp(uv.y / 0.72, 0.0, 1.0);
   float swayW = pow(hNorm, 1.35);
 
   // Zero-loop smooth regional quantum state selection: global tick + organic broad spatial wave so
@@ -1711,9 +1753,9 @@ vec4 hyperFlora(vec2 uv, vec2 px, float t, vec3 lightCol) {
   float backPeak = max(backSrgb.r, max(backSrgb.g, backSrgb.b));
   float backMask = smoothstep(0.030, 0.110, backPeak);
 
-  // Deep Dutch-Master chiaroscuro decode: rich obsidian shadows, electric jewel petals.
-  vec3 frontLin = pow(max(frontSrgb, vec3(0.0)), vec3(2.26)) * frontMask * 1.22;
-  vec3 backLin = pow(max(backSrgb, vec3(0.0)), vec3(2.26)) * backMask * vec3(0.18, 0.28, 0.52) * 0.34;
+  // Painterly impressionist nocturnal decode: preserve rich ultramarine carpet and luminous jewel petals.
+  vec3 frontLin = pow(max(frontSrgb, vec3(0.0)), vec3(2.12)) * frontMask * 1.34;
+  vec3 backLin = pow(max(backSrgb, vec3(0.0)), vec3(2.18)) * backMask * vec3(0.16, 0.26, 0.52) * 0.22;
 
   // Screen-space derivative isolates ruffled petal folds & micro-bloom contours for opalescent shimmer.
   float petalEdge = clamp(length(fwidth(frontSrgb)) * 7.6, 0.0, 1.0) * frontMask;
@@ -1784,6 +1826,87 @@ vec4 hyperFlora(vec2 uv, vec2 px, float t, vec3 lightCol) {
 
   float alpha = clamp(max(frontMask, backMask * 0.56), 0.0, 1.0);
   return vec4(composite + orbs, alpha);
+}
+
+// @majimagart-inspired Cobalt Trance Kinetic Mandala: concentric 12/24-fold cloisonne jewel rings,
+// triple parallel filigree contours on pure obsidian black, and an outward-pulsing cyan -> cobalt -> violet wave.
+vec3 cobaltTranceHorizon(vec2 p, float t) {
+  float r = length(p);
+  if (r > 1.04) return vec3(0.0);
+  float a = atan(p.y, p.x);
+  // Concentric counter-revolving tiers (12-fold inner lotus jewels, 24-fold outer filigree arches).
+  float ringIdx = floor(r * 7.2);
+  float dir = mod(ringIdx, 2.0) < 0.5 ? 1.0 : -1.0;
+  float rotA = a + dir * t * (0.065 + 0.014 * ringIdx);
+  float folds = ringIdx < 2.5 ? 12.0 : 24.0;
+  float sector = TAU / folds;
+  float sa = abs(mod(rotA + sector * 0.5, sector) - sector * 0.5);
+
+  // Scalloped lotus-bud / heart-arch SDF inside each concentric ring.
+  float rBand = fract(r * 7.2);
+  float arch = 0.50 + 0.34 * cos(sa * folds) - 0.14 * cos(sa * folds * 2.0);
+  float dArch = abs(rBand - arch);
+  float aa = max(fwidth(rBand), 0.012);
+  // Triple parallel cloisonne filigree outlines with crisp black negative space.
+  float line1 = 1.0 - smoothstep(0.025, 0.025 + aa * 1.4, dArch);
+  float line2 = (1.0 - smoothstep(0.020, 0.020 + aa * 1.4, abs(dArch - 0.125))) * 0.72;
+  float line3 = (1.0 - smoothstep(0.016, 0.016 + aa * 1.4, abs(dArch - 0.235))) * 0.45;
+
+  // Inner glowing lotus-bud jewel centered inside each folded petal cell.
+  vec2 cellP = vec2(sa * r * 7.2, rBand - 0.46);
+  float jewelD = length(cellP * vec2(1.55, 1.15));
+  float jewelFill = 1.0 - smoothstep(0.14, 0.28, jewelD);
+  float jewelRim  = (1.0 - smoothstep(0.015, 0.045, abs(jewelD - 0.29))) * 0.85;
+
+  // Hypnotic outward-pulsing radial trance wave cycling electric cyan -> royal cobalt -> ultraviolet-magenta.
+  float wave = fract(r * 2.1 - t * 0.26);
+  vec3 cCyan = vec3(0.02, 0.92, 1.05);
+  vec3 cCobalt = vec3(0.14, 0.40, 1.12);
+  vec3 cViolet = vec3(0.66, 0.22, 1.08);
+  vec3 tranceCol = wave < 0.33
+    ? mix(cCyan, cCobalt, wave * 3.0)
+    : (wave < 0.66 ? mix(cCobalt, cViolet, (wave - 0.33) * 3.0) : mix(cViolet, cCyan, (wave - 0.66) * 3.0));
+  vec3 filigreeCol = mix(vec3(0.24, 0.56, 1.05), vec3(0.68, 0.86, 1.0), line1);
+
+  float discMask = (1.0 - smoothstep(0.92, 1.02, r)) * smoothstep(0.06, 0.14, r);
+  return (filigreeCol * (line1 * 0.85 + line2 + line3) + tranceCol * (jewelFill * 0.92 + jewelRim * 0.65)) * discMask;
+}
+
+// Bioluminescent Cathedral Stained Glass: polar Voronoi leaded glass panes lit by glowing cyan-emerald-gold caustics.
+vec3 cathedralGlassHorizon(vec2 p, float t, float geomEnergy) {
+  float r = length(p);
+  float a = atan(p.y, p.x);
+  // 12-fold rose-window polar cellular tessellation with dark leaded cames (grisaille).
+  float fold = 12.0;
+  float fa = abs(mod(a + PI / fold, TAU / fold) - PI / fold);
+  vec2 gp = vec2(cos(fa), sin(fa)) * r * 5.2;
+  vec2 n = floor(gp);
+  vec2 f = fract(gp);
+  float f1 = 8.0, f2 = 8.0;
+  vec2 bestId = n;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 id = n + g;
+      vec2 o = 0.2 + 0.6 * vec2(paperHash(id + 7.0), paperHash(id + 41.0));
+      vec2 d = g + o - f;
+      float dist = dot(d, d);
+      if (dist < f1) { f2 = f1; f1 = dist; bestId = id; }
+      else if (dist < f2) { f2 = dist; }
+    }
+  }
+  float edgeDist = sqrt(f2) - sqrt(f1);
+  // Crisp dark lead lines (0) separating beveled glowing jewel glass panes (1).
+  float pane = smoothstep(0.055, 0.125, edgeDist);
+  float bevel = smoothstep(0.04, 0.14, edgeDist) * (1.0 - smoothstep(0.14, 0.28, edgeDist));
+  float h = paperHash(bestId + 19.0);
+  float pulse = 0.55 + 0.45 * sin(t * 0.95 + h * TAU - r * 3.5);
+  vec3 jewel = h < 0.34 ? vec3(0.04, 0.48, 0.78)
+             : (h < 0.68 ? vec3(0.26, 0.14, 0.72) : vec3(0.05, 0.68, 0.56));
+  jewel = mix(jewel, vec3(0.92, 0.66, 0.18), smoothstep(0.78, 0.96, h));
+  float bioGlow = 0.28 + 0.72 * pulse + clamp(geomEnergy * 0.85, 0.0, 0.95);
+  float vig = 1.0 - smoothstep(0.55, 1.38, r);
+  return (jewel * pane * 0.44 * bioGlow + mix(jewel, vec3(0.72, 0.96, 1.0), 0.5) * bevel * 0.48) * vig;
 }
 
 vec3 evalHexapoolHorizon() {
@@ -2092,16 +2215,17 @@ void main() {
   vec3 dispBoost = vec3(1.0);
   if (uDispersion > 0.001) {
     vec2 radDir = (rOrig > 1e-4 ? p / rOrig : vec2(1.0, 0.0)) / aspect;
-    float dOff = uDispersion * 0.0085 * (0.35 + 0.65 * clamp(rOrig, 0.0, 1.4));
+    float dOff = uDispersion * 0.024 * (0.35 + 0.65 * clamp(rOrig, 0.0, 1.4));
     vec4 accR = texture(uAccum, clamp(sampleUv + radDir * dOff, 0.001, 0.999));
     vec4 accG = texture(uAccum, clamp(sampleUv, 0.001, 0.999));
     vec4 accB = texture(uAccum, clamp(sampleUv - radDir * dOff, 0.001, 0.999));
     acc = (accR + accG + accB) * (1.0 / 3.0) * uInvHdr * uExposure * inBounds;
-    // Separate the spectrum per channel.
+    // Dramatic full-spectrum prismatic RGB separation on every displaced edge.
     float eR = (accR.r + accR.g + accR.b + accR.a) * uInvHdr * uExposure;
     float eG = (accG.r + accG.g + accG.b + accG.a) * uInvHdr * uExposure;
     float eB = (accB.r + accB.g + accB.b + accB.a) * uInvHdr * uExposure;
-    dispBoost = vec3(0.75 + 0.55 * (eR / max(eG + 0.08, 0.08)), 1.0, 0.75 + 0.55 * (eB / max(eG + 0.08, 0.08)));
+    float denom = max((eR + eG + eB) * 0.33 + 0.04, 0.04);
+    dispBoost = clamp(vec3(eR / denom * 1.45, eG / denom * 1.05, eB / denom * 1.55), vec3(0.18), vec3(2.8));
   } else {
     acc = texture(uAccum, clamp(sampleUv, 0.001, 0.999)) * uInvHdr * uExposure * inBounds;
   }
@@ -2139,12 +2263,12 @@ void main() {
   // SIREN contours with derivative-based antialiasing.
   float isoEnergy = 0.0;
   if (neuralActive) {
-    float isoField = 8.5 * r + 0.48 * nn.y;
+    float isoField = 9.5 * r + 0.75 * nn.y + 0.18 * cos(uSymOrder * theta);
     float isoWave = abs(sin(isoField));
     float fw = max(fwidth(isoField), 0.002);
-    float isoLine = 1.0 - smoothstep(0.0, fw * 1.55, isoWave);
-    float isoMask = smoothstep(0.04, 0.34, crossE * 1.6 + ES * 0.85 + sumE * 0.16) * uNeuralAmt;
-    isoEnergy = isoLine * isoMask * 0.92;
+    float isoLine = 1.0 - smoothstep(0.0, fw * 1.85, isoWave);
+    float isoMask = smoothstep(0.015, 0.24, crossE * 1.8 + ES * 0.95 + sumE * 0.34) * uNeuralAmt;
+    isoEnergy = isoLine * isoMask * 1.65;
   }
 
   // Cymatic standing-wave resonance (Chladni nodal lines).
@@ -2184,12 +2308,13 @@ void main() {
 
     // Thin-film iridescence and prism dispersion.
     if (uDispersion > 0.001) {
-      geomLin *= mix(vec3(1.0), dispBoost, clamp(uDispersion * 0.85, 0.0, 0.95));
+      geomLin *= mix(vec3(1.0), dispBoost, clamp(uDispersion, 0.0, 1.0));
     }
     if (iridescenceActive) {
-      float thick = r * 1.35 + 0.18 * sin(uTime * 0.35 + theta * 2.0);
+      float thick = r * 1.65 + 0.28 * sin(uTime * 0.45 + theta * 2.0);
       vec3 film = thinFilmSpectrum(thick, sumE + ES);
-      geomLin = mix(geomLin, geomLin * film, uIridescence * 0.82);
+      vec3 vividFilm = pow(max(film, vec3(0.02)), vec3(0.85)) * 1.85;
+      geomLin = mix(geomLin, geomLin * vividFilm + film * luma(geomLin) * 0.55, uIridescence * 0.96);
     }
   }
 
@@ -2326,12 +2451,20 @@ void main() {
       }
     } else if (uHorizonMode < 6.5) {
       horizon = evalHexapoolHorizon() * uHorizonGain * fluidMask;
-    } else {
+    } else if (uHorizonMode < 8.5) {
       vec2 horizonUv = mix(vUv, backgroundUv, 0.24);
       vec2 horizonP = mix(p, backgroundP, 0.24);
       horizon = uHorizonMode < 7.5 ? dhyanalingaHorizon(horizonUv, horizonP) : bhairaviHorizon(horizonUv, horizonP);
       horizon *= min(uHorizonGain, 1.25) * fluidMask;
       if (paper) horizon = min(luma(horizon), 0.32) * vec3(0.53, 0.81, 1.08);
+    } else if (uHorizonMode < 9.5) {
+      vec2 horizonP = mix(p, backgroundP, 0.18);
+      horizon = cobaltTranceHorizon(horizonP, uTime) * min(uHorizonGain, 1.25) * mix(0.28, 1.0, fluidMask);
+      if (paper) horizon = min(luma(horizon), 0.36) * vec3(0.22, 0.45, 0.95);
+    } else {
+      vec2 horizonP = mix(p, backgroundP, 0.22);
+      horizon = cathedralGlassHorizon(horizonP, uTime, strokeEnergy) * min(uHorizonGain, 1.25) * mix(0.32, 1.0, fluidMask);
+      if (paper) horizon = min(luma(horizon), 0.34) * vec3(0.30, 0.56, 0.88);
     }
     if (uHorizonMode < 2.5) horizon *= uHorizonGain * (paper ? 0.45 : 1.0);
     if (paper) {
@@ -2659,7 +2792,7 @@ void main() {
     vec3 bH = texture(uBloomHalf, vUv).rgb;
     vec3 bQ = texture(uBloomQuarter, vUv).rgb;
     float edgeLight = uDisplayMode != 0 ? smoothstep(0.0, 0.09, max(scene.r, max(scene.g, scene.b))) : 1.0;
-    lin += (bH * 0.24 + bQ * 0.16) * uBloomAmt * edgeLight;
+    lin += (bH * 0.48 + bQ * 0.36) * uBloomAmt * edgeLight;
   }
 
   if (uDisplayMode == 0) {
@@ -3221,7 +3354,7 @@ export function maakNeuralRenderer(canvas) {
     const haloWidth = lines.width > 1.2 ? Math.pow(lines.width, 0.78) * Math.pow(1.2, 0.22) : lines.width;
     const s1 = (0.56 - 0.11 * sharpMix) * dpr * lines.width;
     const s2 = (1.85 - 0.55 * sharpMix) * dpr * haloWidth;
-    const dofPx = activeDof * dofMul * 7.8 * dpr;
+    const dofPx = activeDof * dofMul * 16.5 * dpr;
     const stylePad = (lines.style === 4 ? 1.45 : lines.style === 1 || lines.style === 6 ? 1.15 : 1.0) * (1.0 + 0.45 * lines.flex);
     const padCap = 36 * dpr * Math.max(1, lines.width * stylePad);
     const rasterPad = lines.style === 8 ? Math.ceil((1 + 2.5 * lines.grain) * dpr) : 0;
@@ -3298,7 +3431,7 @@ export function maakNeuralRenderer(canvas) {
     const fluidPreset = Object.hasOwn(FLUID_PRESETS, fluidMode) ? FLUID_PRESETS[fluidMode] : FLUID_PRESETS.uit;
     const requestedFluidPass = FLUID_SCENE_MODES[fluidPreset.dyeMode] ?? 0;
     const opticalFluid = requestedFluidPass >= 3;
-    const horizonMode = HORIZON_ID.get(opts.horizonMode) ?? bounded(opts.horizonMode, 0, 0, 8);
+    const horizonMode = HORIZON_ID.get(opts.horizonMode) ?? bounded(opts.horizonMode, 0, 0, 10);
     const hexapool = requestedFluidPass === 3 || lines.style === 8 || horizonMode === 6;
     const dhyanaAmt = bounded(opts.dhyanaAmt, 0, 0, 1);
     const bhairaviAmt = bounded(opts.bhairaviAmt, 0, 0, 1);

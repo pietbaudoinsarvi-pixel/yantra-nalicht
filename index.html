@@ -1051,6 +1051,80 @@ html.ingebed #viewer-dock { display: none; }
   gap: 6px;
 }
 .sp-sec:first-child { border-top: none; padding-top: 0; }
+/* Clear visual hierarchy: MAIN primary cards vs collapsed FINE-TUNE drawers */
+.sp-primary {
+  background: linear-gradient(180deg, rgba(245, 214, 143, .065), rgba(255, 255, 255, .016));
+  border: 1px solid rgba(245, 214, 143, .28) !important;
+  border-left: 3px solid var(--cat-accent) !important;
+  border-radius: 10px;
+  padding: 9px 10px !important;
+  display: grid;
+  gap: 7px;
+}
+.sp-badge-main {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 99px;
+  font: 700 8.5px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: #0b0d14;
+  background: var(--cat-accent);
+  box-shadow: 0 0 10px rgba(245, 214, 143, .32);
+}
+.sp-sub-fold {
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .018);
+  padding: 0 9px;
+  transition: border-color .18s, background .18s;
+}
+.sp-sub-fold[open] {
+  border-color: rgba(245, 214, 143, .22);
+  background: rgba(255, 255, 255, .028);
+  padding-bottom: 9px;
+}
+.sp-sub-fold > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .11em;
+  text-transform: uppercase;
+  color: #b7ae9e;
+  user-select: none;
+}
+.sp-sub-fold > summary::-webkit-details-marker { display: none; }
+.sp-sub-fold > summary::after {
+  content: "▸";
+  font-size: 11px;
+  color: rgba(245, 214, 143, .65);
+  transition: transform .18s ease;
+}
+.sp-sub-fold[open] > summary::after { transform: rotate(90deg); }
+.sp-sub-fold > summary:hover { color: #efe7d8; }
+.sp-badge-sub {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 99px;
+  font: 600 8px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .10em;
+  text-transform: uppercase;
+  color: #9e9587;
+  border: 1px solid rgba(255, 255, 255, .14);
+}
+.sp-sub-body {
+  display: grid;
+  gap: 7px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, .06);
+}
 .sp-title {
   font-size: 9.5px;
   letter-spacing: .14em;
@@ -2296,7 +2370,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           </svg>
           <div>
             <h2 id="hm-title">Yantra Nalicht</h2>
-            <p class="hm-sub">74 three-dimensional forms in Rust WebAssembly · Choose a form to explore</p>
+            <p class="hm-sub">76 three-dimensional forms in Rust WebAssembly · Choose a form to explore</p>
           </div>
         </div>
         <div class="hm-actions">
@@ -2330,6 +2404,8 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <button class="style-chip vp-card" type="button" data-line-style="chroma-sfeer" data-preview-group="lineStyle" data-preview-id="chroma-sfeer" aria-pressed="false" title="Chromatic Op-Orb: op-art contours with RGB edge fringes"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chromatic Op-Orb</span><span class="vp-sub">Op-art RGB bands</span></button>
           <button class="style-chip vp-card" type="button" data-line-style="dhyanalinga" data-preview-group="lineStyle" data-preview-id="dhyanalinga" aria-pressed="false" title="Obsidian and Copper: wet black granite void with seven-chakra copper lines"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Obsidian &amp; Copper</span><span class="vp-sub">Dhyanalinga granite</span></button>
           <button class="style-chip vp-card" type="button" data-line-style="linga-bhairavi" data-preview-group="lineStyle" data-preview-id="linga-bhairavi" aria-pressed="false" title="Kumkum Fire: blazing vermilion and turmeric gold firelines"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Kumkum Fire</span><span class="vp-sub">Bhairavi vermilion</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="cobalt-trance" data-preview-group="lineStyle" data-preview-id="cobalt-trance" aria-pressed="false" title="Cobalt Trance: crisp cyan, royal cobalt, and ultraviolet cloisonne mandala pulse on obsidian black"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Cobalt Trance</span><span class="vp-sub">Cyan to cobalt pulse</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="cathedral-glass" data-preview-group="lineStyle" data-preview-id="cathedral-glass" aria-pressed="false" title="Cathedral Glass: leaded Gothic rose-window stained glass with bioluminescent jewel veins"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Cathedral Glass</span><span class="vp-sub">Bioluminescent glass</span></button>
         </div>
       </div>
       <div class="hss-row">
@@ -2560,135 +2636,17 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
 
     <!-- TAB 1: LAYERS (UNIVERSAL 4-LAYER MIXING DESK FOR ALL CATEGORIES) -->
     <div class="sp-pane" data-pane="lagen">
-      <div class="sp-row" style="justify-content:space-between;align-items:center">
-        <span class="sp-hint">All four layers work in every category.</span>
-        <label class="sp-check" title="Keep your chosen Core, Periphery and Horizon when you choose another world"><input id="chk-lock-layers" type="checkbox"><span>Lock</span></label>
-      </div>
-
-      <div class="layer-card" id="card-kern">
-        <div class="layer-head">
-          <span class="layer-name">Layer 0 · Core (Sefirot)</span>
-          <div class="layer-btns">
-            <button class="l-mini" id="btn-mute-kern" type="button" title="Mute core">◉</button>
-            <button class="l-mini" id="btn-solo-kern" type="button" title="Core only">S</button>
-            <button class="l-mini" id="btn-rst-kern" type="button" title="Follow world">↺</button>
-          </div>
+      <div class="sp-sec sp-primary">
+        <div class="sp-title">
+          <span>Stage Balance &amp; Essential Controls</span>
+          <span class="sp-badge-main">Main</span>
         </div>
-        <select id="sel-sefira"></select>
-        <label>
-          <span class="sp-lrow"><span>Core Strength</span><span id="val-sefirot">108%</span></span>
-          <input id="sl-sefirot" type="range" min="0" max="1.6" step="0.02" value="1.08">
+        <label title="Fan the Core, Main Form, Form B, and Periphery horizontally across the screen so nothing overlaps, ideal on ultrawide displays">
+          <span class="sp-lrow"><span>Layer Spread (Separate Components)</span><span id="val-layer-spread">0% (Unified)</span></span>
+          <input id="sl-layer-spread" type="range" min="0" max="1" step="0.02" value="0">
         </label>
-        <div class="sp-row">
-          <label class="sp-check"><input id="chk-bliksem" type="checkbox"><span>Lightning Path (Keter → Malkuth)</span></label>
-          <label class="sp-check"><input id="chk-logo" type="checkbox" checked><span>IDENTITY logo</span></label>
-        </div>
-      </div>
-
-      <div class="layer-card" id="card-hoofd">
-        <div class="layer-head">
-          <span class="layer-name">Layer 1 · Main Form &amp; Yantras</span>
-          <div class="layer-btns">
-            <button class="l-mini" id="btn-mute-hoofd" type="button" title="Mute main form">◉</button>
-            <button class="l-mini" id="btn-solo-hoofd" type="button" title="Main form only">S</button>
-          </div>
-        </div>
-        <label>
-          <span class="sp-lrow"><span>Main Form Strength</span><span id="val-yantra">86%</span></span>
-          <input id="sl-yantra" type="range" min="0" max="1.6" step="0.02" value="0.86">
-        </label>
-        <details class="sp-det">
-          <summary>Free 24 × 24 Yantra Underlay</summary>
-          <div class="sp-grid2">
-            <label>Yantra A <select id="sel-a"></select></label>
-            <label>Yantra B <select id="sel-b"></select></label>
-          </div>
-        </details>
-      </div>
-
-      <div class="layer-card" id="card-perif">
-        <div class="layer-head">
-          <span class="layer-name">Layer 2 · Legendary Periphery</span>
-          <div class="layer-btns">
-            <button class="l-mini" id="btn-mute-perif" type="button" title="Mute periphery">◉</button>
-            <button class="l-mini" id="btn-solo-perif" type="button" title="Periphery only">S</button>
-            <button class="l-mini" id="btn-rst-perif" type="button" title="Follow world">↺</button>
-          </div>
-        </div>
-        <select id="sel-perif">
-          <option value="preset">Follow world</option>
-          <optgroup label="Legendary Rings">
-            <option value="itjing">I Ching · 64 Hexagrams (Q6)</option>
-            <option value="sriyantra">Sri Yantra · Meru Chakra</option>
-            <option value="girih">Isfahan · Girih Dome</option>
-            <option value="indrasnet">Indra's Net · Jewel Hologram</option>
-            <option value="alle4">All 4 legendary layers combined</option>
-          </optgroup>
-          <optgroup label="3D Temple Floor Plans">
-            <option value="vastu-ring">Vastu Purusha · 9 × 9 Grid Ring</option>
-            <option value="hoysala-ster">Hoysala · 16-Point Star Ring</option>
-            <option value="angkor-ring">Angkor Wat · Moat &amp; Galleries</option>
-          </optgroup>
-          <optgroup label="Sacred Linga Sanctuaries">
-            <option value="avudaiyar">Dhyanalinga · 7-Coiled Avudaiyar</option>
-            <option value="bhairavi-yantra">Linga Bhairavi · Trikona Yantra</option>
-          </optgroup>
-          <option value="uit">Off (no periphery)</option>
-        </select>
-        <div id="perif-visual-grid" class="vp-strip" role="group" aria-label="Periphery previews"></div>
-        <label>
-          <span class="sp-lrow"><span>Periphery Strength</span><span id="val-perif">96%</span></span>
-          <input id="sl-perif" type="range" min="0" max="1.6" step="0.02" value="0.96">
-        </label>
-      </div>
-
-      <div class="layer-card" id="card-horizon">
-        <div class="layer-head">
-          <span class="layer-name">Layer 3 · Outer Horizon</span>
-          <div class="layer-btns">
-            <button class="l-mini" id="btn-mute-horizon" type="button" title="Mute horizon">◉</button>
-            <button class="l-mini" id="btn-solo-horizon" type="button" title="Horizon only">S</button>
-            <button class="l-mini" id="btn-rst-horizon" type="button" title="Follow world">↺</button>
-          </div>
-        </div>
-        <select id="sel-horizon">
-          <option value="preset">Follow world</option>
-          <optgroup label="Tibetan Thangka &amp; Canvas">
-            <option value="naraka">Naraka &amp; Tiger (Tibetan Thangka)</option>
-            <option value="vajra">Vajra Mandala (Mahakala &amp; Yamantaka)</option>
-            <option value="schilderij">Painting of Eyes (Light Becomes Paint)</option>
-          </optgroup>
-          <optgroup label="Cosmic Horizons">
-            <option value="nakshatra">Nakshatra · 27 Lunar Mansions</option>
-            <option value="tempelhorizon">Temple Horizon · Mount Meru Silhouette</option>
-            <option value="bardo">Bardo Thödol · Rainbow Thigle</option>
-            <option value="himalaya">Himalaya · Lungta Prayer Flags</option>
-          </optgroup>
-          <optgroup label="Living Fields">
-            <option value="sterrentuin">Starlight Flora · Nocturnal Garden</option>
-            <option value="hexapool">Hexapole · Telemetry Reticle</option>
-          </optgroup>
-          <optgroup label="Sacred Sanctums">
-            <option value="dhyanalinga">Dhyanalinga · 76-ft Terracotta Dome</option>
-            <option value="linga-bhairavi">Linga Bhairavi · Sanctum Lamp Wall</option>
-          </optgroup>
-          <option value="uit">Off (pure night sky)</option>
-        </select>
-        <div id="horizon-visual-grid" class="vp-strip" role="group" aria-label="Horizon previews"></div>
-        <label>
-          <span class="sp-lrow"><span>Horizon Strength</span><span id="val-horizon">74%</span></span>
-          <input id="sl-horizon" type="range" min="0" max="1.2" step="0.02" value="0.74">
-        </label>
-      </div>
-
-      <div class="sp-sec">
-        <label>
-          <span class="sp-lrow"><span>Neural SIREN Interference</span><span id="val-neural">88%</span></span>
-          <input id="sl-neural" type="range" min="0" max="1" step="0.02" value="0.88">
-        </label>
-        <label>
-          <span class="sp-lrow"><span>Time &amp; Tempo</span><span id="val-tempo">1.0×</span></span>
-          <input id="sl-tempo" type="range" min="0.1" max="2.5" step="0.05" value="1.0">
+        <label class="sp-check" title="Automatically softens competing background layers when stacked at center so the sacred geometry stays crisp and never turns into visual soup">
+          <input id="chk-auto-balance" type="checkbox" checked><span>Smart Auto-Balance (prevent layer overlap clutter)</span>
         </label>
         <div class="sp-grid2">
           <label>
@@ -2700,28 +2658,167 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
             <input id="sl-line-clarity-quick" type="range" min="0.6" max="2.8" step="0.05" value="1.28">
           </label>
         </div>
-        <label class="sp-chk" style="margin-top:6px"><input id="chk-auto-warp" type="checkbox" checked> Continuous Geometry Warp (morph forms endlessly)</label>
-        <div class="sp-grid2">
+        <label class="sp-check"><input id="chk-auto-warp" type="checkbox" checked><span>Continuous Geometry Warp (morph forms endlessly)</span></label>
+      </div>
+
+      <div class="sp-sec sp-primary">
+        <div class="sp-title">
+          <span>The 4 Universal Layers</span>
+          <label class="sp-check" title="Keep your chosen Core, Periphery and Horizon when you choose another world"><input id="chk-lock-layers" type="checkbox"><span>Lock</span></label>
+        </div>
+
+        <div class="layer-card" id="card-kern">
+          <div class="layer-head">
+            <span class="layer-name">Layer 0 · Core (Sefirot)</span>
+            <div class="layer-btns">
+              <button class="l-mini" id="btn-mute-kern" type="button" title="Mute core">◉</button>
+              <button class="l-mini" id="btn-solo-kern" type="button" title="Core only">S</button>
+              <button class="l-mini" id="btn-rst-kern" type="button" title="Follow world">↺</button>
+            </div>
+          </div>
+          <select id="sel-sefira"></select>
           <label>
-            <span class="sp-lrow"><span>Warp Speed</span><span id="val-warp-speed">1.00×</span></span>
-            <input id="sl-warp-speed" type="range" min="0.25" max="3.0" step="0.05" value="1.0">
+            <span class="sp-lrow"><span>Core Strength</span><span id="val-sefirot">108%</span></span>
+            <input id="sl-sefirot" type="range" min="0" max="1.6" step="0.02" value="1.08">
           </label>
-          <label>Warp Path
-            <select id="sel-warp-scope">
-              <option value="all" selected>All 74 Geometries</option>
-              <option value="category">Current Category</option>
-            </select>
+          <div class="sp-row">
+            <label class="sp-check"><input id="chk-bliksem" type="checkbox"><span>Lightning Path</span></label>
+            <label class="sp-check"><input id="chk-logo" type="checkbox" checked><span>IDENTITY logo</span></label>
+          </div>
+        </div>
+
+        <div class="layer-card" id="card-hoofd">
+          <div class="layer-head">
+            <span class="layer-name">Layer 1 · Main Form &amp; Yantras</span>
+            <div class="layer-btns">
+              <button class="l-mini" id="btn-mute-hoofd" type="button" title="Mute main form">◉</button>
+              <button class="l-mini" id="btn-solo-hoofd" type="button" title="Main form only">S</button>
+            </div>
+          </div>
+          <label>
+            <span class="sp-lrow"><span>Main Form Strength</span><span id="val-yantra">86%</span></span>
+            <input id="sl-yantra" type="range" min="0" max="1.6" step="0.02" value="0.86">
+          </label>
+          <details class="sp-det">
+            <summary>Free 24 × 24 Yantra Underlay</summary>
+            <div class="sp-grid2">
+              <label>Yantra A <select id="sel-a"></select></label>
+              <label>Yantra B <select id="sel-b"></select></label>
+            </div>
+          </details>
+        </div>
+
+        <div class="layer-card" id="card-perif">
+          <div class="layer-head">
+            <span class="layer-name">Layer 2 · Legendary Periphery</span>
+            <div class="layer-btns">
+              <button class="l-mini" id="btn-mute-perif" type="button" title="Mute periphery">◉</button>
+              <button class="l-mini" id="btn-solo-perif" type="button" title="Periphery only">S</button>
+              <button class="l-mini" id="btn-rst-perif" type="button" title="Follow world">↺</button>
+            </div>
+          </div>
+          <select id="sel-perif">
+            <option value="preset">Follow world</option>
+            <optgroup label="Legendary Rings">
+              <option value="itjing">I Ching · 64 Hexagrams (Q6)</option>
+              <option value="sriyantra">Sri Yantra · Meru Chakra</option>
+              <option value="girih">Isfahan · Girih Dome</option>
+              <option value="indrasnet">Indra's Net · Jewel Hologram</option>
+              <option value="alle4">All 4 legendary layers combined</option>
+            </optgroup>
+            <optgroup label="3D Temple Floor Plans">
+              <option value="vastu-ring">Vastu Purusha · 9 × 9 Grid Ring</option>
+              <option value="hoysala-ster">Hoysala · 16-Point Star Ring</option>
+              <option value="angkor-ring">Angkor Wat · Moat &amp; Galleries</option>
+            </optgroup>
+            <optgroup label="Sacred Linga Sanctuaries">
+              <option value="avudaiyar">Dhyanalinga · 7-Coiled Avudaiyar</option>
+              <option value="bhairavi-yantra">Linga Bhairavi · Trikona Yantra</option>
+            </optgroup>
+            <option value="uit">Off (no periphery)</option>
+          </select>
+          <div id="perif-visual-grid" class="vp-strip" role="group" aria-label="Periphery previews"></div>
+          <label>
+            <span class="sp-lrow"><span>Periphery Strength</span><span id="val-perif">96%</span></span>
+            <input id="sl-perif" type="range" min="0" max="1.6" step="0.02" value="0.96">
+          </label>
+        </div>
+
+        <div class="layer-card" id="card-horizon">
+          <div class="layer-head">
+            <span class="layer-name">Layer 3 · Outer Horizon</span>
+            <div class="layer-btns">
+              <button class="l-mini" id="btn-mute-horizon" type="button" title="Mute horizon">◉</button>
+              <button class="l-mini" id="btn-solo-horizon" type="button" title="Horizon only">S</button>
+              <button class="l-mini" id="btn-rst-horizon" type="button" title="Follow world">↺</button>
+            </div>
+          </div>
+          <select id="sel-horizon">
+            <option value="preset">Follow world</option>
+            <optgroup label="Tibetan Thangka &amp; Canvas">
+              <option value="naraka">Naraka &amp; Tiger (Tibetan Thangka)</option>
+              <option value="vajra">Vajra Mandala (Mahakala &amp; Yamantaka)</option>
+              <option value="schilderij">Painting of Eyes (Light Becomes Paint)</option>
+            </optgroup>
+            <optgroup label="Cosmic Horizons">
+              <option value="nakshatra">Nakshatra · 27 Lunar Mansions</option>
+              <option value="tempelhorizon">Temple Horizon · Mount Meru Silhouette</option>
+              <option value="bardo">Bardo Thödol · Rainbow Thigle</option>
+              <option value="himalaya">Himalaya · Lungta Prayer Flags</option>
+            </optgroup>
+            <optgroup label="Living Fields">
+              <option value="sterrentuin">Starlight Flora · Nocturnal Garden</option>
+              <option value="hexapool">Hexapole · Telemetry Reticle</option>
+              <option value="cobalt-trance">Cobalt Trance · Kinetic Mandala</option>
+              <option value="cathedral-glass">Cathedral Glass · Bioluminescent Vault</option>
+            </optgroup>
+            <optgroup label="Sacred Sanctums">
+              <option value="dhyanalinga">Dhyanalinga · 76-ft Terracotta Dome</option>
+              <option value="linga-bhairavi">Linga Bhairavi · Sanctum Lamp Wall</option>
+            </optgroup>
+            <option value="uit">Off (pure night sky)</option>
+          </select>
+          <div id="horizon-visual-grid" class="vp-strip" role="group" aria-label="Horizon previews"></div>
+          <label>
+            <span class="sp-lrow"><span>Horizon Strength</span><span id="val-horizon">74%</span></span>
+            <input id="sl-horizon" type="range" min="0" max="1.2" step="0.02" value="0.74">
           </label>
         </div>
       </div>
+
+      <details class="sp-sub-fold">
+        <summary><span>Tempo, Warp Path &amp; Neural Field</span><span class="sp-badge-sub">Fine-Tune</span></summary>
+        <div class="sp-sub-body">
+          <label>
+            <span class="sp-lrow"><span>Neural SIREN Interference</span><span id="val-neural">88%</span></span>
+            <input id="sl-neural" type="range" min="0" max="1" step="0.02" value="0.88">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Time &amp; Tempo</span><span id="val-tempo">1.0×</span></span>
+            <input id="sl-tempo" type="range" min="0.1" max="2.5" step="0.05" value="1.0">
+          </label>
+          <div class="sp-grid2">
+            <label>
+              <span class="sp-lrow"><span>Warp Speed</span><span id="val-warp-speed">1.00×</span></span>
+              <input id="sl-warp-speed" type="range" min="0.25" max="3.0" step="0.05" value="1.0">
+            </label>
+            <label>Warp Path
+              <select id="sel-warp-scope">
+                <option value="all" selected>All 76 Geometries</option>
+                <option value="category">Current Category</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </details>
     </div>
 
     <!-- TAB 2: MATH & QUANTITY MIXER -->
     <div class="sp-pane" data-pane="wiskunde">
-      <div class="sp-sec">
+      <div class="sp-sec sp-primary">
         <div class="sp-title">
-          <span>Fundamental Units of Mathematics</span>
-          <button class="l-mini" id="btn-rst-math" type="button" title="Reset mathematical constants">↺</button>
+          <span>Core Geometry Math</span>
+          <span style="display:inline-flex;align-items:center;gap:6px"><span class="sp-badge-main">Main</span><button class="l-mini" id="btn-rst-math" type="button" title="Reset mathematical constants">↺</button></span>
         </div>
         <label>
           <span class="sp-lrow"><span>Symmetry Order (N)</span><span id="val-sym-n">World</span></span>
@@ -2743,83 +2840,78 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <input id="sl-curv" type="range" min="-1.5" max="1.5" step="0.02" value="0">
         </label>
         <label>
-          <span class="sp-lrow"><span>Dimensional / Spectral Decay (α)</span><span id="val-alpha">1.00</span></span>
-          <input id="sl-alpha" type="range" min="0.35" max="2.40" step="0.02" value="1.00">
-        </label>
-        <div class="sp-grid2">
-          <label>
-            <span class="sp-lrow"><span>Harmonic p</span><span id="val-hp">3</span></span>
-            <input id="sl-hp" type="range" min="1" max="13" step="1" value="3">
-          </label>
-          <label>
-            <span class="sp-lrow"><span>Harmonic q</span><span id="val-hq">5</span></span>
-            <input id="sl-hq" type="range" min="1" max="17" step="1" value="5">
-          </label>
-        </div>
-        <label>
           <span class="sp-lrow"><span>Fractal Recursion Depth (k)</span><span id="val-rec">1 (Base)</span></span>
           <input id="sl-rec" type="range" min="1" max="6" step="1" value="1">
         </label>
-        <label>
-          <span class="sp-lrow"><span>Golden Angle · Phyllotaxis (ψ)</span><span id="val-ga">137.5°</span></span>
-          <input id="sl-ga" type="range" min="110" max="160" step="0.1" value="137.5">
-        </label>
-        <label>
-          <span class="sp-lrow"><span>Prime Clock Frequency (ωp)</span><span id="val-pclock">1.00×</span></span>
-          <input id="sl-pclock" type="range" min="0.2" max="2.4" step="0.05" value="1.0">
-        </label>
       </div>
 
-      <div class="sp-sec">
-        <div class="sp-title">
-          <span>Freely Mix Quantities &amp; Properties</span>
-          <button class="l-mini" id="btn-rst-mix" type="button" title="Reset mix">↺</button>
-        </div>
-        <div class="sp-hint">Cross the form, color, law of motion and resonance of any deities, temples, infinities and yantras.</div>
-        <label>Second Quantity (Form DNA B)
-          <select id="sel-mix-form"></select>
-        </label>
-        <div class="sp-grid2">
-          <label>Mix Mode
-            <select id="sel-mix-mode">
-              <option value="superpositie">Superposition (A + B)</option>
-              <option value="morph">Geodesic 3D Morph</option>
-              <option value="duoprisma">4D Clifford Duoprism</option>
-              <option value="harmonie">Harmonic Modulation</option>
-            </select>
+      <details class="sp-sub-fold">
+        <summary><span>Harmonics &amp; Free Quantity Mixer</span><span class="sp-badge-sub">Fine-Tune</span></summary>
+        <div class="sp-sub-body">
+          <div class="sp-grid2">
+            <label>
+              <span class="sp-lrow"><span>Harmonic p</span><span id="val-hp">3</span></span>
+              <input id="sl-hp" type="range" min="1" max="13" step="1" value="3">
+            </label>
+            <label>
+              <span class="sp-lrow"><span>Harmonic q</span><span id="val-hq">5</span></span>
+              <input id="sl-hq" type="range" min="1" max="17" step="1" value="5">
+            </label>
+          </div>
+          <div class="sp-title" style="margin-top:4px">
+            <span>Freely Mix Quantities &amp; Properties</span>
+            <button class="l-mini" id="btn-rst-mix" type="button" title="Reset mix">↺</button>
+          </div>
+          <div class="sp-hint">Cross the form, color, law of motion and resonance of any deities, temples, infinities and yantras.</div>
+          <label>Second Quantity (Form DNA B)
+            <select id="sel-mix-form"></select>
           </label>
-          <label>
-            <span class="sp-lrow"><span>Mix Ratio</span><span id="val-mix-w">50%</span></span>
-            <input id="sl-mix-w" type="range" min="0" max="1" step="0.02" value="0.50">
+          <div class="sp-grid2">
+            <label>Mix Mode
+              <select id="sel-mix-mode">
+                <option value="superpositie">Superposition (A + B)</option>
+                <option value="morph">Geodesic 3D Morph</option>
+                <option value="duoprisma">4D Clifford Duoprism</option>
+                <option value="harmonie">Harmonic Modulation</option>
+              </select>
+            </label>
+            <label>
+              <span class="sp-lrow"><span>Mix Ratio</span><span id="val-mix-w">50%</span></span>
+              <input id="sl-mix-w" type="range" min="0" max="1" step="0.02" value="0.50">
+            </label>
+          </div>
+          <label>Color &amp; Light Alchemy (palette from quantity)
+            <select id="sel-mix-palet"></select>
           </label>
+          <label>Law of Motion (dynamics from quantity)
+            <select id="sel-mix-motion"></select>
+          </label>
+          <label>Field Resonance (SIREN symmetry from quantity)
+            <select id="sel-mix-field"></select>
+          </label>
+          <div class="sp-row">
+            <button class="sp-act prim" id="btn-alchemy" type="button">Alchemy Mix (Random)</button>
+          </div>
         </div>
-        <label>Color &amp; Light Alchemy (palette from quantity)
-          <select id="sel-mix-palet"></select>
-        </label>
-        <label>Law of Motion (dynamics from quantity)
-          <select id="sel-mix-motion"></select>
-        </label>
-        <label>Field Resonance (SIREN symmetry from quantity)
-          <select id="sel-mix-field"></select>
-        </label>
-        <div class="sp-row">
-          <button class="sp-act prim" id="btn-alchemy" type="button">Alchemy Mix (Random)</button>
-        </div>
-      </div>
+      </details>
     </div>
 
     <!-- TAB 3: SPACE (3D VIEWPOINTS, DEPTH & 4D/∞D HYPERROTATION) -->
     <div class="sp-pane" data-pane="ruimte">
-      <div class="sp-hint">Drag the image to rotate in 3D · scroll to zoom · double-tap for Mandala.</div>
-      <div class="sp-cam-row" role="group" aria-label="3D viewpoints">
-        <button class="sp-act" data-cam="mandala" data-preview-group="cam" data-preview-id="mandala" type="button" title="Mandala: straight from above"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Mandala</span></button>
-        <button class="sp-act" data-cam="iso" data-preview-group="cam" data-preview-id="iso" type="button" title="Iso 3D: isometric temple angle"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Iso 3D</span></button>
-        <button class="sp-act" data-cam="tempel" data-preview-group="cam" data-preview-id="tempel" type="button" title="Temple: front elevation"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Temple</span></button>
-        <button class="sp-act" data-cam="kathedraal" data-preview-group="cam" data-preview-id="kathedraal" type="button" title="Vault: looking up from below"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Vault</span></button>
-        <button class="sp-act" id="btn-hud-orbit" type="button" title="Orbit: rotate the form in 3D automatically"><svg class="cam-ico" viewBox="0 0 160 92" aria-hidden="true" focusable="false"><rect width="160" height="92" fill="#0b0d14"/><ellipse class="ci-ring" cx="80" cy="50" rx="58" ry="18"/><path class="ci-core" d="M80 22 L96 50 L64 50 Z M80 62 L64 36 L96 36 Z"/><circle class="ci-dot" cx="132" cy="56" r="4.5"/><path class="ci-ring" d="M118 34 l14 4 -8 10"/></svg><span>Orbit</span></button>
-        <button class="sp-act" data-cam="reset" data-preview-group="cam" data-preview-id="reset" type="button" title="Reset: the default viewpoint"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Reset</span></button>
-      </div>
-      <div class="sp-sec">
+      <div class="sp-sec sp-primary">
+        <div class="sp-title">
+          <span>3D Viewpoints &amp; Camera</span>
+          <span class="sp-badge-main">Main</span>
+        </div>
+        <div class="sp-hint">Drag the image to rotate in 3D · scroll to zoom · double-tap for Mandala.</div>
+        <div class="sp-cam-row" role="group" aria-label="3D viewpoints">
+          <button class="sp-act" data-cam="mandala" data-preview-group="cam" data-preview-id="mandala" type="button" title="Mandala: straight from above"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Mandala</span></button>
+          <button class="sp-act" data-cam="iso" data-preview-group="cam" data-preview-id="iso" type="button" title="Iso 3D: isometric temple angle"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Iso 3D</span></button>
+          <button class="sp-act" data-cam="tempel" data-preview-group="cam" data-preview-id="tempel" type="button" title="Temple: front elevation"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Temple</span></button>
+          <button class="sp-act" data-cam="kathedraal" data-preview-group="cam" data-preview-id="kathedraal" type="button" title="Vault: looking up from below"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Vault</span></button>
+          <button class="sp-act" id="btn-hud-orbit" type="button" title="Orbit: rotate the form in 3D automatically"><svg class="cam-ico" viewBox="0 0 160 92" aria-hidden="true" focusable="false"><rect width="160" height="92" fill="#0b0d14"/><ellipse class="ci-ring" cx="80" cy="50" rx="58" ry="18"/><path class="ci-core" d="M80 22 L96 50 L64 50 Z M80 62 L64 36 L96 36 Z"/><circle class="ci-dot" cx="132" cy="56" r="4.5"/><path class="ci-ring" d="M118 34 l14 4 -8 10"/></svg><span>Orbit</span></button>
+          <button class="sp-act" data-cam="reset" data-preview-group="cam" data-preview-id="reset" type="button" title="Reset: the default viewpoint"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Reset</span></button>
+        </div>
         <label>
           <span class="sp-lrow"><span>Automatic 3D Orbit</span><span id="val-orbit">0%</span></span>
           <input id="sl-orbit" type="range" min="0" max="1" step="0.02" value="0">
@@ -2829,54 +2921,50 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <input id="sl-zoom" type="range" min="0.45" max="2.6" step="0.02" value="1.0">
         </label>
         <label>
-          <span class="sp-lrow"><span>Perspective (Flat ↔ Wide Angle)</span><span id="val-persp">55%</span></span>
-          <input id="sl-persp" type="range" min="0" max="1" step="0.02" value="0.55">
-        </label>
-        <label>
           <span class="sp-lrow"><span>3D Relief &amp; Depth Scale</span><span id="val-relief">100%</span></span>
           <input id="sl-relief" type="range" min="0" max="2" step="0.02" value="1.0">
         </label>
-        <label>
-          <span class="sp-lrow"><span>Optical Depth of Field (DoF)</span><span id="val-dof">28%</span></span>
-          <input id="sl-dof" type="range" min="0" max="1" step="0.02" value="0.28">
-        </label>
-        <label>
-          <span class="sp-lrow"><span>Focal Plane (Foreground ↔ Background)</span><span id="val-focus">45%</span></span>
-          <input id="sl-focus" type="range" min="0" max="1" step="0.02" value="0.45">
-        </label>
       </div>
-      <div class="sp-sec">
-        <div class="sp-title">4D / ∞D Hyperrotation &amp; Parallax</div>
-        <label>
-          <span class="sp-lrow"><span>Hyperrotation Speed (4D)</span><span id="val-hyperw">0%</span></span>
-          <input id="sl-hyperw" type="range" min="0" max="1" step="0.02" value="0">
-        </label>
-        <div class="sp-grid2">
-          <label>Hyperplane
-            <select id="sel-hplane">
-              <option value="xw">XW plane</option>
-              <option value="yw">YW plane</option>
-              <option value="zw">ZW plane</option>
-            </select>
+
+      <details class="sp-sub-fold">
+        <summary><span>Perspective, DoF &amp; 4D Rotation</span><span class="sp-badge-sub">Fine-Tune</span></summary>
+        <div class="sp-sub-body">
+          <label>
+            <span class="sp-lrow"><span>Perspective (Flat ↔ Wide Angle)</span><span id="val-persp">55%</span></span>
+            <input id="sl-persp" type="range" min="0" max="1" step="0.02" value="0.55">
           </label>
-          <label class="sp-check" style="align-self:end;padding-bottom:6px">
-            <input id="chk-dimflow" type="checkbox"><span>Dimension Flow</span>
+          <label>
+            <span class="sp-lrow"><span>Optical Depth of Field (DoF)</span><span id="val-dof">28%</span></span>
+            <input id="sl-dof" type="range" min="0" max="1" step="0.02" value="0.28">
           </label>
+          <div class="sp-title" style="margin-top:4px">4D / ∞D Hyperrotation</div>
+          <label>
+            <span class="sp-lrow"><span>Hyperrotation Speed (4D)</span><span id="val-hyperw">0%</span></span>
+            <input id="sl-hyperw" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+          <div class="sp-grid2">
+            <label>Hyperplane
+              <select id="sel-hplane">
+                <option value="xw">XW plane</option>
+                <option value="yw">YW plane</option>
+                <option value="zw">ZW plane</option>
+              </select>
+            </label>
+            <label class="sp-check" style="align-self:end;padding-bottom:6px">
+              <input id="chk-dimflow" type="checkbox"><span>Dimension Flow</span>
+            </label>
+          </div>
         </div>
-        <label>
-          <span class="sp-lrow"><span>Mouse Parallax</span><span id="val-parallax">65%</span></span>
-          <input id="sl-parallax" type="range" min="0" max="1" step="0.02" value="0.65">
-        </label>
-      </div>
+      </details>
     </div>
 
     <!-- TAB 4: FORGE (ALL COMBINABLE FACTORS OF THE LIGHT FORGE) -->
     <div class="sp-pane" data-pane="smidse">
-      <div class="sp-hint">Apply the laws of the Light Forge to any temple, deity, infinity or fusion. Recipe chips load only the factors.</div>
-      <div id="fx-recipe-chips" class="vp-strip" role="group" aria-label="Light Forge recipes"></div>
-
-      <div class="sp-sec">
-        <div class="sp-title">Line Character &amp; Drawing Style</div>
+      <div class="sp-sec sp-primary">
+        <div class="sp-title">
+          <span>Line Character &amp; Drawing Style</span>
+          <span class="sp-badge-main">Main</span>
+        </div>
         <div id="sp-line-grid" class="vp-strip" role="group" aria-label="Drawing style previews"></div>
         <label>Drawing Style
           <select id="sel-line-style">
@@ -2892,6 +2980,8 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
             <option value="chroma-sfeer">Chromatic Op-Orb · op-art RGB bands</option>
             <option value="dhyanalinga">Obsidian &amp; Copper · Dhyanalinga granite</option>
             <option value="linga-bhairavi">Kumkum Fire · Bhairavi vermilion &amp; gold</option>
+            <option value="cobalt-trance">Cobalt Trance · kinetic cyan-cobalt mandala</option>
+            <option value="cathedral-glass">Cathedral Glass · leaded bioluminescent jewel</option>
           </select>
         </label>
         <label>
@@ -2910,24 +3000,32 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <span class="sp-lrow"><span>Line Clarity &amp; Luminosity</span><span id="val-line-clarity">1.28×</span></span>
           <input id="sl-line-clarity" type="range" min="0.6" max="2.8" step="0.05" value="1.28">
         </label>
-        <label>
-          <span class="sp-lrow"><span>Thickness Flex (Taper &amp; Breath)</span><span id="val-line-flex">0%</span></span>
-          <input id="sl-line-flex" type="range" min="0" max="1" step="0.02" value="0">
-        </label>
-        <div class="sp-grid2">
-          <label>
-            <span class="sp-lrow"><span>Grain &amp; Texture</span><span id="val-line-grain">0%</span></span>
-            <input id="sl-line-grain" type="range" min="0" max="1" step="0.02" value="0">
-          </label>
-          <label>
-            <span class="sp-lrow"><span>Energy Along Line</span><span id="val-line-flow">0%</span></span>
-            <input id="sl-line-flow" type="range" min="0" max="1" step="0.02" value="0">
-          </label>
-        </div>
+        <details class="sp-sub-fold">
+          <summary><span>Stroke Texture &amp; Breath</span><span class="sp-badge-sub">Fine-Tune</span></summary>
+          <div class="sp-sub-body">
+            <label>
+              <span class="sp-lrow"><span>Thickness Flex (Taper &amp; Breath)</span><span id="val-line-flex">0%</span></span>
+              <input id="sl-line-flex" type="range" min="0" max="1" step="0.02" value="0">
+            </label>
+            <div class="sp-grid2">
+              <label>
+                <span class="sp-lrow"><span>Grain &amp; Texture</span><span id="val-line-grain">0%</span></span>
+                <input id="sl-line-grain" type="range" min="0" max="1" step="0.02" value="0">
+              </label>
+              <label>
+                <span class="sp-lrow"><span>Energy Along Line</span><span id="val-line-flow">0%</span></span>
+                <input id="sl-line-flow" type="range" min="0" max="1" step="0.02" value="0">
+              </label>
+            </div>
+          </div>
+        </details>
       </div>
 
-      <div class="sp-sec">
-        <div class="sp-title">Fluid Dynamics · WebGL (Navier-Stokes)</div>
+      <div class="sp-sec sp-primary">
+        <div class="sp-title">
+          <span>Fluid Dynamics · WebGL</span>
+          <span class="sp-badge-main">Main</span>
+        </div>
         <div id="sp-fluid-grid" class="vp-strip" role="group" aria-label="Fluid previews"></div>
         <label>Flow
           <select id="sel-fluid-mode">
@@ -2949,26 +3047,6 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
             <input id="sl-fluid-str" type="range" min="0" max="1" step="0.02" value="0.78">
           </label>
           <label>
-            <span class="sp-lrow"><span>Vorticity</span><span id="val-fluid-vort">26</span></span>
-            <input id="sl-fluid-vort" type="range" min="0" max="50" step="1" value="26">
-          </label>
-        </div>
-        <div class="sp-grid2">
-          <label>
-            <span class="sp-lrow"><span>Afterglow / Persistence</span><span id="val-fluid-diss">98.5%</span></span>
-            <input id="sl-fluid-diss" type="range" min="0.90" max="0.996" step="0.002" value="0.985">
-          </label>
-          <label>
-            <span class="sp-lrow"><span>Buoyancy</span><span id="val-fluid-buoy">+0.25</span></span>
-            <input id="sl-fluid-buoy" type="range" min="-1" max="1" step="0.05" value="0.25">
-          </label>
-        </div>
-        <div class="sp-grid2">
-          <label>
-            <span class="sp-lrow"><span>Meta-Geometry Flow</span><span id="val-meta-flow">0%</span></span>
-            <input id="sl-meta-flow" type="range" min="0" max="1" step="0.02" value="0">
-          </label>
-          <label>
             <span class="sp-lrow"><span>Fluid Line Warp</span><span id="val-fluid-refr">65%</span></span>
             <input id="sl-fluid-refr" type="range" min="0" max="2.5" step="0.05" value="0.65">
           </label>
@@ -2976,10 +3054,57 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
         <div class="sp-row">
           <button class="sp-act" id="btn-fluid-clear" type="button" title="Clear the fluid simulation immediately">Clear fluid</button>
         </div>
+        <details class="sp-sub-fold">
+          <summary><span>Fluid Physics</span><span class="sp-badge-sub">Fine-Tune</span></summary>
+          <div class="sp-sub-body">
+            <label>
+              <span class="sp-lrow"><span>Vorticity</span><span id="val-fluid-vort">26</span></span>
+              <input id="sl-fluid-vort" type="range" min="0" max="50" step="1" value="26">
+            </label>
+            <div class="sp-grid2">
+              <label>
+                <span class="sp-lrow"><span>Afterglow / Persistence</span><span id="val-fluid-diss">98.5%</span></span>
+                <input id="sl-fluid-diss" type="range" min="0.90" max="0.996" step="0.002" value="0.985">
+              </label>
+              <label>
+                <span class="sp-lrow"><span>Buoyancy</span><span id="val-fluid-buoy">+0.25</span></span>
+                <input id="sl-fluid-buoy" type="range" min="-1" max="1" step="0.05" value="0.25">
+              </label>
+            </div>
+          </div>
+        </details>
       </div>
 
-      <div class="sp-sec">
-        <div class="sp-title">Metallic Background · PBR &amp; Spectrum</div>
+      <div class="sp-sec sp-primary">
+        <div class="sp-title">
+          <span>Sparkling Flowers, Lingas &amp; Glow</span>
+          <span class="sp-badge-main">Main</span>
+        </div>
+        <label title="Painterly nocturnal dream-garden blossoms and starlight rain over any world">
+          <span class="sp-lrow"><span>Sparkling Flowers &amp; Starlight Rain</span><span id="val-fx-flora">0%</span></span>
+          <input id="sl-fx-flora" type="range" min="0" max="1" step="0.02" value="0">
+        </label>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Dhyanalinga</span><span id="val-fx-dhyana">0%</span></span>
+            <input id="sl-fx-dhyana" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Linga Bhairavi</span><span id="val-fx-bhairavi">0%</span></span>
+            <input id="sl-fx-bhairavi" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+        </div>
+        <label>
+          <span class="sp-lrow"><span>Optical Glow</span><span id="val-fx-gloed">55%</span></span>
+          <input id="sl-fx-gloed" type="range" min="0" max="1.5" step="0.02" value="0.55">
+        </label>
+      </div>
+
+      <div class="sp-sec sp-primary">
+        <div class="sp-title">
+          <span>Metallic Background · PBR</span>
+          <span class="sp-badge-main">Main</span>
+        </div>
         <div id="sp-metal-grid" class="vp-strip" role="group" aria-label="Metal and surface previews"></div>
         <div class="sp-grid2">
           <label>Metal Preset
@@ -2995,149 +3120,106 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
               <option value="linga-bhairavi">Sanctum Brass &amp; Kumkum (Bhairavi)</option>
             </select>
           </label>
-          <label>Texture
-            <select id="sel-metal-tex">
-              <option value="geborsteld" selected>Brushed steel</option>
-              <option value="gehamerd">Hammered bronze</option>
-              <option value="damast">Damascus veins</option>
-              <option value="kwik">Liquid mercury</option>
-              <option value="oxide">Bismuth oxide crystal</option>
-            </select>
-          </label>
-        </div>
-        <div id="sp-mtex-grid" class="vp-strip" role="group" aria-label="Metal texture previews"></div>
-        <div class="sp-grid2">
           <label>
             <span class="sp-lrow"><span>Metal Strength</span><span id="val-metal-amt">0%</span></span>
             <input id="sl-metal-amt" type="range" min="0" max="1" step="0.02" value="0">
           </label>
-          <label>
-            <span class="sp-lrow"><span>Roughness</span><span id="val-metal-rough">28%</span></span>
-            <input id="sl-metal-rough" type="range" min="0.06" max="0.95" step="0.01" value="0.28">
-          </label>
         </div>
-        <div class="sp-grid2">
-          <label>
-            <span class="sp-lrow"><span>Dark / Light</span><span id="val-metal-contrast">1.25×</span></span>
-            <input id="sl-metal-contrast" type="range" min="0.2" max="2.4" step="0.05" value="1.25">
-          </label>
-          <label>
-            <span class="sp-lrow"><span>Geometry Link</span><span id="val-metal-geom">85%</span></span>
-            <input id="sl-metal-geom" type="range" min="0" max="1" step="0.02" value="0.85">
-          </label>
-        </div>
-        <div class="sp-grid2">
-          <label>
-            <span class="sp-lrow"><span>Spectrum Width</span><span id="val-metal-span">75%</span></span>
-            <input id="sl-metal-span" type="range" min="0" max="1" step="0.02" value="0.75">
-          </label>
-          <label>
-            <span class="sp-lrow"><span>Spectrum Speed</span><span id="val-metal-speed">0.55×</span></span>
-            <input id="sl-metal-speed" type="range" min="0" max="2" step="0.05" value="0.55">
-          </label>
-        </div>
-        <div class="sp-grid2">
-          <label>
-            <span class="sp-lrow"><span>Texture Scale</span><span id="val-metal-scale">1.00×</span></span>
-            <input id="sl-metal-scale" type="range" min="0.4" max="3.0" step="0.05" value="1.0">
-          </label>
-          <label>
-            <span class="sp-lrow"><span>Color &amp; Light Angle</span><span id="val-metal-phase">0°</span></span>
-            <input id="sl-metal-phase" type="range" min="0" max="360" step="1" value="0">
-          </label>
-        </div>
+        <details class="sp-sub-fold">
+          <summary><span>Metal Surface Texture &amp; Optics</span><span class="sp-badge-sub">Fine-Tune</span></summary>
+          <div class="sp-sub-body">
+            <label>Texture
+              <select id="sel-metal-tex">
+                <option value="geborsteld" selected>Brushed steel</option>
+                <option value="gehamerd">Hammered bronze</option>
+                <option value="damast">Damascus veins</option>
+                <option value="kwik">Liquid mercury</option>
+                <option value="oxide">Bismuth oxide crystal</option>
+              </select>
+            </label>
+            <div id="sp-mtex-grid" class="vp-strip" role="group" aria-label="Metal texture previews"></div>
+            <div class="sp-grid2">
+              <label>
+                <span class="sp-lrow"><span>Roughness</span><span id="val-metal-rough">28%</span></span>
+                <input id="sl-metal-rough" type="range" min="0.06" max="0.95" step="0.01" value="0.28">
+              </label>
+              <label>
+                <span class="sp-lrow"><span>Dark / Light</span><span id="val-metal-contrast">1.25×</span></span>
+                <input id="sl-metal-contrast" type="range" min="0.2" max="2.4" step="0.05" value="1.25">
+              </label>
+            </div>
+            <div class="sp-grid2">
+              <label>
+                <span class="sp-lrow"><span>Geometry Link</span><span id="val-metal-geom">85%</span></span>
+                <input id="sl-metal-geom" type="range" min="0" max="1" step="0.02" value="0.85">
+              </label>
+              <label>
+                <span class="sp-lrow"><span>Spectrum Speed</span><span id="val-metal-speed">0.55×</span></span>
+                <input id="sl-metal-speed" type="range" min="0" max="2" step="0.05" value="0.55">
+              </label>
+            </div>
+          </div>
+        </details>
       </div>
 
-      <div class="sp-sec">
-        <div class="sp-title">Light, Phosphor &amp; Optics</div>
-        <label title="Glowing night blossoms and golden starlight rain over any world, in any style">
-          <span class="sp-lrow"><span>Sparkling Flowers &amp; Starlight Rain</span><span id="val-fx-flora">0%</span></span>
-          <input id="sl-fx-flora" type="range" min="0" max="1" step="0.02" value="0">
-        </label>
-        <label>
-          <span class="sp-lrow"><span>Dhyanalinga Pronunciation · Stillness</span><span id="val-fx-dhyana">0%</span></span>
-          <input id="sl-fx-dhyana" type="range" min="0" max="1" step="0.02" value="0">
-        </label>
-        <label>
-          <span class="sp-lrow"><span>Linga Bhairavi Pronunciation · Fire</span><span id="val-fx-bhairavi">0%</span></span>
-          <input id="sl-fx-bhairavi" type="range" min="0" max="1" step="0.02" value="0">
-        </label>
-        <label>
-          <span class="sp-lrow"><span>Afterglow · Phosphor Trail</span><span id="val-fx-nalicht">0%</span></span>
-          <input id="sl-fx-nalicht" type="range" min="0" max="1" step="0.02" value="0">
-        </label>
-        <label class="sp-check"><input id="chk-fx-p7" type="checkbox"><span>P7 Phosphor Color (blue flash, yellow-green afterglow)</span></label>
-        <label>
-          <span class="sp-lrow"><span>Gravitational Lens (Einstein Ring)</span><span id="val-fx-zwaarte">0%</span></span>
-          <input id="sl-fx-zwaarte" type="range" min="0" max="1" step="0.02" value="0">
-        </label>
-        <div class="sp-grid2">
+      <details class="sp-sub-fold">
+        <summary><span>Light Forge Recipes, Optics &amp; Quality</span><span class="sp-badge-sub">Fine-Tune</span></summary>
+        <div class="sp-sub-body">
+          <div class="sp-hint">Apply Light Forge optical laws to any world. Recipe chips load only the factors.</div>
+          <div id="fx-recipe-chips" class="vp-strip" role="group" aria-label="Light Forge recipes"></div>
           <label>
-            <span class="sp-lrow"><span>Prism Dispersion</span><span id="val-fx-disp">0%</span></span>
-            <input id="sl-fx-disp" type="range" min="0" max="1" step="0.02" value="0">
+            <span class="sp-lrow"><span>Afterglow · Phosphor Trail</span><span id="val-fx-nalicht">0%</span></span>
+            <input id="sl-fx-nalicht" type="range" min="0" max="1" step="0.02" value="0">
           </label>
+          <label class="sp-check"><input id="chk-fx-p7" type="checkbox"><span>P7 Phosphor Color (blue flash, yellow-green afterglow)</span></label>
           <label>
-            <span class="sp-lrow"><span>Thin-Film Color</span><span id="val-fx-irid">0%</span></span>
-            <input id="sl-fx-irid" type="range" min="0" max="1" step="0.02" value="0">
+            <span class="sp-lrow"><span>Gravitational Lens (Einstein Ring)</span><span id="val-fx-zwaarte">0%</span></span>
+            <input id="sl-fx-zwaarte" type="range" min="0" max="1" step="0.02" value="0">
           </label>
-        </div>
-        <label>
-          <span class="sp-lrow"><span>Liquid Gold (Caustics)</span><span id="val-fx-caust">0%</span></span>
-          <input id="sl-fx-caust" type="range" min="0" max="1" step="0.02" value="0">
-        </label>
-      </div>
-
-      <div class="sp-sec">
-        <div class="sp-title">Form, Resonance &amp; Mirroring</div>
-        <div class="sp-grid2">
+          <div class="sp-grid2">
+            <label>
+              <span class="sp-lrow"><span>Prism Dispersion</span><span id="val-fx-disp">0%</span></span>
+              <input id="sl-fx-disp" type="range" min="0" max="1" step="0.02" value="0">
+            </label>
+            <label>
+              <span class="sp-lrow"><span>Thin-Film Color</span><span id="val-fx-irid">0%</span></span>
+              <input id="sl-fx-irid" type="range" min="0" max="1" step="0.02" value="0">
+            </label>
+          </div>
           <label>
-            <span class="sp-lrow"><span>Sound Crystal</span><span id="val-fx-klank">0%</span></span>
-            <input id="sl-fx-klank" type="range" min="0" max="1" step="0.02" value="0">
+            <span class="sp-lrow"><span>Liquid Gold (Caustics)</span><span id="val-fx-caust">0%</span></span>
+            <input id="sl-fx-caust" type="range" min="0" max="1" step="0.02" value="0">
           </label>
-          <label>
-            <span class="sp-lrow"><span>Tone (m)</span><span id="val-fx-toon">5</span></span>
-            <input id="sl-fx-toon" type="range" min="1" max="12" step="1" value="5">
-          </label>
-        </div>
-        <div class="sp-grid2">
-          <label>
-            <span class="sp-lrow"><span>Inside Out</span><span id="val-fx-inv">0%</span></span>
-            <input id="sl-fx-inv" type="range" min="0" max="1" step="0.02" value="0">
-          </label>
-          <label>
-            <span class="sp-lrow"><span>Kaleidoscope</span><span id="val-fx-kal">Off</span></span>
-            <input id="sl-fx-kal" type="range" min="0" max="24" step="1" value="0">
-          </label>
-        </div>
-        <div class="sp-grid2">
-          <label>
-            <span class="sp-lrow"><span>SU(2) Torsion</span><span id="val-fx-torsie">0°</span></span>
-            <input id="sl-fx-torsie" type="range" min="0" max="720" step="15" value="0">
-          </label>
-          <label>
-            <span class="sp-lrow"><span>Vortex Field</span><span id="val-fx-vortex">0%</span></span>
-            <input id="sl-fx-vortex" type="range" min="0" max="1" step="0.02" value="0">
-          </label>
-        </div>
-        <div class="sp-grid2">
-          <label>
-            <span class="sp-lrow"><span>Fractal Echoes</span><span id="val-fx-echos">0</span></span>
-            <input id="sl-fx-echos" type="range" min="0" max="6" step="1" value="0">
-          </label>
-          <label>
-            <span class="sp-lrow"><span>Echo Scale</span><span id="val-fx-eschaal">0.62×</span></span>
-            <input id="sl-fx-eschaal" type="range" min="0.40" max="0.90" step="0.01" value="0.618">
-          </label>
-        </div>
-      </div>
-
-      <div class="sp-sec">
-        <div class="sp-title">Image Quality &amp; Bloom</div>
-        <div class="sp-grid2">
-          <label>
-            <span class="sp-lrow"><span>Optical Glow</span><span id="val-fx-gloed">55%</span></span>
-            <input id="sl-fx-gloed" type="range" min="0" max="1.5" step="0.02" value="0.55">
-          </label>
+          <div class="sp-grid2">
+            <label>
+              <span class="sp-lrow"><span>Sound Crystal</span><span id="val-fx-klank">0%</span></span>
+              <input id="sl-fx-klank" type="range" min="0" max="1" step="0.02" value="0">
+            </label>
+            <label>
+              <span class="sp-lrow"><span>Tone (m)</span><span id="val-fx-toon">5</span></span>
+              <input id="sl-fx-toon" type="range" min="1" max="12" step="1" value="5">
+            </label>
+          </div>
+          <div class="sp-grid2">
+            <label>
+              <span class="sp-lrow"><span>Inside Out</span><span id="val-fx-inv">0%</span></span>
+              <input id="sl-fx-inv" type="range" min="0" max="1" step="0.02" value="0">
+            </label>
+            <label>
+              <span class="sp-lrow"><span>Kaleidoscope</span><span id="val-fx-kal">Off</span></span>
+              <input id="sl-fx-kal" type="range" min="0" max="24" step="1" value="0">
+            </label>
+          </div>
+          <div class="sp-grid2">
+            <label>
+              <span class="sp-lrow"><span>SU(2) Torsion</span><span id="val-fx-torsie">0°</span></span>
+              <input id="sl-fx-torsie" type="range" min="0" max="720" step="15" value="0">
+            </label>
+            <label>
+              <span class="sp-lrow"><span>Vortex Field</span><span id="val-fx-vortex">0%</span></span>
+              <input id="sl-fx-vortex" type="range" min="0" max="1" step="0.02" value="0">
+            </label>
+          </div>
           <label>Quality
             <select id="sel-quality">
               <option value="zuinig">Economy (battery)</option>
@@ -3145,19 +3227,21 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
               <option value="maximaal">Maximum (HiDPI 2×)</option>
             </select>
           </label>
+          <div class="sp-row">
+            <button class="sp-act prim" id="btn-fx-surprise" type="button">Surprise me</button>
+            <button class="sp-act" id="btn-fx-zero" type="button">Zero effects</button>
+          </div>
         </div>
-        <div class="sp-row">
-          <button class="sp-act prim" id="btn-fx-surprise" type="button">Surprise me</button>
-          <button class="sp-act" id="btn-fx-zero" type="button">Zero effects</button>
-        </div>
-      </div>
+      </details>
     </div>
 
     <!-- TAB 5: NADA SHESHA (LIVE SACRED SOUND, COUPLED TO THE IMAGE) -->
     <div class="sp-pane" data-pane="nada">
-      <div class="sp-hint">Sacred sound, synthesized live in your browser. It follows the world you are in and breathes through the lines.</div>
-      <div class="sp-sec">
-        <div class="sp-title"><span>Soundscape</span></div>
+      <div class="sp-sec sp-primary">
+        <div class="sp-title">
+          <span>Soundscape &amp; Stuti</span>
+          <span class="sp-badge-main">Main</span>
+        </div>
         <div id="sp-sound-grid" class="vp-strip" role="group" aria-label="Soundscape previews"></div>
         <div class="sp-grid2">
           <label>Soundscape
@@ -3173,6 +3257,10 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <div id="nada-status" role="status" aria-live="polite">Silent. Choose a soundscape or strike a bowl.</div>
           <div class="nada-meter" aria-hidden="true"><div id="nada-meter-fill"></div></div>
         </div>
+        <label>
+          <span class="sp-lrow"><span>Master Volume</span><span id="val-nada-vol">55%</span></span>
+          <input id="sl-nada-vol" type="range" min="0" max="1" step="0.01" value="0.55">
+        </label>
         <div class="nada-stuti-box" aria-live="polite">
           <div id="nada-stuti-line">Jai Bhairavi Devi Linga Roopini Namah Shri</div>
           <div id="nada-stuti-meaning">She who stands in the primordial ellipsoid form of the Linga</div>
@@ -3185,27 +3273,24 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           </div>
         </div>
         <button id="btn-nada-strike" class="sp-act prim" type="button" title="Strike a resonant singing bowl. Starts the bowls if sound is off.">Strike Singing Bowl</button>
-        <div class="sp-hint">While sound plays, tap the image to strike a bowl at that spot. Higher up rings brighter.</div>
       </div>
-      <div class="sp-sec">
-        <div class="sp-title"><span>Mix &amp; Space</span></div>
-        <label>
-          <span class="sp-lrow"><span>Master Volume</span><span id="val-nada-vol">55%</span></span>
-          <input id="sl-nada-vol" type="range" min="0" max="1" step="0.01" value="0.55">
-        </label>
-        <label title="Brightness of the curved tanpura bridge: more shimmer, more overtones">
-          <span class="sp-lrow"><span>Jawari Bridge Shimmer</span><span id="val-nada-jawari">58%</span></span>
-          <input id="sl-nada-jawari" type="range" min="0" max="1" step="0.01" value="0.58">
-        </label>
-        <label>
-          <span class="sp-lrow"><span>Temple Reverb Space</span><span id="val-nada-reverb">52%</span></span>
-          <input id="sl-nada-reverb" type="range" min="0" max="1" step="0.01" value="0.52">
-        </label>
-        <label title="How strongly the sound breathes through line thickness and the central glow">
-          <span class="sp-lrow"><span>Audio to Visual Coupling</span><span id="val-nada-couple">65%</span></span>
-          <input id="sl-nada-couple" type="range" min="0" max="1" step="0.01" value="0.65">
-        </label>
-      </div>
+      <details class="sp-sub-fold">
+        <summary><span>Acoustic Space &amp; Bridge</span><span class="sp-badge-sub">Fine-Tune</span></summary>
+        <div class="sp-sub-body">
+          <label title="Brightness of the curved tanpura bridge: more shimmer, more overtones">
+            <span class="sp-lrow"><span>Jawari Bridge Shimmer</span><span id="val-nada-jawari">58%</span></span>
+            <input id="sl-nada-jawari" type="range" min="0" max="1" step="0.01" value="0.58">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Temple Reverb Space</span><span id="val-nada-reverb">52%</span></span>
+            <input id="sl-nada-reverb" type="range" min="0" max="1" step="0.01" value="0.52">
+          </label>
+          <label title="How strongly the sound breathes through line thickness and the central glow">
+            <span class="sp-lrow"><span>Audio to Visual Coupling</span><span id="val-nada-couple">65%</span></span>
+            <input id="sl-nada-couple" type="range" min="0" max="1" step="0.01" value="0.65">
+          </label>
+        </div>
+      </details>
     </div>
   </div>
 
