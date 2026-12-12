@@ -20,7 +20,7 @@ function ensureBloomsAtlas(onReady) {
       for (const fn of bloomsListeners) fn();
       bloomsListeners.clear();
     };
-    bloomsAtlas.src = 'assets/flora-blooms-atlas.webp';
+    bloomsAtlas.src = 'assets/flora-crafted-12f.webp';
   }
   return bloomsAtlas;
 }
@@ -44,7 +44,7 @@ const BLOOM_CLUSTERS = [
 function updateQuantumBloomBuffer(inst, qTick) {
   if (!bloomsReady || !bloomsAtlas || inst.lastQTick === qTick) return;
   inst.lastQTick = qTick;
-  const bw = 360, bh = 480;
+  const bw = 480, bh = 270;
   if (!inst.qCanvas) {
     inst.qCanvas = document.createElement('canvas');
     inst.qCanvas.width = bw;
@@ -52,25 +52,23 @@ function updateQuantumBloomBuffer(inst, qTick) {
     inst.qCtx = inst.qCanvas.getContext('2d');
   }
   const qctx = inst.qCtx;
-  const cw = (bloomsAtlas.naturalWidth || 1080) * 0.5;
-  const ch = (bloomsAtlas.naturalHeight || 1440) * 0.5;
-  const seedBase = inst.isBhairavi ? 73 : 19;
+  const cw = (bloomsAtlas.naturalWidth || 2560) * 0.25;
+  const ch = (bloomsAtlas.naturalHeight || 1080) / 3;
+  const phaseOff = inst.isBhairavi ? 5 : 0;
 
-  // Base quantum state for the undergrowth & stems.
-  const baseState = Math.floor(qHash(seedBase, qTick) * 4) & 3;
+  // Play all 12 hand-crafted sequential frames in natural order with gentle regional lag.
+  const fMain = (qTick + phaseOff) % 12;
   qctx.clearRect(0, 0, bw, bh);
-  qctx.drawImage(bloomsAtlas, (baseState & 1) * cw, (baseState >> 1) * ch, cw, ch, 0, 0, bw, bh);
+  qctx.drawImage(bloomsAtlas, (fMain & 3) * cw, (fMain >> 2) * ch, cw, ch, 0, 0, bw, bh);
 
-  // Each natural flower cluster independently collapses into its own real photographic quantum state at 13 fps.
-  for (let k = 0; k < BLOOM_CLUSTERS.length; k++) {
-    const cl = BLOOM_CLUSTERS[k];
-    const st = Math.floor(qHash(seedBase + (k + 1) * 31, qTick) * 4) & 3;
-    if (st === baseState) continue;
+  // Subtle regional bloom wave so outer flank blooms slightly lead/follow the center blossoms.
+  for (let k = 0; k < 2; k++) {
+    const fSide = (qTick + phaseOff + (k === 0 ? 1 : 11)) % 12;
     qctx.save();
     qctx.beginPath();
-    qctx.ellipse(cl.x * bw, cl.y * bh, cl.rx * bw, cl.ry * bh, 0, 0, TAU);
+    qctx.ellipse(k === 0 ? bw * 0.18 : bw * 0.82, bh * 0.62, bw * 0.22, bh * 0.36, 0, 0, TAU);
     qctx.clip();
-    qctx.drawImage(bloomsAtlas, (st & 1) * cw, (st >> 1) * ch, cw, ch, 0, 0, bw, bh);
+    qctx.drawImage(bloomsAtlas, (fSide & 3) * cw, (fSide >> 2) * ch, cw, ch, 0, 0, bw, bh);
     qctx.restore();
   }
 }
@@ -219,22 +217,24 @@ function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, sparkles
   }
   ctx.restore();
 
-  // 4-state Quantum-Superposition organic wildflower emergences collapsing per flower cluster at 13 fps.
+  // 12-frame hand-crafted sequential wildflower animation with living breeze sway & blooming breath.
   if (bloomsReady && bloomsAtlas) {
-    updateQuantumBloomBuffer(inst, qTick);
+    const animTick = Math.max(0, Math.floor(t * 7.8));
+    updateQuantumBloomBuffer(inst, animTick);
     if (inst.qCanvas) {
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      const breathe = 1.005 + 0.015 * Math.sin(t * 0.48 + (isBhairavi ? 2.1 : 0));
-      const microJitterX = (qHash(11, qTick) - 0.5) * 1.1;
-      const microJitterY = (qHash(29, qTick) - 0.5) * 0.9;
-      const scaleBoost = isBhairavi ? 1.03 : 1.00;
-      const drawW = w * 1.02 * scaleBoost * breathe;
-      const drawH = h * 0.94 * scaleBoost * breathe;
-      ctx.globalAlpha = clamp(0.92 * weight, 0, 0.97);
-      ctx.translate(cx + microJitterX, cy - h * 0.015 + microJitterY);
+      const phase = isBhairavi ? 2.1 : 0.0;
+      const swayAng = 0.042 * Math.sin(t * 1.18 + phase);
+      const swayX = w * 0.022 * Math.sin(t * 1.18 + phase);
+      const breathe = 1.02 + 0.032 * Math.sin(t * 1.65 + phase);
+      const drawW = w * 1.12 * breathe;
+      const drawH = drawW * (9 / 16);
+      ctx.globalAlpha = clamp(0.94 * weight, 0, 0.98);
+      ctx.translate(cx + swayX, h * 0.99);
       if (isBhairavi) ctx.scale(-1, 1);
-      ctx.drawImage(inst.qCanvas, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+      ctx.rotate(swayAng);
+      ctx.drawImage(inst.qCanvas, -drawW * 0.5, -drawH * 0.92, drawW, drawH);
       ctx.restore();
     }
   }

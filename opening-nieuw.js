@@ -519,7 +519,7 @@ function laadFloraGarden() {
   floraPromise = (async () => {
     try {
       const img = new Image();
-      img.src = 'assets/flora-quantum-atlas.webp';
+      img.src = 'assets/flora-crafted-12f.webp';
       await img.decode();
       floraImageCache = img;
       if (renderer) {
@@ -797,7 +797,7 @@ function applyLineStylePreset(styleId, { fromUser = false } = {}) {
   else if (style.lineStyle === 'neon-laser') { style.lineWidth = 1.10; style.lineGrain = 0.0; }
   else if (style.lineStyle === 'sterrenstof') { style.lineWidth = 1.25; style.lineGrain = 0.55; }
   else if (style.lineStyle === 'kalligrafie') { style.lineWidth = 1.55; style.lineGrain = 0.48; }
-  else if (style.lineStyle === 'sterrentuin') { style.lineWidth = 1.05; style.lineGrain = 0.28; style.lineFlow = 0.35; }
+  else if (style.lineStyle === 'sterrentuin') { style.lineWidth = 1.05; style.lineGrain = 0.28; style.lineFlow = 0.35; laadFloraGarden(); }
   else if (style.lineStyle === 'hexapool') { style.lineWidth = 1.15; style.lineGrain = 0.45; style.lineFlow = 0.55; }
   else if (style.lineStyle === 'chroma-sfeer') { style.lineWidth = 1.10; style.lineGrain = 0.12; style.lineFlow = 0.35; }
   else if (style.lineStyle === 'cobalt-trance') { style.lineWidth = 1.25; style.lineGrain = 0.08; style.lineFlow = 0.58; }
@@ -2960,6 +2960,7 @@ function initStudioUI() {
   const setFlora = (amount, message = '') => {
     fx.sterrenbloem = clamp(amount, 0, 1);
     userFlora = fx.sterrenbloem;
+    if (fx.sterrenbloem > 0.001) laadFloraGarden();
     updateFxUI();
     ensureLoopRunning();
     requestRender();
@@ -4300,6 +4301,7 @@ function initStudioUI() {
     setFlora: (amount) => {
       fx.sterrenbloem = clamp(Number(amount) || 0, 0, 1);
       userFlora = fx.sterrenbloem;
+      if (fx.sterrenbloem > 0.001) laadFloraGarden();
       updateFxUI();
       tekenFrame(elapsed, 0.016);
     },

@@ -1322,7 +1322,7 @@ function ensureFloraPreviewImg() {
       }
     }
   };
-  floraPreviewImg.src = 'assets/flora-quantum-atlas.webp';
+  floraPreviewImg.src = 'assets/flora-crafted-12f.webp';
 }
 
 function nightFlora(ctx, rnd, groundY = H, count = 11, scale = 1) {
@@ -1338,8 +1338,8 @@ function nightFlora(ctx, rnd, groundY = H, count = 11, scale = 1) {
     ctx.fillStyle = shade;
     ctx.fillRect(0, groundY - drawH * 0.52, W, drawH * 0.52);
     ctx.globalCompositeOperation = 'screen';
-    const tileW = (floraPreviewImg.naturalWidth || 1920) * 0.5;
-    const tileH = (floraPreviewImg.naturalHeight || 1080) * 0.5;
+    const tileW = (floraPreviewImg.naturalWidth || 2560) * 0.25;
+    const tileH = (floraPreviewImg.naturalHeight || 1080) / 3;
     ctx.drawImage(floraPreviewImg, 0, 0, tileW, tileH, 0, drawY, W, drawH);
     // Crisp warm-amber, flame-gold & ivory @JenPanepinto quantum star-orbs on the real nocturnal petals.
     ctx.globalCompositeOperation = 'lighter';

@@ -1691,107 +1691,136 @@ float floraMirrorU(float u) {
   return m > 1.0 ? 2.0 - m : m;
 }
 
-// Map normalized local UV [0..1] into one of the four 2x2 quantum-superposition tiles inside uFloraTex.
-vec2 floraAtlasUv(vec2 localUv, int stateIdx) {
-  vec2 c = clamp(localUv, vec2(0.004), vec2(0.996));
-  vec2 tile = vec2(float(stateIdx & 1), float((stateIdx >> 1) & 1));
-  return (tile + c) * 0.5;
+// Map normalized local UV [0..1] into one of the 12 hand-crafted frames in our 4x3 atlas (flora-crafted-12f.webp).
+vec2 floraAtlasUv(vec2 localUv, int frameIdx) {
+  int f = frameIdx - 12 * (frameIdx / 12);
+  if (f < 0) f += 12;
+  vec2 c = clamp(localUv, vec2(0.006), vec2(0.994));
+  vec2 tile = vec2(float(f & 3), float(f >> 2));
+  return (tile + c) * vec2(0.25, 0.33333333);
 }
 
-// Exact @JenPanepinto 13.5-fps quantum-superposition nocturnal wildflower meadow:
-// zero-seam textureGrad sampling across 4 real photographic quantum states collapsing at 13.5 fps,
-// with opalescent mother-of-pearl petal iridescence, Kirlian quantum-field ripples,
-// and crisp amber-gold firefly biophotons, locked at 60 fps.
+// Living 12-frame hand-crafted @JenPanepinto nocturnal wildflower meadow:
+// sequential 12-frame crafted botanical animation + real-time rolling wind sway,
+// divergence-free curling leaves, per-blossom turning/breathing, and warm blinking firefly stars.
 vec4 hyperFlora(vec2 uv, vec2 px, float t, vec3 lightCol) {
   if (!uHasFloraTex) {
     vec3 fb = gardenBlossoms(px, t);
     return vec4(fb, clamp(luma(fb) * 2.8, 0.0, 1.0));
   }
-  if (uv.y >= 0.82) return vec4(0.0);
-
-  // Exact ~13.5 fps quantum-superposition collapse cadence matching ref1_jenpanepinto_1.mp4.
-  float qTick = floor(t * 13.5);
+  if (uv.y >= 0.86) return vec4(0.0);
 
   float aspect = uRes.x / max(uRes.y, 1.0);
   float uScale = clamp(aspect / (16.0 / 9.0), 0.74, 2.45);
   float rawU = (uv.x - 0.5) * uScale + 0.5;
-  float hNorm = clamp(uv.y / 0.72, 0.0, 1.0);
-  float swayW = pow(hNorm, 1.35);
+  float hNorm = clamp(uv.y / 0.70, 0.0, 1.0);
+  float swayW = pow(hNorm, 1.38);
 
-  // Zero-loop smooth regional quantum state selection: global tick + organic broad spatial wave so
-  // different regions of the meadow collapse asynchronously with ZERO hard polygon seams slicing a flower.
-  int stateA = int(floor(paperHash(vec2(qTick * 0.37, 13.0)) * 4.0)) & 3;
-  int stateB = (stateA + 1 + (int(floor(paperHash(vec2(qTick * 0.71, 47.0)) * 3.0)) & 3)) & 3;
-  float regionWave = paperNoise(vec2(rawU * 2.6 + sin(qTick * 0.9) * 1.4, uv.y * 2.2 + cos(qTick * 0.7) * 1.1));
-  float stateBlend = smoothstep(0.32, 0.68, regionWave);
+  // 1. Real rolling night-breeze wind gusts bending stems smoothly from rooted soil (y=0) to tall tips.
+  float gustWave = sin(t * 1.12 - rawU * 3.9) * 0.65
+                 + sin(t * 1.94 + rawU * 7.6 + uv.y * 2.4) * 0.35
+                 + sin(t * 0.58 + rawU * 1.8) * 0.30;
+  float windX = gustWave * 0.024 * swayW;
+  float windY = (-abs(windX) * 0.32 + sin(t * 1.55 + rawU * 5.6) * 0.0085 * swayW);
 
-  // Subtle living breeze + staccato 13.5-fps quantum micro-shimmer on petal silhouettes.
-  float swayX = (0.0032 * sin(t * 0.68 + rawU * 6.8 + uv.y * 3.8)) * swayW;
-  vec2 qJitter = (vec2(paperHash(vec2(qTick * 0.61, 5.0)), paperHash(vec2(qTick * 0.89, 23.0))) - 0.5)
-               * vec2(0.0022, 0.0018) * (0.25 + 0.75 * swayW);
-  vec2 parF = uParallax * vec2(0.045, -0.020) * swayW;
+  // 2. Divergence-free 2D curl-noise field so individual leaves, ferns, and petal edges visibly curl and ripple.
+  vec2 cPos = vec2(rawU * 9.5 + t * 0.28, uv.y * 8.5 - t * 0.22);
+  const float ce = 0.14;
+  float nL = paperNoise(cPos - vec2(ce, 0.0));
+  float nR = paperNoise(cPos + vec2(ce, 0.0));
+  float nD = paperNoise(cPos - vec2(0.0, ce));
+  float nU = paperNoise(cPos + vec2(0.0, ce));
+  vec2 leafCurl = vec2(nU - nD, -(nR - nL)) * 0.028 * (0.30 + 0.70 * swayW);
 
-  vec2 localFront = vec2(floraMirrorU(rawU + swayX + qJitter.x + parF.x),
-                         clamp(1.0 - uv.y + qJitter.y + parF.y, 0.004, 0.996));
-  // Explicit continuous gradients prevent any mipmap seam across mirror wrap or quadrant switches.
-  vec2 gradX = dFdx(vec2(rawU, 1.0 - uv.y)) * 0.5;
-  vec2 gradY = dFdy(vec2(rawU, 1.0 - uv.y)) * 0.5;
+  // 3. Individual blossom turning, nodding, and breathing (C1-smooth zero-at-boundary cells: ZERO grid seams!).
+  vec2 zCoord = vec2(rawU * 5.2, uv.y * 4.4);
+  vec2 zCell = floor(zCoord);
+  vec2 zLocal = fract(zCoord) - 0.5;
+  float zSeed = paperHash(zCell + vec2(17.0, 41.0));
+  vec2 edgeFade = smoothstep(0.49, 0.16, abs(zLocal));
+  float zMask = edgeFade.x * edgeFade.y * smoothstep(0.04, 0.20, uv.y) * (1.0 - smoothstep(0.62, 0.80, uv.y));
+  float turnAng = 0.24 * sin(t * (1.42 + zSeed * 0.80) + zSeed * TAU) * zMask;
+  float cA = cos(turnAng), sA = sin(turnAng);
+  vec2 turnedLocal = vec2(zLocal.x * cA - zLocal.y * sA, zLocal.x * sA + zLocal.y * cA);
+  float bloomBreath = 1.0 - 0.095 * sin(t * (1.82 + zSeed * 0.65) + zSeed * 13.0) * zMask;
+  vec2 flowerWarp = ((turnedLocal * bloomBreath) - zLocal) * vec2(1.0 / 5.2, 1.0 / 4.4);
 
-  vec2 uvA = floraAtlasUv(localFront, stateA);
-  vec2 uvB = floraAtlasUv(localFront, stateB);
+  vec2 parF = uParallax * vec2(0.048, -0.022) * swayW;
+  vec2 liveDisp = vec2(windX, windY) + leafCurl + flowerWarp + parF;
+
+  // 4. Sequential 12-frame hand-crafted animation with an organic travelling bloom wave across the meadow.
+  float waveLag = sin(rawU * 3.6 - t * 0.92) * 1.35 + paperNoise(vec2(rawU * 2.8, uv.y * 2.4)) * 1.15;
+  float animPos = t * 7.8 + waveLag;
+  int f0 = int(floor(animPos));
+  int f1 = f0 + 1;
+  float fMix = smoothstep(0.56, 0.98, fract(animPos));
+
+  vec2 localFront = vec2(
+    floraMirrorU(rawU + liveDisp.x),
+    clamp(1.0 - (uv.y + liveDisp.y), 0.006, 0.994)
+  );
+  // Explicit continuous gradients scaled to our 4x3 atlas prevent mip seams across tile switches or mirror wrap.
+  vec2 gradX = dFdx(vec2(rawU, 1.0 - uv.y)) * vec2(0.25, 0.33333333);
+  vec2 gradY = dFdy(vec2(rawU, 1.0 - uv.y)) * vec2(0.25, 0.33333333);
+
+  vec2 uvA = floraAtlasUv(localFront, f0);
+  vec2 uvB = floraAtlasUv(localFront, f1);
   vec3 srgbA = textureGrad(uFloraTex, uvA, gradX, gradY).rgb;
-  vec3 srgbB = stateBlend > 0.001 ? textureGrad(uFloraTex, uvB, gradX, gradY).rgb : srgbA;
-  vec3 frontSrgb = mix(srgbA, srgbB, stateBlend);
+  vec3 srgbB = fMix > 0.001 ? textureGrad(uFloraTex, uvB, gradX, gradY).rgb : srgbA;
+  vec3 frontSrgb = mix(srgbA, srgbB, fMix);
   float frontPeak = max(frontSrgb.r, max(frontSrgb.g, frontSrgb.b));
-  float frontMask = smoothstep(0.022, 0.088, frontPeak);
+  float frontMask = smoothstep(0.020, 0.082, frontPeak);
 
-  // Secondary moonlight-bathed undergrowth plane independently collapsing behind the hero blooms.
-  int stateBack = (stateA + 2) & 3;
-  vec2 localBack = vec2(floraMirrorU(rawU * 1.09 + 0.37 + parF.x * 0.5),
-                        clamp(1.0 - uv.y * 0.88 + parF.y * 0.5, 0.004, 0.996));
-  vec3 backSrgb = textureGrad(uFloraTex, floraAtlasUv(localBack, stateBack), gradX, gradY).rgb;
+  // Secondary counter-swaying depth plane so deeper wildflower shadows breathe behind the hero blooms.
+  int fBack = f0 + 5;
+  vec2 localBack = vec2(
+    floraMirrorU(rawU * 1.08 + 0.35 - liveDisp.x * 0.65),
+    clamp(1.0 - (uv.y * 0.90 + liveDisp.y * 0.45), 0.006, 0.994)
+  );
+  vec3 backSrgb = textureGrad(uFloraTex, floraAtlasUv(localBack, fBack), gradX, gradY).rgb;
   float backPeak = max(backSrgb.r, max(backSrgb.g, backSrgb.b));
   float backMask = smoothstep(0.030, 0.110, backPeak);
 
-  // Painterly impressionist nocturnal decode: preserve rich ultramarine carpet and luminous jewel petals.
-  vec3 frontLin = pow(max(frontSrgb, vec3(0.0)), vec3(2.12)) * frontMask * 1.34;
-  vec3 backLin = pow(max(backSrgb, vec3(0.0)), vec3(2.18)) * backMask * vec3(0.16, 0.26, 0.52) * 0.22;
+  // Painterly impressionist nocturnal decode: rich ultramarine carpet and luminous jewel petals.
+  vec3 frontLin = pow(max(frontSrgb, vec3(0.0)), vec3(2.10)) * frontMask * 1.38;
+  vec3 backLin = pow(max(backSrgb, vec3(0.0)), vec3(2.18)) * backMask * vec3(0.16, 0.26, 0.54) * 0.20;
 
-  // Screen-space derivative isolates ruffled petal folds & micro-bloom contours for opalescent shimmer.
-  float petalEdge = clamp(length(fwidth(frontSrgb)) * 7.6, 0.0, 1.0) * frontMask;
+  // Screen-space derivative isolates ruffled petal folds & curling leaf edges for living iridescence.
+  float petalEdge = clamp(length(fwidth(frontSrgb)) * 7.8, 0.0, 1.0) * frontMask;
   float petalLuma = luma(frontLin);
 
-  // 13.5-fps opalescent mother-of-pearl iridescence glinting across petal folds (cyan, coral, gold, lavender).
-  float opalSeed = paperHash(floor(px / 18.0) + vec2(qTick * 0.43, qTick * 0.79));
-  vec3 opalTint = 0.5 + 0.5 * cos(TAU * (opalSeed + vec3(0.0, 0.33, 0.67)));
-  float opalGate = smoothstep(0.30, 0.86, opalSeed) * frontMask * (0.28 + 0.72 * smoothstep(0.05, 0.38, petalLuma));
-  vec3 opalescence = opalTint * (petalEdge * 0.26 + petalLuma * 0.16) * opalGate;
+  // Flowing opalescent mother-of-pearl shimmer gliding across turning petals.
+  float qTick = floor(t * 11.5);
+  float opalWave = paperNoise(vec2(rawU * 5.4 + t * 0.55, uv.y * 5.0 - t * 0.40));
+  vec3 opalTint = 0.5 + 0.5 * cos(TAU * (opalWave + t * 0.14 + vec3(0.0, 0.33, 0.67)));
+  float opalGate = smoothstep(0.32, 0.82, opalWave) * frontMask * (0.28 + 0.72 * smoothstep(0.05, 0.36, petalLuma));
+  vec3 opalescence = opalTint * (petalEdge * 0.28 + petalLuma * 0.18) * opalGate;
 
-  // Free mipmap quantum-field halo strictly around each blossom contour.
-  vec3 auraNear = textureLod(uFloraTex, uvA, 2.1).rgb;
-  float auraDensity = clamp(luma(auraNear) * 2.5, 0.0, 1.0);
+  // Subtle living quantum-field halo breathing strictly around blossom contours.
+  vec3 auraNear = textureLod(uFloraTex, uvA, 2.0).rgb;
+  float auraDensity = clamp(luma(auraNear) * 2.4, 0.0, 1.0);
   float quantumShell = clamp(auraDensity * 1.25 - frontMask * 1.02, 0.0, 1.0);
-  float qWave = pow(0.5 + 0.5 * sin(auraDensity * 28.0 - t * 2.4 + regionWave * TAU), 6.0);
-  vec3 qFieldCol = mix(vec3(0.24, 0.64, 1.0), vec3(1.0, 0.72, 0.26), stateBlend);
-  vec3 quantumField = qFieldCol * (0.04 + 0.44 * qWave) * quantumShell * 0.55;
+  float qWave = pow(0.5 + 0.5 * sin(auraDensity * 26.0 - t * 2.8 + waveLag), 5.0);
+  vec3 qFieldCol = mix(vec3(0.24, 0.64, 1.0), vec3(1.0, 0.74, 0.28), 0.5 + 0.5 * sin(t * 0.7 + rawU * 4.0));
+  vec3 quantumField = qFieldCol * (0.04 + 0.42 * qWave) * quantumShell * 0.52;
 
   // Live backlighting from the glowing yantra / Linga sanctuary above the meadow.
-  float centerGlow = exp(-pow((uv.x - 0.5) * 1.75, 2.0)) * smoothstep(0.02, 0.42, uv.y);
+  float centerGlow = exp(-pow((uv.x - 0.5) * 1.75, 2.0)) * smoothstep(0.02, 0.44, uv.y);
   vec3 rimCol = mix(vec3(1.0, 0.84, 0.52), lightCol, 0.48);
   vec3 petals = frontLin * (0.94 + 0.32 * centerGlow) + opalescence
               + rimCol * petalEdge * (0.14 + 0.26 * centerGlow);
 
   vec3 composite = backLin * (1.0 - frontMask * 0.90) + petals + quantumField;
 
-  // Exact @JenPanepinto crisp round warm-amber, flame-gold & ivory quantum star-orbs
-  // blinking asynchronously at 13.5 fps ON the petals and in the quantum field immediately around them.
+  // Crisp warm-amber, flame-gold & ivory blinking quantum star-orbs + drifting rising fireflies.
   vec3 orbs = vec3(0.0);
   {
     const float sp = 14.0;
-    vec2 g = px / sp;
+    vec2 driftPx = px + vec2(sin(t * 0.8 + uv.y * 6.0) * 8.0, -t * 14.0);
+    vec2 g = driftPx / sp;
     vec2 c = floor(g);
-    float life = paperHash(c + vec2(qTick * 0.53, qTick * 0.97));
-    float anchor = max(frontMask * (0.35 + 1.35 * petalEdge + 0.95 * smoothstep(0.06, 0.42, petalLuma)),
+    float life = paperHash(c + vec2(qTick * 0.47, qTick * 0.89));
+    float anchor = max(frontMask * (0.38 + 1.35 * petalEdge + 0.95 * smoothstep(0.06, 0.42, petalLuma)),
                        quantumShell * 1.55);
     if (life > 0.72 && anchor > 0.04) {
       vec2 pos = 0.18 + 0.64 * vec2(
@@ -1809,9 +1838,9 @@ vec4 hyperFlora(vec2 uv, vec2 px, float t, vec3 lightCol) {
             * (vec3(1.0, 0.97, 0.88) * core * 1.08 + oCol * halo * 0.72);
     }
   }
-  // Secondary micro pinpoint glitter on ruffled petals at 13.5 fps.
+  // Secondary micro pinpoint glitter dancing on curling petals.
   {
-    const float sp = 7.2;
+    const float sp = 7.4;
     vec2 g = px / sp;
     vec2 c = floor(g);
     float life = paperHash(c + vec2(qTick * 0.79, 211.0));
@@ -1824,7 +1853,7 @@ vec4 hyperFlora(vec2 uv, vec2 px, float t, vec3 lightCol) {
     }
   }
 
-  float alpha = clamp(max(frontMask, backMask * 0.56), 0.0, 1.0);
+  float alpha = clamp(max(frontMask, backMask * 0.54), 0.0, 1.0);
   return vec4(composite + orbs, alpha);
 }
 
