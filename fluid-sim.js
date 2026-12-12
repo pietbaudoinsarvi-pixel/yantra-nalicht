@@ -7,7 +7,47 @@ export const FLUID_PRESETS = {
   plasma:           { enabled: true,  strength: 0.52, vorticity: 46, dissipation: 0.958, velDissipation: 0.970, buoyancy: 0.10,  refract: 0.16, injectVel: 0.80, dyeMode: 3 },
   nevel:            { enabled: true,  strength: 0.48, vorticity: 22, dissipation: 0.978, velDissipation: 0.988, buoyancy: 0.04,  refract: 0.06, injectVel: 0.30, dyeMode: 4 },
   'vloeibaar-goud': { enabled: true,  strength: 0.64, vorticity: 30, dissipation: 0.970, velDissipation: 0.980, buoyancy: -0.10, refract: 0.22, injectVel: 0.54, dyeMode: 5 },
+  hexapool:         { enabled: true,  strength: 0.78, vorticity: 16, dissipation: 0.943, velDissipation: 0.968, buoyancy: 0,     refract: 0.06, injectVel: 0.76, dyeMode: 6 },
+  'chroma-sfeer':   { enabled: true,  strength: 0.75, vorticity: 25, dissipation: 0.970, velDissipation: 0.976, buoyancy: 0,     refract: 0.09, injectVel: 0.65, dyeMode: 7 },
 };
+
+// Shared by the injection and display passes. Positions are in short-edge units.
+export const HEXAPOOL_GLSL = `
+const float HEX_TAU = 6.28318530718;
+const float HEX_RADIUS = 0.34;
+const float HEX_CURL = 0.42;
+
+int hexPoleCount(float order) {
+  // Higher-order yantras use the six-pole pool. Lower orders can align with four or eight poles.
+  if (order > 8.0) return 6;
+  return 2 * int(clamp(floor(order * 0.5 + 0.5), 2.0, 4.0));
+}
+
+float hexAngle(vec2 p) {
+  return atan(p.y, abs(p.x) < 1e-8 ? 1e-8 : p.x);
+}
+
+float hexPoleDistance(vec2 p, float order) {
+  float sector = HEX_TAU / float(hexPoleCount(order));
+  float angle = sector * floor(hexAngle(p) / sector + 0.5);
+  return length(p - HEX_RADIUS * vec2(cos(angle), sin(angle)));
+}
+
+float hexBoundary(vec2 p) {
+  vec2 q = abs(p);
+  return max(q.y, dot(q, vec2(0.8660254, 0.5))) - 0.408;
+}
+
+vec3 hexPrimary(float band) {
+  float i = mod(band, 6.0);
+  if (i < 1.0) return vec3(1.0, 0.91, 0.0);
+  if (i < 2.0) return vec3(0.0, 0.78, 1.0);
+  if (i < 3.0) return vec3(1.0, 0.0, 0.66);
+  if (i < 4.0) return vec3(1.0, 0.015, 0.055);
+  if (i < 5.0) return vec3(0.045, 0.08, 1.0);
+  return vec3(1.0);
+}
+`;
 
 const FULL_VS = `#version 300 es
 out vec2 uv;
@@ -93,6 +133,7 @@ vec4 velocityOut(vec2 v) {
 `;
 
 const SOURCES = `
+${HEXAPOOL_GLSL}
 uniform sampler2D uAccum;
 uniform bool uHasAccum;
 uniform int uMode;
@@ -136,16 +177,61 @@ float valueNoise(vec2 x) {
   return mix(mix(hash21(i), hash21(i + ivec2(1,0)), f.x),
              mix(hash21(i + ivec2(0,1)), hash21(i + ivec2(1,1)), f.x), f.y);
 }
-// Slowly drifting seed field. The orbit is periodic in the host's 10*pi time
+// Slowly drifting seed field. The orbit is periodic in the host's 40*pi time
 // wrap, so the pattern never jumps.
 float threads(vec2 gridPos, float scale) {
   vec2 drift = 5.0 * vec2(cos(uTime * 0.2), sin(uTime * 0.4));
   return valueNoise(gridPos * scale + drift);
 }
 float pointerWeight() {
+  if (uActive <= 0.0) return 0.0;
   vec2 d = (uv - uPointer.xy) * max(uCell.x, uCell.y) / uCell;
   float radius = uMode == 4 ? 0.052 : 0.027;
   return uActive * exp(-0.5 * dot(d,d) / (radius * radius));
+}
+
+vec2 complexMul(vec2 a, vec2 b) {
+  return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+}
+
+// Let q = z / HEX_RADIUS and m = N/2. The alternating pole products are
+// q^m - 1 and q^m + 1, so W = log((q^m - 1)/(q^m + 1)) modulo 2*pi*i.
+// This evaluates the exact N-pole sum with one log and one angle per dye cell.
+vec2 hexPotential(vec2 p, bool gradient) {
+  int m = hexPoleCount(uSymOrder) / 2;
+  vec2 q = p / HEX_RADIUS;
+  vec2 squared = complexMul(q, q);
+  vec2 lower = m == 2 ? q : m == 3 ? squared : complexMul(squared, q);
+  vec2 power = complexMul(lower, q);
+  float scale = float(m) / HEX_RADIUS;
+  vec2 one = vec2(1.0, 0.0);
+  float coreSq = 0.000025 * scale * scale;
+  if (gradient) {
+    // dW/dz = (2*m/HEX_RADIUS)*q^(m-1)/(q^(2*m)-1). For analytic W,
+    // grad Re(W) is the conjugate of dW/dz in Cartesian coordinates.
+    vec2 den = complexMul(power, power) - one;
+    vec2 num = complexMul(lower, vec2(den.x, -den.y));
+    return vec2(num.x, -num.y) * (2.0 * scale / max(dot(den, den), coreSq * 4.0));
+  }
+  vec2 source = power - one;
+  vec2 sink = power + one;
+  float logRadius = 0.5 * log(max(dot(source, source), coreSq) / max(dot(sink, sink), coreSq));
+  float angle = hexAngle(vec2(dot(power, power) - 1.0, 2.0 * power.y));
+  return vec2(logRadius, angle);
+}
+
+vec2 chromaCurrent(vec2 p) {
+  float t = uTime * 0.6;
+  float ridge = p.x * 23.0 + 1.8 * sin(p.y * 12.0 - t);
+  vec2 current = vec2(-0.46 * cos(p.y * 12.0 - t), 1.0) * (0.65 + 0.5 * cos(ridge));
+  for (int k = 0; k < 3; ++k) {
+    float i = float(k) - 1.0;
+    vec2 centre = vec2(i * 0.15 + 0.055 * sin(t + i * 2.4), i * 0.17);
+    vec2 d = (p - centre) * vec2(13.0, 7.5);
+    float spin = k == 1 ? -1.0 : 1.0;
+    current += spin * vec2(-d.y * 0.60, d.x) * (2.6 * exp(-0.64 * dot(d, d)));
+  }
+  return current;
 }
 `;
 
@@ -162,7 +248,7 @@ void main() {
   vec2 gridPos = uv / uCell;
   vec2 pc = vec2((uv.x - 0.5) * uAspect, uv.y - 0.5);
   float rad = length(pc);
-  float theta = atan(pc.y, pc.x);
+  float theta = hexAngle(pc);
   vec2 radDir = rad > 0.0001 ? pc / rad : vec2(1.0, 0.0);
   vec2 angDir = vec2(-radDir.y, radDir.x);
 
@@ -176,7 +262,7 @@ void main() {
 
   // Existing flow reacts physically to geometry: deflects off strokes and slips along tangents.
   vec2 v = vel(cell());
-  float density = filtered(uOther, uv).a * DYE_RANGE;
+  float density = (uMode < 6 || uBuoyancy != 0.0) ? filtered(uOther, uv).a * DYE_RANGE : 0.0;
   float wall = clamp(edge * 0.92 + halo * 0.62, 0.0, 1.0);
   if (wall > 0.02 && slope > 0.001) {
     float vn = dot(v, outward);
@@ -199,11 +285,34 @@ void main() {
     float filament = 0.68 * harmonic + 0.32 * (threads(gridPos, 0.085) - 0.46);
     impulse += outward * edge * peel * 2.25 * filament;
   }
-  // Open-space Faraday/Chladni acoustic currents organize drifting dye into N-fold geometric channels.
-  float ringEnv = smoothstep(0.05, 0.16, rad) * (1.0 - smoothstep(0.50, 0.78, rad));
-  vec2 chlaDir = radDir * (sin(sym * theta - uTime * 0.45) * sin(rad * 22.0 - uTime * 0.9))
-               + angDir * (cos(sym * theta + uTime * 0.45) * cos(rad * 16.0 - uTime * 0.65));
-  impulse += chlaDir * (0.20 + 0.42 * density) * ringEnv * (1.0 - core);
+  if (uMode == 6 || uMode == 7) {
+    vec2 shortP = pc * max(1.0, 1.0 / uAspect);
+    vec2 current;
+    if (uMode == 6) {
+      float support = 1.0 - smoothstep(-0.050, 0.008, hexBoundary(shortP));
+      current = vec2(0.0);
+      if (support > 0.0) {
+        vec2 gradReal = hexPotential(shortP, true);
+        vec2 gradImag = vec2(-gradReal.y, gradReal.x);
+        current = gradReal + HEX_CURL * gradImag;
+        // The analytic gradient is exact away from the pole core. Limit transport
+        // speed at the sinks and taper at the hexagon to keep tracing stable.
+        current *= 3.4 * support / (7.5 + length(current));
+      }
+    } else {
+      current = chromaCurrent(shortP) * (1.0 - smoothstep(0.30, 0.54, length(shortP)));
+    }
+    current.x *= uCell.y / (uCell.x * uAspect);
+    // Redirect the imposed current at a line as well as deflecting the stored flow above.
+    current -= outward * min(dot(current, outward), 0.0) * wall;
+    impulse = impulse * 0.52 + (current - v) * (0.62 * (1.0 - core));
+  } else {
+    // Chladni currents organize open-space dye into N-fold geometric channels.
+    float ringEnv = smoothstep(0.05, 0.16, rad) * (1.0 - smoothstep(0.50, 0.78, rad));
+    vec2 chlaDir = radDir * (sin(sym * theta - uTime * 0.45) * sin(rad * 22.0 - uTime * 0.9))
+                 + angDir * (cos(sym * theta + uTime * 0.45) * cos(rad * 16.0 - uTime * 0.65));
+    impulse += chlaDir * (0.20 + 0.42 * density) * ringEnv * (1.0 - core);
+  }
   impulse *= 1.0 - 0.75 * core;
   impulse += pointerWeight() * clamp(uPointer.zw / uCell, -8.0, 8.0);
 
@@ -217,6 +326,16 @@ void main() {
 const INJECT_DYE_FS = SOURCES + `
 uniform vec3 uA, uB, uS, uP;
 void main() {
+  vec2 pc = vec2((uv.x - 0.5) * uAspect, uv.y - 0.5);
+  vec2 shortP = pc * max(1.0, 1.0 / uAspect);
+  float poolBoundary = 0.0;
+  if (uMode == 6) {
+    poolBoundary = hexBoundary(shortP);
+    if (poolBoundary >= 0.001) {
+      result = vec4(0.0);
+      return;
+    }
+  }
   vec4 g; vec2 grad; float halo, core;
   source(g, grad, halo, core);
   float w = pointerWeight();
@@ -224,13 +343,49 @@ void main() {
   // Dye is born on the flanks of a stroke, never on its centre, so the flow
   // curls away from the lines into the dark space between them.
   float rim = edge * (1.0 - 0.9 * core);
-  vec2 pc = vec2((uv.x - 0.5) * uAspect, uv.y - 0.5);
   float rad = length(pc);
-  float theta = atan(pc.y, pc.x);
-  float sym = max(uSymOrder, 3.0);
-  float symHarm = 0.5 + 0.5 * cos(sym * theta - uTime * 0.4);
 
   vec4 dye = fetchCell(uField, cell()) * DYE_RANGE;
+  if (uMode == 6 || uMode == 7) {
+    float radius = length(shortP);
+    float deposit;
+    vec3 pigment;
+    if (uMode == 6) {
+      vec2 potential = hexPotential(shortP, false);
+      // Im(W) - HEX_CURL*Re(W) is constant along the imposed current.
+      // Whole turns in Im(W) leave the 24 lanes, six colors and packet phase continuous.
+      float lane = (potential.y - HEX_CURL * potential.x) * (24.0 / HEX_TAU);
+      float ridge = 1.0 - smoothstep(0.045, 0.19, abs(fract(lane + 0.5) - 0.5));
+      float band = floor(lane + 0.5);
+      float pixel = hash21(cell());
+      float packet = fract(2.7 * potential.x + potential.y / HEX_TAU - uTime * 1.27323954
+                           + band / 6.0 + pixel * 0.12);
+      float dash = 1.0 - smoothstep(0.38, 0.61, packet);
+      float poleEye = smoothstep(0.011, 0.023, hexPoleDistance(shortP, uSymOrder));
+      float inside = 1.0 - smoothstep(-0.016, 0.001, poolBoundary);
+      float saddle = cos(hexAngle(shortP) * (0.5 * float(hexPoleCount(uSymOrder))) + radius * 9.0);
+      float centre = 1.0 - smoothstep(0.020, 0.086, radius);
+      ridge *= mix(1.0, smoothstep(0.13, 0.71, abs(saddle)), centre);
+      pigment = mix(hexPrimary(band), vec3(1.0, 0.92, 0.02), centre);
+      pigment = mix(pigment, vec3(1.0), centre * smoothstep(0.32, 0.82, saddle));
+      deposit = inside * poleEye * (ridge * mix(dash, 0.90, centre) * (0.52 + 0.28 * pixel) + rim * 0.28 + w);
+      dye *= poleEye * inside;
+    } else {
+      float wave = shortP.x * 103.0 + 2.6 * sin(shortP.y * 16.0 - uTime * 0.8)
+                 + 0.9 * cos(shortP.y * 32.0 + shortP.x * 15.0 + uTime * 0.4);
+      float reed = smoothstep(0.19, 0.82, cos(wave));
+      float wake = (1.0 - smoothstep(0.26, 0.48, radius)) * smoothstep(0.03, 0.17, radius);
+      deposit = (0.31 * reed * wake + 0.82 * rim * (0.27 + 0.73 * reed) + w) * (1.0 - 0.75 * core);
+      pigment = vec3(0.65 + reed * 0.35);
+    }
+    dye *= exp(-uDt * 8.0 * core);
+    float headroom = max(0.0, 1.0 - dye.a * 0.68);
+    result = dyeOut(dye + uDt * 3.2 * uStrength * headroom * deposit * vec4(pigment, 1.0), 127);
+    return;
+  }
+  float theta = hexAngle(pc);
+  float sym = max(uSymOrder, 3.0);
+  float symHarm = 0.5 + 0.5 * cos(sym * theta - uTime * 0.4);
   vec2 vLocal = unpackSigned(filtered(uOther, uv), VEL);
   float speed = length(vLocal);
 
@@ -332,14 +487,17 @@ void main() {
 }`;
 const PRESSURE_FS = DIRECTIONS + `
 // uCarry scales the previous pressure. The first sweep of a frame uses 0.8 to damp the
-// warm start (this replaces a separate full-grid damping pass), later sweeps use 1.
+// warm start, a cold start reads no pressure, and later sweeps use 1.
 uniform float uCarry;
 void main() {
   // NEAREST and CLAMP_TO_EDGE impose zero normal pressure gradient at walls.
-  float sum = unpackSigned(textureOffset(uField,uv,-X),PRESSURE).x
-            + unpackSigned(textureOffset(uField,uv, X),PRESSURE).x
-            + unpackSigned(textureOffset(uField,uv,-Y),PRESSURE).x
-            + unpackSigned(textureOffset(uField,uv, Y),PRESSURE).x;
+  float sum = 0.0;
+  if (uCarry > 0.0) {
+    sum = unpackSigned(textureOffset(uField,uv,-X),PRESSURE).x
+        + unpackSigned(textureOffset(uField,uv, X),PRESSURE).x
+        + unpackSigned(textureOffset(uField,uv,-Y),PRESSURE).x
+        + unpackSigned(textureOffset(uField,uv, Y),PRESSURE).x;
+  }
   float divergence = unpackSigned(texelFetch(uOther,cell(),0),DIV).x;
   result = packSigned(vec2(0.25 * (uCarry * sum - divergence), 0), PRESSURE);
 }`;
@@ -350,7 +508,7 @@ void main() {
   vec2 grad = vec2(scalar(uOther,p+X,PRESSURE), scalar(uOther,p+Y,PRESSURE)) - c;
   result = velocityOut(vel(p) - grad);
 }`;
-const ADVECT_FS = `
+const ADVECT_FS = HEXAPOOL_GLSL + `
 uniform float uRetention;
 uniform bool uVelocity;
 uniform float uSymOrder, uAspect, uTime;
@@ -412,22 +570,27 @@ void main() {
   } else {
     vec2 v = vec2(flow(uv-hx).x, flow(uv-hy).y);
     vec4 dye = sharpDye(uv - back*v) * DYE_RANGE;
+    if (max(max(dye.r, dye.g), max(dye.b, dye.a)) <= 0.0) {
+      result = vec4(0.0);
+      return;
+    }
     vec2 wall = min(uv, 1.0 - uv) / uCell;
     float edgeLoss = exp(-uDt * 4.0 * (1.0 - smoothstep(0.0, 4.0, min(wall.x,wall.y))));
     // Subtle Faraday/Chladni nodal retention lets drifting dye crystallize into
     // lingering geometric analog rings matching the central yantra's symmetry.
     vec2 pc = vec2((uv.x - 0.5) * uAspect, uv.y - 0.5);
     float rad = length(pc);
-    float theta = atan(pc.y, pc.x);
+    float theta = hexAngle(pc);
     float sym = max(uSymOrder, 3.0);
     float nodal = cos(sym * theta + rad * 18.0 - uTime * 0.8) * cos(rad * 15.0 + uTime * 0.4);
-    float nodalRet = clamp(uRetention + nodal * 0.0085 * uDt * 60.0, 0.85, 0.9965);
+    float nodalRet = clamp(uRetention * (1.0 + nodal * 0.0085 * uDt * 60.0), 0.0, 1.0);
     result = dyeOut(dye * (edgeLoss * nodalRet), 0);
   }
 }`;
 
 const bounded = (x, fallback, low, high) =>
   Math.min(high, Math.max(low, Number.isFinite(x) ? x : fallback));
+const EMPTY_STEP_OPTIONS = {};
 
 function shader(gl, type, source, name) {
   const obj = gl.createShader(type);
@@ -490,6 +653,7 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     gl.SAMPLE_ALPHA_TO_COVERAGE];
   let width = gl.drawingBufferWidth || 1, height = gl.drawingBufferHeight || 1;
   let scale = 1, fields = null, frame = 0, live = false, destroyed = false;
+  let previousDyeMode = 0;
 
   // Only draw FBO bindings change. Read FBO bindings stay with the caller.
   function isolated(action, endOnCanvas = false) {
@@ -529,7 +693,7 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
   }
 
   function prepareStep() {
-    for (const cap of caps) gl.disable(cap);
+    for (let i = 0; i < caps.length; i++) gl.disable(caps[i]);
     for (let i = 0; i < 3; i++) gl.bindSampler(i, null);
     gl.colorMask(true, true, true, true);
     gl.bindVertexArray(vao);
@@ -707,7 +871,7 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
   }
   const amber = [0.60, 0.28, 0.08], blue = [0.16, 0.44, 0.62], gold = [0.55, 0.46, 0.28];
 
-  function step(options = {}) {
+  function step(options = EMPTY_STEP_OPTIONS) {
     if (destroyed || gl.isContextLost()) return;
     const preset = Object.hasOwn(FLUID_PRESETS, options.presetId)
       ? FLUID_PRESETS[options.presetId] : FLUID_PRESETS.uit;
@@ -723,12 +887,34 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     else gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
   }
 
+  function inject(pass, options, mode, time, symOrder, aspect, cx, cy, dt, strength) {
+    const u = select(pass);
+    const pointer = options.pointer;
+    const active = pointer?.active && Number.isFinite(pointer.x) && Number.isFinite(pointer.y);
+    gl.uniform1f(u.uTime ?? null, time);
+    gl.uniform1f(u.uSymOrder ?? null, symOrder);
+    gl.uniform1f(u.uAspect ?? null, aspect);
+    gl.uniform1i(u.uHasAccum, options.accumTex ? 1 : 0);
+    gl.uniform2f(u.uCell, cx, cy);
+    gl.uniform1i(u.uMode, mode);
+    gl.uniform1f(u.uDt, dt);
+    gl.uniform1f(u.uStrength, strength);
+    gl.uniform1f(u.uActive, active ? 1 : 0);
+    gl.uniform4f(u.uPointer, bounded(pointer?.x, 0, 0, 1), bounded(pointer?.y, 0, 0, 1),
+      bounded(pointer?.dx, 0, -1, 1), bounded(pointer?.dy, 0, -1, 1));
+    return u;
+  }
+
   function advance(options, preset) {
     const nextScale = bounded(options.simScale, scale, 0.75, 1.5);
     if (nextScale !== scale) {
       rebuild(width, height, nextScale);
       scale = nextScale;
     }
+    if (live && preset.dyeMode !== previousDyeMode && Math.max(preset.dyeMode, previousDyeMode) >= 6) {
+      clearFields(fields);
+    }
+    previousDyeMode = preset.dyeMode;
     boundUnit = viewportW = viewportH = -1;
     const { velocity, dye, curl, div, pressure } = fields;
     const warmPressure = live;
@@ -736,36 +922,19 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     const cx = 1/velocity.read.w, cy = 1/velocity.read.h;
     const dt = bounded(options.dt, 1/60, 0.001, 0.033);
     const strength = bounded(options.strength, preset.strength, 0, 4);
-    const pointer = options.pointer;
-    const active = pointer?.active && Number.isFinite(pointer.x) && Number.isFinite(pointer.y);
     const accum = options.accumTex;
     // Keep every active sampler complete even in the pointer-only path.
     bind(2, accum || div.tex);
-    // Both inject passes drift their seed field on this wrapped clock.
-    const time = bounded(options.time, 0, -1e8, 1e8) % (2*Math.PI*5);
+    // Every harmonic and the hex packet phase repeat across this wrap.
+    const time = bounded(options.time, 0, -1e8, 1e8) % (40*Math.PI);
     const symOrder = bounded(options.symOrder, 8, 2, 32);
-    const aspect = bounded(options.aspect, width / Math.max(height, 1), 0.25, 4);
-    function inject(pass) {
-      const u = select(pass);
-      gl.uniform1f(u.uTime ?? null, time);
-      gl.uniform1f(u.uSymOrder ?? null, symOrder);
-      gl.uniform1f(u.uAspect ?? null, aspect);
-      gl.uniform1i(u.uHasAccum, accum ? 1 : 0);
-      gl.uniform2f(u.uCell, cx, cy);
-      gl.uniform1i(u.uMode, preset.dyeMode);
-      gl.uniform1f(u.uDt, dt);
-      gl.uniform1f(u.uStrength, strength);
-      gl.uniform1f(u.uActive, active ? 1 : 0);
-      gl.uniform4f(u.uPointer, bounded(pointer?.x, 0, 0, 1), bounded(pointer?.y, 0, 0, 1),
-        bounded(pointer?.dx, 0, -1, 1), bounded(pointer?.dy, 0, -1, 1));
-      return u;
-    }
-    let u = inject(passes.injectVelocity);
+    const aspect = bounded(options.aspect, width / Math.max(height, 1), 1e-7, 1e7);
+    let u = inject(passes.injectVelocity, options, preset.dyeMode, time, symOrder, aspect, cx, cy, dt, strength);
     gl.uniform1f(u.uBuoyancy, bounded(options.buoyancy, preset.buoyancy, -4, 4));
     gl.uniform1f(u.uInjectVel, bounded(options.injectVel, preset.injectVel, 0, 4));
     bind(1, dye.read.tex);
     update(velocity);
-    u = inject(passes.injectDye);
+    u = inject(passes.injectDye, options, preset.dyeMode, time, symOrder, aspect, cx, cy, dt, strength);
     gl.uniform1i(u.uFrame ?? null, frame);
     color(u.uA, options.colA, amber);
     color(u.uB, options.colB, blue);
@@ -791,7 +960,7 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     u = select(passes.pressure);
     bind(1, div.tex);
     const iterations = Math.round(bounded(options.pressureIterations, 16, 4, 32));
-    gl.uniform1f(u.uCarry, warmPressure ? 0.8 : 1);
+    gl.uniform1f(u.uCarry, warmPressure ? 0.8 : 0);
     for (let i = 0; i < iterations; i++) {
       if (i === 1) gl.uniform1f(u.uCarry, 1);
       update(pressure);

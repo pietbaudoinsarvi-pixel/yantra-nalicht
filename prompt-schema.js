@@ -20,6 +20,18 @@ export const CLAUDE_MODELS = [
 
 export const PROMPT_VOORBEELDEN = [
   {
+    label: 'Starlight Flora Garden',
+    tekst: 'Bloom a nocturnal Starlight Flora garden with falling golden starlight rain, sparkling flowers everywhere, soft rising incense, malleable breathing lines and a Full Nada Shesha soundscape in Raga Yaman.',
+  },
+  {
+    label: 'Hexapole Matrix Field',
+    tekst: 'Switch to the Hexapole Complex Field with pixelated CMYK complex-potential streamlines, Hexapole telemetry horizon, 12-fold symmetry, crisp laser-sharp contrast and Chimera harmonic audio.',
+  },
+  {
+    label: 'Chromatic Op-Art Orb',
+    tekst: 'Transform this into a hypnotic 3D Chromatic Op-Orb with stark black and white undulating moire ribbons, intense cobalt and crimson RGB edge fringes, Chromatic Moire fluid and Sacred Bowls.',
+  },
+  {
     label: 'Bismuth 4D Cathedral',
     tekst: 'Build a monumental 4D cathedral in iridescent bismuth metal with negative hyperbolic curvature, slow 4D hyperrotation, a subtle plasma flow, prism dispersion and a high cathedral perspective.',
   },
@@ -142,7 +154,7 @@ ${yantraLijst}
 
 SEFIROT CORE (\`lagen.kern\`): preset (world default), uit (off), bindu, ${sefirotLijst}
 PERIPHERY (\`lagen.periferie\`): preset (world default), uit (off), itjing (I Ching Q6 ring), sriyantra, girih, indrasnet (Indra's Net), alle4 (all four combined), vastu-ring, hoysala-ster (Hoysala star), angkor-ring
-HORIZON (\`lagen.horizon\`): preset (world default), uit (off), naraka, vajra, schilderij (painting: light becomes paint), nakshatra, tempelhorizon (temple horizon), bardo, himalaya
+HORIZON (\`lagen.horizon\`): preset (world default), uit (off), naraka, vajra, schilderij (painting: light becomes paint), nakshatra, tempelhorizon (temple horizon), bardo, himalaya, sterrentuin (nocturnal starlight flower garden), hexapool (hexapole telemetry reticle)
 
 PALETTES (\`menger.paletteSource\`): wereld (follow the world), sefira:<id>, or one of these palette keys (in brackets: the world or colour scheme it comes from): ${paletLijst}
 (Or choose \`diep.eigenPalet\` with custom #RRGGBB hex colours for a unique colour harmony.)
@@ -150,10 +162,13 @@ PALETTES (\`menger.paletteSource\`): wereld (follow the world), sefira:<id>, or 
 MOTION LAWS (\`menger.motionLaw\`): ${bewegingsLijst}
 BLEND MODES (\`menger.mixMode\`): superpositie (superposition), morph, duoprisma (duoprism), harmonie (harmony)
 CAMERA PRESETS (\`ruimte.preset\`): mandala, tempel (temple), iso, kathedraal (cathedral), schuin (oblique), reset
-LINE CHARACTER (\`stijl.lineStyle\`): nalicht (afterglow), sumi-inkt (sumi ink), blauwdruk (blueprint), goudgravure (gold engraving), neon-laser, sterrenstof (stardust), kalligrafie (calligraphy)
-FLUID DYNAMICS (\`stijl.fluidMode\`): uit (off), wierook (incense), inkt-water (ink in water), plasma, nevel (nebula), vloeibaar-goud (liquid metal / liquid gold)
-PBR METAL (\`stijl.metalMode\`): uit (off), smederij (forge), bismut (bismuth), chroom (chrome), damast (damascus steel), titanium
+LINE CHARACTER (\`stijl.lineStyle\`): nalicht (afterglow), sumi-inkt (sumi ink), blauwdruk (blueprint), goudgravure (gold engraving), neon-laser, sterrenstof (stardust), kalligrafie (calligraphy), sterrentuin (starlight flora with nocturnal jewel glow & falling starlight rain), hexapool (quantized pixel-dithered CMYK/RGB complex potential matrix), chroma-sfeer (high-contrast white/black op-art with electric RGB edge fringes)
+FLUID DYNAMICS (\`stijl.fluidMode\`): uit (off), wierook (incense), inkt-water (ink in water), plasma, nevel (nebula), vloeibaar-goud (liquid metal / liquid gold), hexapool (N-pole complex logarithmic potential streams), chroma-sfeer (op-art chromatic moire interference flow)
+PBR METAL & SURFACE (\`stijl.metalMode\`): uit (off), smederij (forge), bismut (bismuth), chroom (chrome), damast (damascus steel), titanium, chroma-sfeer (3D spherical op-art chromatic interference orb)
 METAL TEXTURE (\`stijl.metalTexture\`): geborsteld (brushed), gehamerd (hammered), damast (damascus), kwik (mercury), oxide
+SPARKLING FLOWERS OVERLAY (\`smidse.sterrenbloem\`): 0..1 overlays nocturnal sparkling flowers, golden starlight rain threads and twinkling dew motes onto ANY world or style.
+NADA SHESHA SOUND (\`klank.preset\`): uit (off), tanpura (22-shruti 4-string Adhara Shadja tanpura drone), sacred-bowls (Kala modal singing bowls & temple bells), chimera (4-corner harmonic Lissajous pad), full-nada (Yantra Sitar & Drone: the complete instrument with sitar, pungi, sub-bass drone, pad and bowls), mic (live microphone cymatics)
+NADA RAGAS (\`klank.raga\`): auto, bhairav, malkauns, bhimpalasi, desh, yaman, marwa, bhoopali
 RENDER QUALITY (\`smidse.kwaliteit\`): zuinig (economical), helder (clear), maximaal (maximum)`;
 
   return cachedSystemPrompt;
@@ -207,7 +222,7 @@ export const APPLY_SETTINGS_TOOL = {
           bliksem: { type: 'boolean', description: 'Lightning flash path through the Tree of Life.' },
           toonLogo: { type: 'boolean', description: 'Show the logo.' },
           periferie: { type: 'string', enum: ['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring'], description: 'Periphery ring: "preset" = world default, "uit" = off.' },
-          horizon: { type: 'string', enum: ['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya'], description: 'Horizon layer: "preset" = world default, "uit" = off.' },
+          horizon: { type: 'string', enum: ['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool'], description: 'Horizon layer: "preset" = world default, "uit" = off, "sterrentuin" = starlight flower garden, "hexapool" = hexapole telemetry reticle.' },
           wSefirot: { type: ['number', 'null'], minimum: 0, maximum: 1.6, description: 'Weight of the Sefirot core, or null for the world default.' },
           wYantra: { type: ['number', 'null'], minimum: 0, maximum: 1.6, description: 'Weight of the main yantra form, or null for the world default.' },
           wPerif: { type: ['number', 'null'], minimum: 0, maximum: 1.6, description: 'Weight of the periphery, or null for the world default.' },
@@ -283,19 +298,19 @@ export const APPLY_SETTINGS_TOOL = {
         additionalProperties: false,
         description: 'Style: line character, fluid dynamics and PBR metal background.',
         properties: {
-          lineStyle: { type: 'string', enum: ['nalicht', 'sumi-inkt', 'blauwdruk', 'goudgravure', 'neon-laser', 'sterrenstof', 'kalligrafie'], description: 'nalicht = afterglow, sumi-inkt = sumi ink, blauwdruk = blueprint, goudgravure = gold engraving, sterrenstof = stardust, kalligrafie = calligraphy.' },
+          lineStyle: { type: 'string', enum: ['nalicht', 'sumi-inkt', 'blauwdruk', 'goudgravure', 'neon-laser', 'sterrenstof', 'kalligrafie', 'sterrentuin', 'hexapool', 'chroma-sfeer'], description: 'nalicht = afterglow, sumi-inkt = sumi ink, blauwdruk = blueprint, goudgravure = gold engraving, sterrenstof = stardust, kalligrafie = calligraphy, sterrentuin = starlight flora, hexapool = hexapole matrix, chroma-sfeer = chromatic op-orb.' },
           lineWidth: { type: 'number', minimum: 0.15, maximum: 4.5, description: 'Line thickness multiplier: 0.15 = hairline filigree, 1.0 = default, 2.5 to 4.5 = bold sculptural strokes.' },
           lineFlex: { type: 'number', minimum: 0, maximum: 1, description: 'Malleable organic line thickness: 0 = uniform width, 1 = breathing taper, traveling swell wave and strong 3D depth thickness contrast.' },
           lineGrain: { type: 'number', minimum: 0, maximum: 1 },
           lineFlow: { type: 'number', minimum: 0, maximum: 1 },
-          fluidMode: { type: 'string', enum: ['uit', 'wierook', 'inkt-water', 'plasma', 'nevel', 'vloeibaar-goud'], description: 'uit = off, wierook = incense, inkt-water = ink in water, nevel = nebula, vloeibaar-goud = liquid metal.' },
+          fluidMode: { type: 'string', enum: ['uit', 'wierook', 'inkt-water', 'plasma', 'nevel', 'vloeibaar-goud', 'hexapool', 'chroma-sfeer'], description: 'uit = off, wierook = incense, inkt-water = ink in water, nevel = nebula, vloeibaar-goud = liquid metal, hexapool = complex pole field, chroma-sfeer = op-art chromatic moire.' },
           fluidStrength: { type: 'number', minimum: 0, maximum: 1 },
           fluidVorticity: { type: 'number', minimum: 0, maximum: 50 },
           fluidDissipation: { type: 'number', minimum: 0.9, maximum: 0.996 },
           fluidBuoyancy: { type: 'number', minimum: -1, maximum: 1 },
           fluidRefract: { type: 'number', minimum: 0, maximum: 1 },
           metaFlow: { type: 'number', minimum: 0, maximum: 1, description: 'Couples the 3D geometry itself to the fluid flow.' },
-          metalMode: { type: 'string', enum: ['uit', 'smederij', 'bismut', 'chroom', 'damast', 'titanium'], description: 'uit = off, smederij = forge, bismut = bismuth, chroom = chrome, damast = damascus steel.' },
+          metalMode: { type: 'string', enum: ['uit', 'smederij', 'bismut', 'chroom', 'damast', 'titanium', 'chroma-sfeer'], description: 'uit = off, smederij = forge, bismut = bismuth, chroom = chrome, damast = damascus steel, chroma-sfeer = 3D chromatic op-art interference orb.' },
           metalTexture: { type: 'string', enum: ['geborsteld', 'gehamerd', 'damast', 'kwik', 'oxide'], description: 'geborsteld = brushed, gehamerd = hammered, damast = damascus, kwik = mercury.' },
           metalAmt: { type: 'number', minimum: 0, maximum: 1 },
           metalRough: { type: 'number', minimum: 0.06, maximum: 0.95 },
@@ -327,7 +342,21 @@ export const APPLY_SETTINGS_TOOL = {
           echos: { type: 'integer', minimum: 0, maximum: 6, description: 'Number of fractal 3D echoes.' },
           echoSchaal: { type: 'number', minimum: 0.4, maximum: 0.9, description: 'Scale factor of each successive echo.' },
           gloed: { type: 'number', minimum: 0, maximum: 1.5, description: 'HDR optical bloom (glow).' },
+          sterrenbloem: { type: 'number', minimum: 0, maximum: 1, description: 'Universal Sparkling Flowers & Starlight Rain overlay (0 = off, 1 = lush nocturnal sparkling botanicals and falling golden starlight threads everywhere).' },
           kwaliteit: { type: 'string', enum: ['zuinig', 'helder', 'maximaal'], description: 'Render quality: zuinig = economical, helder = clear, maximaal = maximum.' },
+        },
+      },
+      klank: {
+        type: 'object',
+        additionalProperties: false,
+        description: 'Nada Shesha Web Audio soundscape and audio-visual cymatics.',
+        properties: {
+          preset: { type: 'string', enum: ['uit', 'tanpura', 'sacred-bowls', 'chimera', 'full-nada', 'mic'], description: 'Soundscape preset: uit = off, tanpura = 22-shruti drone, sacred-bowls = Kala singing bowls, chimera = harmonic orbit, full-nada = Yantra Sitar & Drone (sitar, pungi, drone, pad and bowls), mic = live mic cymatics.' },
+          raga: { type: 'string', enum: ['auto', 'bhairav', 'malkauns', 'bhimpalasi', 'desh', 'yaman', 'marwa', 'bhoopali'], description: 'Hindustani raga for 22-shruti tuning, or "auto" to follow the active world.' },
+          volume: { type: 'number', minimum: 0, maximum: 1 },
+          jawari: { type: 'number', minimum: 0, maximum: 1, description: 'Tanpura curved-bridge harmonic brightness.' },
+          reverb: { type: 'number', minimum: 0, maximum: 1, description: 'Temple space reverb wet amount.' },
+          coupling: { type: 'number', minimum: 0, maximum: 1, description: 'How strongly live audio breathes through line thickness and the central bindu glow.' },
         },
       },
       diep: {
@@ -494,6 +523,7 @@ const KEY_LABELS = {
   // horizon
   naraka: 'Naraka & Tiger', vajra: 'Vajra Mandala', schilderij: 'Light Becomes Paint', nakshatra: 'Nakshatra 27',
   tempelhorizon: 'Temple Horizon', bardo: 'Bardo Thödol', himalaya: 'Himalaya · Lungta',
+  sterrentuin: 'Starlight Flora', hexapool: 'Hexapole Matrix', 'chroma-sfeer': 'Chromatic Op-Orb',
   // mix modes
   superpositie: 'Superposition', morph: 'Morph', duoprisma: 'Duoprism', harmonie: 'Harmony',
   // camera presets
@@ -505,6 +535,8 @@ const KEY_LABELS = {
   wierook: 'Incense', 'inkt-water': 'Ink in Water', plasma: 'Plasma', nevel: 'Nebula', 'vloeibaar-goud': 'Liquid Metal',
   // metal modes & textures
   smederij: 'Forged Iron', bismut: 'Bismuth Spectrum', chroom: 'Liquid Chrome', damast: 'Damascus Bronze', titanium: 'Anodic Titanium',
+  // soundscapes
+  tanpura: 'Tanpura Drone', 'sacred-bowls': 'Sacred Bowls', chimera: 'Chimera', 'full-nada': 'Yantra Sitar & Drone', mic: 'Mic Cymatics',
 };
 // Metal textures share the key 'damast' with a metal mode, so they get their own table (same wording as index.html)
 const TEXTURE_LABELS = {
@@ -599,6 +631,12 @@ export function summarizePatchChips(patch) {
     if (typeof f.vortex === 'number' && f.vortex > 0.01) chips.push({ cat: 'Vortex', txt: `${Math.round(f.vortex * 100)}%` });
     if (typeof f.echos === 'number' && f.echos > 0) chips.push({ cat: 'Echo', txt: `${f.echos}×` });
     if (typeof f.gloed === 'number') chips.push({ cat: 'Glow', txt: `${Math.round(f.gloed * 100)}%` });
+    if (typeof f.sterrenbloem === 'number' && f.sterrenbloem > 0.01) chips.push({ cat: 'Flora', txt: `${Math.round(f.sterrenbloem * 100)}%` });
+  }
+  if (patch.klank) {
+    const k = patch.klank;
+    if (k.preset) chips.push({ cat: 'Nada', txt: keyLabel(k.preset) });
+    if (k.raga && k.raga !== 'auto') chips.push({ cat: 'Raga', txt: k.raga[0].toUpperCase() + k.raga.slice(1) });
   }
   if (patch.diep) {
     const d = patch.diep;

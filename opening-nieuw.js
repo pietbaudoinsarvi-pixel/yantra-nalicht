@@ -22,6 +22,13 @@ import {
   CLAUDE_MODELS, PROMPT_VOORBEELDEN, parseHexRgb,
   buildCustomPalette, checkServerApiStatus, callClaudePrompt, summarizePatchChips,
 } from './prompt-schema.js';
+import { createNadaAudio, NADA_PRESETS, NADA_RAGAS } from './nada-audio.js';
+import {
+  populatePreviewThumbs,
+  LINE_STYLE_META, FLUID_MODE_META, METAL_MODE_META, METAL_TEX_META,
+  HORIZON_META, PERIF_META, SOUND_META,
+} from './visual-previews.js';
+import { initRichTooltips } from './tooltips.js';
 
 const params = new URLSearchParams(location.search);
 const ambientBridge = startAmbientBridge(params);
@@ -94,8 +101,13 @@ const FX_DEFAULTS = {
   echos: 0,
   echoSchaal: 0.618,
   gloed: 0.58,
+  sterrenbloem: 0,         // Sparkling Flowers & Starlight Rain overlay (0..1), works on every world and style
   kwaliteit: 'helder',
 };
+
+// Sparkling Flowers defaults per world: lush in the Starlight Flora Garden, gentle across the Flowers category
+const FLORA_SHOWCASE = 0.85;
+const FLORA_FLOWERS = 0.48;
 
 const METAL_PRESETS = {
   uit:      { tex: 'geborsteld', amt: 0.0,  rough: 0.28, contrast: 1.25, speed: 0.55, span: 0.75, geomLink: 0.85, scale: 1.0, phase: 0 },
@@ -104,7 +116,15 @@ const METAL_PRESETS = {
   chroom:   { tex: 'kwik',       amt: 0.84, rough: 0.11, contrast: 1.55, speed: 0.60, span: 0.68, geomLink: 0.92, scale: 0.9, phase: 205 },
   damast:   { tex: 'damast',     amt: 0.82, rough: 0.30, contrast: 1.42, speed: 0.42, span: 0.58, geomLink: 0.86, scale: 1.35, phase: 48 },
   titanium: { tex: 'gehamerd',   amt: 0.84, rough: 0.24, contrast: 1.35, speed: 0.65, span: 0.88, geomLink: 0.90, scale: 1.15, phase: 245 },
+  'chroma-sfeer': { tex: 'kwik', amt: 0.92, rough: 0.14, contrast: 1.55, speed: 0.52, span: 0.95, geomLink: 0.92, scale: 1.05, phase: 0 },
 };
+
+const VALID_LINE_STYLES = new Set([
+  'nalicht', 'sumi-inkt', 'blauwdruk', 'goudgravure', 'neon-laser', 'sterrenstof', 'kalligrafie',
+  'sterrentuin', 'hexapool', 'chroma-sfeer',
+]);
+// Line styles whose preset also sets "Energy Along Line"; leaving them returns that energy to 0
+const FLOW_LINE_STYLES = new Set(['sterrentuin', 'hexapool', 'chroma-sfeer']);
 
 const STYLE_DEFAULTS = {
   lineStyle: 'nalicht',
@@ -227,6 +247,17 @@ let math = { ...MATH_DEFAULTS };
 let fx = { ...FX_DEFAULTS };
 let style = { ...STYLE_DEFAULTS };
 let userMetalChoice = false;
+// A line character or fluid the user picked themselves wins over a world's showcase default.
+// The *FromWorld flags remember when the current look came from a world, so it is cleared again
+// when you move on to a world without its own default.
+let userLineChoice = false;
+let userFluidChoice = false;
+let lineFromWorld = false;
+let fluidFromWorld = false;
+let userFlora = null;      // null = follow the world; a number = the user's own Sparkling Flowers amount
+// Nada Shesha audio engine: created once, opens its AudioContext only on the first user gesture
+let nada = null;
+try { nada = createNadaAudio(); } catch (err) { console.warn('Nada Shesha audio unavailable:', err); nada = null; }
 let mixer = { ...MIXER_DEFAULTS };
 let deep = { ...DEEP_DEFAULTS };
 const fluidPointer = { x: 0.5, y: 0.5, dx: 0, dy: 0, active: false };
@@ -257,6 +288,14 @@ function layerEffGain(layerName) {
   if (highlightLayer && performance.now() < highlightUntil && highlightLayer !== layerName) {
     return 0.34;
   }
+  return 1.0;
+}
+
+// The sound follows mute and solo only. The 620 ms highlight dim is a visual cue: if it leaked
+// into the audio mix, the lead and pad would stay at 34% after every layer choice.
+function layerAudioGain(layerName) {
+  if (layerMute[layerName]) return 0;
+  if (layerSolo && layerSolo !== layerName) return 0;
   return 1.0;
 }
 
@@ -301,6 +340,9 @@ function stepCamTween(now) {
   cam.persp = camTween.from.persp + (camTween.to.persp - camTween.from.persp) * s;
   cam.orbitSpeed = camTween.from.orbitSpeed + (camTween.to.orbitSpeed - camTween.from.orbitSpeed) * s;
   if (u >= 1) camTween = null;
+  // Keep the Space sliders and the Nada sound in step with the gliding camera (throttled,
+  // with a trailing update, so the final viewpoint always lands).
+  scheduleSpaceUI();
 }
 
 // Muis-parallax + 3D orbit drag state
@@ -578,6 +620,8 @@ const HORIZON_LABELS = {
   tempelhorizon: 'TEMPLE HORIZON',
   bardo: 'BARDO THÖDOL',
   himalaya: 'HIMALAYA · LUNGTA',
+  sterrentuin: 'STARLIGHT FLORA GARDEN',
+  hexapool: 'HEXAPOLE TELEMETRY',
   uit: 'NIGHT FIELD',
 };
 
@@ -629,6 +673,164 @@ function syncHorizonAssets(v) {
   if (eff.horizon === 'schilderij') laadSchilderij();
 }
 
+function floraDefaultFor(versie) {
+  if (versie.id === 'sterrentuin-hof') return FLORA_SHOWCASE;
+  if (versie.cat === 'bloemen') return FLORA_FLOWERS;
+  return 0;
+}
+
+// Line character, fluid and metal presets. fromUser marks a deliberate choice, which then wins
+// over the showcase defaults of the worlds you visit next.
+function applyLineStylePreset(styleId, { fromUser = false } = {}) {
+  const prev = style.lineStyle;
+  style.lineStyle = VALID_LINE_STYLES.has(styleId) ? styleId : 'nalicht';
+  if (fromUser) {
+    userLineChoice = style.lineStyle !== 'nalicht';
+    lineFromWorld = false;
+  }
+  document.body.classList.toggle('light-paper', style.lineStyle === 'sumi-inkt');
+  // Every drawing style gets a fitting starting character (the user can always adjust it freely afterwards)
+  if (style.lineStyle === 'nalicht') { style.lineWidth = 1.0; style.lineGrain = 0.0; }
+  else if (style.lineStyle === 'sumi-inkt') { style.lineWidth = 1.35; style.lineGrain = 0.42; }
+  else if (style.lineStyle === 'blauwdruk') { style.lineWidth = 0.92; style.lineGrain = 0.08; }
+  else if (style.lineStyle === 'goudgravure') { style.lineWidth = 1.15; style.lineGrain = 0.36; }
+  else if (style.lineStyle === 'neon-laser') { style.lineWidth = 1.10; style.lineGrain = 0.0; }
+  else if (style.lineStyle === 'sterrenstof') { style.lineWidth = 1.25; style.lineGrain = 0.55; }
+  else if (style.lineStyle === 'kalligrafie') { style.lineWidth = 1.55; style.lineGrain = 0.48; }
+  else if (style.lineStyle === 'sterrentuin') { style.lineWidth = 1.05; style.lineGrain = 0.28; style.lineFlow = 0.35; }
+  else if (style.lineStyle === 'hexapool') { style.lineWidth = 1.15; style.lineGrain = 0.45; style.lineFlow = 0.55; }
+  else if (style.lineStyle === 'chroma-sfeer') { style.lineWidth = 1.10; style.lineGrain = 0.12; style.lineFlow = 0.35; }
+  if (FLOW_LINE_STYLES.has(prev) && !FLOW_LINE_STYLES.has(style.lineStyle)) style.lineFlow = 0.0;
+  updateFxUI();
+  requestRender();
+}
+
+function applyFluidPreset(modeId, { fromUser = false } = {}) {
+  style.fluidMode = FLUID_PRESETS[modeId] ? modeId : 'uit';
+  if (fromUser) {
+    userFluidChoice = style.fluidMode !== 'uit';
+    fluidFromWorld = false;
+  }
+  const pre = FLUID_PRESETS[style.fluidMode] || FLUID_PRESETS.uit;
+  if (pre.enabled) {
+    style.fluidStrength = pre.strength;
+    style.fluidVorticity = pre.vorticity;
+    style.fluidDissipation = pre.dissipation;
+    style.fluidBuoyancy = pre.buoyancy;
+    style.fluidRefract = pre.refract;
+    style.metaFlow = 0.10;
+  } else {
+    style.metaFlow = 0.0;
+  }
+  renderer?.resetHistory();
+  updateFxUI();
+  ensureLoopRunning();
+  requestRender();
+}
+
+function applyMetalPreset(modeId, fromUser = true) {
+  style.metalMode = METAL_PRESETS[modeId] ? modeId : 'uit';
+  if (fromUser) userMetalChoice = style.metalMode !== 'uit';
+  const mp = METAL_PRESETS[style.metalMode] || METAL_PRESETS.uit;
+  style.metalTexture = mp.tex;
+  style.metalAmt = mp.amt;
+  style.metalRough = mp.rough;
+  style.metalContrast = mp.contrast;
+  style.metalSpeed = mp.speed;
+  style.metalSpan = mp.span;
+  style.metalGeomLink = mp.geomLink;
+  style.metalScale = mp.scale;
+  style.metalPhase = mp.phase;
+  updateFxUI();
+  ensureLoopRunning();
+  requestRender();
+}
+
+// Tell Nada Shesha about the full live Studio state so EVERY figure and EVERY setting
+// audibly sculpts the evolving snake-charmer sitar, bass drone, and harmonic pad.
+// Reuses one pre-allocated object (zero per-frame GC).
+const nadaCtx = {
+  worldId: '', cat: '', customA: null, customB: null,
+  secondForm: 'geen', mixMode: 'superpositie', mixWeight: 0.5,
+  symOrder: 6, phi: 1.618, curvature: 0, dimAlpha: 1, harmonicP: 3, harmonicQ: 5,
+  recursion: 3, goldenAngle: 137.508, primeClock: 1, tempo: 1,
+  yaw: 0, pitch: 0, zoom: 1, relief: 1, dof: 0.28, hyperW: 0,
+  lineStyle: 'nalicht', lineWidth: 1, lineFlex: 0, lineGrain: 0, lineFlow: 0,
+  fluidMode: 'uit', fluidStrength: 0, fluidVorticity: 26, fluidRefract: 0.18,
+  metalMode: 'uit', metalAmt: 0, metalRough: 0.28,
+  nalicht: 0, zwaarte: 0, dispersie: 0, iridescentie: 0, caustics: 0, klank: 0,
+  inversie: 0, caleidoscoop: 0, torsie: 0, vortex: 0, echos: 0, gloed: 0.55, sterrenbloem: 0,
+  wSefirot: 1, wYantra: 1, wPerif: 1, wHorizon: 0.7, neuralAmt: 0.85,
+};
+let lastNadaWorldId = '';
+function syncNadaContext() {
+  if (!nada) return;
+  const v = actieveVersie;
+  const fieldV = (mixer.fieldSource && mixer.fieldSource !== 'wereld') ? (versieById.get(mixer.fieldSource) || v) : v;
+  const eff = resolveEffectiveLayers(v);
+  const worldChanged = lastNadaWorldId !== '' && lastNadaWorldId !== v.id;
+  lastNadaWorldId = v.id;
+
+  nadaCtx.worldId = v.id;
+  nadaCtx.cat = v.cat || '';
+  nadaCtx.customA = customA;
+  nadaCtx.customB = customB;
+  nadaCtx.secondForm = mixer.secondForm || 'geen';
+  nadaCtx.mixMode = mixer.mixMode || 'superpositie';
+  nadaCtx.mixWeight = mixer.mixWeight;
+  nadaCtx.symOrder = math.symOverride >= 3 ? math.symOverride : (fieldV.symOrder || 6);
+  nadaCtx.phi = math.phi;
+  nadaCtx.curvature = math.curvature;
+  nadaCtx.dimAlpha = math.dimAlpha;
+  nadaCtx.harmonicP = math.harmonicP;
+  nadaCtx.harmonicQ = math.harmonicQ;
+  nadaCtx.recursion = math.recursion;
+  nadaCtx.goldenAngle = math.goldenAngle;
+  nadaCtx.primeClock = math.primeClock;
+  nadaCtx.tempo = holo.tempo;
+  nadaCtx.yaw = cam.yaw;
+  nadaCtx.pitch = cam.pitch;
+  nadaCtx.zoom = cam.zoom;
+  nadaCtx.relief = cam.relief;
+  nadaCtx.dof = cam.dof;
+  nadaCtx.hyperW = cam.hyperW;
+  nadaCtx.lineStyle = style.lineStyle;
+  nadaCtx.lineWidth = style.lineWidth;
+  nadaCtx.lineFlex = style.lineFlex;
+  nadaCtx.lineGrain = style.lineGrain;
+  nadaCtx.lineFlow = style.lineFlow;
+  nadaCtx.fluidMode = style.fluidMode;
+  nadaCtx.fluidStrength = style.fluidMode === 'uit' ? 0 : style.fluidStrength;
+  nadaCtx.fluidVorticity = style.fluidVorticity;
+  nadaCtx.fluidRefract = style.fluidRefract;
+  nadaCtx.metalMode = style.metalMode;
+  nadaCtx.metalAmt = style.metalMode === 'uit' ? 0 : style.metalAmt;
+  nadaCtx.metalRough = style.metalRough;
+  nadaCtx.nalicht = fx.nalicht;
+  nadaCtx.zwaarte = fx.zwaarte;
+  nadaCtx.dispersie = fx.dispersie;
+  nadaCtx.iridescentie = fx.iridescentie;
+  nadaCtx.caustics = fx.caustics;
+  nadaCtx.klank = fx.klank;
+  nadaCtx.inversie = fx.inversie;
+  nadaCtx.caleidoscoop = fx.caleidoscoop;
+  nadaCtx.torsie = fx.torsie;
+  nadaCtx.vortex = fx.vortex;
+  nadaCtx.echos = fx.echos;
+  nadaCtx.gloed = fx.gloed;
+  nadaCtx.sterrenbloem = fx.sterrenbloem;
+  const rec = eff.rec;
+  nadaCtx.wSefirot = (holo.wSefirot !== null ? holo.wSefirot : (rec.wKern ?? 0.95)) * layerAudioGain('kern');
+  nadaCtx.wYantra = (holo.wYantra !== null ? holo.wYantra : (rec.wHoofd ?? 1.0)) * layerAudioGain('hoofd');
+  nadaCtx.wPerif = (holo.wPerif !== null ? holo.wPerif : (rec.wPerif ?? 0.85)) * layerAudioGain('perif');
+  nadaCtx.wHorizon = (holo.wHorizon !== null ? holo.wHorizon : (rec.wHorizon ?? 0.72)) * layerAudioGain('horizon');
+  nadaCtx.neuralAmt = customNeural !== null ? customNeural : (v.neuralAmt ?? 0.85);
+  try {
+    nada.updateContext(nadaCtx);
+    if (worldChanged && typeof nada.nudge === 'function') nada.nudge('world', 1);
+  } catch {}
+}
+
 function configureerVersie(versie, { reset = true, applyWorldDefaults = true } = {}) {
   actieveVersie = versie;
   actieveCat = versie.cat || 'bron';
@@ -651,19 +853,47 @@ function configureerVersie(versie, { reset = true, applyWorldDefaults = true } =
     } else {
       fx = { ...FX_DEFAULTS, kwaliteit: fx.kwaliteit };
     }
+    // Sparkling Flowers: the user's own choice sticks across worlds; otherwise the Flowers worlds bloom by themselves
+    if (userFlora !== null) {
+      fx.sterrenbloem = userFlora;
+    } else if (typeof versie.fx?.sterrenbloem !== 'number') {
+      fx.sterrenbloem = floraDefaultFor(versie);
+    }
     // Pas optionele wereld-eigen mixer toe (bijv. Pūrṇam totaalsynthese!)
     if (versie.mixerStart) {
       mixer = { ...MIXER_DEFAULTS, ...versie.mixerStart };
     } else {
       mixer = { ...MIXER_DEFAULTS };
     }
+    // Showcase worlds bring their own line character and fluid, unless the user already chose one (for example in the Main Menu).
+    if (!userLineChoice) {
+      const worldLine = VALID_LINE_STYLES.has(versie.defaultLineStyle) ? versie.defaultLineStyle : null;
+      if (worldLine) {
+        applyLineStylePreset(worldLine);
+        lineFromWorld = true;
+      } else if (lineFromWorld) {
+        applyLineStylePreset('nalicht');
+        lineFromWorld = false;
+      }
+    }
+    if (!userFluidChoice) {
+      const worldFluid = versie.defaultFluidMode && FLUID_PRESETS[versie.defaultFluidMode] ? versie.defaultFluidMode : null;
+      if (worldFluid) {
+        applyFluidPreset(worldFluid);
+        fluidFromWorld = true;
+      } else if (fluidFromWorld) {
+        applyFluidPreset('uit');
+        fluidFromWorld = false;
+      }
+    }
     // Pas optionele wereld-eigen metallic achtergrond toe (bijv. IJzerwerk-categorie), tenzij de gebruiker zelf een metaal koos!
     if (!userMetalChoice) {
-      if (versie.metalStart && METAL_PRESETS[versie.metalStart.mode]) {
-        const mp = METAL_PRESETS[versie.metalStart.mode];
-        style.metalMode = versie.metalStart.mode;
-        style.metalTexture = versie.metalStart.tex || mp.tex;
-        style.metalAmt = versie.metalStart.amt ?? mp.amt;
+      const metalStart = versie.metalStart || (versie.defaultMetalMode ? { mode: versie.defaultMetalMode } : null);
+      if (metalStart && METAL_PRESETS[metalStart.mode]) {
+        const mp = METAL_PRESETS[metalStart.mode];
+        style.metalMode = metalStart.mode;
+        style.metalTexture = metalStart.tex || mp.tex;
+        style.metalAmt = metalStart.amt ?? mp.amt;
         style.metalRough = mp.rough;
         style.metalContrast = mp.contrast;
         style.metalSpeed = mp.speed;
@@ -978,6 +1208,7 @@ function tekenFrame(t, dt = 0.016) {
       cam.pitch = clamp(cam.pitch + dragVelPitch, -1.52, 1.52);
       dragVelYaw *= 0.90;
       dragVelPitch *= 0.90;
+      scheduleSpaceUI();
     }
   }
 
@@ -1273,8 +1504,20 @@ function tekenFrame(t, dt = 0.016) {
     } else if (eff.horizon === 'himalaya') {
       horizonMode = 4.0;
       horizonGain = eff.wHorizon * revFast;
+    } else if (eff.horizon === 'sterrentuin') {
+      horizonMode = 5.0;
+      horizonGain = eff.wHorizon * revFast;
+    } else if (eff.horizon === 'hexapool') {
+      horizonMode = 6.0;
+      horizonGain = eff.wHorizon * revFast;
     }
   }
+
+  // Nada Shesha: read the live audio meter once per frame (a reused object, no allocation).
+  // While sound plays it gently breathes through line thickness and lifts the central glow.
+  const audioTel = nada !== null ? nada.getTelemetry() : null;
+  const audioOn = audioTel !== null && audioTel.active && audioTel.coupling > 0.01;
+  if (audioTel !== null) tickNadaMeter(audioTel, performance.now());
 
   const hasRichBg = eff.horizon === 'naraka' || eff.horizon === 'vajra' || eff.horizon === 'schilderij';
   const restDisk = holo.toonLogo ? smooth((t - duur * 0.42) / 1.35) * (hasRichBg ? 0.62 : 0.52) : 0;
@@ -1290,7 +1533,9 @@ function tekenFrame(t, dt = 0.016) {
     accumOpts.focusZ = cam.focusZ;
     accumOpts.lineStyle = style.lineStyle;
     accumOpts.lineWidth = style.lineWidth;
-    accumOpts.lineFlex = style.lineFlex;
+    accumOpts.lineFlex = audioOn
+      ? Math.min(1, style.lineFlex + audioTel.rms * audioTel.coupling * 0.45)
+      : style.lineFlex;
     accumOpts.lineGrain = style.lineGrain;
     accumOpts.lineFlow = style.lineFlow;
     accumOpts.time = t * holo.tempo;
@@ -1356,7 +1601,7 @@ function tekenFrame(t, dt = 0.016) {
     c.parallax = parallaxArr;
     c.restDisk = restDisk;
     c.restRadiusCss = restRadiusCss;
-    c.binduGlow = binduGlow;
+    c.binduGlow = audioOn ? binduGlow + audioTel.pulse * audioTel.coupling * 0.35 : binduGlow;
     c.masterFade = 1.0;
     c.baseCol = actiefPalet.baseCol;
     c.colA = actiefPalet.colA;
@@ -1377,6 +1622,7 @@ function tekenFrame(t, dt = 0.016) {
     c.cymaticAmt = fx.klank;
     c.cymaticMode = fx.toon;
     c.causticsAmt = fx.caustics;
+    c.floraAmt = fx.sterrenbloem || 0;
     c.fieldWarp = motion.fieldWarp;
     // Line character & WebGL2 fluid dynamics (Navier-Stokes)
     c.lineStyle = style.lineStyle;
@@ -1523,7 +1769,234 @@ const slFxVortex = document.getElementById('sl-fx-vortex'), valFxVortex = docume
 const slFxEchos = document.getElementById('sl-fx-echos'), valFxEchos = document.getElementById('val-fx-echos');
 const slFxEschaal = document.getElementById('sl-fx-eschaal'), valFxEschaal = document.getElementById('val-fx-eschaal');
 const slFxGloed = document.getElementById('sl-fx-gloed'), valFxGloed = document.getElementById('val-fx-gloed');
+const slFxFlora = document.getElementById('sl-fx-flora'), valFxFlora = document.getElementById('val-fx-flora');
 const selQuality = document.getElementById('sel-quality');
+
+// Visual preview strips in the settings drawer (filled from the preview metadata, synced with the selects)
+const perifVisualGrid = document.getElementById('perif-visual-grid');
+const horizonVisualGrid = document.getElementById('horizon-visual-grid');
+const spLineGrid = document.getElementById('sp-line-grid');
+const spFluidGrid = document.getElementById('sp-fluid-grid');
+const spMetalGrid = document.getElementById('sp-metal-grid');
+const spMtexGrid = document.getElementById('sp-mtex-grid');
+const spSoundGrid = document.getElementById('sp-sound-grid');
+
+// Sparkling Flowers & Nada Shesha DOM (Main Menu, Nada tab, quiet sound pill)
+const btnHomeFlora = document.getElementById('btn-home-flora');
+const homeSoundChips = document.querySelectorAll('#home-sound-chips .sound-chip');
+const selNadaPreset = document.getElementById('sel-nada-preset');
+const selNadaRaga = document.getElementById('sel-nada-raga');
+const slNadaVol = document.getElementById('sl-nada-vol'), valNadaVol = document.getElementById('val-nada-vol');
+const slNadaJawari = document.getElementById('sl-nada-jawari'), valNadaJawari = document.getElementById('val-nada-jawari');
+const slNadaReverb = document.getElementById('sl-nada-reverb'), valNadaReverb = document.getElementById('val-nada-reverb');
+const slNadaCouple = document.getElementById('sl-nada-couple'), valNadaCouple = document.getElementById('val-nada-couple');
+const nadaStatusEl = document.getElementById('nada-status');
+const nadaMeterFill = document.getElementById('nada-meter-fill');
+const btnNadaStrike = document.getElementById('btn-nada-strike');
+const btnSoundQuick = document.getElementById('btn-sound-quick');
+
+// Build a row of preview swatches: one button per option, the artwork is painted lazily by
+// populatePreviewThumbs. The strip keeps its buttons for fast syncing.
+function buildSwatchStrip(container, metaList, group, onPick, { className = '' } = {}) {
+  if (!container) return;
+  container.textContent = '';
+  for (const m of metaList) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = className ? `vp-swatch ${className}` : 'vp-swatch';
+    b.dataset.value = m.id;
+    b.dataset.previewGroup = group;
+    b.dataset.previewId = m.id;
+    b.title = `${m.label}: ${m.sub}`;
+    b.setAttribute('aria-pressed', 'false');
+    const img = document.createElement('img');
+    img.className = 'vp-thumb';
+    img.width = 160;
+    img.height = 92;
+    img.alt = '';
+    img.draggable = false;
+    img.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span');
+    label.textContent = m.label;
+    b.append(img, label);
+    b.onclick = () => onPick(m.id);
+    container.appendChild(b);
+  }
+  container._swatches = Array.from(container.children);
+  container._value = undefined;
+}
+
+// Mark the active swatch. Only when the value really changes do we scroll it into view inside
+// its own strip (never the drawer itself), and only while the strip is visible.
+function syncSwatchStrip(container, value) {
+  const list = container?._swatches;
+  if (!list) return;
+  if (container._value === value) return;
+  container._value = value;
+  let activeBtn = null;
+  for (const b of list) {
+    const on = b.dataset.value === value;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+    if (on) activeBtn = b;
+  }
+  if (activeBtn) revealSwatch(container, activeBtn);
+}
+
+// .vp-strip is position: relative, so offsetLeft is measured inside the strip's own scroll content.
+function revealSwatch(container, btn) {
+  if (!btn || container.offsetParent === null) return;
+  const left = btn.offsetLeft;
+  const right = left + btn.offsetWidth;
+  if (left < container.scrollLeft || right > container.scrollLeft + container.clientWidth) {
+    container.scrollLeft = Math.max(0, left - 8);
+  }
+}
+
+// When a pane becomes visible, bring every active swatch into view and paint its previews.
+// Each pane is handed to the lazy painter once; its observer keeps watching swatches that are
+// still scrolled out of sight, so a second call would only stack up observers.
+const panesPopulated = new WeakSet();
+function revealPane(paneEl) {
+  if (!paneEl) return;
+  if (!panesPopulated.has(paneEl)) {
+    panesPopulated.add(paneEl);
+    populatePreviewThumbs(paneEl, { lazy: false, budgetMs: 14 });
+  }
+  requestAnimationFrame(() => {
+    paneEl.querySelectorAll('.vp-strip').forEach(strip => {
+      revealSwatch(strip, strip.querySelector('.active'));
+    });
+  });
+}
+
+function setCardGroup(nodes, attr, value) {
+  nodes.forEach(btn => {
+    const on = btn.getAttribute(attr) === value;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+}
+
+// =========================================================================
+// NADA SHESHA · sound controls, status line and live level meter
+// =========================================================================
+const NADA_NAMES = Object.fromEntries(NADA_PRESETS.map(p => [p.id, p.name]));
+let nadaPending = null;   // soundscape that is starting up right now
+let nadaError = '';       // last start problem, shown in the status line
+let nadaRequestId = 0;
+
+// Start or stop a soundscape. Call it straight from a click or tap: browsers only allow
+// audio to start inside a user gesture.
+async function applyNadaPreset(id, { quiet = false } = {}) {
+  if (!nada) {
+    nadaError = 'Web Audio is not available in this browser.';
+    updateNadaUI();
+    return false;
+  }
+  if (!NADA_NAMES[id]) return false;
+  const req = ++nadaRequestId;
+  nadaError = '';
+  nadaPending = id === 'uit' ? null : id;
+  syncNadaContext();
+  updateNadaUI();
+  let res;
+  try {
+    res = await nada.setPreset(id);
+  } catch (err) {
+    res = { ok: false, error: err?.message || 'Audio unavailable.' };
+  }
+  if (req !== nadaRequestId) return false; // a newer choice took over
+  nadaPending = null;
+  if (!res || !res.ok) {
+    const msg = res?.error || 'Audio unavailable.';
+    nadaError = /gesture/i.test(msg) ? 'Sound is ready. Tap a soundscape or the Sound button to start it.' : msg;
+    if (!quiet) saveStatus.textContent = nadaError;
+  } else if (!quiet) {
+    saveStatus.textContent = id === 'uit' ? 'Nada Shesha sound off.' : `Nada Shesha: ${NADA_NAMES[id]}.`;
+  }
+  updateNadaUI();
+  return Boolean(res?.ok);
+}
+
+function updateNadaUI() {
+  const state = nada ? nada.getState() : null;
+  const tel = nada ? nada.getTelemetry() : null;
+  const preset = nadaPending || (state ? state.preset : 'uit');
+  const playing = Boolean(tel && tel.active);
+
+  setCardGroup(homeSoundChips, 'data-sound-preset', preset);
+  homeSoundChips.forEach(b => b.classList.toggle('playing', playing && b.getAttribute('data-sound-preset') === preset));
+  syncSwatchStrip(spSoundGrid, preset);
+  spSoundGrid?._swatches?.forEach(b => b.classList.toggle('playing', playing && b.dataset.value === preset));
+  if (selNadaPreset) selNadaPreset.value = preset;
+  if (state) {
+    if (selNadaRaga) selNadaRaga.value = state.raga;
+    if (slNadaVol) { slNadaVol.value = String(state.volume); valNadaVol.textContent = Math.round(state.volume * 100) + '%'; }
+    if (slNadaJawari) { slNadaJawari.value = String(state.jawari); valNadaJawari.textContent = Math.round(state.jawari * 100) + '%'; }
+    if (slNadaReverb) { slNadaReverb.value = String(state.reverb); valNadaReverb.textContent = Math.round(state.reverb * 100) + '%'; }
+    if (slNadaCouple) { slNadaCouple.value = String(state.coupling); valNadaCouple.textContent = Math.round(state.coupling * 100) + '%'; }
+  }
+
+  if (btnSoundQuick) {
+    const on = preset !== 'uit';
+    btnSoundQuick.classList.toggle('playing', on && playing);
+    btnSoundQuick.classList.toggle('pending', Boolean(nadaPending));
+    btnSoundQuick.setAttribute('aria-pressed', String(on));
+    const tip = on ? `Nada Shesha: ${NADA_NAMES[preset]}. Click to turn the sound off.` : 'Play Nada Shesha sound';
+    btnSoundQuick.title = tip;
+    btnSoundQuick.setAttribute('aria-label', tip);
+  }
+
+  if (nadaStatusEl) {
+    let txt = 'Silent. Choose a soundscape or strike a bowl.';
+    let cls = '';
+    if (!nada) { txt = 'Web Audio is not available in this browser.'; cls = 'err'; }
+    else if (nadaPending) { txt = `Starting ${NADA_NAMES[nadaPending]}...`; }
+    else if (tel && tel.micError) { txt = tel.micError; cls = 'err'; }
+    else if (nadaError) { txt = nadaError; cls = 'err'; }
+    else if (playing && preset === 'mic') { txt = 'Mic Cymatics · listening to your voice and the room'; cls = 'live'; }
+    else if (playing) { txt = `${NADA_NAMES[preset]} · Raga ${tel.ragaName}${state.raga === 'auto' ? ' (follows this world)' : ''}`; cls = 'live'; }
+    else if (preset !== 'uit') { txt = `${NADA_NAMES[preset]} is paused. Tap a soundscape to resume.`; }
+    if (nadaStatusEl.textContent !== txt) nadaStatusEl.textContent = txt;
+    if (nadaStatusEl.className !== cls) nadaStatusEl.className = cls;
+  }
+  document.querySelector('[data-tab="nada"]')?.classList.toggle('modified', preset !== 'uit');
+  if (!playing && nadaMeterFill && nadaMeterIdx !== 0) {
+    nadaMeterIdx = 0;
+    nadaMeterFill.style.width = METER_WIDTHS[0];
+  }
+}
+
+// Live level meter: at most ~15 updates per second, only while the Nada tab is open,
+// with pre-built width strings so the render loop allocates nothing.
+const METER_WIDTHS = Array.from({ length: 101 }, (_, i) => `${i}%`);
+let nadaMeterAt = 0;
+let nadaMeterIdx = -1;
+let nadaWasActive = false;
+function tickNadaMeter(tel, nowMs) {
+  if (tel.active !== nadaWasActive) {
+    // Sound started or stopped by itself (for example the microphone was unplugged)
+    nadaWasActive = tel.active;
+    updateNadaUI();
+  }
+  if (!studioOpen || actieveTab !== 'nada' || !nadaMeterFill) return;
+  if (nowMs - nadaMeterAt < 66) return;
+  nadaMeterAt = nowMs;
+  const level = tel.active ? Math.min(1, tel.rms * 2.6 + tel.pulse * 0.35) : 0;
+  const idx = Math.round(level * 100);
+  if (idx !== nadaMeterIdx) {
+    nadaMeterIdx = idx;
+    nadaMeterFill.style.width = METER_WIDTHS[idx];
+  }
+}
+
+// The quiet sound pill sits right next to the Menu button, whatever that button's width is.
+function positionSoundPill() {
+  if (!btnSoundQuick || !btnOpenMenu) return;
+  const r = btnOpenMenu.getBoundingClientRect();
+  if (r.width > 0) btnSoundQuick.style.left = `${Math.round(r.right + 8)}px`;
+}
 
 const btnSave = document.getElementById('btn-save');
 const btnRotate = document.getElementById('btn-rotate');
@@ -1550,9 +2023,22 @@ function setHomeMenuOpen(open) {
   if (!open) {
     hasOpenedForm = true;
     if (btnHomeResume) btnHomeResume.hidden = false;
-  } else if (btnHomeResume) {
-    btnHomeResume.hidden = !hasOpenedForm;
+  } else {
+    if (btnHomeResume) btnHomeResume.hidden = !hasOpenedForm;
+    paintHomePreviews();
   }
+}
+
+// The Main Menu preview cards paint right away (in small idle-time slices), then each row
+// scrolls its active card into view.
+function paintHomePreviews() {
+  if (!homeMenuEl || homeMenuEl.classList.contains('hidden')) return;
+  populatePreviewThumbs(homeMenuEl, { sync: true });
+  requestAnimationFrame(() => {
+    homeMenuEl.querySelectorAll('.hss-chips').forEach(row => {
+      revealSwatch(row, row.querySelector('.vp-card.active'));
+    });
+  });
 }
 
 function rgbCss(arr) {
@@ -1612,6 +2098,8 @@ function switchTab(tabName) {
   actieveTab = tabName;
   document.querySelectorAll('.sp-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tabName));
   document.querySelectorAll('.sp-pane').forEach(el => el.classList.toggle('active', el.dataset.pane === tabName));
+  if (studioOpen) revealPane(document.querySelector(`.sp-pane[data-pane="${tabName}"]`));
+  if (tabName === 'nada') updateNadaUI();
 }
 
 function initStudioUI() {
@@ -1715,11 +2203,26 @@ function initStudioUI() {
   for (const v of VERSIES.filter(x => x.cat === 'lichtsmidse')) {
     const chip = document.createElement('button');
     chip.type = 'button';
-    chip.className = 'sp-pill';
-    chip.textContent = v.naam.split(' · ')[0];
-    chip.title = `Apply the '${v.naam}' recipe to the current world`;
+    chip.className = 'vp-swatch recipe-swatch';
+    chip.dataset.previewGroup = 'fxRecipe';
+    chip.dataset.previewId = v.id;
+    // The rich tooltip reads this as its fallback text, so a new recipe is never left unexplained.
+    chip.title = `${v.naam}: ${v.kort}. Loads only these Light Forge effects onto the current world.`;
+    const img = document.createElement('img');
+    img.className = 'vp-thumb';
+    img.width = 160;
+    img.height = 92;
+    img.alt = '';
+    img.draggable = false;
+    img.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span');
+    label.textContent = v.naam.split(' · ')[0];
+    chip.append(img, label);
     chip.onclick = () => {
+      const keepFlora = fx.sterrenbloem;
       fx = { ...FX_DEFAULTS, ...(v.fx || {}), kwaliteit: fx.kwaliteit };
+      // A recipe loads only its own factors: Sparkling Flowers stays as it was unless the recipe sets it
+      if (typeof v.fx?.sterrenbloem !== 'number') fx.sterrenbloem = keepFlora;
       renderer?.resetHistory();
       updateStudioUI();
       requestRender();
@@ -1772,39 +2275,48 @@ function initStudioUI() {
     }
     onLayerEdit('horizon', true);
   };
+  // Visual swatches for Periphery and Horizon drive the same selects (one code path, fully in sync)
+  buildSwatchStrip(perifVisualGrid, PERIF_META, 'perif', id => { selPerif.value = id; selPerif.onchange(); });
+  buildSwatchStrip(horizonVisualGrid, HORIZON_META, 'horizon', id => { selHorizon.value = id; selHorizon.onchange(); });
 
   slSefirot.oninput = () => {
     holo.wSefirot = parseFloat(slSefirot.value);
     valSefirot.textContent = Math.round(holo.wSefirot * 100) + '%';
     triggerLayerHighlight('kern');
+    syncNadaContext();
     requestRender();
   };
   slYantra.oninput = () => {
     holo.wYantra = parseFloat(slYantra.value);
     valYantra.textContent = Math.round(holo.wYantra * 100) + '%';
     triggerLayerHighlight('hoofd');
+    syncNadaContext();
     requestRender();
   };
   slPerif.oninput = () => {
     holo.wPerif = parseFloat(slPerif.value);
     valPerif.textContent = Math.round(holo.wPerif * 100) + '%';
     triggerLayerHighlight('perif');
+    syncNadaContext();
     requestRender();
   };
   slHorizon.oninput = () => {
     holo.wHorizon = parseFloat(slHorizon.value);
     valHorizon.textContent = Math.round(holo.wHorizon * 100) + '%';
     triggerLayerHighlight('horizon');
+    syncNadaContext();
     requestRender();
   };
   slNeural.oninput = () => {
     customNeural = parseFloat(slNeural.value);
     valNeural.textContent = Math.round(customNeural * 100) + '%';
+    syncNadaContext();
     requestRender();
   };
   slTempo.oninput = () => {
     holo.tempo = parseFloat(slTempo.value);
     valTempo.textContent = holo.tempo.toFixed(2) + '×';
+    syncNadaContext();
     requestRender();
   };
 
@@ -1857,8 +2369,8 @@ function initStudioUI() {
 
   // 9. Eigenschappen-Menger handlers
   selMixForm.onchange = () => { mixer.secondForm = selMixForm.value; tagEl.textContent = bouwMetaTag(actieveVersie, elapsed); updateStudioUI(); requestRender(); };
-  selMixMode.onchange = () => { mixer.mixMode = selMixMode.value; requestRender(); };
-  slMixW.oninput = () => { mixer.mixWeight = parseFloat(slMixW.value); valMixW.textContent = Math.round(mixer.mixWeight * 100) + '%'; requestRender(); };
+  selMixMode.onchange = () => { mixer.mixMode = selMixMode.value; syncNadaContext(); requestRender(); };
+  slMixW.oninput = () => { mixer.mixWeight = parseFloat(slMixW.value); valMixW.textContent = Math.round(mixer.mixWeight * 100) + '%'; syncNadaContext(); requestRender(); };
   selMixPalet.onchange = () => { deep.eigenPalet = null; mixer.paletteSource = selMixPalet.value; actiefPalet = pasPaletToe(resolvePalette(actieveVersie, elapsed)); updateStudioUI(); requestRender(); };
   selMixMotion.onchange = () => { mixer.motionLaw = selMixMotion.value; updateStudioUI(); requestRender(); };
   selMixField.onchange = () => { mixer.fieldSource = selMixField.value; updateStudioUI(); requestRender(); };
@@ -1960,47 +2472,35 @@ function initStudioUI() {
   bindFxSlider(slFxEchos, 'echos');
   bindFxSlider(slFxEschaal, 'echoSchaal');
   bindFxSlider(slFxGloed, 'gloed');
-  function applyLineStylePreset(styleId) {
-    style.lineStyle = styleId || 'nalicht';
-    document.body.classList.toggle('light-paper', style.lineStyle === 'sumi-inkt');
-    // Geef elke tekenstijl een passend startkarakter (gebruiker kan daarna altijd vrij bijschuiven)
-    if (style.lineStyle === 'nalicht') { style.lineWidth = 1.0; style.lineGrain = 0.0; }
-    else if (style.lineStyle === 'sumi-inkt') { style.lineWidth = 1.35; style.lineGrain = 0.42; }
-    else if (style.lineStyle === 'blauwdruk') { style.lineWidth = 0.92; style.lineGrain = 0.08; }
-    else if (style.lineStyle === 'goudgravure') { style.lineWidth = 1.15; style.lineGrain = 0.36; }
-    else if (style.lineStyle === 'neon-laser') { style.lineWidth = 1.10; style.lineGrain = 0.0; }
-    else if (style.lineStyle === 'sterrenstof') { style.lineWidth = 1.25; style.lineGrain = 0.55; }
-    else if (style.lineStyle === 'kalligrafie') { style.lineWidth = 1.55; style.lineGrain = 0.48; }
-    updateFxUI();
-    requestRender();
-  }
 
-  function applyFluidPreset(modeId) {
-    style.fluidMode = modeId || 'uit';
-    const pre = FLUID_PRESETS[style.fluidMode] || FLUID_PRESETS.uit;
-    if (pre.enabled) {
-      style.fluidStrength = pre.strength;
-      style.fluidVorticity = pre.vorticity;
-      style.fluidDissipation = pre.dissipation;
-      style.fluidBuoyancy = pre.buoyancy;
-      style.fluidRefract = pre.refract;
-      style.metaFlow = 0.10;
-    } else {
-      style.metaFlow = 0.0;
-    }
-    renderer?.resetHistory();
+  // Sparkling Flowers & Starlight Rain: works on every world and every style.
+  // A value set here is the user's own choice and travels along to the next worlds.
+  const setFlora = (amount, message = '') => {
+    fx.sterrenbloem = clamp(amount, 0, 1);
+    userFlora = fx.sterrenbloem;
     updateFxUI();
     ensureLoopRunning();
     requestRender();
+    if (message) saveStatus.textContent = message;
+  };
+  if (slFxFlora) slFxFlora.oninput = () => setFlora(parseFloat(slFxFlora.value));
+  if (btnHomeFlora) {
+    btnHomeFlora.onclick = () => {
+      const turnOn = fx.sterrenbloem < 0.02;
+      setFlora(turnOn ? FLORA_SHOWCASE : 0, turnOn
+        ? 'Sparkling Flowers on: starlight flora now blooms over every world.'
+        : 'Sparkling Flowers off.');
+    };
   }
 
   homeLineChips.forEach(btn => {
-    btn.onclick = () => applyLineStylePreset(btn.dataset.lineStyle);
+    btn.onclick = () => applyLineStylePreset(btn.dataset.lineStyle, { fromUser: true });
   });
   homeFluidChips.forEach(btn => {
-    btn.onclick = () => applyFluidPreset(btn.dataset.fluidMode);
+    btn.onclick = () => applyFluidPreset(btn.dataset.fluidMode, { fromUser: true });
   });
-  if (selLineStyle) selLineStyle.onchange = () => applyLineStylePreset(selLineStyle.value);
+  if (selLineStyle) selLineStyle.onchange = () => applyLineStylePreset(selLineStyle.value, { fromUser: true });
+  buildSwatchStrip(spLineGrid, LINE_STYLE_META, 'lineStyle', id => applyLineStylePreset(id, { fromUser: true }));
   if (slLineWidth) slLineWidth.oninput = () => { style.lineWidth = parseFloat(slLineWidth.value); updateFxUI(); requestRender(); };
   if (slLineWidthQuick) slLineWidthQuick.oninput = () => { style.lineWidth = parseFloat(slLineWidthQuick.value); updateFxUI(); requestRender(); };
   if (slLineFlex) slLineFlex.oninput = () => { style.lineFlex = parseFloat(slLineFlex.value); updateFxUI(); requestRender(); };
@@ -2017,7 +2517,8 @@ function initStudioUI() {
   if (slLineGrain) slLineGrain.oninput = () => { style.lineGrain = parseFloat(slLineGrain.value); updateFxUI(); requestRender(); };
   if (slLineFlow) slLineFlow.oninput = () => { style.lineFlow = parseFloat(slLineFlow.value); updateFxUI(); requestRender(); };
 
-  if (selFluidMode) selFluidMode.onchange = () => applyFluidPreset(selFluidMode.value);
+  if (selFluidMode) selFluidMode.onchange = () => applyFluidPreset(selFluidMode.value, { fromUser: true });
+  buildSwatchStrip(spFluidGrid, FLUID_MODE_META, 'fluidMode', id => applyFluidPreset(id, { fromUser: true }));
   if (slFluidStr) slFluidStr.oninput = () => { style.fluidStrength = parseFloat(slFluidStr.value); updateFxUI(); requestRender(); };
   if (slFluidVort) slFluidVort.oninput = () => { style.fluidVorticity = parseFloat(slFluidVort.value); updateFxUI(); requestRender(); };
   if (slFluidDiss) slFluidDiss.oninput = () => { style.fluidDissipation = parseFloat(slFluidDiss.value); updateFxUI(); requestRender(); };
@@ -2026,29 +2527,20 @@ function initStudioUI() {
   if (slMetaFlow) slMetaFlow.oninput = () => { style.metaFlow = parseFloat(slMetaFlow.value); updateFxUI(); requestRender(); };
   if (btnFluidClear) btnFluidClear.onclick = () => { renderer?.resetHistory(); requestRender(); };
 
-  function applyMetalPreset(modeId, fromUser = true) {
-    style.metalMode = modeId || 'uit';
-    if (fromUser) userMetalChoice = style.metalMode !== 'uit';
-    const mp = METAL_PRESETS[style.metalMode] || METAL_PRESETS.uit;
-    style.metalTexture = mp.tex;
-    style.metalAmt = mp.amt;
-    style.metalRough = mp.rough;
-    style.metalContrast = mp.contrast;
-    style.metalSpeed = mp.speed;
-    style.metalSpan = mp.span;
-    style.metalGeomLink = mp.geomLink;
-    style.metalScale = mp.scale;
-    style.metalPhase = mp.phase;
-    updateFxUI();
-    ensureLoopRunning();
-    requestRender();
-  }
-
   homeMetalChips.forEach(btn => {
     btn.onclick = () => applyMetalPreset(btn.dataset.metalMode, true);
   });
   if (selMetalMode) selMetalMode.onchange = () => applyMetalPreset(selMetalMode.value, true);
-  if (selMetalTex) selMetalTex.onchange = () => { style.metalTexture = selMetalTex.value; if (style.metalMode === 'uit') { style.metalMode = 'smederij'; style.metalAmt = 0.78; userMetalChoice = true; } updateFxUI(); requestRender(); };
+  buildSwatchStrip(spMetalGrid, METAL_MODE_META, 'metalMode', id => applyMetalPreset(id, true));
+  const applyMetalTexture = tex => {
+    style.metalTexture = tex;
+    if (style.metalMode === 'uit') { style.metalMode = 'smederij'; style.metalAmt = 0.78; userMetalChoice = true; }
+    updateFxUI();
+    ensureLoopRunning();
+    requestRender();
+  };
+  if (selMetalTex) selMetalTex.onchange = () => applyMetalTexture(selMetalTex.value);
+  buildSwatchStrip(spMtexGrid, METAL_TEX_META, 'metalTex', applyMetalTexture);
   if (slMetalAmt) slMetalAmt.oninput = () => { style.metalAmt = parseFloat(slMetalAmt.value); if (style.metalAmt > 0.01 && style.metalMode === 'uit') { style.metalMode = 'smederij'; userMetalChoice = true; } updateFxUI(); requestRender(); };
   if (slMetalRough) slMetalRough.oninput = () => { style.metalRough = parseFloat(slMetalRough.value); updateFxUI(); requestRender(); };
   if (slMetalContrast) slMetalContrast.oninput = () => { style.metalContrast = parseFloat(slMetalContrast.value); updateFxUI(); requestRender(); };
@@ -2060,8 +2552,64 @@ function initStudioUI() {
 
   selQuality.onchange = () => { fx.kwaliteit = selQuality.value; renderer?.setQuality(fx.kwaliteit); requestRender(); };
 
+  // 11b. Nada Shesha sound (Main Menu cards, Nada tab, quiet pill in the viewer)
+  if (selNadaPreset) {
+    for (const p of NADA_PRESETS) addOpt(selNadaPreset, p.id, p.id === 'uit' ? 'Off (silence)' : `${p.name} · ${p.desc}`);
+    selNadaPreset.onchange = () => applyNadaPreset(selNadaPreset.value);
+  }
+  if (selNadaRaga) {
+    for (const r of NADA_RAGAS) addOpt(selNadaRaga, r.id, `${r.name} · ${r.mood}`);
+    selNadaRaga.onchange = () => {
+      syncNadaContext();
+      nada?.setRaga(selNadaRaga.value);
+      updateNadaUI();
+    };
+  }
+  homeSoundChips.forEach(btn => {
+    btn.onclick = () => applyNadaPreset(btn.dataset.soundPreset);
+  });
+  buildSwatchStrip(spSoundGrid, SOUND_META, 'sound', id => applyNadaPreset(id), { className: 'sound-swatch' });
+  const bindNadaSlider = (el, valEl, apply) => {
+    if (!el) return;
+    el.oninput = () => {
+      const v = parseFloat(el.value);
+      if (nada) apply(v);
+      valEl.textContent = Math.round(v * 100) + '%';
+    };
+  };
+  bindNadaSlider(slNadaVol, valNadaVol, v => nada.setVolume(v));
+  bindNadaSlider(slNadaJawari, valNadaJawari, v => nada.setJawari(v));
+  bindNadaSlider(slNadaReverb, valNadaReverb, v => nada.setReverb(v));
+  bindNadaSlider(slNadaCouple, valNadaCouple, v => nada.setCoupling(v));
+  if (btnNadaStrike) {
+    btnNadaStrike.onclick = async () => {
+      if (!nada) return;
+      let tel = nada.getTelemetry();
+      // Silent or listening to the microphone: start the singing bowls first, then strike
+      if (!tel.active || tel.preset === 'mic') {
+        const ok = await applyNadaPreset('sacred-bowls');
+        if (!ok) return;
+        tel = nada.getTelemetry();
+      }
+      if (tel.active) nada.strike(0.18 + Math.random() * 0.64, 0.42 + Math.random() * 0.2, 0.78);
+    };
+  }
+  if (btnSoundQuick) {
+    btnSoundQuick.onclick = ev => {
+      ev.stopPropagation();
+      const current = nadaPending || (nada ? nada.getState().preset : 'uit');
+      applyNadaPreset(current === 'uit' ? 'full-nada' : 'uit');
+    };
+    positionSoundPill();
+    window.addEventListener('resize', positionSoundPill, { passive: true });
+    document.fonts?.ready?.then(positionSoundPill).catch(() => {});
+  }
+  updateNadaUI();
+
   document.getElementById('btn-fx-zero').onclick = () => {
     fx = { ...FX_DEFAULTS, gloed: 0.55, kwaliteit: fx.kwaliteit };
+    fx.sterrenbloem = 0;
+    userFlora = null; // the next world may bloom again by itself
     renderer?.resetHistory();
     updateFxUI();
     requestRender();
@@ -2072,9 +2620,11 @@ function initStudioUI() {
     const w = pick(VERSIES);
     configureerVersie(w, { reset: false, applyWorldDefaults: true });
     const smidse = pick(VERSIES.filter(v => v.cat === 'lichtsmidse'));
+    const keepFlora = fx.sterrenbloem;
     fx = { ...FX_DEFAULTS, ...(smidse.fx || {}), kwaliteit: fx.kwaliteit };
+    if (typeof smidse.fx?.sterrenbloem !== 'number') fx.sterrenbloem = keepFlora;
     holo.periferie = pick(['itjing', 'sriyantra', 'girih', 'indrasnet', 'vastu-ring', 'hoysala-ster', 'uit']);
-    holo.horizon = pick(['nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'naraka', 'vajra', 'uit']);
+    holo.horizon = pick(['nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'naraka', 'vajra', 'sterrentuin', 'hexapool', 'uit']);
     syncHorizonAssets(w);
     updateStudioUI();
     requestRender();
@@ -2113,6 +2663,11 @@ function initStudioUI() {
     style = { ...STYLE_DEFAULTS };
     deep = { ...DEEP_DEFAULTS };
     userMetalChoice = false;
+    userLineChoice = false;
+    userFluidChoice = false;
+    lineFromWorld = false;
+    fluidFromWorld = false;
+    userFlora = null;
     document.body.classList.remove('light-paper');
     layerMute.kern = layerMute.hoofd = layerMute.perif = layerMute.horizon = false;
     layerSolo = null;
@@ -2154,7 +2709,11 @@ function initStudioUI() {
     studioBackdrop?.classList.toggle('open', studioOpen);
     document.body.classList.toggle('studio-open', studioOpen);
     if (pulse) triggerHamPulse();
-    if (studioOpen) ensureLoopRunning();
+    if (studioOpen) {
+      ensureLoopRunning();
+      revealPane(document.querySelector(`.sp-pane[data-pane="${actieveTab}"]`));
+      if (actieveTab === 'nada') updateNadaUI();
+    }
     window.__TAURI_INTERNALS__.invoke('opening_studio', { open: studioOpen }).catch(() => {});
   }
 
@@ -2263,6 +2822,7 @@ function initStudioUI() {
       dragVelPitch = (ev.clientY - lastDragY) * sens * 0.45;
       lastDragX = ev.clientX;
       lastDragY = ev.clientY;
+      scheduleSpaceUI();
       requestRender();
     }
   });
@@ -2277,6 +2837,27 @@ function initStudioUI() {
   stage.addEventListener('pointerup', endPointer);
   stage.addEventListener('pointercancel', endPointer);
   stage.addEventListener('lostpointercapture', endPointer);
+
+  // A short tap on the image (not a camera drag) strikes a singing bowl at that spot while
+  // Nada Shesha plays: left to right walks up the raga, higher up rings brighter.
+  let tapId = -1, tapT = 0, tapX = 0, tapY = 0;
+  stage.addEventListener('pointerdown', ev => {
+    if (!ev.isPrimary || activePointers.size > 1) { tapId = -1; return; }
+    tapId = ev.pointerId;
+    tapT = performance.now();
+    tapX = ev.clientX;
+    tapY = ev.clientY;
+  });
+  stage.addEventListener('pointercancel', () => { tapId = -1; });
+  stage.addEventListener('pointerup', ev => {
+    if (ev.pointerId !== tapId) return;
+    tapId = -1;
+    if (!nada || performance.now() - tapT > 220) return;
+    if (Math.hypot(ev.clientX - tapX, ev.clientY - tapY) > 8) return;
+    const tel = nada.getTelemetry();
+    if (!tel.active || tel.preset === 'mic') return;
+    nada.strike(clamp(ev.clientX / viewW), clamp(ev.clientY / viewH), 0.55);
+  });
 
   stage.addEventListener('wheel', ev => {
     if (!isStudio && !studioOpen) return;
@@ -2331,10 +2912,12 @@ function initStudioUI() {
   // =========================================================================
   const VALID_KERN = new Set(['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)]);
   const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring']);
-  const VALID_HORIZON = new Set(['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya']);
+  const VALID_HORIZON = new Set(['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool']);
   const VALID_MIX_MODES = new Set(['superpositie', 'morph', 'duoprisma', 'harmonie']);
   const VALID_MOTION = new Set(BEWEGINGSWETTEN.map(b => b.id));
-  const VALID_LINE_STYLES = new Set(['nalicht', 'sumi-inkt', 'blauwdruk', 'goudgravure', 'neon-laser', 'sterrenstof', 'kalligrafie']);
+  // VALID_LINE_STYLES lives at module level (all 10 drawing styles), shared with the world defaults
+  const VALID_NADA_PRESETS = new Set(NADA_PRESETS.map(p => p.id));
+  const VALID_NADA_RAGAS = new Set(['auto', ...NADA_RAGAS.map(r => r.id)]);
   const VALID_FLUID_MODES = new Set(Object.keys(FLUID_PRESETS));
   const VALID_METAL_MODES = new Set(Object.keys(METAL_PRESETS));
   const VALID_METAL_TEX = new Set(['geborsteld', 'gehamerd', 'damast', 'kwik', 'oxide']);
@@ -2359,9 +2942,35 @@ function initStudioUI() {
       style: { ...style },
       deep: { ...deep, eigenPalet: deep.eigenPalet ? { ...deep.eigenPalet } : null },
       userMetalChoice,
+      userLineChoice,
+      userFluidChoice,
+      lineFromWorld,
+      fluidFromWorld,
+      userFlora,
+      klank: nada ? nada.getState() : null,
       layerMute: { ...layerMute },
       layerSolo,
     };
+  }
+
+  // Apply Nada Shesha settings from a prompt patch or a snapshot. The soundscape itself only
+  // starts when the browser allows it (a user gesture); otherwise the status line says so.
+  function applyKlank(k, { quiet = true } = {}) {
+    if (!k || typeof k !== 'object' || !nada) return;
+    if (numIn(k.volume, 0, 1) !== undefined) nada.setVolume(numIn(k.volume, 0, 1));
+    if (numIn(k.jawari, 0, 1) !== undefined) nada.setJawari(numIn(k.jawari, 0, 1));
+    if (numIn(k.reverb, 0, 1) !== undefined) nada.setReverb(numIn(k.reverb, 0, 1));
+    if (numIn(k.coupling, 0, 1) !== undefined) nada.setCoupling(numIn(k.coupling, 0, 1));
+    if (typeof k.raga === 'string' && VALID_NADA_RAGAS.has(k.raga)) {
+      syncNadaContext();
+      nada.setRaga(k.raga);
+    }
+    const current = nadaPending || nada.getState().preset;
+    if (typeof k.preset === 'string' && VALID_NADA_PRESETS.has(k.preset) && k.preset !== current) {
+      applyNadaPreset(k.preset, { quiet });
+    } else {
+      updateNadaUI();
+    }
   }
 
   function restoreDeepSnapshot(snap) {
@@ -2384,6 +2993,13 @@ function initStudioUI() {
     style = { ...snap.style };
     deep = { ...snap.deep, eigenPalet: snap.deep?.eigenPalet ? { ...snap.deep.eigenPalet } : null };
     userMetalChoice = Boolean(snap.userMetalChoice);
+    userLineChoice = Boolean(snap.userLineChoice);
+    userFluidChoice = Boolean(snap.userFluidChoice);
+    lineFromWorld = Boolean(snap.lineFromWorld);
+    fluidFromWorld = Boolean(snap.fluidFromWorld);
+    userFlora = typeof snap.userFlora === 'number' ? snap.userFlora : null;
+    if (typeof fx.sterrenbloem !== 'number') fx.sterrenbloem = 0;
+    if (snap.klank) applyKlank(snap.klank, { quiet: false });
     Object.assign(layerMute, snap.layerMute || { kern: false, hoofd: false, perif: false, horizon: false });
     layerSolo = snap.layerSolo ?? null;
     laatsteSefiraId = '';
@@ -2457,6 +3073,7 @@ function initStudioUI() {
       },
       stijl: { ...style },
       smidse: { ...fx },
+      klank: nada ? nada.getState() : { preset: 'uit', raga: 'auto', volume: 0.55, jawari: 0.58, reverb: 0.52, coupling: 0.65 },
       diep: {
         exposureMul: r2(deep.exposureMul),
         sharpMix: deep.sharpMix !== null ? r2(deep.sharpMix) : null,
@@ -2478,6 +3095,11 @@ function initStudioUI() {
       style = { ...STYLE_DEFAULTS };
       deep = { ...DEEP_DEFAULTS };
       userMetalChoice = false;
+      userLineChoice = false;
+      userFluidChoice = false;
+      lineFromWorld = false;
+      fluidFromWorld = false;
+      userFlora = null;
       layerMute.kern = layerMute.hoofd = layerMute.perif = layerMute.horizon = false;
       layerSolo = null;
       customA = null;
@@ -2617,7 +3239,7 @@ function initStudioUI() {
     if (patch.stijl && typeof patch.stijl === 'object') {
       const s = patch.stijl;
       if (typeof s.lineStyle === 'string' && VALID_LINE_STYLES.has(s.lineStyle)) {
-        applyLineStylePreset(s.lineStyle);
+        applyLineStylePreset(s.lineStyle, { fromUser: true });
       }
       if (numIn(s.lineWidth, 0.15, 4.5) !== undefined) style.lineWidth = numIn(s.lineWidth, 0.15, 4.5);
       if (numIn(s.lineFlex, 0, 1) !== undefined) style.lineFlex = numIn(s.lineFlex, 0, 1);
@@ -2625,7 +3247,7 @@ function initStudioUI() {
       if (numIn(s.lineFlow, 0, 1) !== undefined) style.lineFlow = numIn(s.lineFlow, 0, 1);
 
       if (typeof s.fluidMode === 'string' && VALID_FLUID_MODES.has(s.fluidMode)) {
-        applyFluidPreset(s.fluidMode);
+        applyFluidPreset(s.fluidMode, { fromUser: true });
         resetHist = true;
       }
       if (numIn(s.fluidStrength, 0, 1) !== undefined) style.fluidStrength = numIn(s.fluidStrength, 0, 1);
@@ -2685,6 +3307,10 @@ function initStudioUI() {
       if (intIn(f.echos, 0, 6) !== undefined) fx.echos = intIn(f.echos, 0, 6);
       if (numIn(f.echoSchaal, 0.4, 0.9) !== undefined) fx.echoSchaal = numIn(f.echoSchaal, 0.4, 0.9);
       if (numIn(f.gloed, 0, 1.5) !== undefined) fx.gloed = numIn(f.gloed, 0, 1.5);
+      if (numIn(f.sterrenbloem, 0, 1) !== undefined) {
+        fx.sterrenbloem = numIn(f.sterrenbloem, 0, 1);
+        userFlora = fx.sterrenbloem;
+      }
       if (typeof f.kwaliteit === 'string' && VALID_QUALITY.has(f.kwaliteit)) {
         fx.kwaliteit = f.kwaliteit;
         renderer?.setQuality(fx.kwaliteit);
@@ -2705,6 +3331,9 @@ function initStudioUI() {
         deep.eigenPalet = { ...(deep.eigenPalet || {}), ...d.eigenPalet };
       }
     }
+
+    // 11. Nada Shesha sound
+    if (patch.klank && typeof patch.klank === 'object') applyKlank(patch.klank, { quiet: false });
 
     laatsteSefiraId = '';
     if (assetsChanged) syncHorizonAssets(actieveVersie);
@@ -3037,6 +3666,18 @@ function initStudioUI() {
       return Boolean(prev);
     },
     getDeepState: getCompactDeepState,
+    getNada: () => {
+      if (!nada) return null;
+      const tel = nada.getTelemetry();
+      return { ...nada.getState(), active: tel.active, resolvedRaga: tel.raga, ragaName: tel.ragaName, pending: nadaPending };
+    },
+    setNadaPreset: (id) => applyNadaPreset(id),
+    setFlora: (amount) => {
+      fx.sterrenbloem = clamp(Number(amount) || 0, 0, 1);
+      userFlora = fx.sterrenbloem;
+      updateFxUI();
+      tekenFrame(elapsed, 0.016);
+    },
     setTime: (sec) => {
       elapsed = sec;
       tekenFrame(elapsed, 0.016);
@@ -3064,8 +3705,8 @@ function initStudioUI() {
       tekenFrame(elapsed, 0.016);
     },
     setStyle: (s) => {
-      if (s.lineStyle !== undefined) applyLineStylePreset(s.lineStyle);
-      if (s.fluidMode !== undefined) applyFluidPreset(s.fluidMode);
+      if (s.lineStyle !== undefined) applyLineStylePreset(s.lineStyle, { fromUser: true });
+      if (s.fluidMode !== undefined) applyFluidPreset(s.fluidMode, { fromUser: true });
       if (s.metalMode !== undefined) applyMetalPreset(s.metalMode, true);
       Object.assign(style, s);
       document.body.classList.toggle('light-paper', style.lineStyle === 'sumi-inkt');
@@ -3129,6 +3770,7 @@ function updateMathUI() {
   slRec.value = String(math.recursion); valRec.textContent = String(math.recursion);
   slGa.value = String(math.goldenAngle); valGa.textContent = math.goldenAngle.toFixed(1) + '°';
   slPclock.value = String(math.primeClock); valPclock.textContent = math.primeClock.toFixed(2) + '×';
+  syncNadaContext();
 }
 
 function updateSpaceUI() {
@@ -3143,6 +3785,7 @@ function updateSpaceUI() {
   chkDimFlow.checked = cam.dimFlow;
   slParallax.value = String(holo.parallax); valParallax.textContent = Math.round(holo.parallax * 100) + '%';
   if (btnHudOrbit) btnHudOrbit.classList.toggle('active', cam.orbitSpeed > 0.05);
+  syncNadaContext();
 }
 
 // Coalesce slider/label sync during 120 Hz pointermove/wheel: at most ~15 DOM syncs per second,
@@ -3179,17 +3822,20 @@ function updateFxUI() {
   slFxGloed.value = String(fx.gloed); valFxGloed.textContent = Math.round(fx.gloed * 100) + '%';
   selQuality.value = fx.kwaliteit;
 
-  // Lijnkarakter & Fluid Dynamics UI synchroniseren (Hoofdmenu + Sri Yantra Settings)
-  homeLineChips.forEach(btn => {
-    const on = btn.dataset.lineStyle === style.lineStyle;
-    btn.classList.toggle('active', on);
-    btn.setAttribute('aria-pressed', String(on));
-  });
-  homeFluidChips.forEach(btn => {
-    const on = btn.dataset.fluidMode === style.fluidMode;
-    btn.classList.toggle('active', on);
-    btn.setAttribute('aria-pressed', String(on));
-  });
+  // Sparkling Flowers: slider in the Forge and the one-click card in the Main Menu
+  const flora = fx.sterrenbloem || 0;
+  if (slFxFlora) { slFxFlora.value = String(flora); valFxFlora.textContent = Math.round(flora * 100) + '%'; }
+  if (btnHomeFlora) {
+    const floraOn = flora >= 0.02;
+    btnHomeFlora.setAttribute('aria-pressed', String(floraOn));
+    btnHomeFlora.classList.toggle('active', floraOn);
+  }
+
+  // Line character, fluid & metal: Main Menu cards, drawer swatches and selects stay in sync
+  setCardGroup(homeLineChips, 'data-line-style', style.lineStyle);
+  setCardGroup(homeFluidChips, 'data-fluid-mode', style.fluidMode);
+  syncSwatchStrip(spLineGrid, style.lineStyle);
+  syncSwatchStrip(spFluidGrid, style.fluidMode);
   if (selLineStyle) selLineStyle.value = style.lineStyle;
   if (slLineWidth) { slLineWidth.value = String(style.lineWidth); valLineWidth.textContent = style.lineWidth.toFixed(2) + '×'; }
   if (slLineWidthQuick) { slLineWidthQuick.value = String(style.lineWidth); valLineWidthQuick.textContent = style.lineWidth.toFixed(2) + '×'; }
@@ -3204,11 +3850,9 @@ function updateFxUI() {
   if (slFluidRefr) { slFluidRefr.value = String(style.fluidRefract); valFluidRefr.textContent = Math.round(style.fluidRefract * 100) + '%'; }
   if (slMetaFlow) { slMetaFlow.value = String(style.metaFlow); valMetaFlow.textContent = Math.round(style.metaFlow * 100) + '%'; }
 
-  homeMetalChips.forEach(btn => {
-    const on = btn.dataset.metalMode === style.metalMode;
-    btn.classList.toggle('active', on);
-    btn.setAttribute('aria-pressed', String(on));
-  });
+  setCardGroup(homeMetalChips, 'data-metal-mode', style.metalMode);
+  syncSwatchStrip(spMetalGrid, style.metalMode);
+  syncSwatchStrip(spMtexGrid, style.metalTexture);
   if (selMetalMode) selMetalMode.value = style.metalMode;
   if (selMetalTex) selMetalTex.value = style.metalTexture;
   if (slMetalAmt) { slMetalAmt.value = String(style.metalAmt); valMetalAmt.textContent = Math.round(style.metalAmt * 100) + '%'; }
@@ -3222,10 +3866,11 @@ function updateFxUI() {
 
   const fxActive = fx.nalicht > 0 || fx.zwaarte > 0 || fx.dispersie > 0 || fx.iridescentie > 0 ||
                    fx.caustics > 0 || fx.klank > 0 || fx.inversie > 0 || fx.caleidoscoop >= 2 ||
-                   fx.torsie > 0 || fx.vortex > 0 || fx.echos > 0 ||
+                   fx.torsie > 0 || fx.vortex > 0 || fx.echos > 0 || flora > 0.01 ||
                    style.lineStyle !== 'nalicht' || style.fluidMode !== 'uit' ||
                    (style.metalMode !== 'uit' && style.metalAmt > 0.01);
   document.querySelector('[data-tab="smidse"]')?.classList.toggle('modified', fxActive);
+  syncNadaContext();
 }
 
 function updateStudioUI() {
@@ -3252,6 +3897,8 @@ function updateStudioUI() {
   chkLogo.checked = holo.toonLogo;
   selPerif.value = holo.periferie;
   selHorizon.value = holo.horizon;
+  syncSwatchStrip(perifVisualGrid, holo.periferie);
+  syncSwatchStrip(horizonVisualGrid, holo.horizon);
 
   const wS = holo.wSefirot !== null ? holo.wSefirot : (eff.rec.wKern ?? 0.95);
   const wY = holo.wYantra !== null ? holo.wYantra : (eff.rec.wHoofd ?? 1.0);
@@ -3298,6 +3945,8 @@ function updateStudioUI() {
   updateMathUI();
   updateSpaceUI();
   updateFxUI();
+  // The raga may follow the new world: refresh the Nada status line and sound cards
+  updateNadaUI();
 }
 
 // =========================================================================
@@ -3385,6 +4034,11 @@ function loop(now) {
 
 async function start() {
   initStudioUI();
+  initRichTooltips();
+  // Visual previews: the Main Menu cards paint right away (when the menu is showing), the drawer
+  // swatches paint lazily as soon as they scroll into view.
+  paintHomePreviews();
+  populatePreviewThumbs(studioPanel, { lazy: true, budgetMs: 8 });
   wasm = await laadRustWasmEngine('nalicht_engine.wasm');
   metrics.mode = renderer && wasm ? 'rust-wasm+webgl2' : 'fallback';
   configureerVersie(actieveVersie, { reset: true, applyWorldDefaults: true });
@@ -3422,10 +4076,18 @@ async function start() {
   ensureLoopRunning();
 }
 
-window.addEventListener('beforeunload', () => {
+// A restored WebGL context comes back empty: every program, texture and framebuffer is gone.
+// A fresh load is the only clean way to rebuild the renderer, instead of a black canvas.
+canvas?.addEventListener('webglcontextrestored', () => location.reload());
+
+// pagehide, not beforeunload: beforeunload also fires for a navigation that never happens
+// (a download, a cancelled leave), which would leave a dead canvas and silent engine behind.
+window.addEventListener('pagehide', ev => {
+  if (ev.persisted) return; // kept in the back/forward cache: the page may return alive
   cancelAnimationFrame(raf);
   ambientBridge.destroy();
   renderer?.destroy();
+  try { nada?.destroy(); } catch {}
 });
 
 start();

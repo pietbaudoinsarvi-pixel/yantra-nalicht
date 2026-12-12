@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#05060a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Yantra Nalicht: 3D Temples, Deities, Tibetan Pantheon &amp; Light Forge Studio</title>
-<meta name="description" content="Explore 68 three-dimensional sacred forms in your browser: temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds and a prompt-driven Light Forge." />
+<meta name="description" content="Explore 71 three-dimensional sacred forms in your browser: temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds, sparkling flora, Nada Shesha sound and a prompt-driven Light Forge." />
 <meta property="og:title" content="Yantra Nalicht: 3D Temples, Deities, Tibetan Pantheon &amp; Light Forge Studio" />
-<meta property="og:description" content="Explore 68 three-dimensional sacred forms in your browser: temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds and a prompt-driven Light Forge." />
+<meta property="og:description" content="Explore 71 three-dimensional sacred forms in your browser: temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds, sparkling flora, Nada Shesha sound and a prompt-driven Light Forge." />
 <meta property="og:image" content="/og-preview.jpg" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306070a'/%3E%3Cpolygon points='32,8 54,48 10,48' fill='none' stroke='%23f5d68f' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='35' r='10' fill='none' stroke='%23daaf6c' stroke-width='2'/%3E%3C/svg%3E" />
 <style>
@@ -257,6 +257,7 @@ html.ingebed #meta-tag { display: block; }
 }
 /* Corner controls hidden behind the open menu drop their blur layer after they have faded out. */
 #home-menu:not(.hidden) ~ #btn-open-menu,
+#home-menu:not(.hidden) ~ #btn-sound-quick,
 #home-menu:not(.hidden) ~ #viewer-dock {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -595,10 +596,10 @@ html.ingebed #viewer-dock { display: none; }
 }
 #studio-close:hover { background: rgba(245, 214, 143, .22); }
 
-/* 5 settings tabs (Prompt + 4 manual tabs) */
+/* 6 settings tabs (Prompt + 4 manual tabs + Nada sound), always on one row */
 .sp-tabs {
   display: grid;
-  grid-template-columns: 1.18fr repeat(4, 1fr);
+  grid-template-columns: 1.2fr repeat(4, 1fr) 1.05fr;
   border-bottom: 1px solid rgba(245, 214, 143, .16);
   flex-shrink: 0;
 }
@@ -607,14 +608,26 @@ html.ingebed #viewer-dock { display: none; }
   border: none;
   border-bottom: 2px solid transparent;
   color: #9a9184;
-  padding: 8px 4px;
+  padding: 8px 2px;
   font-size: 10px;
   font-weight: 600;
-  letter-spacing: .09em;
+  letter-spacing: .06em;
   text-transform: uppercase;
+  white-space: nowrap;
+  min-width: 0;
   cursor: pointer;
   position: relative;
   transition: color .15s, border-color .15s, background .15s;
+}
+.sp-tab-ico {
+  width: 10px;
+  height: 10px;
+  margin-right: 3px;
+  vertical-align: -1px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 .sp-tab:hover { color: #ece6dc; background: rgba(255, 255, 255, .03); }
 .sp-tab.active {
@@ -867,8 +880,159 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .sp-row { display: flex; gap: 5px; flex-wrap: wrap; }
-.sp-cam-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-.sp-cam-row .sp-act { border-radius: 99px; }
+/* Camera viewpoints: six miniature 3D wireframes in one row */
+.sp-cam-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+.sp-cam-row .sp-act {
+  display: grid;
+  gap: 3px;
+  padding: 2px 2px 4px;
+  border-radius: 8px;
+  font-size: 9.5px;
+  line-height: 1.2;
+  min-width: 0;
+}
+.sp-cam-row .sp-act > span { overflow: hidden; text-overflow: ellipsis; }
+.sp-cam-row .vp-thumb,
+.sp-cam-row .cam-ico {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 160 / 92;
+  border-radius: 6px;
+  background: #0b0d14;
+  opacity: .84;
+  pointer-events: none;
+}
+.sp-cam-row .sp-act:hover .vp-thumb,
+.sp-cam-row .sp-act:hover .cam-ico,
+.sp-cam-row .sp-act.active .cam-ico { opacity: 1; }
+.cam-ico .ci-ring { fill: none; stroke: rgba(245, 214, 143, .75); stroke-width: 2; }
+.cam-ico .ci-core { fill: none; stroke: #fff0c8; stroke-width: 2.2; stroke-linejoin: round; }
+.cam-ico .ci-dot { fill: #f5d68f; }
+
+/* Visual preview strips inside the settings drawer: every option shows what it does */
+.vp-strip {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 0 -2px;
+  padding: 2px 2px 6px;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 2px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 214, 143, .24) transparent;
+  -webkit-overflow-scrolling: touch;
+}
+.vp-strip::-webkit-scrollbar { height: 4px; }
+.vp-strip::-webkit-scrollbar-thumb { background: rgba(245, 214, 143, .24); border-radius: 99px; }
+.vp-strip::-webkit-scrollbar-track { background: transparent; }
+.vp-swatch {
+  flex: 0 0 76px;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 2px 2px 4px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .025);
+  border: 1px solid rgba(255, 255, 255, .08);
+  color: #bfb6a7;
+  font: 600 9.5px/1.2 "Segoe UI", system-ui, sans-serif;
+  text-align: center;
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: border-color .16s, color .16s, background .16s, box-shadow .2s;
+}
+.vp-swatch > span { padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-swatch .vp-thumb {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 160 / 92;
+  border-radius: 6px;
+  background: #0b0d14;
+  opacity: .8;
+  pointer-events: none;
+  transition: opacity .16s;
+}
+.vp-swatch:hover { border-color: rgba(245, 214, 143, .40); color: #fff; }
+.vp-swatch:hover .vp-thumb { opacity: 1; }
+.vp-swatch:focus-visible { outline: 2px solid rgba(245, 214, 143, .75); outline-offset: 1px; }
+.vp-swatch.active {
+  color: var(--cat-accent);
+  border-color: var(--cat-accent);
+  background: rgba(245, 214, 143, .10);
+  box-shadow: 0 0 0 1px rgba(245, 214, 143, .30), 0 0 10px rgba(245, 214, 143, .20);
+}
+.vp-swatch.active .vp-thumb { opacity: 1; }
+.sound-swatch.active.playing { position: relative; }
+.sound-swatch.active.playing::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f5d68f;
+  box-shadow: 0 0 7px rgba(245, 214, 143, .9);
+  animation: nadaPulse 1.6s ease-in-out infinite;
+}
+
+/* Nada Shesha tab: status line, live level meter, strike button */
+.nada-status-box {
+  display: grid;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(245, 214, 143, .05);
+  border: 1px solid rgba(245, 214, 143, .20);
+}
+#nada-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 15px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: #e6ddcd;
+}
+#nada-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #6f6a62;
+}
+#nada-status.live::before {
+  background: #f5d68f;
+  box-shadow: 0 0 8px rgba(245, 214, 143, .85);
+  animation: nadaPulse 1.6s ease-in-out infinite;
+}
+#nada-status.err { color: #ffb2b2; }
+#nada-status.err::before { background: #f06666; }
+.nada-meter {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .06);
+  overflow: hidden;
+}
+#nada-meter-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #b98a3c, #f5d68f 70%, #fff3cf);
+  box-shadow: 0 0 8px rgba(245, 214, 143, .45);
+  transition: width .08s linear;
+}
+#btn-nada-strike { border-radius: 8px; }
+@keyframes nadaPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .45; transform: scale(.72); }
+}
 .sp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .sp-grid2 > label { min-width: 0; }
 .sp-act {
@@ -1156,13 +1320,13 @@ input[type="range"]::-moz-range-thumb {
 #save-status { font-size: 10px; color: #8ae8ff; min-height: 13px; }
 
 /* ============================================================
-   STYLE & FLUID CARD in the main menu (scrolls along, header stays low)
+   VISUAL PREVIEW CARDS in the main menu: every option shows what it adds
    ============================================================ */
 .hm-studio-strip {
   margin-top: 6px;
-  padding: 12px 14px 11px;
+  padding: 11px 0 8px 14px;
   display: grid;
-  gap: 10px;
+  gap: 6px;
   border-radius: 14px;
   background: linear-gradient(180deg, rgba(255, 255, 255, .032), rgba(255, 255, 255, .012));
   border: 1px solid rgba(245, 214, 143, .14);
@@ -1170,12 +1334,12 @@ input[type="range"]::-moz-range-thumb {
 }
 .hss-row {
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
+  grid-template-columns: 142px minmax(0, 1fr);
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
-.hss-row + .hss-row { padding-top: 10px; border-top: 1px solid rgba(245, 214, 143, .08); }
-.hss-label { display: grid; gap: 2px; min-width: 0; }
+.hss-row + .hss-row { padding-top: 6px; border-top: 1px solid rgba(245, 214, 143, .08); }
+.hss-label { display: grid; gap: 3px; min-width: 0; }
 .hss-label strong {
   font-size: 10px;
   font-weight: 600;
@@ -1185,84 +1349,199 @@ input[type="range"]::-moz-range-thumb {
   white-space: nowrap;
 }
 .hss-label span { font-size: 10.5px; color: #8f8778; line-height: 1.35; }
-.hss-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.hss-chips {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 3px 14px 7px 3px;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 3px;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 214, 143, .22) transparent;
+  -webkit-overflow-scrolling: touch;
+}
+.hss-chips::-webkit-scrollbar { height: 4px; }
+.hss-chips::-webkit-scrollbar-thumb { background: rgba(245, 214, 143, .22); border-radius: 99px; }
+.hss-chips::-webkit-scrollbar-track { background: transparent; }
+#home-sound-chips { display: flex; gap: 8px; flex: 0 0 auto; }
+.hss-divider {
+  flex: 0 0 1px;
+  align-self: stretch;
+  margin: 8px 2px;
+  background: linear-gradient(180deg, transparent, rgba(245, 214, 143, .28), transparent);
+}
 
-.style-chip,
-.fluid-chip,
-.metal-chip {
-  flex: 0 0 auto;
+.vp-card {
+  --vp-w: 106px;
+  position: relative;
+  flex: 0 0 var(--vp-w);
+  width: var(--vp-w);
+  display: grid;
+  align-content: start;
+  gap: 1px;
+  padding: 3px 3px 5px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .03);
+  border: 1px solid rgba(255, 255, 255, .09);
+  color: #cfc6b7;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: border-color .18s, background .18s, box-shadow .22s, transform .2s cubic-bezier(.22,1,.36,1);
+}
+.vp-card .vp-thumb {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 160 / 92;
+  border-radius: 7px;
+  background: #0b0d14 radial-gradient(circle at 50% 50%, rgba(245, 214, 143, .10), transparent 68%);
+  opacity: .84;
+  filter: saturate(.88);
+  pointer-events: none;
+  transition: opacity .2s, filter .2s;
+}
+.vp-card .vp-name {
+  display: block;
+  margin: 4px 3px 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .02em;
+  color: #ece6dc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vp-card .vp-sub {
+  display: block;
+  margin: 0 3px;
+  font-size: 9.5px;
+  line-height: 1.3;
+  color: #8f8778;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (hover: hover) {
+  .vp-card:hover {
+    transform: translateY(-1px);
+    background: rgba(245, 214, 143, .05);
+    border-color: rgba(245, 214, 143, .38);
+  }
+  .vp-card:hover .vp-thumb { opacity: 1; filter: none; }
+}
+.vp-card:active { transform: scale(.97); }
+.vp-card:focus-visible { outline: 2px solid rgba(245, 214, 143, .75); outline-offset: 2px; }
+.vp-card.active {
+  border-color: #f5d68f;
+  background: linear-gradient(180deg, rgba(245, 214, 143, .15), rgba(245, 214, 143, .04));
+  box-shadow: 0 0 0 1px rgba(245, 214, 143, .45), 0 0 14px rgba(245, 214, 143, .26);
+}
+.vp-card.active .vp-thumb { opacity: 1; filter: none; }
+.vp-card.active .vp-name { color: #f5d68f; }
+
+/* Sparkling Flowers: a one-click toggle card with a small switch in the corner */
+.flora-card { --vp-w: 128px; }
+.flora-switch {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 24px;
+  height: 13px;
+  border-radius: 99px;
+  background: rgba(5, 6, 11, .72);
+  border: 1px solid rgba(255, 255, 255, .28);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, .6);
+  transition: background .2s, border-color .2s;
+}
+.flora-switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #bfb6a7;
+  transition: transform .22s cubic-bezier(.34,1.4,.64,1), background .2s, box-shadow .2s;
+}
+.flora-card[aria-pressed="true"] .flora-switch { background: rgba(245, 214, 143, .30); border-color: #f5d68f; }
+.flora-card[aria-pressed="true"] .flora-switch i { transform: translateX(11px); background: #fff3cf; box-shadow: 0 0 7px rgba(255, 228, 160, .95); }
+
+/* Sound cards: a softly pulsing gold dot while the chosen soundscape is playing */
+.sound-chip.active.playing::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f5d68f;
+  box-shadow: 0 0 8px rgba(245, 214, 143, .95);
+  animation: nadaPulse 1.6s ease-in-out infinite;
+}
+
+/* Short desktop screens: slightly smaller cards so the forms below stay in view */
+@media (min-width: 781px) and (max-height: 860px) {
+  .vp-card { --vp-w: 94px; }
+  .flora-card { --vp-w: 112px; }
+  .vp-card .vp-sub { display: none; }
+}
+
+/* ============================================================
+   QUIET SOUND PILL next to the Menu button (viewer only)
+   ============================================================ */
+#btn-sound-quick {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  left: calc(max(18px, env(safe-area-inset-left)) + 104px);
+  z-index: 30;
+  height: 40px;
+  padding: 0 14px 0 12px;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 12px 0 10px;
+  gap: 8px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, .03);
-  border: 1px solid rgba(255, 255, 255, .10);
-  color: #bfb6a7;
+  background: rgba(8, 10, 16, .62);
+  border: 1px solid rgba(245, 214, 143, .26);
+  color: rgba(240, 234, 224, .92);
   font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
-  letter-spacing: .03em;
-  white-space: nowrap;
+  letter-spacing: .14em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: border-color .18s, color .18s, background .18s, box-shadow .2s;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .42);
+  opacity: .78;
 }
-.style-chip:hover,
-.fluid-chip:hover,
-.metal-chip:hover { color: #fff; border-color: rgba(245, 214, 143, .38); }
-.style-chip:focus-visible,
-.fluid-chip:focus-visible,
-.metal-chip:focus-visible { outline: 2px solid rgba(245, 214, 143, .7); outline-offset: 2px; }
-.style-chip.active,
-.fluid-chip.active,
-.metal-chip.active {
-  color: #fff;
-  background: color-mix(in srgb, var(--chip-a, #f5d68f) 15%, transparent);
-  border-color: color-mix(in srgb, var(--chip-a, #f5d68f) 80%, transparent);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--chip-a, #f5d68f) 20%, transparent);
-}
-/* Color dot: reveals the mood of each style at a glance */
-.sc-dot {
-  width: 10px;
-  height: 10px;
+#btn-sound-quick svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+#btn-sound-quick .sq-dot {
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  flex-shrink: 0;
-  background: linear-gradient(135deg, var(--chip-a, #f5d68f) 0 50%, var(--chip-b, #e2b56a) 50% 100%);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), 0 0 6px color-mix(in srgb, var(--chip-a, #f5d68f) 45%, transparent);
+  background: rgba(240, 234, 224, .26);
+  transition: background .2s, box-shadow .2s;
 }
-[data-line-style="nalicht"]     { --chip-a: #f5d68f; --chip-b: #b98a3c; }
-[data-line-style="sumi-inkt"]   { --chip-a: #efe6d2; --chip-b: #111111; }
-[data-line-style="blauwdruk"]   { --chip-a: #f4f8ff; --chip-b: #1f4e8c; }
-[data-line-style="goudgravure"] { --chip-a: #d9b25f; --chip-b: #4a3416; }
-[data-line-style="neon-laser"]  { --chip-a: #33f0ff; --chip-b: #ff3df2; }
-[data-line-style="sterrenstof"] { --chip-a: #ffffff; --chip-b: #7b6cff; }
-[data-line-style="kalligrafie"] { --chip-a: #ff8a3d; --chip-b: #8c1d12; }
-[data-fluid-mode="uit"]            { --chip-a: #6f6a62; --chip-b: #2a2824; }
-[data-fluid-mode="wierook"]        { --chip-a: #d8cfc0; --chip-b: #7d6f5c; }
-[data-fluid-mode="inkt-water"]     { --chip-a: #9fc6e8; --chip-b: #10203a; }
-[data-fluid-mode="plasma"]         { --chip-a: #ff5fd2; --chip-b: #4b7bff; }
-[data-fluid-mode="nevel"]          { --chip-a: #b9a8ff; --chip-b: #3ad0c8; }
-[data-fluid-mode="vloeibaar-goud"] { --chip-a: #ffd77a; --chip-b: #8a8f99; }
-.fluid-chip[data-fluid-mode="uit"] .sc-dot { background: transparent; box-shadow: inset 0 0 0 1.5px #6f6a62; }
-
-/* Metal dots: two-tone with a specular highlight, so they shine like polished metal */
-[data-metal-mode="uit"]      { --chip-a: #6f6a62; --chip-b: #2a2824; }
-[data-metal-mode="smederij"] { --chip-a: #d9a85a; --chip-b: #2b2f36; }
-[data-metal-mode="bismut"]   { --chip-a: #ff6fd8; --chip-b: #34e0c4; }
-[data-metal-mode="chroom"]   { --chip-a: #eef2f6; --chip-b: #2a2d33; }
-[data-metal-mode="damast"]   { --chip-a: #c8743f; --chip-b: #5b5e66; }
-[data-metal-mode="titanium"] { --chip-a: #3a4fd6; --chip-b: #c99a3a; }
-.metal-chip .sc-dot {
-  background:
-    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .92) 0 9%, rgba(255, 255, 255, .28) 22%, transparent 44%),
-    linear-gradient(135deg, var(--chip-a) 0%, color-mix(in srgb, var(--chip-a) 55%, var(--chip-b)) 48%, var(--chip-b) 100%);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), inset 0 -1px 1.5px rgba(0, 0, 0, .45), 0 0 6px color-mix(in srgb, var(--chip-a) 40%, transparent);
+#btn-sound-quick:hover { opacity: 1; border-color: rgba(245, 214, 143, .6); color: #f5d68f; }
+#btn-sound-quick:active { transform: scale(.95); }
+#btn-sound-quick:focus-visible { outline: 2px solid rgba(245, 214, 143, .8); outline-offset: 3px; }
+#btn-sound-quick.pending .sq-dot { background: rgba(245, 214, 143, .6); }
+#btn-sound-quick.playing { opacity: .94; color: #f5d68f; border-color: rgba(245, 214, 143, .5); }
+#btn-sound-quick.playing .sq-dot {
+  background: #f5d68f;
+  box-shadow: 0 0 8px rgba(245, 214, 143, .9);
+  animation: nadaPulse 1.6s ease-in-out infinite;
 }
-.metal-chip[data-metal-mode="bismut"] .sc-dot {
-  background:
-    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .9) 0 9%, rgba(255, 255, 255, .25) 22%, transparent 44%),
-    conic-gradient(from 200deg, #ff6fd8, #ffd25e, #5cf2a0, #34e0c4, #5b7bff, #b46bff, #ff6fd8);
-}
-.metal-chip[data-metal-mode="uit"] .sc-dot { background: transparent; box-shadow: inset 0 0 0 1.5px #6f6a62; }
+html.ingebed #btn-sound-quick { display: none; }
 
 /* Forge: small clear button next to the fluid section */
 #btn-fluid-clear { flex: 1; }
@@ -1271,13 +1550,18 @@ input[type="range"]::-moz-range-thumb {
    LIGHT PAPER (sumi-e ink): corner elements stay crisply legible
    ============================================================ */
 body.light-paper #btn-open-menu,
+body.light-paper #btn-sound-quick,
 body.light-paper #viewer-dock {
   background: rgba(250, 245, 234, .82);
   border-color: rgba(30, 26, 20, .22);
   color: #1c1915;
   box-shadow: 0 6px 20px rgba(60, 48, 30, .16);
 }
-body.light-paper #btn-open-menu:hover { color: #000; border-color: rgba(30, 26, 20, .5); }
+body.light-paper #btn-open-menu:hover,
+body.light-paper #btn-sound-quick:hover { color: #000; border-color: rgba(30, 26, 20, .5); }
+body.light-paper #btn-sound-quick .sq-dot { background: rgba(30, 26, 20, .28); }
+body.light-paper #btn-sound-quick.playing { color: #7a2a1a; border-color: rgba(122, 42, 26, .45); }
+body.light-paper #btn-sound-quick.playing .sq-dot { background: #b0281a; box-shadow: 0 0 6px rgba(176, 40, 26, .6); }
 body.light-paper .vd-step { color: #2a241c; }
 body.light-paper .vd-step:hover { background: rgba(30, 26, 20, .07); border-color: rgba(30, 26, 20, .22); }
 body.light-paper #viewer-title { color: #1c1915; }
@@ -1323,22 +1607,44 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
   #cat-chips::-webkit-scrollbar { display: none; }
   .cat-chip { height: 38px; padding: 0 15px; font-size: 12px; scroll-snap-align: start; }
   #cat-subtitle { font-size: 11px; }
-  /* Style, fluid & metal card: three horizontally scrolling rows, about 160px tall */
-  .hm-studio-strip { margin: 4px -16px 0; padding: 9px 0 8px; gap: 7px; border-radius: 0; border-left: none; border-right: none; }
-  .hss-row { grid-template-columns: 1fr; gap: 5px; }
-  .hss-row + .hss-row { padding-top: 7px; }
+  /* Preview card rows: four horizontally scrolling strips, the name sits on the artwork */
+  .hm-studio-strip { margin: 4px -16px 0; padding: 9px 0 6px; gap: 5px; border-radius: 0; border-left: none; border-right: none; }
+  .hss-row { grid-template-columns: 1fr; gap: 4px; }
+  .hss-row + .hss-row { padding-top: 6px; }
   .hss-label { display: flex; align-items: baseline; gap: 8px; padding: 0 16px; }
   .hss-label span { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hss-chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding: 0 16px 2px;
+    padding: 2px 16px 5px;
+    scroll-padding-left: 16px;
     scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    scroll-snap-type: x proximity;
   }
   .hss-chips::-webkit-scrollbar { display: none; }
-  .style-chip, .fluid-chip, .metal-chip { height: 32px; scroll-snap-align: start; }
+  .vp-card { --vp-w: 92px; padding: 2px; border-radius: 9px; }
+  .flora-card { --vp-w: 104px; }
+  .vp-card .vp-thumb { border-radius: 7px; }
+  .vp-card .vp-sub { display: none; }
+  .vp-card .vp-name {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    bottom: 2px;
+    margin: 0;
+    padding: 11px 6px 4px;
+    border-radius: 0 0 7px 7px;
+    background: linear-gradient(180deg, rgba(4, 5, 10, 0), rgba(4, 5, 10, .86));
+    font-size: 10px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .9);
+  }
+  .hss-divider { margin: 6px 1px; }
+  /* Settings drawer: slightly larger preview swatches and camera cards for thumbs */
+  .vp-swatch { flex-basis: 84px; font-size: 10px; }
+  .sp-cam-row .sp-act { min-height: 0; font-size: 10px; }
+
+  #btn-sound-quick {
+    top: max(14px, env(safe-area-inset-top));
+    left: calc(max(14px, env(safe-area-inset-left)) + 104px);
+    height: 42px;
+  }
   #version-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .v-group { margin-top: 14px; font-size: 10px; }
   .v-btn { min-height: 92px; padding: 12px 12px 11px; gap: 6px; border-radius: 12px; }
@@ -1423,12 +1729,122 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
   #btn-open-menu { width: 42px; padding: 0; justify-content: center; }
 }
 
+/* ============================================================
+   RICH HOVER TOOLTIP (#yantra-tip): enlarged visual preview + visual/sound guide
+   ============================================================ */
+#yantra-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  width: min(296px, calc(100vw - 28px));
+  padding: 10px 12px 11px;
+  border-radius: 13px;
+  background: rgba(8, 10, 16, .95);
+  border: 1px solid rgba(245, 214, 143, .38);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .72), 0 0 0 1px rgba(245, 214, 143, .08) inset;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #efe9de;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .16s ease, visibility .16s ease;
+  will-change: transform, opacity;
+  display: grid;
+  gap: 6px;
+}
+#yantra-tip.open {
+  opacity: 1;
+  visibility: visible;
+}
+#yantra-tip .yt-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 160 / 92;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 214, 143, .22);
+  background: #05070d;
+  object-fit: cover;
+}
+#yantra-tip .yt-img[hidden] { display: none; }
+#yantra-tip .yt-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: .02em;
+  color: #f8e3b0;
+  line-height: 1.25;
+}
+#yantra-tip .yt-body {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: rgba(235, 229, 218, .88);
+}
+#yantra-tip .yt-sound {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #f5d68f;
+  padding-top: 5px;
+  border-top: 1px solid rgba(245, 214, 143, .16);
+}
+#yantra-tip .yt-sound[hidden] { display: none; }
+#yantra-tip .yt-meta {
+  font-size: 10.5px;
+  line-height: 1.3;
+  letter-spacing: .03em;
+  color: rgba(235, 229, 218, .62);
+  font-variant-numeric: tabular-nums;
+}
+#yantra-tip .yt-meta[hidden],
+#yantra-tip .yt-pal[hidden] { display: none; }
+#yantra-tip .yt-pal {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: rgba(235, 229, 218, .66);
+}
+#yantra-tip .yt-pal i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .22) inset, 0 0 6px rgba(0, 0, 0, .5);
+}
+#yantra-tip .yt-pal span { margin-left: 3px; }
+/* Never taller than the window; on short windows the preview image steps aside. */
+#yantra-tip { max-height: calc(100vh - 20px); overflow: hidden; }
+#yantra-tip.compact .yt-img { display: none; }
+body.light-paper #yantra-tip .yt-meta,
+body.light-paper #yantra-tip .yt-pal { color: rgba(30, 26, 20, .62); }
+body.light-paper #yantra-tip {
+  background: rgba(251, 246, 236, .96);
+  border-color: rgba(34, 28, 20, .28);
+  box-shadow: 0 16px 38px rgba(50, 38, 22, .24);
+  color: #1c1915;
+}
+body.light-paper #yantra-tip .yt-title { color: #2b1d0c; }
+body.light-paper #yantra-tip .yt-body { color: rgba(30, 26, 20, .86); }
+body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(34, 28, 20, .14); }
+
+@media (max-width: 420px) {
+  #btn-sound-quick .sq-label { display: none; }
+  #btn-sound-quick { padding: 0 12px; gap: 6px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #home-menu, .hm-inner, .vw-chrome, #studio-panel, .v-btn,
   .sri-outer, .sri-shiva, .sri-shakti, .sri-bindu { transition: none !important; }
   #studio-toggle .sri-lotus,
   #studio-toggle .sri-bindu,
-  #studio-toggle .sri-pulse { animation: none !important; }
+  #studio-toggle .sri-pulse,
+  #btn-sound-quick .sq-dot,
+  #nada-status::before,
+  .sound-chip::after,
+  .sound-swatch::after { animation: none !important; }
+  .vp-card, .vp-card .vp-thumb, .flora-switch i, #nada-meter-fill, #yantra-tip { transition: none !important; }
 }
 </style>
 </head>
@@ -1489,7 +1905,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
           </svg>
           <div>
             <h2 id="hm-title">Yantra Nalicht</h2>
-            <p class="hm-sub">68 three-dimensional forms in Rust WebAssembly · Choose a form to explore</p>
+            <p class="hm-sub">71 three-dimensional forms in Rust WebAssembly · Choose a form to explore</p>
           </div>
         </div>
         <div class="hm-actions">
@@ -1507,39 +1923,60 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
       </div>
     </div>
 
-    <section class="hm-studio-strip" aria-label="Line style, fluid and metal for every form">
+    <section class="hm-studio-strip" aria-label="Line character, fluid, metal, flowers and sound for every form">
       <div class="hss-row">
         <div class="hss-label"><strong>Line Character</strong><span>Changes the entire drawing style</span></div>
         <div id="home-line-chips" class="hss-chips" role="group" aria-label="Line character">
-          <button class="style-chip active" type="button" data-line-style="nalicht" aria-pressed="true" title="Golden afterglow, the original style"><i class="sc-dot" aria-hidden="true"></i>Afterglow</button>
-          <button class="style-chip" type="button" data-line-style="sumi-inkt" aria-pressed="false" title="Warm washi paper and black ink"><i class="sc-dot" aria-hidden="true"></i>Sumi-e Ink</button>
-          <button class="style-chip" type="button" data-line-style="blauwdruk" aria-pressed="false" title="Cyanotype with a grid"><i class="sc-dot" aria-hidden="true"></i>Blueprint</button>
-          <button class="style-chip" type="button" data-line-style="goudgravure" aria-pressed="false" title="Etching and hatching in gold"><i class="sc-dot" aria-hidden="true"></i>Gold Engraving</button>
-          <button class="style-chip" type="button" data-line-style="neon-laser" aria-pressed="false" title="Electric core in cyan and magenta"><i class="sc-dot" aria-hidden="true"></i>Laser</button>
-          <button class="style-chip" type="button" data-line-style="sterrenstof" aria-pressed="false" title="Lines made of sparkling particles"><i class="sc-dot" aria-hidden="true"></i>Stardust</button>
-          <button class="style-chip" type="button" data-line-style="kalligrafie" aria-pressed="false" title="Organic fire brush"><i class="sc-dot" aria-hidden="true"></i>Brush</button>
+          <button class="style-chip vp-card active" type="button" data-line-style="nalicht" data-preview-group="lineStyle" data-preview-id="nalicht" aria-pressed="true" title="Afterglow: golden light lines on obsidian night"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Afterglow</span><span class="vp-sub">Gold on night</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="sumi-inkt" data-preview-group="lineStyle" data-preview-id="sumi-inkt" aria-pressed="false" title="Sumi-e Ink: tapered black ink on warm washi paper"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sumi-e Ink</span><span class="vp-sub">Ink on washi</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="blauwdruk" data-preview-group="lineStyle" data-preview-id="blauwdruk" aria-pressed="false" title="Blueprint: cyanotype blue with a measuring grid"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Blueprint</span><span class="vp-sub">Cyanotype grid</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="goudgravure" data-preview-group="lineStyle" data-preview-id="goudgravure" aria-pressed="false" title="Gold Engraving: etched gold lines and fine hatching"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Gold Engraving</span><span class="vp-sub">Etched gold</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="neon-laser" data-preview-group="lineStyle" data-preview-id="neon-laser" aria-pressed="false" title="Laser: cyan and magenta beams with a white core"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Laser</span><span class="vp-sub">Electric beams</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="sterrenstof" data-preview-group="lineStyle" data-preview-id="sterrenstof" aria-pressed="false" title="Stardust: lines traced in twinkling star particles"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Stardust</span><span class="vp-sub">Star particles</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="kalligrafie" data-preview-group="lineStyle" data-preview-id="kalligrafie" aria-pressed="false" title="Brush: fiery amber strokes with bristle texture"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Brush</span><span class="vp-sub">Fiery bristles</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="sterrentuin" data-preview-group="lineStyle" data-preview-id="sterrentuin" aria-pressed="false" title="Starlight Flora: golden starlight rain over glowing night blossoms"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Starlight Flora</span><span class="vp-sub">Blooms and star rain</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="hexapool" data-preview-group="lineStyle" data-preview-id="hexapool" aria-pressed="false" title="Hexapole Matrix: pixel streamlines between six poles"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Hexapole Matrix</span><span class="vp-sub">Six-pole pixel field</span></button>
+          <button class="style-chip vp-card" type="button" data-line-style="chroma-sfeer" data-preview-group="lineStyle" data-preview-id="chroma-sfeer" aria-pressed="false" title="Chromatic Op-Orb: op-art contours with RGB edge fringes"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chromatic Op-Orb</span><span class="vp-sub">Op-art RGB bands</span></button>
         </div>
       </div>
       <div class="hss-row">
         <div class="hss-label"><strong>Fluid Dynamics · WebGL</strong><span>Real GPU flow around every 3D form</span></div>
         <div id="home-fluid-chips" class="hss-chips" role="group" aria-label="Fluid dynamics">
-          <button class="fluid-chip active" type="button" data-fluid-mode="uit" aria-pressed="true" title="No fluid"><i class="sc-dot" aria-hidden="true"></i>Off</button>
-          <button class="fluid-chip" type="button" data-fluid-mode="wierook" aria-pressed="false" title="Rising wisps of smoke"><i class="sc-dot" aria-hidden="true"></i>Incense</button>
-          <button class="fluid-chip" type="button" data-fluid-mode="inkt-water" aria-pressed="false" title="Ink fanning out in water"><i class="sc-dot" aria-hidden="true"></i>Ink in Water</button>
-          <button class="fluid-chip" type="button" data-fluid-mode="plasma" aria-pressed="false" title="Glowing plasma with swirling vortices"><i class="sc-dot" aria-hidden="true"></i>Plasma</button>
-          <button class="fluid-chip" type="button" data-fluid-mode="nevel" aria-pressed="false" title="Soft cosmic nebula"><i class="sc-dot" aria-hidden="true"></i>Nebula</button>
-          <button class="fluid-chip" type="button" data-fluid-mode="vloeibaar-goud" aria-pressed="false" title="Liquid metal with refraction"><i class="sc-dot" aria-hidden="true"></i>Liquid Metal</button>
+          <button class="fluid-chip vp-card active" type="button" data-fluid-mode="uit" data-preview-group="fluidMode" data-preview-id="uit" aria-pressed="true" title="Off: a still yantra, no fluid"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Off</span><span class="vp-sub">Still and clear</span></button>
+          <button class="fluid-chip vp-card" type="button" data-fluid-mode="wierook" data-preview-group="fluidMode" data-preview-id="wierook" aria-pressed="false" title="Incense: pale smoke curling gently upward"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Incense</span><span class="vp-sub">Rising smoke</span></button>
+          <button class="fluid-chip vp-card" type="button" data-fluid-mode="inkt-water" data-preview-group="fluidMode" data-preview-id="inkt-water" aria-pressed="false" title="Ink in Water: marbled suminagashi rings fanning out"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Ink in Water</span><span class="vp-sub">Marbled rings</span></button>
+          <button class="fluid-chip vp-card" type="button" data-fluid-mode="plasma" data-preview-group="fluidMode" data-preview-id="plasma" aria-pressed="false" title="Plasma: violet, orange and cyan vortex arcs"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Plasma</span><span class="vp-sub">Swirling vortices</span></button>
+          <button class="fluid-chip vp-card" type="button" data-fluid-mode="nevel" data-preview-group="fluidMode" data-preview-id="nevel" aria-pressed="false" title="Nebula: a soft indigo and rose cosmic veil"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Nebula</span><span class="vp-sub">Soft cosmic veil</span></button>
+          <button class="fluid-chip vp-card" type="button" data-fluid-mode="vloeibaar-goud" data-preview-group="fluidMode" data-preview-id="vloeibaar-goud" aria-pressed="false" title="Liquid Metal: molten gold filigree flowing around"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Liquid Metal</span><span class="vp-sub">Molten gold flow</span></button>
+          <button class="fluid-chip vp-card" type="button" data-fluid-mode="hexapool" data-preview-group="fluidMode" data-preview-id="hexapool" aria-pressed="false" title="Hexapole Field: pixel field arcs between six dark poles"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Hexapole Field</span><span class="vp-sub">Arcs between poles</span></button>
+          <button class="fluid-chip vp-card" type="button" data-fluid-mode="chroma-sfeer" data-preview-group="fluidMode" data-preview-id="chroma-sfeer" aria-pressed="false" title="Chromatic Moire: swirling zebra bands with RGB fringes"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chromatic Moire</span><span class="vp-sub">Zebra RGB bands</span></button>
         </div>
       </div>
       <div class="hss-row">
-        <div class="hss-label"><strong>Metal Background</strong><span>Reflective metal linked to the geometry</span></div>
-        <div id="home-metal-chips" class="hss-chips" role="group" aria-label="Metal background">
-          <button class="metal-chip active" type="button" data-metal-mode="uit" aria-pressed="true" title="No metal background"><i class="sc-dot" aria-hidden="true"></i>Off</button>
-          <button class="metal-chip" type="button" data-metal-mode="smederij" aria-pressed="false" title="Dark steel with warm bronze gold"><i class="sc-dot" aria-hidden="true"></i>Forged Iron</button>
-          <button class="metal-chip" type="button" data-metal-mode="bismut" aria-pressed="false" title="Iridescent rainbow oxide"><i class="sc-dot" aria-hidden="true"></i>Bismuth Spectrum</button>
-          <button class="metal-chip" type="button" data-metal-mode="chroom" aria-pressed="false" title="Mirror silver on deep graphite"><i class="sc-dot" aria-hidden="true"></i>Liquid Chrome</button>
-          <button class="metal-chip" type="button" data-metal-mode="damast" aria-pressed="false" title="Folded steel with warm copper"><i class="sc-dot" aria-hidden="true"></i>Damascus Bronze</button>
-          <button class="metal-chip" type="button" data-metal-mode="titanium" aria-pressed="false" title="Deep cobalt with purple and gold"><i class="sc-dot" aria-hidden="true"></i>Anodic Titanium</button>
+        <div class="hss-label"><strong>Metal &amp; Surface</strong><span>Reflective metal linked to the geometry</span></div>
+        <div id="home-metal-chips" class="hss-chips" role="group" aria-label="Metal and surface">
+          <button class="metal-chip vp-card active" type="button" data-metal-mode="uit" data-preview-group="metalMode" data-preview-id="uit" aria-pressed="true" title="Off: deep clean night void"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Off</span><span class="vp-sub">Clean night void</span></button>
+          <button class="metal-chip vp-card" type="button" data-metal-mode="smederij" data-preview-group="metalMode" data-preview-id="smederij" aria-pressed="false" title="Forged Iron: hammered charcoal steel with a bronze sheen"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Forged Iron</span><span class="vp-sub">Steel, bronze sheen</span></button>
+          <button class="metal-chip vp-card" type="button" data-metal-mode="bismut" data-preview-group="metalMode" data-preview-id="bismut" aria-pressed="false" title="Bismuth Spectrum: stepped crystal in rainbow oxide"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Bismuth Spectrum</span><span class="vp-sub">Rainbow oxide</span></button>
+          <button class="metal-chip vp-card" type="button" data-metal-mode="chroom" data-preview-group="metalMode" data-preview-id="chroom" aria-pressed="false" title="Liquid Chrome: mirror mercury ripples on graphite"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Liquid Chrome</span><span class="vp-sub">Mirror mercury</span></button>
+          <button class="metal-chip vp-card" type="button" data-metal-mode="damast" data-preview-group="metalMode" data-preview-id="damast" aria-pressed="false" title="Damascus Bronze: folded steel bands in copper and bronze"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Damascus Bronze</span><span class="vp-sub">Folded copper bands</span></button>
+          <button class="metal-chip vp-card" type="button" data-metal-mode="titanium" data-preview-group="metalMode" data-preview-id="titanium" aria-pressed="false" title="Anodic Titanium: cobalt, royal purple and anodized gold"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Anodic Titanium</span><span class="vp-sub">Cobalt, violet, gold</span></button>
+          <button class="metal-chip vp-card" type="button" data-metal-mode="chroma-sfeer" data-preview-group="metalMode" data-preview-id="chroma-sfeer" aria-pressed="false" title="Chromatic Op-Orb: a 3D op-art globe with RGB fringes"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chromatic Op-Orb</span><span class="vp-sub">Op-art globe</span></button>
+        </div>
+      </div>
+      <div class="hss-row">
+        <div class="hss-label"><strong>Flowers &amp; Sound</strong><span>Sparkling flora and Nada Shesha on any form</span></div>
+        <div class="hss-chips">
+          <button id="btn-home-flora" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="flora" aria-pressed="false" title="Sparkling Flowers: glowing night blossoms and golden starlight rain over every world, in any style"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sparkling Flowers</span><span class="vp-sub">Starlight flora everywhere</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
+          <span class="hss-divider" aria-hidden="true"></span>
+          <div id="home-sound-chips" role="group" aria-label="Nada Shesha sound">
+            <button class="sound-chip vp-card active" type="button" data-sound-preset="uit" data-preview-group="sound" data-preview-id="uit" aria-pressed="true" title="Off: silence"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sound Off</span><span class="vp-sub">Silence</span></button>
+            <button class="sound-chip vp-card" type="button" data-sound-preset="tanpura" data-preview-group="sound" data-preview-id="tanpura" aria-pressed="false" title="Tanpura Drone: four golden strings tuned to 22 shrutis"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Tanpura Drone</span><span class="vp-sub">Four golden strings</span></button>
+            <button class="sound-chip vp-card" type="button" data-sound-preset="sacred-bowls" data-preview-group="sound" data-preview-id="sacred-bowls" aria-pressed="false" title="Sacred Bowls: bronze singing bowls and temple bells"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sacred Bowls</span><span class="vp-sub">Bronze bowl ripples</span></button>
+            <button class="sound-chip vp-card" type="button" data-sound-preset="chimera" data-preview-group="sound" data-preview-id="chimera" aria-pressed="false" title="Chimera Harmonic: a glowing four-corner Lissajous orbit"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chimera</span><span class="vp-sub">Harmonic orbit</span></button>
+            <button class="sound-chip vp-card" type="button" data-sound-preset="full-nada" data-preview-group="sound" data-preview-id="full-nada" aria-pressed="false" title="Yantra Sitar and Drone: evolving sitar, snake-charmer pungi, sub-bass drone, and pad shaped by every figure and slider"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Yantra Sitar</span><span class="vp-sub">Sitar, pungi &amp; bass</span></button>
+            <button class="sound-chip vp-card" type="button" data-sound-preset="mic" data-preview-group="sound" data-preview-id="mic" aria-pressed="false" title="Mic Cymatics: your voice becomes a Chladni mandala (asks for microphone access)"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Mic Cymatics</span><span class="vp-sub">Your voice as form</span></button>
+          </div>
         </div>
       </div>
     </section>
@@ -1568,6 +2005,12 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
 <button id="btn-open-menu" class="vw-chrome" type="button" aria-controls="home-menu" title="Back to the main menu with all forms">
   <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><rect x="1" y="1" width="5" height="5" rx="1"/><rect x="8" y="1" width="5" height="5" rx="1"/><rect x="1" y="8" width="5" height="5" rx="1"/><rect x="8" y="8" width="5" height="5" rx="1"/></svg>
   <span class="bom-label">Menu</span>
+</button>
+
+<button id="btn-sound-quick" class="vw-chrome" type="button" aria-pressed="false" title="Play Nada Shesha sound">
+  <span class="sq-dot" aria-hidden="true"></span>
+  <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 5.2h2.2L7.4 2.6v8.8L4.2 8.8H2z"/><path d="M9.4 4.6c.9.7.9 4.1 0 4.8"/><path d="M11.1 3.1c1.9 1.6 1.9 6.2 0 7.8"/></svg>
+  <span class="sq-label">Sound</span>
 </button>
 
 <div id="viewer-dock" class="vw-chrome" role="group" aria-label="Browse the forms">
@@ -1629,6 +2072,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
     <button class="sp-tab" data-tab="wiskunde" role="tab" type="button">Math</button>
     <button class="sp-tab" data-tab="ruimte" role="tab" type="button">Space</button>
     <button class="sp-tab" data-tab="smidse" role="tab" type="button">Forge</button>
+    <button class="sp-tab" data-tab="nada" role="tab" type="button" title="Nada Shesha sound"><svg class="sp-tab-ico" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1 5h1.2M3 3v4M5 1.5v7M7 3v4M8.8 5H9"/></svg>Nada</button>
   </div>
 
   <div class="sp-body">
@@ -1760,6 +2204,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
           </optgroup>
           <option value="uit">Off (no periphery)</option>
         </select>
+        <div id="perif-visual-grid" class="vp-strip" role="group" aria-label="Periphery previews"></div>
         <label>
           <span class="sp-lrow"><span>Periphery Strength</span><span id="val-perif">96%</span></span>
           <input id="sl-perif" type="range" min="0" max="1.6" step="0.02" value="0.96">
@@ -1788,8 +2233,13 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
             <option value="bardo">Bardo Thödol · Rainbow Thigle</option>
             <option value="himalaya">Himalaya · Lungta Prayer Flags</option>
           </optgroup>
+          <optgroup label="Living Fields">
+            <option value="sterrentuin">Starlight Flora · Nocturnal Garden</option>
+            <option value="hexapool">Hexapole · Telemetry Reticle</option>
+          </optgroup>
           <option value="uit">Off (pure night sky)</option>
         </select>
+        <div id="horizon-visual-grid" class="vp-strip" role="group" aria-label="Horizon previews"></div>
         <label>
           <span class="sp-lrow"><span>Horizon Strength</span><span id="val-horizon">74%</span></span>
           <input id="sl-horizon" type="range" min="0" max="1.2" step="0.02" value="0.74">
@@ -1908,12 +2358,12 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
     <div class="sp-pane" data-pane="ruimte">
       <div class="sp-hint">Drag the image to rotate in 3D · scroll to zoom · double-tap for Mandala.</div>
       <div class="sp-cam-row" role="group" aria-label="3D viewpoints">
-        <button class="sp-act" data-cam="mandala" type="button" title="Straight from above">Mandala</button>
-        <button class="sp-act" data-cam="iso" type="button" title="Isometric 3D">Iso 3D</button>
-        <button class="sp-act" data-cam="tempel" type="button" title="Side view">Temple</button>
-        <button class="sp-act" data-cam="kathedraal" type="button" title="Looking up from below">Vault</button>
-        <button class="sp-act" id="btn-hud-orbit" type="button" title="Rotate 3D automatically">Orbit</button>
-        <button class="sp-act" data-cam="reset" type="button" title="Default viewpoint">Reset</button>
+        <button class="sp-act" data-cam="mandala" data-preview-group="cam" data-preview-id="mandala" type="button" title="Mandala: straight from above"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Mandala</span></button>
+        <button class="sp-act" data-cam="iso" data-preview-group="cam" data-preview-id="iso" type="button" title="Iso 3D: isometric temple angle"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Iso 3D</span></button>
+        <button class="sp-act" data-cam="tempel" data-preview-group="cam" data-preview-id="tempel" type="button" title="Temple: front elevation"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Temple</span></button>
+        <button class="sp-act" data-cam="kathedraal" data-preview-group="cam" data-preview-id="kathedraal" type="button" title="Vault: looking up from below"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Vault</span></button>
+        <button class="sp-act" id="btn-hud-orbit" type="button" title="Orbit: rotate the form in 3D automatically"><svg class="cam-ico" viewBox="0 0 160 92" aria-hidden="true" focusable="false"><rect width="160" height="92" fill="#0b0d14"/><ellipse class="ci-ring" cx="80" cy="50" rx="58" ry="18"/><path class="ci-core" d="M80 22 L96 50 L64 50 Z M80 62 L64 36 L96 36 Z"/><circle class="ci-dot" cx="132" cy="56" r="4.5"/><path class="ci-ring" d="M118 34 l14 4 -8 10"/></svg><span>Orbit</span></button>
+        <button class="sp-act" data-cam="reset" data-preview-group="cam" data-preview-id="reset" type="button" title="Reset: the default viewpoint"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span>Reset</span></button>
       </div>
       <div class="sp-sec">
         <label>
@@ -1969,10 +2419,11 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
     <!-- TAB 4: FORGE (ALL COMBINABLE FACTORS OF THE LIGHT FORGE) -->
     <div class="sp-pane" data-pane="smidse">
       <div class="sp-hint">Apply the laws of the Light Forge to any temple, deity, infinity or fusion. Recipe chips load only the factors.</div>
-      <div id="fx-recipe-chips" class="sp-row"></div>
+      <div id="fx-recipe-chips" class="vp-strip" role="group" aria-label="Light Forge recipes"></div>
 
       <div class="sp-sec">
         <div class="sp-title">Line Character &amp; Drawing Style</div>
+        <div id="sp-line-grid" class="vp-strip" role="group" aria-label="Drawing style previews"></div>
         <label>Drawing Style
           <select id="sel-line-style">
             <option value="nalicht" selected>Afterglow · gold on night</option>
@@ -1982,6 +2433,9 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
             <option value="neon-laser">Laser · electric core</option>
             <option value="sterrenstof">Stardust · sparkling particles</option>
             <option value="kalligrafie">Brush · organic fire brush</option>
+            <option value="sterrentuin">Starlight Flora · nocturnal blooms &amp; rain</option>
+            <option value="hexapool">Hexapole Matrix · CMYK pole field</option>
+            <option value="chroma-sfeer">Chromatic Op-Orb · op-art RGB bands</option>
           </select>
         </label>
         <label>
@@ -2013,6 +2467,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
 
       <div class="sp-sec">
         <div class="sp-title">Fluid Dynamics · WebGL (Navier-Stokes)</div>
+        <div id="sp-fluid-grid" class="vp-strip" role="group" aria-label="Fluid previews"></div>
         <label>Flow
           <select id="sel-fluid-mode">
             <option value="uit" selected>Off</option>
@@ -2021,6 +2476,8 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
             <option value="plasma">Plasma</option>
             <option value="nevel">Nebula</option>
             <option value="vloeibaar-goud">Liquid Metal</option>
+            <option value="hexapool">Hexapole Field</option>
+            <option value="chroma-sfeer">Chromatic Moire</option>
           </select>
         </label>
         <div class="sp-grid2">
@@ -2060,6 +2517,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
 
       <div class="sp-sec">
         <div class="sp-title">Metallic Background · PBR &amp; Spectrum</div>
+        <div id="sp-metal-grid" class="vp-strip" role="group" aria-label="Metal and surface previews"></div>
         <div class="sp-grid2">
           <label>Metal Preset
             <select id="sel-metal-mode">
@@ -2069,6 +2527,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
               <option value="chroom">Liquid Chrome</option>
               <option value="damast">Damascus Bronze</option>
               <option value="titanium">Anodic Titanium</option>
+              <option value="chroma-sfeer">Chromatic Op-Orb</option>
             </select>
           </label>
           <label>Texture
@@ -2081,6 +2540,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
             </select>
           </label>
         </div>
+        <div id="sp-mtex-grid" class="vp-strip" role="group" aria-label="Metal texture previews"></div>
         <div class="sp-grid2">
           <label>
             <span class="sp-lrow"><span>Metal Strength</span><span id="val-metal-amt">0%</span></span>
@@ -2125,6 +2585,10 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
 
       <div class="sp-sec">
         <div class="sp-title">Light, Phosphor &amp; Optics</div>
+        <label title="Glowing night blossoms and golden starlight rain over any world, in any style">
+          <span class="sp-lrow"><span>Sparkling Flowers &amp; Starlight Rain</span><span id="val-fx-flora">0%</span></span>
+          <input id="sl-fx-flora" type="range" min="0" max="1" step="0.02" value="0">
+        </label>
         <label>
           <span class="sp-lrow"><span>Afterglow · Phosphor Trail</span><span id="val-fx-nalicht">0%</span></span>
           <input id="sl-fx-nalicht" type="range" min="0" max="1" step="0.02" value="0">
@@ -2215,6 +2679,50 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
         </div>
       </div>
     </div>
+
+    <!-- TAB 5: NADA SHESHA (LIVE SACRED SOUND, COUPLED TO THE IMAGE) -->
+    <div class="sp-pane" data-pane="nada">
+      <div class="sp-hint">Sacred sound, synthesized live in your browser. It follows the world you are in and breathes through the lines.</div>
+      <div class="sp-sec">
+        <div class="sp-title"><span>Soundscape</span></div>
+        <div id="sp-sound-grid" class="vp-strip" role="group" aria-label="Soundscape previews"></div>
+        <div class="sp-grid2">
+          <label>Soundscape
+            <select id="sel-nada-preset"></select>
+          </label>
+          <label>Raga
+            <select id="sel-nada-raga">
+              <option value="auto" selected>Auto (follow world)</option>
+            </select>
+          </label>
+        </div>
+        <div class="nada-status-box">
+          <div id="nada-status" role="status" aria-live="polite">Silent. Choose a soundscape or strike a bowl.</div>
+          <div class="nada-meter" aria-hidden="true"><div id="nada-meter-fill"></div></div>
+        </div>
+        <button id="btn-nada-strike" class="sp-act prim" type="button" title="Strike a resonant singing bowl. Starts the bowls if sound is off.">Strike Singing Bowl</button>
+        <div class="sp-hint">While sound plays, tap the image to strike a bowl at that spot. Higher up rings brighter.</div>
+      </div>
+      <div class="sp-sec">
+        <div class="sp-title"><span>Mix &amp; Space</span></div>
+        <label>
+          <span class="sp-lrow"><span>Master Volume</span><span id="val-nada-vol">55%</span></span>
+          <input id="sl-nada-vol" type="range" min="0" max="1" step="0.01" value="0.55">
+        </label>
+        <label title="Brightness of the curved tanpura bridge: more shimmer, more overtones">
+          <span class="sp-lrow"><span>Jawari Bridge Shimmer</span><span id="val-nada-jawari">58%</span></span>
+          <input id="sl-nada-jawari" type="range" min="0" max="1" step="0.01" value="0.58">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Temple Reverb Space</span><span id="val-nada-reverb">52%</span></span>
+          <input id="sl-nada-reverb" type="range" min="0" max="1" step="0.01" value="0.52">
+        </label>
+        <label title="How strongly the sound breathes through line thickness and the central glow">
+          <span class="sp-lrow"><span>Audio to Visual Coupling</span><span id="val-nada-couple">65%</span></span>
+          <input id="sl-nada-couple" type="range" min="0" max="1" step="0.01" value="0.65">
+        </label>
+      </div>
+    </div>
   </div>
 
   <div class="sp-foot">
@@ -2233,6 +2741,15 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
     <div id="save-status" role="status"></div>
   </div>
 </aside>
+
+<div id="yantra-tip" role="tooltip" aria-hidden="true">
+  <img class="yt-img" width="180" height="104" alt="" hidden>
+  <div class="yt-title"></div>
+  <div class="yt-body"></div>
+  <div class="yt-pal" hidden></div>
+  <div class="yt-sound" hidden></div>
+  <div class="yt-meta" hidden></div>
+</div>
 
 <script type="module" src="opening-nieuw.js"></script>
 </body>

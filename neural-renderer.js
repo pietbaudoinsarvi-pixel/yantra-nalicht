@@ -4,11 +4,12 @@
 // 100% achterwaarts compatibel met sefirot/sefirot-app.js en klassieke 2D-buffers.
 
 import { MAX_SEGS, MAX_CIRS } from './yantras-kern.js';
-import { maakFluidSim, FLUID_PRESETS } from './fluid-sim.js';
+import { maakFluidSim, FLUID_PRESETS, HEXAPOOL_GLSL } from './fluid-sim.js';
 
 const LINE_STYLES = new Map([
   ['nalicht', 0], ['sumi-inkt', 1], ['blauwdruk', 2], ['goudgravure', 3],
   ['neon-laser', 4], ['sterrenstof', 5], ['kalligrafie', 6],
+  ['sterrentuin', 7], ['hexapool', 8], ['chroma-sfeer', 9],
 ]);
 const DEFAULT_LINES = { style: 0, width: 1, flex: 0, grain: 0, flow: 0, time: 0 };
 const DEFAULT_BASE_COLOR = new Float32Array([0.00182, 0.00212, 0.00304]);
@@ -17,13 +18,15 @@ const DEFAULT_COLOR_B = new Float32Array([0.16, 0.44, 0.62]);
 const DEFAULT_COLOR_S = new Float32Array([0.55, 0.46, 0.28]);
 const DEFAULT_COLOR_CROSS = new Float32Array([0.95, 0.86, 0.62]);
 const ZERO_PARALLAX = new Float32Array(2);
-const BLOOM_GAINS = [1.0, 0.0, 0.20, 0.36, 1.75, 0.60, 0.42];
+const BLOOM_GAINS = [1.0, 0.0, 0.20, 0.36, 1.75, 0.60, 0.42, 0.72, 0.28, 0.48];
+const FLUID_SCENE_MODES = [0, 1, 1, 1, 1, 2, 3, 4];
 const COMPOSITE_TEXTURE_UNITS = [0, 1, 2, 3, 5, 6, 7];
 // Render-scale steps of the frame-time governor (tier 'helder' only, never below 1 CSS pixel).
 const GOVERNOR_SCALES = [1, 0.85, 0.72, 0.61];
 const EMPTY_OPTIONS = {};
 const METAL_MODES = new Map([
   ['uit', 0], ['smederij', 1], ['bismut', 2], ['chroom', 3], ['damast', 4], ['titanium', 5],
+  ['chroma-sfeer', 6],
 ]);
 const METAL_TEXTURES = new Map([
   ['geborsteld', 0], ['gehamerd', 1], ['damast', 2], ['kwik', 3], ['oxide', 4],
@@ -74,7 +77,14 @@ function makeProg(gl, vs, fs) {
 // =========================================================================
 // 1. PRIMITIVE SHADERS (3D Diepte + Energie-behoudende Optische DoF)
 // =========================================================================
+const RASTER_GLSL = `
+vec2 rasterPoint(vec2 pixels, float block) {
+  return floor((floor(pixels / block) + 0.5) * block) + 0.5;
+}
+`;
+
 const STROKE_GLSL = `
+${RASTER_GLSL}
 uniform int uLineStyle;
 uniform float uLineFlex;
 uniform float uLineGrain;
@@ -103,7 +113,13 @@ float strokeWidth(float t, float phase) {
   return 1.0;
 }
 
-float strokeCharacter(float k, float d, float core, float t, float lengthPx, float seed, bool closed) {
+vec2 strokePixelOffset() {
+  float block = max(1.0, floor((1.0 + 2.5 * uLineGrain) * uPixelRatio + 0.5));
+  return rasterPoint(gl_FragCoord.xy, block) - gl_FragCoord.xy;
+}
+
+float strokeCharacter(float k, float d, float core, float t, float lengthPx, float seed, bool closed,
+                      vec2 offStroke, vec2 tangent) {
   float grainAmount = uLineGrain;
   if (uLineStyle == 1) {
     float wash = strokeBell(d, core * 2.7 + 0.33 * uPixelRatio);
@@ -140,6 +156,39 @@ float strokeCharacter(float k, float d, float core, float t, float lengthPx, flo
     float bristle = 0.53 + 0.47 * cos(d / uPixelRatio * 6.1 + seed + sin(t * STROKE_TAU) * 1.6);
     k = k * (0.44 + 0.56 * bristle) + 0.13 * strokeBell(d, core * 2.3 + 0.25 * uPixelRatio);
     grainAmount = 0.61 + 0.39 * grainAmount;
+  } else if (uLineStyle == 7) {
+    float spacing = mix(5.2, 3.2, uLineGrain) * uPixelRatio;
+    float count = max(1.0, floor(lengthPx / spacing + 0.5));
+    float cell = floor(t * count + 0.5);
+    float h = strokeHash(vec2(closed ? mod(cell, count) : cell, seed));
+    float along = (t * count - cell - (h - 0.5) * 0.33) * lengthPx / count;
+    vec2 speck = (offStroke + tangent * along) / uPixelRatio;
+    float twinkle = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(uTime * (1.7 + h) + h * 42.0), 3.0);
+    float pollen = strokeBell(length(speck), 0.38 + h * 0.42 + 0.27 * core / uPixelRatio);
+    float petal = strokeBell(d, core * 2.6 + 0.49 * uPixelRatio);
+    float age = fract(uTime * 0.39 + h * 1.21);
+    float drop = strokeBell(length(speck + vec2(0.0, age * 5.2)), 0.46 + 0.21 * h);
+    float filament = strokeBell(speck.x, 0.36) * smoothstep(0.0, 0.7, -speck.y)
+                   * (1.0 - smoothstep(0.0, 1.5, abs(speck.y + age * 5.2 - 0.45)));
+    // Energy Along Line: the same travelling pulse as the other styles, on the stem light only.
+    float streamWave = STROKE_TAU * t - uTime * 4.1 + seed;
+    float stream = mix(1.0, 0.83 + 0.39 * cos(streamWave) + 0.22 * cos(streamWave * 3.0 + t * STROKE_TAU), uLineFlow);
+    return (k * (0.62 + 0.23 * twinkle) + petal * 0.15) * stream
+         + twinkle * (pollen * 1.18 + (drop * 0.64 + filament * 0.23) * (1.0 - age) * step(0.49, h));
+  } else if (uLineStyle == 8) {
+    float packets = max(1.0, floor(lengthPx / (mix(9.0, 15.0, uLineGrain) * uPixelRatio) + 0.5));
+    float phase = fract(t * packets - uTime * mix(1.5, 6.0, uLineFlow) + seed);
+    float packet = 1.0 - step(0.55, phase);
+    float bit = step(0.76, phase) * (1.0 - step(0.86, phase));
+    float trace = 1.0 - smoothstep(core * 0.72, core * 1.35 + 0.18 * uPixelRatio, abs(d));
+    return trace * (mix(0.25, 0.12, uLineFlow) + packet * mix(0.84, 1.22, uLineFlow) + bit * 0.40);
+  } else if (uLineStyle == 9) {
+    float radius = abs(d) / core;
+    float aa = clamp(0.36 * uPixelRatio / core, 0.06, 0.64);
+    float rib = 1.0 - smoothstep(max(0.0, 0.79 - aa), 0.79 + aa, radius);
+    rib += (1.0 - smoothstep(0.12, 0.12 + aa, abs(radius - 1.92))) * 0.48;
+    rib += (1.0 - smoothstep(0.09, 0.09 + aa, abs(radius - 3.06))) * 0.26;
+    return rib * (1.07 + 0.18 * uLineFlow * sin(t * STROKE_TAU - uTime * 3.0 + seed));
   }
 
   if (grainAmount > 0.0) {
@@ -219,9 +268,11 @@ out vec4 fragColor;
 ${STROKE_GLSL}
 void main() {
   vec2 ab = vB - vA;
+  vec2 rel = vP - vA;
+  if (uLineStyle == 8) rel += strokePixelOffset();
   float l2 = dot(ab, ab);
-  float t = l2 > 1e-6 ? clamp(dot(vP - vA, ab) / l2, 0.0, 1.0) : 0.0;
-  vec2 e = (vP - vA) - t * ab;
+  float t = l2 > 1e-6 ? clamp(dot(rel, ab) / l2, 0.0, 1.0) : 0.0;
+  vec2 e = rel - t * ab;
   float d2 = dot(e, e);
   if (d2 > uPad2) discard;
   float r = length(vWorld);
@@ -262,8 +313,10 @@ void main() {
   float k = mix(0.93, 0.985, uSharpMix) * peak1 * exp(-d2 / (2.0 * s1Sq))
           + mix(0.07, 0.015, uSharpMix) * peak2 * exp(-d2 / (2.0 * s2Sq));
   if (styled) {
-    float lengthPx = uLineStyle == 2 || uLineStyle == 4 || uLineStyle == 5 ? sqrt(l2) : 0.0;
-    k = strokeCharacter(k, sqrt(d2), core, t, lengthPx, seed, false);
+    float lengthPx = (uLineStyle >= 2 && uLineStyle <= 5 && uLineStyle != 3)
+                  || uLineStyle == 7 || uLineStyle == 8 ? sqrt(l2) : 0.0;
+    vec2 tangent = uLineStyle == 7 ? ab / max(lengthPx, 0.0001) : vec2(0.0);
+    k = strokeCharacter(k, sqrt(d2), core, t, lengthPx, seed, false, e, tangent);
   }
   // Diepte-sfeerperspectief (~5:1 voorgrond vs. diepe achtergrond voor sterk 3D-reliëf!)
   float depthAtten = mix(1.30, 0.42, smoothstep(0.10, 0.88, vzCl));
@@ -324,7 +377,9 @@ out vec4 fragColor;
 ${STROKE_GLSL}
 void main() {
   vec2 radial = vP - vC;
-  float radialOffset = length(radial) - vR;
+  if (uLineStyle == 8) radial += strokePixelOffset();
+  float radialLength = length(radial);
+  float radialOffset = radialLength - vR;
   float d = abs(radialOffset);
   float d2 = d * d;
   if (d2 > uPad2) discard;
@@ -336,7 +391,7 @@ void main() {
   float seed = 0.0;
   float profile = 1.0;
   if (styled) {
-    t = fract(atan(radial.y, radial.x) / STROKE_TAU + 1.0);
+    t = fract(atan(radial.y, radial.x == 0.0 ? 1e-8 : radial.x) / STROKE_TAU + 1.0);
     seed = strokeHash(vec2(float(vStrokeId), 31.0)) * STROKE_TAU;
     float phase = STROKE_TAU * t * 3.0 + seed;
     if (uLineStyle == 6) {
@@ -366,7 +421,9 @@ void main() {
   float k = mix(0.93, 0.985, uSharpMix) * peak1 * exp(-d2 / (2.0 * s1Sq))
           + mix(0.07, 0.015, uSharpMix) * peak2 * exp(-d2 / (2.0 * s2Sq));
   if (styled) {
-    k = strokeCharacter(k, d, core, t, vR * STROKE_TAU, seed, true);
+    vec2 normal = uLineStyle == 7 ? radial / max(radialLength, 0.0001) : vec2(0.0);
+    k = strokeCharacter(k, d, core, t, vR * STROKE_TAU, seed, true,
+                        normal * radialOffset, vec2(-normal.y, normal.x));
   }
   float depthAtten = mix(1.30, 0.42, smoothstep(0.10, 0.88, clamp(vDepth, 0.0, 1.0)));
   float val = vW * k * uHdrScale * mask * depthAtten;
@@ -437,7 +494,7 @@ uniform sampler2D uThangkaEdge;   // Sobel edges of uThangka, baked once on uplo
 uniform bool uThangkaBaked;
 uniform highp sampler2D uFluidDye;
 uniform highp sampler2D uFluidVel;
-uniform int uFluidMode;        // 0=uit, 1=atmosfeer/inkt, 2=vloeibaar goud
+uniform int uFluidMode;        // 0=uit, 1=standaard, 2=vloeibaar-goud, 3=hexapool, 4=chroma-sfeer
 uniform bool uFluidPacked;
 uniform float uFluidStrength;
 uniform float uFluidRefract;
@@ -460,7 +517,7 @@ uniform float uThangkaReveal;
 uniform float uThangkaStrength;
 uniform float uThangkaEdgeFire;
 uniform float uThangkaPeriphery;
-uniform float uHorizonMode;     // 0=normaal, 1=nakshatra (27 maanhuizen), 2=tempelhorizon, 3=bardo, 4=himalaya
+uniform float uHorizonMode;     // 0=normaal, 1=nakshatra, 2=tempelhorizon, 3=bardo, 4=himalaya, 5=sterrentuin, 6=hexapool
 uniform float uHorizonGain;
 uniform vec2 uParallax;
 uniform float uRestDisk;
@@ -492,6 +549,7 @@ uniform float uIridescence;
 uniform float uCymaticAmt;
 uniform float uCymaticMode;
 uniform float uCausticsAmt;
+uniform float uFloraAmt;
 // fragBare is the same image without the metal plate. The phosphor history reads it, so the
 // plate never leaves a trail and the scene is shaded once instead of twice.
 layout(location = 0) out vec4 fragColor;
@@ -499,6 +557,8 @@ layout(location = 1) out vec4 fragBare;
 
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;
+${RASTER_GLSL}
+${HEXAPOOL_GLSL}
 
 float sigmoid(float x) { return 1.0 / (1.0 + exp(-clamp(x, -12.0, 12.0))); }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -515,6 +575,81 @@ float paperNoise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(paperHash(i), paperHash(i + vec2(1.0, 0.0)), f.x),
              mix(paperHash(i + vec2(0.0, 1.0)), paperHash(i + vec2(1.0)), f.x), f.y);
+}
+
+float dewPoints(vec2 pixel, float spacing, float rarity, float t) {
+  vec2 grid = pixel / spacing;
+  vec2 cell = floor(grid);
+  float h = paperHash(cell + 17.0);
+  if (h < rarity) return 0.0;
+  vec2 pos = 0.19 + 0.62 * vec2(paperHash(cell + 5.0), paperHash(cell + 61.0));
+  float d = length(fract(grid) - pos) * spacing;
+  float wave = 0.5 + 0.5 * sin(t * (1.35 + h * 2.4) + h * 61.0);
+  return (0.31 + 0.69 * wave * wave) * (1.0 - smoothstep(0.24, 0.94 + h * 0.43, d));
+}
+
+vec3 starlightRain(vec2 px, float t) {
+  float col = floor(px.x / 5.4);
+  float h = paperHash(vec2(col, 8.0));
+  float x = abs(fract(px.x / 5.4) - (0.27 + 0.46 * h)) * 5.4;
+  if (x >= 1.45) return vec3(0.0);
+  float pitch = 46.0 + 104.0 * h;
+  float lane = (px.y + t * (11.0 + 15.0 * h)) / pitch + paperHash(vec2(col, 60.0));
+  float y = (fract(lane) - 0.16) * pitch;
+  if (y < -2.0 || y > 8.0 + h * 27.0) return vec3(0.0);
+  float eventSeed = paperHash(vec2(col, floor(lane)));
+  float alive = smoothstep(0.46, 0.86, eventSeed);
+  float trail = smoothstep(-0.2, 1.5, y) * (1.0 - smoothstep(2.0, 8.0 + h * 27.0, y));
+  float filament = trail * (1.0 - smoothstep(0.14, 0.71, x));
+  float pearl = 1.0 - smoothstep(0.10, 1.45, length(vec2(x, y * 0.9)));
+  vec3 indigo = mix(vec3(0.032, 0.017, 0.12), vec3(0.065, 0.10, 0.23), h);
+  vec3 gold = mix(vec3(0.52, 0.27, 0.14), vec3(0.93, 0.78, 0.50), h);
+  return alive * (indigo * filament * 0.48 + gold * pearl * 0.60);
+}
+
+vec4 floraSpark(vec2 px, float t) {
+  const float spacing = 23.0;
+  vec2 grid = px / spacing;
+  vec2 cell = floor(grid);
+  float h = paperHash(cell + 129.0);
+  if (h < 0.42) return vec4(0.0);
+  vec2 center = 0.26 + 0.48 * vec2(paperHash(cell + 31.0), paperHash(cell + 49.0));
+  vec2 d = abs(fract(grid) - center) * spacing;
+  float reach = 2.25 + 2.10 * h;
+  float tip = max(d.x, d.y);
+  if (tip >= reach) return vec4(0.0);
+  float wave = 0.5 + 0.5 * cos(t * (1.2 + 2.9 * h) + h * 81.0);
+  float pulse = 0.12 + 0.88 * wave * wave * wave;
+  float ray = (1.0 - smoothstep(reach * 0.22, reach, tip))
+            * (1.0 - smoothstep(0.10, 0.83, min(d.x, d.y)));
+  float core = 1.0 - smoothstep(0.12, 1.05, length(d));
+  vec3 prism = mix(vec3(1.0, 0.42, 0.26), vec3(0.22, 0.72, 1.0), h);
+  prism = mix(prism, vec3(0.66, 0.32, 1.0), smoothstep(0.12, 0.52, d.y - d.x));
+  return pulse * vec4(prism * ray * 0.34 + vec3(1.0, 0.89, 0.65) * core * 0.66, core);
+}
+
+float rasterBlock() {
+  return max(1.0, floor((1.0 + 2.5 * uLineGrain) * uPixelRatio + 0.5));
+}
+
+vec4 readRasterAccum(vec2 uv) {
+  ivec2 size = textureSize(uAccum, 0);
+  ivec2 at = clamp(ivec2(rasterPoint(uv * vec2(size), rasterBlock())), ivec2(0), size - 1);
+  return texelFetch(uAccum, at, 0) * (uInvHdr * uExposure);
+}
+
+float opticalBand(float phase, float aa) {
+  return smoothstep(-aa, aa, cos(phase) - 0.06);
+}
+
+vec3 spectralBands(float phase, float fringe, float aa) {
+  float red = opticalBand(phase - fringe, aa);
+  float green = opticalBand(phase, aa);
+  float blue = opticalBand(phase + fringe, aa);
+  float white = min(red, min(green, blue));
+  return vec3(white) + (red - white) * vec3(1.0, 0.012, 0.075)
+       + (green - white) * vec3(0.02, 0.94, 0.86)
+       + (blue - white) * vec3(0.052, 0.12, 1.0);
 }
 
 vec3 materialLinear(vec3 rgb) {
@@ -564,7 +699,7 @@ vec3 blendMetalBackground(vec3 base, vec3 metalLin, float amount, out vec3 added
   return base + added;
 }
 
-vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, float energy, float crossE,
+vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, vec4 raster, float sampleCoverage, float energy, float crossE,
                   float bindu, vec3 geomLin, vec3 inkOpticalDepth, vec3 metalLin, float metalAmt,
                   out vec3 metalDelta) {
   // Washi (style 1) never feeds the phosphor history, so its gold leaf needs no tracking.
@@ -643,6 +778,60 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, float energy, float cross
     float sparkle = smoothstep(0.36, 1.75, energy);
     color = night + stars * (core * 0.69 + bindu * 0.22) + geomLin * 0.38
           + vec3(0.80, 0.91, 1.2) * sparkle;
+  } else if (uLineStyle == 7) {
+    float velvet = paperNoise(px * vec2(0.012, 0.021));
+    vec3 night = mix(vec3(0.0019, 0.0012, 0.0084), vec3(0.0014, 0.012, 0.013), velvet * exp(-r * r * 0.84));
+    night = blendMetalBackground(night, metalLin, metalAmt, metalDelta);
+    float petalPhase = 0.5 + 0.5 * cos(r * 16.0 - uTime * 0.42 + velvet * 3.0);
+    vec3 rose = mix(vec3(0.50, 0.016, 0.17), vec3(1.15, 0.36, 0.26), petalPhase);
+    vec4 pigment = 1.0 - exp(-acc * vec4(1.8, 1.85, 1.60, 1.70));
+    vec3 petals = (rose * pigment.r + vec3(0.060, 0.20, 1.0) * pigment.g
+                 + vec3(0.38, 0.036, 0.58) * pigment.b + vec3(0.01, 0.62, 0.26) * pigment.a)
+                 / max(1.0, dot(pigment, vec4(0.74)));
+    float dew = dewPoints(px, 6.7, 0.64, uTime);
+    float pollen = max(core * dew, smoothstep(0.46, 1.55, energy + crossE * 0.5) * 0.32);
+    color = night + petals * 0.77 + vec3(1.0, 0.69, 0.27) * (pollen + bindu * 0.35)
+          + vec3(0.48, 0.68, 0.77) * dew * (0.048 + 0.22 * core);
+  } else if (uLineStyle == 8) {
+    float rasterEnergy = dot(raster, vec4(1.0));
+    vec2 pixel = rasterPoint(gl_FragCoord.xy, rasterBlock());
+    vec2 p = (pixel - uRes * 0.5) / min(uRes.x, uRes.y);
+    float angle = hexAngle(p);
+    float radius = length(p);
+    float band = floor(angle * (18.0 / TAU) + radius * 32.0
+               + (raster.g - raster.b + raster.a) / max(rasterEnergy, 0.001) * 3.0);
+    float centre = 1.0 - smoothstep(0.019, 0.068, radius);
+    float saddle = cos(angle * (0.5 * float(hexPoleCount(uSymOrder))) + radius * 9.0);
+    float charge = 1.0 - exp(-rasterEnergy * 1.24);
+    float dense = smoothstep(1.3, 5.3, rasterEnergy);
+    float pixelSeed = paperHash(floor(pixel / rasterBlock()));
+    charge *= mix(1.0, mix(0.18, 1.0, step(0.43, pixelSeed)), dense * (1.0 - centre));
+    charge *= mix(1.0, mix(0.14, 1.0, smoothstep(0.13, 0.71, abs(saddle))), centre);
+    vec3 star = mix(hexPrimary(0.0), vec3(1.0), smoothstep(0.29, 0.70, saddle));
+    vec3 trace = mix(hexPrimary(band), star, centre);
+    float eye = smoothstep(0.009, 0.020, hexPoleDistance(p, uSymOrder));
+    vec3 base = blendMetalBackground(vec3(0.0), metalLin, metalAmt, metalDelta);
+    color = base + trace * charge * eye * 1.21 + vec3(1.0, 0.92, 0.16) * bindu * 0.40;
+  } else if (uLineStyle == 9) {
+    vec2 fringe = vec2(uPixelRatio * (0.92 + 0.62 * sqrt(uLineWidth)) / uRes.x, 0.0);
+    vec4 left = textureLod(uAccum, clamp(uv + fringe, 0.001, 0.999), 0.0);
+    vec4 right = textureLod(uAccum, clamp(uv - fringe, 0.001, 0.999), 0.0);
+    vec3 samples = max(vec3(dot(left, vec4(uInvHdr * uExposure)), energy,
+                            dot(right, vec4(uInvHdr * uExposure))), 0.0) * sampleCoverage;
+    float floorE = min(samples.r, min(samples.g, samples.b));
+    // Keep individual ribs legible where many strokes coincide in the accumulator.
+    vec3 ribs = max(samples - floorE * smoothstep(0.36, 1.75, floorE) * 0.99, 0.0) / (1.0 + floorE * 0.42);
+    float red = smoothstep(0.044, 0.48, ribs.r);
+    float blue = smoothstep(0.044, 0.48, ribs.b);
+    float white = smoothstep(0.12, 0.65, ribs.g);
+    float trough = (1.0 - white) * max(red, blue);
+    float glint = dewPoints(gl_FragCoord.xy / uPixelRatio, 5.6, 0.78, uTime) * trough * 0.40;
+    vec3 base = blendMetalBackground(vec3(0.0), metalLin, metalAmt, metalDelta);
+    float behind = 1.0 - max(white * 0.87, trough * 0.80);
+    metalDelta *= behind;
+    color = base * behind + vec3(1.15) * (white + glint + bindu * 0.18)
+          + max(0.0, red - white) * vec3(1.08, 0.005, 0.085)
+          + max(0.0, blue - white) * vec3(0.049, 0.32, 1.17);
   } else {
     float paper = paperNoise(px * 0.043) * 0.32 + tooth * (0.67 + uLineGrain * 0.4);
     vec3 charcoal = vec3(0.018, 0.010, 0.009) * (0.92 + paper);
@@ -899,8 +1088,52 @@ vec3 metalSpecular(vec3 N, vec3 T, vec3 B, vec3 V, vec3 L, vec2 alpha, vec3 F0, 
   return ggx * (0.5 * nl / max(lambdaV + lambdaL, 0.0001)) * fresnel;
 }
 
+vec3 evalChromaSphere(vec2 p, float r, float theta, float clock, float strokeEnergy) {
+  float sphereR = min(1.0, uRes.x / uRes.y) * 0.71;
+  // Measure the refracted pixel footprint before taking the per-pixel limb branch.
+  vec2 footprint = fwidth(p) / sphereR;
+  if (r >= sphereR) return vec3(0.0);
+  vec2 disk = p / sphereR;
+  float rn = r / sphereR;
+  float rn2 = rn * rn;
+  vec3 n = vec3(disk, sqrt(max(0.0, 1.0 - rn2)));
+  float z = max(n.z, 0.05);
+  float longitude = atan(n.x, z);
+  float phase = longitude * 39.0 + 1.7 * sin(n.y * 5.7 - clock * 0.48)
+              + 0.85 * cos(n.y * 12.0 + n.z * 4.1 + clock * 0.60);
+  vec2 meridian = abs((vec2(z, 0.0) + n.x * disk / z) / (n.x * n.x + z * z));
+  float pixelSpan = dot(39.0 * meridian + vec2(4.0, 16.0), footprint);
+  // An elliptical dipole folds the meridians into closed contour eyes and saddles.
+  for (int k = 0; k < 4; ++k) {
+    float i = float(k);
+    float signK = mod(i, 2.0) * 2.0 - 1.0;
+    vec2 origin = vec2(signK * (0.12 + 0.10 * i) + 0.08 * sin(clock * 0.46 + i * 2.1),
+                       -0.75 + i * 0.48);
+    vec2 d = n.xy - origin;
+    d.x += signK * d.y * 0.24;
+    d *= vec2(7.5, 3.30);
+    float d2 = dot(d, d);
+    float falloff = exp(-d2);
+    phase += (signK * 12.1 - d.x * 3.3) * falloff + signK * 2.2 * exp(-4.0 * d2);
+    pixelSpan += falloff * dot(vec2(73.0, 36.0), footprint);
+  }
+  phase += uMetalGeomLink * (0.35 * sin(theta * uSymOrder + clock * 0.44) * smoothstep(0.0, 0.22, rn)
+                           + 0.36 * (1.0 - exp(-strokeEnergy * 1.5)));
+  float aa = clamp(pixelSpan * 0.42, 0.035, 0.54);
+  float fringe = 0.22 + min(39.0 * meridian.x * footprint.x * uPixelRatio * 1.35, 0.74);
+  vec3 bands = mix(spectralBands(phase, fringe, aa), vec3(0.37, 0.33, 0.43),
+                   smoothstep(1.05, 2.6, pixelSpan));
+  float troughs = 1.0 - max(bands.r, max(bands.g, bands.b));
+  float stars = dewPoints(gl_FragCoord.xy / uPixelRatio, 7.4, 0.81, clock) * troughs;
+  float limb = 1.0 - smoothstep(0.963, 1.0, rn);
+  float gloss = pow(max(dot(n, vec3(-0.31, 0.44, 0.842)), 0.0), 16.0);
+  float holdBack = 1.0 - uMetalGeomLink * smoothstep(0.02, 0.69, strokeEnergy) * 0.56;
+  return limb * holdBack * (bands * (1.14 + gloss * 0.23) + vec3(0.65, 0.83, 1.0) * stars * 0.63);
+}
+
 vec3 evalMetallicBackground(vec2 p, float r, float theta, vec2 sampleUv, vec2 nn, float strokeEnergy) {
   float clock = uTime * uMetalSpeed;
+  if (uMetalMode == 6) return evalChromaSphere(p, r, theta, clock + uMetalPhase, strokeEnergy);
   float link = uMetalGeomLink;
   theta = r > 0.0001 ? theta : 0.0;
   float gField = 0.0;
@@ -1171,6 +1404,164 @@ float tibDot(vec2 q, float aa, float density) {
          (core + 0.22 * halo);
 }
 
+vec3 gardenLayer(vec2 screen, float height, float layer, float t) {
+  float width = 0.073 + 0.037 * layer;
+  float x = screen.x / width + layer * 0.41;
+  float cell = floor(x);
+  float h = paperHash(vec2(cell, layer + 14.0));
+  float kind = paperHash(vec2(cell + 73.0, layer));
+  float top = height * (0.32 - layer * 0.067 + (h - 0.5) * 0.143);
+  float stalk = fract(x) - 0.5 - (kind - 0.5) * 0.20;
+  float sway = sin(t * 0.48 + h * 13.0 + screen.y * 8.0) * 0.065 * smoothstep(0.0, top, screen.y);
+  float dx = stalk - sway;
+  float y = (screen.y - top) / width;
+  float aa = max(0.013, 1.0 / (min(uRes.x, uRes.y) * width));
+  if (y > 0.37 + aa || abs(dx) > 0.43 + aa) return vec3(0.0);
+  float stem = (1.0 - smoothstep(0.014, 0.025 + aa, abs(dx))) * (1.0 - smoothstep(-0.15, 0.02, y));
+  float leafLane = screen.y / top * 3.9 + kind * 0.56;
+  float side = mod(floor(leafLane), 2.0) * 2.0 - 1.0;
+  vec2 leafP = vec2(side * dx, fract(leafLane) - 0.5);
+  float leafD = length(vec2((leafP.x - 0.16) * 4.1, (leafP.y - leafP.x * 0.84) * 3.7));
+  float leaf = (1.0 - smoothstep(0.70, 0.81 + aa, leafD)) * (1.0 - smoothstep(-0.26, 0.02, y));
+  float vein = (1.0 - smoothstep(0.025, 0.07 + aa, abs(leafP.y - leafP.x * 0.84))) * leaf;
+  vec3 foliage = vec3(0.002, 0.036, 0.018) * stem
+               + mix(vec3(0.003, 0.020, 0.017), vec3(0.004, 0.084, 0.039), h) * leaf
+               + vec3(0.009, 0.096, 0.055) * (vein * 0.47);
+
+  // Only the blossom and its immediate fringe need the petal shading.
+  if (y < -1.14 - aa) return foliage;
+  vec2 petal = vec2(dx, y);
+  float outline;
+  float interior;
+  float heart;
+  vec3 pigment;
+  vec3 rimTint;
+  if (kind < 0.31) {
+    float row = clamp(floor(-y * 5.2 + 0.5), 0.0, 5.0);
+    float taper = row / 5.0;
+    float shift = (mod(row, 2.0) - 0.5) * 0.13;
+    vec2 lobe = vec2((dx - shift) / (0.081 + taper * 0.12), (y + row / 5.2) / 0.13);
+    float bell = length(lobe);
+    outline = bell - (0.91 + 0.14 * cos(hexAngle(lobe) * 5.0 + row));
+    interior = 0.5 + 0.5 * cos(lobe.x * 6.0 + row * 2.0 + lobe.y * 1.2);
+    heart = exp(-bell * bell * 8.0);
+    pigment = vec3(0.014, 0.041, 0.29);
+    rimTint = vec3(0.18, 0.40, 0.88);
+  } else if (kind < 0.62) {
+    vec2 cup = vec2(dx, y + 0.065);
+    float cusp = cos(cup.x * 30.0 + 0.8) * (0.027 + 0.048 * smoothstep(-0.06, 0.1, cup.y));
+    float bell = length(vec2(cup.x * mix(5.4, 3.3, smoothstep(-0.26, 0.14, cup.y)), (cup.y - cusp) * 3.55));
+    outline = (bell - 1.0) * 0.24;
+    interior = smoothstep(-0.18, 0.24, cup.y) * (0.55 + 0.45 * cos(cup.x * 29.0 - cup.y * 4.0));
+    heart = exp(-dot(cup * vec2(9.0, 17.0), cup * vec2(9.0, 17.0)));
+    pigment = mix(vec3(0.14, 0.005, 0.071), vec3(0.47, 0.011, 0.10), h);
+    rimTint = vec3(0.74, 0.13, 0.26);
+  } else {
+    float rad = length(petal);
+    float angle = hexAngle(petal);
+    float lobe = 0.254 + 0.047 * cos(7.0 * angle + h * 6.0) + 0.023 * cos(11.0 * angle - h * 7.0);
+    outline = rad - lobe;
+    interior = 0.5 + 0.5 * cos(rad * 39.0 + 2.1 * cos(6.0 * angle - rad * 11.0));
+    heart = exp(-rad * rad * 175.0);
+    pigment = mix(vec3(0.19, 0.024, 0.14), vec3(0.56, 0.15, 0.072), h);
+    rimTint = mix(vec3(0.69, 0.15, 0.41), vec3(0.97, 0.47, 0.24), h);
+  }
+  float flower = 1.0 - smoothstep(-aa, aa, outline);
+  float lace = smoothstep(-0.095, -0.003, outline) * flower;
+  float dew = dewPoints(gl_FragCoord.xy / uPixelRatio + layer * 18.0, 4.9, 0.51, t);
+  vec3 petals = pigment * flower * (0.30 + 0.71 * interior)
+              + rimTint * (lace * 0.28 + 0.17 * dew * flower)
+              + vec3(1.0, 0.67, 0.25) * (0.26 * heart * flower + dew * (heart + foliage.g) * 0.72);
+  return petals + foliage * (1.0 - flower * 0.73);
+}
+
+vec3 gardenBlossoms(vec2 px, float t) {
+  if (vUv.y >= 0.45) return vec3(0.0);
+  float shortEdge = min(uRes.x, uRes.y);
+  vec2 ground = gl_FragCoord.xy / shortEdge;
+  float height = uRes.y / shortEdge;
+  vec3 garden = gardenLayer(ground, height, 0.0, t) * 0.47
+              + gardenLayer(ground, height, 1.0, t) * 0.75
+              + gardenLayer(ground, height, 2.0, t) * 0.94;
+  // Low clusters fill the gaps beneath the taller silhouettes.
+  if (vUv.y < 0.24) {
+    vec2 grid = vec2(ground.x + ground.y * 0.22, ground.y) * vec2(34.0, 29.0);
+    float h = paperHash(floor(grid));
+    vec2 clump = fract(grid) - vec2(0.26 + h * 0.43, 0.48);
+    float shape = length(clump * vec2(1.4, 0.86));
+    float cover = (1.0 - smoothstep(0.15, 0.38 + h * 0.10, shape)) * (1.0 - smoothstep(0.03, 0.24, vUv.y));
+    vec3 understory = mix(vec3(0.002, 0.035, 0.019), vec3(0.018, 0.026, 0.12), h);
+    garden += cover * (understory + vec3(0.42, 0.29, 0.10) * dewPoints(px, 4.1, 0.62, t) * h);
+  }
+  return garden;
+}
+
+vec3 evalHexapoolHorizon() {
+  vec2 span = uRes / uPixelRatio;
+  vec2 px = gl_FragCoord.xy / uPixelRatio;
+  vec2 edge = min(px, span - px);
+  float inner = min(edge.x, edge.y);
+  float frame = 1.0 - smoothstep(0.27, 0.98, abs(inner - 9.0));
+  float axis = edge.x < edge.y ? px.y : px.x;
+  float minor = 1.0 - smoothstep(0.24, 0.93, abs(fract(axis / 13.0 + 0.5) - 0.5) * 13.0);
+  float major = 1.0 - smoothstep(0.26, 1.18, abs(fract(axis / 65.0 + 0.5) - 0.5) * 65.0);
+  float ticks = smoothstep(8.7, 9.65, inner) * max(minor * (1.0 - smoothstep(12.0, 13.2, inner)),
+                                                  major * (1.0 - smoothstep(16.0, 17.1, inner)));
+  float shortEdge = min(uRes.x, uRes.y);
+  vec2 p = (gl_FragCoord.xy - uRes * 0.5) / shortEdge;
+  float borderPx = hexBoundary(p) * shortEdge / uPixelRatio;
+  float hull = 1.0 - smoothstep(0.26, 0.94, abs(borderPx));
+  float dotting = step(0.62, fract((px.x + px.y) / 6.0));
+  float shoulder = (1.0 - smoothstep(0.19, 0.87, abs(borderPx - 2.8))) * dotting;
+  float sector = TAU / float(hexPoleCount(uSymOrder));
+  float angle = sector * floor(hexAngle(p) / sector + 0.5);
+  vec2 d = p - HEX_RADIUS * vec2(cos(angle), sin(angle));
+  float ring = 1.0 - smoothstep(0.30, 0.96, abs(length(d) - 0.029) * shortEdge / uPixelRatio);
+  ring *= step(0.50, fract(hexAngle(d) * (20.0 / TAU)));
+  return vec3(0.041, 0.054, 0.056) * (frame + ticks * 1.16 + hull * 1.50 + shoulder * 0.68)
+       + vec3(0.072, 0.088, 0.10) * ring;
+}
+
+vec3 hexapoolWake(vec2 p, vec4 dye) {
+  float density = dye.a;
+  float boundary = hexBoundary(p);
+  if (density < 0.030 || boundary >= 0.0) return vec3(0.0);
+  float pole = hexPoleDistance(p, uSymOrder);
+  float eye = smoothstep(0.011, 0.019, pole);
+  float hull = 1.0 - smoothstep(-0.003, 0.0, boundary);
+  float bit = paperHash(floor(gl_FragCoord.xy / max(2.0, rasterBlock())));
+  float raster = smoothstep(0.030 + 0.059 * bit, 0.13 + 0.058 * bit, density);
+  float peak = max(dye.r, max(dye.g, dye.b));
+  vec3 rgb = dye.rgb / max(peak, 0.0001);
+  float band = rgb.r > 0.70 ? (rgb.g > 0.59 ? (rgb.b > 0.57 ? 5.0 : 0.0) : (rgb.b > 0.38 ? 2.0 : 3.0))
+                            : (rgb.g > 0.40 ? 1.0 : 4.0);
+  vec3 color = hexPrimary(band);
+  float pulse = step(0.40, bit) * smoothstep(0.083, 0.28, density);
+  return color * raster * eye * hull * (1.23 + pulse * 0.25);
+}
+
+vec3 chromaWake(vec2 uv, vec2 p, vec4 dye) {
+  vec2 edge = vec2(uPixelRatio * 1.55 / uRes.x, 0.0);
+  float aLeft = fluidDye(uv + edge).a;
+  float aRight = fluidDye(uv - edge).a;
+  float phase = dye.a * 71.0 + p.x * 23.0 + 0.86 * sin(p.y * 20.0 - uTime * 0.91);
+  float pixelSpan = fwidth(phase);
+  float occupied = smoothstep(0.032, 0.19, max(dye.a, max(aLeft, aRight)));
+  if (occupied <= 0.0) return vec3(0.0);
+  float aa = clamp(pixelSpan * 0.42, 0.045, 0.57);
+  float red = opticalBand(phase + (aLeft - dye.a) * 71.0 + 0.39, aa);
+  float green = opticalBand(phase, aa);
+  float blue = opticalBand(phase + (aRight - dye.a) * 71.0 - 0.39, aa);
+  float white = min(red, min(green, blue));
+  vec3 bands = vec3(white) + (red - white) * vec3(1.0, 0.01, 0.10)
+             + (green - white) * vec3(0.0, 0.90, 0.94) + (blue - white) * vec3(0.067, 0.13, 1.0);
+  float trough = 1.0 - max(red, max(green, blue));
+  float stars = dewPoints(gl_FragCoord.xy / uPixelRatio, 7.2, 0.79, uTime) * trough * 0.36;
+  float detail = 1.0 - smoothstep(1.05, 2.6, pixelSpan);
+  return mix(vec3(0.30, 0.27, 0.40), bands * 1.05 + vec3(0.54, 0.74, 1.0) * stars,
+             detail) * occupied;
+}
+
 void main() {
   vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
   vec2 p = (vUv - 0.5) * aspect * 2.0;
@@ -1181,18 +1572,26 @@ void main() {
   vec2 backgroundP = p;
   float backgroundR = rOrig;
   vec4 dye = vec4(0.0);
+  vec2 rasterUv = vUv;
   if (uFluidMode != 0) {
-    refraction = clamp(fluidVelocity(vUv) * uFluidRefract * 0.045, vec2(-0.14), vec2(0.14));
-    backgroundUv = clamp(vUv + refraction, 0.0, 1.0);
-    backgroundP = (backgroundUv - 0.5) * aspect * 2.0;
-    backgroundR = length(backgroundP);
-    dye = fluidDye(vUv);
+    if (uFluidRefract > 0.0) {
+      vec2 uvPerShortEdge = min(uRes.x, uRes.y) / uRes;
+      refraction = clamp(fluidVelocity(vUv) * uFluidRefract * 0.045, -0.14, 0.14) * uvPerShortEdge;
+      backgroundUv = clamp(vUv + refraction, 0.0, 1.0);
+      backgroundP = (backgroundUv - 0.5) * aspect * 2.0;
+      backgroundR = length(backgroundP);
+    }
+    if (uFluidMode == 3) {
+      // Start with at least two device pixels per dye sample, even at zero line grain.
+      rasterUv = clamp(rasterPoint(gl_FragCoord.xy, max(2.0, rasterBlock())) / uRes, 0.0, 1.0);
+    }
+    dye = fluidDye(rasterUv);
   }
 
   // Houd de yantra-geometrie loepzuiver: de vloeistof verrijkt de ruimte, gloed en achtergrond
   // met slechts een subtiele ademhaling op de kernlijnen zelf.
   float lensRing = 0.0;
-  vec2 geomP = uFluidMode != 0 ? mix(p, backgroundP, 0.14) : p;
+  vec2 geomP = uFluidMode == 1 || uFluidMode == 2 ? mix(p, backgroundP, 0.14) : p;
   vec2 q = warpCoord(geomP, lensRing);
   vec2 sampleUv = (q / (aspect * 2.0)) + 0.5;
   float inBounds = step(0.0, sampleUv.x) * step(sampleUv.x, 1.0) * step(0.0, sampleUv.y) * step(sampleUv.y, 1.0);
@@ -1229,8 +1628,8 @@ void main() {
   // Most of the frame holds no line light at all. There the neural field only matters when the
   // metal plate or the thangka reads it, and every channel colour below is exactly zero.
   bool lit = EA + EB + ES + EP > 0.0;
-  bool fieldActive = neuralActive && (lit || metalActive || thangkaActive);
-  float theta = fieldActive || iridescenceActive ? atan(q.y, q.x) : 0.0;
+  bool fieldActive = neuralActive && (lit || (metalActive && uMetalMode != 6) || thangkaActive);
+  float theta = fieldActive || iridescenceActive ? hexAngle(q) : 0.0;
 
   // Coincidentie-energie tussen hoofdkanalen A en B (plus kruising met Periferie als B leeg is)
   float crossE = sqrt(EA * EB) + 0.45 * sqrt(EA * EP);
@@ -1322,8 +1721,10 @@ void main() {
   float metalAmt = 0.0;
   vec3 metalLin = vec3(0.0);
   bool horizonActive = uHorizonGain > 0.001 && uHorizonMode > 0.5;
+  bool gardenHorizon = horizonActive && uHorizonMode >= 4.5 && uHorizonMode < 5.5;
+  bool nativeRain = gardenHorizon || uLineStyle == 7;
   float backgroundTheta = metalActive || (horizonActive && uHorizonMode < 2.5)
-    ? atan(backgroundP.y, backgroundP.x) : 0.0;
+    ? hexAngle(backgroundP) : 0.0;
   if (metalActive) {
     metalAmt = uMetalAmt;
     metalLin = evalMetallicBackground(backgroundP, backgroundR, backgroundTheta, sampleUv, nn, strokeEnergy);
@@ -1333,6 +1734,12 @@ void main() {
   vec3 metalDelta;
   vec3 bareGain = vec3(1.0);
   vec3 baseBg = blendMetalBackground(uBaseCol, metalLin, metalAmt, metalDelta);
+  if (uMetalMode == 6 && metalActive) {
+    baseBg = metalLin * metalAmt;
+    metalDelta = baseBg;
+  } else if (uFluidMode >= 3 && !metalActive) {
+    baseBg = vec3(0.0);
+  }
   vec3 lin = baseBg + (1.0 - baseBg) * geomLin + uColCross * bindu;
   metalDelta *= 1.0 - geomLin;
   vec3 metal = vec3(0.0);
@@ -1340,7 +1747,7 @@ void main() {
   // Extract analog marbled/Suminagashi iso-contour ridges from the fluid wake so trails
   // read as crisp geometric filigree echoing the center rather than amorphous fog.
   float fluidFiligree = 0.0;
-  if (uFluidMode != 0 && dye.a > 0.008) {
+  if ((uFluidMode == 1 || uFluidMode == 2) && dye.a > 0.008) {
     vec2 dPx = 1.0 / vec2(textureSize(uFluidDye, 0));
     float dL = fluidDye(vUv - vec2(dPx.x, 0.0)).a;
     float dR = fluidDye(vUv + vec2(dPx.x, 0.0)).a;
@@ -1353,7 +1760,9 @@ void main() {
     float isoMask = smoothstep(0.03, 0.18, dye.a);
     fluidFiligree = clamp(dGrad * 3.6 + (iso1 + iso2) * isoMask * 0.85, 0.0, 1.55);
   }
-  float fluidMask = mix(1.0, 0.03, smoothstep(0.015, 0.28, strokeEnergy));
+  vec4 raster = uLineStyle == 8 && inBounds > 0.0 ? max(readRasterAccum(sampleUv), 0.0) : vec4(0.0);
+  float maskEnergy = max(strokeEnergy, dot(raster, vec4(1.0)));
+  float fluidMask = mix(1.0, 0.03, smoothstep(0.015, 0.28, maskEnergy));
   if (uLineStyle != 0) {
     vec2 materialPx = backgroundUv * uRes / uPixelRatio;
     vec3 inkOpticalDepth = min(
@@ -1362,10 +1771,13 @@ void main() {
     );
     // Op washi laten goudreflecties plaatselijk meer papierkleur door.
     inkOpticalDepth *= 1.0 - clamp(metal * 0.52, 0.0, 0.65);
-    lin = drawMaterial(materialPx, sampleUv, backgroundR, acc, strokeEnergy, crossE,
+    lin = drawMaterial(materialPx, sampleUv, backgroundR, acc, raster, inBounds, strokeEnergy, crossE,
                        bindu, geomLin, inkOpticalDepth, metalLin, metalAmt, metalDelta);
   }
 
+  vec2 screenPx = gl_FragCoord.xy / uPixelRatio;
+  vec3 rain = nativeRain ? starlightRain(screenPx, uTime) : vec3(0.0);
+  vec3 garden = vec3(0.0);
   // Laag 3 · Procedurele horizons
   if (horizonActive) {
     bool paper = uLineStyle == 1;
@@ -1374,7 +1786,7 @@ void main() {
       horizon = evalNakshatraHorizon(backgroundP, backgroundR, backgroundTheta, uTime);
     } else if (uHorizonMode < 2.5) {
       horizon = evalTempelHorizon(backgroundP, backgroundR, backgroundTheta, uTime);
-    } else {
+    } else if (uHorizonMode < 4.5) {
       vec2 horizonP = mix(p, backgroundP, 0.12);
       horizon = uHorizonMode < 3.5
         ? evalBardoHorizon(horizonP, uTime, paper)
@@ -1382,6 +1794,16 @@ void main() {
       float periph = smoothstep(0.32, 0.68, rOrig);
       float behind = mix(1.0, 0.22, smoothstep(0.08, 0.9, strokeEnergy));
       horizon *= periph * behind * min(uHorizonGain, 1.25);
+    } else if (uHorizonMode < 5.5) {
+      garden = gardenBlossoms(screenPx, uTime);
+      float haze = exp(-2.2 * vUv.y) * (0.42 + 0.58 * paperNoise(screenPx * 0.014));
+      horizon = garden + vec3(0.001, 0.0014, 0.004) + vec3(0.003, 0.012, 0.017) * haze
+              + rain * (0.68 + 0.32 * vUv.y)
+              + vec3(0.80, 0.58, 0.29) * dewPoints(screenPx, 10.1, 0.86, uTime) * 0.38;
+      if (paper) horizon = luma(horizon) * vec3(0.47, 0.69, 0.92);
+      horizon *= uHorizonGain * mix(0.32, 1.0, fluidMask);
+    } else {
+      horizon = evalHexapoolHorizon() * uHorizonGain * fluidMask;
     }
     if (uHorizonMode < 2.5) horizon *= uHorizonGain * (paper ? 0.45 : 1.0);
     if (paper) {
@@ -1390,8 +1812,9 @@ void main() {
       lin += horizon;
     }
   }
+  if (uLineStyle == 7) lin += rain * (gardenHorizon ? 0.14 : 0.65) * fluidMask;
 
-  if (uFluidMode != 0 && uLineStyle != 1) {
+  if ((uFluidMode == 1 || uFluidMode == 2) && uLineStyle != 1) {
     // Keep the yantra crisp on top while geometric analog filigree & Suminagashi ripples echo around it.
     vec3 atmosphere = (1.0 - exp(-max(dye.rgb, vec3(0.0)) * 1.10)) * 0.16;
     vec3 filigreeTint = mix(dye.rgb * 1.65 + uColB * 0.20, uColCross, 0.38);
@@ -1408,6 +1831,12 @@ void main() {
     // Subtle luminous edge kiss where fluid wakes deflect along geometry contours.
     float kiss = smoothstep(0.03, 0.38, dye.a + fluidFiligree * 0.25) * smoothstep(0.05, 0.55, strokeEnergy) * uFluidStrength;
     lin += geomLin * kiss * 0.16;
+  } else if (uLineStyle != 1 && uFluidMode >= 3) {
+    float shortEdge = min(uRes.x, uRes.y);
+    vec2 fluidP = (rasterUv - 0.5) * uRes / shortEdge;
+    vec3 wake = uFluidMode == 3 ? hexapoolWake(fluidP, dye) : chromaWake(vUv, fluidP, dye);
+    float strength = clamp(uFluidStrength * 1.35, 0.0, 1.20);
+    lin += wake * strength * fluidMask;
   }
 
   // Laag 3 · Licht-wordt-Verf (Piet's schilderij + 16-bit groeikaart)
@@ -1482,6 +1911,29 @@ void main() {
     }
   }
 
+  if (uFloraAmt > 0.001) {
+    if (maskEnergy < 0.28) {
+      float frameRadius = length((vUv - 0.5) * uRes / min(uRes.x, uRes.y));
+      float periphery = mix(0.18, 1.0, smoothstep(0.20, 0.47, frameRadius));
+      float amount = uFloraAmt * periphery * (1.0 - smoothstep(0.015, 0.28, maskEnergy));
+      vec3 flowers = gardenHorizon ? garden * (1.0 - clamp(uHorizonGain, 0.0, 1.0))
+                                   : gardenBlossoms(screenPx, uTime);
+      vec3 showers = nativeRain ? rain * 0.27 : starlightRain(screenPx, uTime) * 0.70;
+      vec4 glint = floraSpark(screenPx, uTime);
+      if (uLineStyle == 1) {
+        float stain = amount * min(luma(flowers + showers) * 0.92, 0.24);
+        float leaf = amount * min(max(glint.r, max(glint.g, glint.b)), 0.55);
+        float glintCore = amount * glint.a * 0.70;
+        lin = mix(lin, vec3(0.32, 0.23, 0.14), stain);
+        lin = mix(lin, vec3(0.90, 0.73, 0.45), leaf);
+        lin = mix(lin, vec3(1.0, 0.985, 0.92), glintCore);
+        bareGain *= (1.0 - stain) * (1.0 - leaf) * (1.0 - glintCore);
+      } else {
+        lin += (flowers + showers + glint.rgb * 0.66) * amount;
+      }
+    }
+  }
+
   // Zacht radiaal museumvignet
   if (uLineStyle != 1) {
     float vig = 1.0 - smoothstep(0.74, 1.66, backgroundR) * 0.40;
@@ -1549,7 +2001,8 @@ void main() {
   if (uFluidAdvect > 0.0001) {
     vec4 enc = texture(uFluidVel, vUv);
     vec2 vel = uFluidPacked ? ((enc.rg * 256.0 + enc.ba) * 255.0 - 32768.0) * (8.0 / 32512.0) : enc.xy;
-    histUv = clamp(vUv - vel * uFluidAdvect, 0.001, 0.999);
+    vec2 size = vec2(textureSize(uScene, 0));
+    histUv = clamp(vUv - vel * uFluidAdvect * (min(size.x, size.y) / size), 0.001, 0.999);
   }
   vec3 prev = texture(uPrevHist, histUv).rgb * uDecay;
   // P7 dual-decay fosfor: koel-blauw verdwijnt sneller dan warm geelgroen nalicht
@@ -1612,7 +2065,7 @@ uniform float uPhosphorAmt;
 uniform float uPhosphorP7;
 uniform float uBloomAmt;
 uniform float uMasterFade;
-uniform int uLineStyle;
+uniform int uDisplayMode;
 out vec4 fragColor;
 
 // AgX-geïnspireerde filmische tonemapper: behoudt rijke juweelkleuren en rolt felle kernen vloeiend naar witgoud
@@ -1657,10 +2110,20 @@ void main() {
   if (uBloomAmt > 0.001) {
     vec3 bH = texture(uBloomHalf, vUv).rgb;
     vec3 bQ = texture(uBloomQuarter, vUv).rgb;
-    lin += (bH * 0.24 + bQ * 0.16) * uBloomAmt;
+    float edgeLight = uDisplayMode != 0 ? smoothstep(0.0, 0.09, max(scene.r, max(scene.g, scene.b))) : 1.0;
+    lin += (bH * 0.24 + bQ * 0.16) * uBloomAmt * edgeLight;
   }
 
-  lin = (uLineStyle == 1 ? lin : agxTonemap(lin)) * uMasterFade;
+  if (uDisplayMode == 0) {
+    lin = agxTonemap(lin);
+  } else if (uDisplayMode == 2) {
+    float peak = max(lin.r, max(lin.g, lin.b));
+    if (peak > 0.84) {
+      float excess = peak - 0.84;
+      lin *= (0.84 + 0.16 * excess / (0.16 + excess)) / peak;
+    }
+  }
+  lin *= uMasterFade;
 
   // Exacte sRGB transfer + Interleaved Gradient Noise dithering tegen 8-bit kleurbanding
   vec3 srgb = mix(12.92 * lin, 1.055 * pow(max(lin, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
@@ -1683,6 +2146,7 @@ export function maakNeuralRenderer(canvas) {
   const extFloat = gl.getExtension('EXT_color_buffer_float');
   const extHalf = gl.getExtension('EXT_color_buffer_half_float');
   const extLinear = gl.getExtension('OES_texture_float_linear') || gl.getExtension('OES_texture_half_float_linear');
+  const maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   let useFloat = Boolean(extFloat || extHalf);
   let fboInternal = useFloat ? gl.RGBA16F : gl.RGBA8;
   let fboType = useFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
@@ -1827,7 +2291,7 @@ export function maakNeuralRenderer(canvas) {
   function bakeThangkaEdges() {
     thangkaEdgeDirty = false;
     thangkaBaked = false;
-    const maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    const maxSize = maxTextureSize;
     if (thangkaW < 3 || thangkaH < 3 || thangkaW > maxSize || thangkaH > maxSize) return;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, thangkaEdgeTex);
@@ -2013,7 +2477,7 @@ export function maakNeuralRenderer(canvas) {
     'uMetalMode', 'uMetalTex', 'uMetalAmt', 'uMetalRough', 'uMetalContrast', 'uMetalSpeed',
     'uMetalSpan', 'uMetalGeomLink', 'uMetalScale', 'uMetalPhase',
     'uVortexAmt', 'uInversionAmt', 'uKaleidoFold', 'uGravityLens', 'uDispersion', 'uIridescence',
-    'uCymaticAmt', 'uCymaticMode', 'uCausticsAmt', 'uFieldWarp',
+    'uCymaticAmt', 'uCymaticMode', 'uCausticsAmt', 'uFloraAmt', 'uFieldWarp',
     'uFluidDye', 'uFluidVel', 'uFluidMode', 'uFluidPacked', 'uFluidStrength', 'uFluidRefract',
     'uLineStyle', 'uLineWidth', 'uLineGrain', 'uLineFlow', 'uPixelRatio',
   ]);
@@ -2021,7 +2485,7 @@ export function maakNeuralRenderer(canvas) {
   const uHist = getU(histProg, ['uPrevHist', 'uScene', 'uFluidVel', 'uFluidPacked', 'uFluidAdvect', 'uDecay', 'uPhosphorP7']);
   const uBright = getU(brightProg, ['uScene', 'uThreshold', 'uKnee']);
   const uBlur = getU(blurProg, ['uTex', 'uDir']);
-  const uFinal = getU(finalProg, ['uScene', 'uHist', 'uBloomHalf', 'uBloomQuarter', 'uPhosphorAmt', 'uPhosphorP7', 'uBloomAmt', 'uMasterFade', 'uLineStyle']);
+  const uFinal = getU(finalProg, ['uScene', 'uHist', 'uBloomHalf', 'uBloomQuarter', 'uPhosphorAmt', 'uPhosphorP7', 'uBloomAmt', 'uMasterFade', 'uDisplayMode']);
 
   let dpr = 1, w = 1, h = 1;
   let qualityTier = 'helder'; // 'zuinig' | 'helder' | 'maximaal'
@@ -2189,7 +2653,9 @@ export function maakNeuralRenderer(canvas) {
     const dofPx = activeDof * dofMul * 7.8 * dpr;
     const stylePad = (lines.style === 4 ? 1.45 : lines.style === 1 || lines.style === 6 ? 1.15 : 1.0) * (1.0 + 0.45 * lines.flex);
     const padCap = 36 * dpr * Math.max(1, lines.width * stylePad);
-    const padBase = (7.4 - 2.0 * sharpMix) * dpr * Math.max(lines.width, haloWidth) * stylePad;
+    const rasterPad = lines.style === 8 ? Math.ceil((1 + 2.5 * lines.grain) * dpr) : 0;
+    const padBase = Math.max(lines.style === 7 ? 7 * dpr : 0,
+      (7.4 - 2.0 * sharpMix) * dpr * Math.max(lines.width, haloWidth) * stylePad + rasterPad);
     const pad = Math.min(padCap, padBase + dofPx * 2.2);
     // Per-instance quad size: a line in focus only needs padBase, and the extra room grows with
     // its own defocus (5x keeps every blurred line beyond four sigma). Washi, neon and calligraphy
@@ -2258,6 +2724,12 @@ export function maakNeuralRenderer(canvas) {
     const lines = compositeLines;
     lineSettings(opts, frameLines, lines);
     const { fluidMode = 'uit', fluidPointer = null, qualityMode = qualityTier } = opts;
+    const fluidPreset = Object.hasOwn(FLUID_PRESETS, fluidMode) ? FLUID_PRESETS[fluidMode] : FLUID_PRESETS.uit;
+    const requestedFluidPass = FLUID_SCENE_MODES[fluidPreset.dyeMode] ?? 0;
+    const opticalFluid = requestedFluidPass >= 3;
+    const hexapool = requestedFluidPass === 3 || lines.style === 8 || opts.horizonMode === 6;
+    const symOrder = bounded(opts.symOrder, hexapool ? 6 : 7, 2, 32);
+    const floraAmt = bounded(opts.floraAmt, 0, 0, 1);
     const fluidStrength = bounded(opts.fluidStrength, 0.78, 0, 4);
     const dt = bounded(opts.dt, 0.016, 0, 0.25);
     const metalMode = METAL_MODES.get(opts.metalMode) ?? 0;
@@ -2283,11 +2755,11 @@ export function maakNeuralRenderer(canvas) {
     let velTex = null;
     let fluidPass = 0;
     let fluidPacked = false;
-    if (fluid && fluidMode && fluidMode !== 'uit' && fluidStrength > 0.005) {
+    if (fluid && fluidPreset.enabled && fluidStrength > 0.005) {
       try {
         fluidOptions.dt = dt;
         fluidOptions.time = lines.time;
-        fluidOptions.symOrder = opts.symOrder ?? 8;
+        fluidOptions.symOrder = opticalFluid ? symOrder : (opts.symOrder ?? 8);
         fluidOptions.aspect = w / Math.max(h, 1);
         fluidOptions.accumTex = accumTgt.tex;
         fluidOptions.colA = colA;
@@ -2296,10 +2768,10 @@ export function maakNeuralRenderer(canvas) {
         fluidOptions.colP = colP;
         fluidOptions.presetId = fluidMode;
         fluidOptions.strength = fluidStrength;
-        fluidOptions.vorticity = opts.fluidVorticity ?? 24;
-        fluidOptions.dissipation = opts.fluidDissipation ?? 0.985;
-        fluidOptions.buoyancy = opts.fluidBuoyancy ?? 0.25;
-        fluidOptions.injectVel = FLUID_PRESETS[fluidMode]?.injectVel ?? 0.45;
+        fluidOptions.vorticity = opts.fluidVorticity ?? (opticalFluid ? fluidPreset.vorticity : 24);
+        fluidOptions.dissipation = opts.fluidDissipation ?? (opticalFluid ? fluidPreset.dissipation : 0.985);
+        fluidOptions.buoyancy = opts.fluidBuoyancy ?? (opticalFluid ? fluidPreset.buoyancy : 0.25);
+        fluidOptions.injectVel = fluidPreset.injectVel;
         fluidOptions.pointer = fluidPointer;
         fluidOptions.simScale = qualityMode === 'zuinig' ? 0.75 : 1.0;
         // The smaller grid converges in proportionally fewer Jacobi sweeps.
@@ -2309,7 +2781,7 @@ export function maakNeuralRenderer(canvas) {
         velTex = fluid.getVelocityTexture();
         if (dyeTex && velTex) {
           fluidPacked = fluid.packed;
-          fluidPass = fluidMode === 'vloeibaar-goud' ? 2 : 1;
+          fluidPass = requestedFluidPass;
         }
       } catch (error) {
         disableFluid(error);
@@ -2360,7 +2832,7 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1i(uScene.uFluidMode, fluidPass);
     gl.uniform1i(uScene.uFluidPacked, fluidPass && fluidPacked ? 1 : 0);
     gl.uniform1f(uScene.uFluidStrength, fluidPass ? fluidStrength : 0);
-    gl.uniform1f(uScene.uFluidRefract, bounded(opts.fluidRefract, 0.20, 0, 4));
+    gl.uniform1f(uScene.uFluidRefract, bounded(opts.fluidRefract, opticalFluid ? fluidPreset.refract : 0.20, 0, 4));
     gl.uniform1i(uScene.uLineStyle, lines.style);
     gl.uniform1f(uScene.uLineWidth, lines.width);
     gl.uniform1f(uScene.uLineGrain, lines.grain);
@@ -2375,7 +2847,7 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uScene.uExposure, opts.exposure ?? 1.0);
     gl.uniform1f(uScene.uInvHdr, 1.0 / hdrScale);
     gl.uniform1f(uScene.uTime, lines.time);
-    gl.uniform1f(uScene.uSymOrder, opts.symOrder ?? 7);
+    gl.uniform1f(uScene.uSymOrder, symOrder);
     gl.uniform1f(uScene.uNeuralAmt, opts.neuralAmt ?? 0.85);
     gl.uniform1f(uScene.uNeuralSeed, opts.neuralSeed ?? 0.37);
     gl.uniform1f(uScene.uPaintReveal, paintReady ? (opts.paintReveal ?? 0) : 0);
@@ -2418,6 +2890,7 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uScene.uCymaticAmt, opts.cymaticAmt ?? 0);
     gl.uniform1f(uScene.uCymaticMode, opts.cymaticMode ?? 5);
     gl.uniform1f(uScene.uCausticsAmt, opts.causticsAmt ?? 0);
+    gl.uniform1f(uScene.uFloraAmt, floraAmt);
     gl.uniform1f(uScene.uFieldWarp, opts.fieldWarp ?? 0);
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -2478,7 +2951,7 @@ export function maakNeuralRenderer(canvas) {
     // -----------------------------------------------------------------
     const requestedBloom = opts.bloomAmt ?? 0.52;
     const bloomAmt = useFloat && qualityTier !== 'zuinig' && requestedBloom > 0.001
-      ? requestedBloom * BLOOM_GAINS[lines.style] : 0;
+      ? requestedBloom * (BLOOM_GAINS[lines.style] ?? BLOOM_GAINS[0]) : 0;
     const bloomActive = bloomAmt > 0.001;
     if (bloomActive) {
       // 3a. Soft-knee bright pass -> bloomH1
@@ -2552,19 +3025,21 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uFinal.uPhosphorP7, phosphorP7);
     gl.uniform1f(uFinal.uBloomAmt, bloomActive ? bloomAmt : 0);
     gl.uniform1f(uFinal.uMasterFade, opts.masterFade ?? 1.0);
-    gl.uniform1i(uFinal.uLineStyle, lines.style);
+    const opticalDisplay = lines.style >= 8 || fluidPass >= 3 || (metalOn && metalMode === 6);
+    gl.uniform1i(uFinal.uDisplayMode, lines.style === 1 ? 1 : opticalDisplay ? 2 : 0);
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // Ontbind na finale pas
-    for (const u of COMPOSITE_TEXTURE_UNITS) {
-      gl.activeTexture(gl.TEXTURE0 + u);
+    for (let i = 0; i < COMPOSITE_TEXTURE_UNITS.length; i++) {
+      gl.activeTexture(gl.TEXTURE0 + COMPOSITE_TEXTURE_UNITS[i]);
       gl.bindTexture(gl.TEXTURE_2D, null);
     }
 
     // The thangka fades in and out by itself, so it is left out of the set of user-chosen effects.
     governorTick((fluidPass ? 1 : 0) | (metalOn ? 2 : 0) | (phosphorActive ? 4 : 0) | (bloomActive ? 8 : 0)
-      | ((opts.causticsAmt ?? 0) > 0.001 ? 16 : 0) | ((opts.neuralAmt ?? 0.85) > 0.002 ? 32 : 0));
+      | ((opts.causticsAmt ?? 0) > 0.001 ? 16 : 0) | ((opts.neuralAmt ?? 0.85) > 0.002 ? 32 : 0)
+      | (floraAmt > 0.001 ? 64 : 0));
   }
 
   function destroy() {

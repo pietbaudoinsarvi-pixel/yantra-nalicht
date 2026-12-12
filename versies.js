@@ -4,7 +4,7 @@
 // 3. Infinite (3 mathematical ∞D spaces: Hilbert Sphere, Aleph Tower, Hopf Tower CP∞)
 // 4. Deities · Devata (14 great Indian / Vedantic deities, each in its own mathematical 3D yantra)
 // 5. Tibetan Buddhism, Flowers 4D+, Ironwork
-// 6. Light Forge (8 boundary-pushing creative synthesis worlds with freely combinable factors)
+// 6. Light Forge (9 boundary-pushing creative synthesis worlds with freely combinable factors)
 
 export const CATEGORIEEN = [
   { id: 'bron',       naam: 'Source',      ondertitel: 'Sefirot, legends, thangkas and neural fusions',  accent: '#f5d68f' },
@@ -129,6 +129,14 @@ export const PALETTEN = {
   'ijzer-brons':         P([0.0018, 0.0014, 0.0012], [0.88, 0.62, 0.30], [0.56, 0.70, 0.84], [0.94, 0.82, 0.56], [1.00, 0.94, 0.84], '#f0b878', '#8ab4d8'),
   'ijzer-bismut':        P([0.0014, 0.0014, 0.0024], [0.34, 0.82, 0.88], [0.88, 0.36, 0.72], [0.94, 0.78, 0.32], [0.98, 0.96, 1.00], '#7cecff', '#f688d4'),
   'ijzer-titanium':      P([0.0012, 0.0016, 0.0028], [0.52, 0.74, 0.98], [0.78, 0.62, 0.96], [0.92, 0.84, 0.58], [0.96, 0.98, 1.00], '#8cc4ff', '#c8a8ff'),
+
+  // Deep visual styles · Starlight Flora, Hexapole Matrix, Chromatic Op-Orb
+  // Starlight Flora: midnight indigo (#040610), peach-rose petals, cobalt delphinium, jade-gold glow, pearl-gold pollen, plum as path color.
+  'sterrentuin':  P([0.0012, 0.0018, 0.0052], [0.96, 0.58, 0.54], [0.22, 0.36, 0.94], [0.62, 0.86, 0.46], [1.00, 0.92, 0.70], '#ffb4a2', '#6f8cff', [0.62, 0.24, 0.66]),
+  // Hexapole Matrix: pure black, solar yellow, electric cyan, vivid magenta, crisp white, crimson as path color.
+  'hexapool':     P([0.0, 0.0, 0.0],          [1.00, 0.86, 0.06], [0.00, 0.88, 1.00], [1.00, 0.06, 0.78], [1.00, 1.00, 1.00], '#ffe600', '#00e5ff', [0.96, 0.10, 0.22]),
+  // Chromatic Op-Orb: pure black, optical white, electric cobalt, fiery crimson, cyan-white, cyan as path color.
+  'chroma-sfeer': P([0.0, 0.0, 0.0],          [0.98, 0.98, 1.00], [0.10, 0.30, 1.00], [1.00, 0.10, 0.16], [0.80, 0.98, 1.00], '#f4f8ff', '#2f5bff', [0.00, 0.85, 1.00]),
 };
 
 // Every world specifies its own default layers (recept) and optional camera/factors.
@@ -544,7 +552,7 @@ export const VERSIES = [
   },
 
   // =========================================================================
-  // CATEGORY: INFINITE DIMENSIONS ∞D (3 mathematical models of infinity)
+  // CATEGORY: INFINITE DIMENSIONS ∞D (3 mathematical models of infinity, plus the Chromatic Op-Orb)
   // =========================================================================
   {
     id: 'inf-hilbert',
@@ -605,6 +613,30 @@ export const VERSIES = [
     camStart: { yaw: 0.54, pitch: 0.42, zoom: 1.05, persp: 0.60, orbitSpeed: 0.22 },
     recept: { kern: 'uit', periferie: 'uit', horizon: 'nakshatra', wKern: 0.9, wHoofd: 1.06, wPerif: 0.8, wHorizon: 0.62 },
     tag: 'HOPF TOWER CP∞ · KLEINIAN MIRROR SPHERE · POINCARÉ GEODESICS',
+  },
+  {
+    id: 'chroma-sfeer-oog',
+    cat: 'oneindig',
+    groep: 'Infinite-Dimensional Space',
+    naam: 'Chromatic Op-Orb',
+    kort: 'A Hopf-fibred sphere of black and white zebra ribbons with oval eye vortices and RGB fringes',
+    duur: 9.8,
+    palet: 'chroma-sfeer',
+    symOrder: 8,
+    neuralSeed: 0.57,
+    neuralAmt: 0.80,
+    sharpMix: 0.46,
+    kind: 'dimensie',
+    geoId: 'hopf',
+    yantraA: 4,
+    yantraB: 23,
+    camStart: { yaw: 0.50, pitch: 0.44, zoom: 1.06, persp: 0.62, orbitSpeed: 0.20 },
+    defaultLineStyle: 'chroma-sfeer',
+    defaultFluidMode: 'chroma-sfeer',
+    defaultMetalMode: 'chroma-sfeer',
+    metalStart: { mode: 'chroma-sfeer', tex: 'kwik', amt: 0.86 },
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'uit', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.5 },
+    tag: 'CHROMATIC OP-ORB · HOPF FIBRED SPHERE · ZEBRA INTERFERENCE · RGB FRINGES',
   },
 
   // =========================================================================
@@ -1098,7 +1130,7 @@ export const VERSIES = [
   },
 
   // =========================================================================
-  // CATEGORY: FLOWERS 4D+ (6 higher-dimensional flowers in 4D / 5D / 6D / ∞D)
+  // CATEGORY: FLOWERS 4D+ (6 higher-dimensional flowers in 4D / 5D / 6D / ∞D, plus the Starlight Flora Garden)
   // =========================================================================
   {
     id: 'bloem-lotus4d',
@@ -1220,9 +1252,31 @@ export const VERSIES = [
     recept: { kern: 'uit', periferie: 'uit', horizon: 'nakshatra', wKern: 0.9, wHoofd: 1.06, wPerif: 0.8, wHorizon: 0.56 },
     tag: '∞D CRYSTAL DAHLIA · SPECTRAL BLOSSOM · PRIME-CLOCK PHYLLOTAXIS',
   },
+  {
+    id: 'sterrentuin-hof',
+    cat: 'bloemen',
+    groep: 'Higher-Dimensional Flora',
+    naam: 'Starlight Flora Garden',
+    kort: 'A 4D sacred lotus under falling golden starlight, ringed by glowing nocturnal blossoms',
+    duur: 9.8,
+    palet: 'sterrentuin',
+    symOrder: 12,
+    neuralSeed: 0.36,
+    neuralAmt: 0.70,
+    sharpMix: 0.34,
+    kind: 'bloem',
+    geoId: 'lotus4d',
+    yantraA: 13,
+    yantraB: 3,
+    camStart: { yaw: 0.42, pitch: 1.02, zoom: 1.04, persp: 0.80, orbitSpeed: 0.18 },
+    defaultLineStyle: 'sterrentuin',
+    defaultFluidMode: 'wierook',
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'sterrentuin', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.62 },
+    tag: 'STARLIGHT FLORA · 4D CLIFFORD LOTUS · GOLDEN STARLIGHT RAIN',
+  },
 
   // =========================================================================
-  // CATEGORY: LIGHT FORGE (8 boundary-pushing creative synthesis worlds)
+  // CATEGORY: LIGHT FORGE (9 boundary-pushing creative synthesis worlds, including the Hexapole Complex Field)
   // =========================================================================
   {
     id: 'cat5-fosforspoor',
@@ -1392,6 +1446,29 @@ export const VERSIES = [
     mixerStart: { secondForm: 'god-shiva', mixWeight: 0.55, mixMode: 'superpositie', motionLaw: 'hilbert-priem' },
     recept: { kern: 'tiferet', periferie: 'vastu-ring', horizon: 'nakshatra', wKern: 0.92, wHoofd: 1.04, wPerif: 0.78, wHorizon: 0.72 },
     tag: 'PŪRṆAM · FULLNESS · ISHA UPANISHAD · ∞ − ∞ = ∞',
+  },
+  {
+    id: 'hexapool-veld',
+    cat: 'lichtsmidse',
+    groep: 'Light Forge · New Laws',
+    naam: 'Hexapole Complex Field',
+    kort: 'Six alternating poles W = Σ (-1)^k log(z - p_k) stream pixel light through a sixfold hexagon',
+    duur: 10.0,
+    palet: 'hexapool',
+    symOrder: 12,
+    neuralSeed: 0.26,
+    neuralAmt: 0.74,
+    sharpMix: 0.48,
+    kind: 'dimensie',
+    geoId: 'aleph',
+    yantraA: 22,
+    yantraB: 12,
+    camStart: { yaw: 0.0, pitch: 1.04, zoom: 1.04, persp: 0.70, orbitSpeed: 0.16 },
+    fx: { caleidoscoop: 6, dispersie: 0.34, gloed: 0.84, nalicht: 0.30 },
+    defaultLineStyle: 'hexapool',
+    defaultFluidMode: 'hexapool',
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'hexapool', wKern: 0.8, wHoofd: 1.06, wPerif: 0.7, wHorizon: 0.66 },
+    tag: 'HEXAPOLE MATRIX · Σ (-1)^k log(z - p_k) · SIXFOLD COMPLEX POTENTIAL',
   },
 
   // =========================================================================
