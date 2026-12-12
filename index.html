@@ -1,13 +1,15 @@
 <!doctype html>
-<html lang="nl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#05060a">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Yantra Nalicht · 3D Tempels, Goden, ∞D &amp; Lichtsmidse Studio</title>
-<meta property="og:title" content="Yantra Nalicht · 3D Tempels, Goden, ∞D &amp; Lichtsmidse Studio" />
+<title>Yantra Nalicht: 3D Temples, Deities, Tibetan Pantheon &amp; Light Forge Studio</title>
+<meta name="description" content="Explore 68 three-dimensional sacred forms in your browser: temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds and a prompt-driven Light Forge." />
+<meta property="og:title" content="Yantra Nalicht: 3D Temples, Deities, Tibetan Pantheon &amp; Light Forge Studio" />
+<meta property="og:description" content="Explore 68 three-dimensional sacred forms in your browser: temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds and a prompt-driven Light Forge." />
 <meta property="og:image" content="/og-preview.jpg" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306070a'/%3E%3Cpolygon points='32,8 54,48 10,48' fill='none' stroke='%23f5d68f' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='35' r='10' fill='none' stroke='%23daaf6c' stroke-width='2'/%3E%3C/svg%3E" />
 <style>
@@ -93,7 +95,7 @@ html, body {
 .spec-e .e-sat { fill: var(--e-sat); }
 .spec-e .e-chit { fill: var(--e-chit); }
 
-/* De meta-regel hoort bij de ingebedde opening; in de Studio draagt de naam-pil onderaan de vormnaam. */
+/* The meta line belongs to the embedded opening; in the Studio the name pill at the bottom carries the form name. */
 #meta-tag {
   display: none;
   position: absolute;
@@ -120,7 +122,7 @@ html, body {
 html.ingebed #meta-tag { display: block; }
 
 /* ============================================================
-   STAND A · HOOFDMENU (alle 52 vormen, één logische structuur)
+   STATE A · MAIN MENU (all forms, one logical structure)
    ============================================================ */
 #home-menu {
   position: fixed;
@@ -151,6 +153,11 @@ html.ingebed #meta-tag { display: block; }
   visibility: hidden;
   pointer-events: none;
   transform: scale(1.025);
+  /* Hidden menu drops its GPU blur layer, but only after the fade-out has finished. */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: opacity .42s ease, transform .52s cubic-bezier(.22,1,.36,1), visibility .52s ease,
+              backdrop-filter 0s linear .52s, -webkit-backdrop-filter 0s linear .52s;
 }
 .hm-inner {
   width: min(1180px, 100%);
@@ -240,13 +247,27 @@ html.ingebed #meta-tag { display: block; }
 }
 
 /* ============================================================
-   STAND B · DE GEOPENDE VORM (alleen drie stille hoek-elementen)
+   STATE B · THE OPENED FORM (only three quiet corner elements)
    ============================================================ */
 .vw-chrome { transition: opacity .32s ease, visibility .32s ease, transform .32s cubic-bezier(.22,1,.36,1); }
 #home-menu:not(.hidden) ~ .vw-chrome {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
+}
+/* Corner controls hidden behind the open menu drop their blur layer after they have faded out. */
+#home-menu:not(.hidden) ~ #btn-open-menu,
+#home-menu:not(.hidden) ~ #viewer-dock {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: opacity .32s ease, visibility .32s ease, transform .32s cubic-bezier(.22,1,.36,1),
+              backdrop-filter 0s linear .32s, -webkit-backdrop-filter 0s linear .32s;
+}
+#home-menu:not(.hidden) ~ #studio-toggle {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: opacity .22s ease, border-color .3s ease, box-shadow .35s ease, transform .28s cubic-bezier(.34,1.56,.64,1),
+              backdrop-filter 0s linear .32s, -webkit-backdrop-filter 0s linear .32s;
 }
 
 #btn-open-menu {
@@ -348,12 +369,17 @@ html.ingebed #viewer-dock { display: none; }
   visibility: visible;
   pointer-events: auto;
 }
+#studio-backdrop:not(.open) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: opacity .34s ease, visibility .34s ease, backdrop-filter 0s linear .34s, -webkit-backdrop-filter 0s linear .34s;
+}
 @media (min-width: 781px) {
   #studio-backdrop { display: none; }
 }
 
 /* ============================================================
-   SETTINGS-KNOP · kleine gouden Sri Yantra rechtsboven
+   SETTINGS BUTTON · small golden Sri Yantra at the top right
    ============================================================ */
 #studio-toggle {
   position: fixed;
@@ -445,17 +471,17 @@ html.ingebed #viewer-dock { display: none; }
   100% { transform: scale(1.9); opacity: 0; }
 }
 
-/* Sleepgreep alleen op mobiel */
+/* Drag handle on mobile only */
 .sp-grab { display: none; }
 
 /* ============================================================
-   SETTINGS-LADE · desktop: zwevend glas rechts onder de Sri Yantra
+   SETTINGS DRAWER · desktop: floating glass at the right, below the Sri Yantra
    ============================================================ */
 #studio-panel {
   position: fixed;
   top: calc(max(18px, env(safe-area-inset-top)) + 54px);
   right: max(18px, env(safe-area-inset-right));
-  width: min(380px, calc(100vw - 36px));
+  width: min(410px, calc(100vw - 36px));
   max-height: calc(100dvh - 94px);
   display: flex;
   flex-direction: column;
@@ -476,7 +502,13 @@ html.ingebed #viewer-dock { display: none; }
   transform: translate(10px, -10px) scale(.96);
   transform-origin: top right;
   transition: transform .4s cubic-bezier(.22,1,.36,1), opacity .26s ease, visibility .4s ease;
-  will-change: transform, opacity;
+}
+/* Closed panel drops its GPU blur layer once the close animation has finished. */
+#studio-panel:not(.open) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: transform .4s cubic-bezier(.22,1,.36,1), opacity .26s ease, visibility .4s ease,
+              backdrop-filter 0s linear .4s, -webkit-backdrop-filter 0s linear .4s;
 }
 #studio-panel.open {
   opacity: 1;
@@ -563,10 +595,10 @@ html.ingebed #viewer-dock { display: none; }
 }
 #studio-close:hover { background: rgba(245, 214, 143, .22); }
 
-/* 4 instellingen-tabs */
+/* 5 settings tabs (Prompt + 4 manual tabs) */
 .sp-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: 1.18fr repeat(4, 1fr);
   border-bottom: 1px solid rgba(245, 214, 143, .16);
   flex-shrink: 0;
 }
@@ -612,7 +644,7 @@ html.ingebed #viewer-dock { display: none; }
 .sp-pane { display: none; }
 .sp-pane.active { display: grid; gap: 9px; }
 
-/* Categorie-balk in het hoofdmenu */
+/* Category bar in the main menu */
 #cat-chips {
   display: flex;
   flex-wrap: wrap;
@@ -640,7 +672,7 @@ html.ingebed #viewer-dock { display: none; }
   box-shadow: 0 0 18px color-mix(in srgb, var(--chip-accent, #f5d68f) 22%, transparent);
 }
 
-/* Alle vormen als ademend kaartenraster */
+/* All forms as a breathing card grid */
 #version-list {
   margin-top: 10px;
   display: grid;
@@ -714,7 +746,7 @@ html.ingebed #viewer-dock { display: none; }
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 
-/* Secties & Mengtafel-kanalen */
+/* Sections & mixing desk channels */
 .sp-sec {
   border-top: 1px solid rgba(245, 214, 143, .14);
   padding-top: 8px;
@@ -874,7 +906,235 @@ input[type="range"]::-moz-range-thumb {
 }
 .sp-det[open] summary { margin-bottom: 6px; }
 
-/* Vaste voetbalk */
+/* Deep prompt window inside the settings drawer */
+.pr-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.pr-conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font: 600 9.5px/1.2 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .05em;
+  background: rgba(255, 255, 255, .05);
+  border: 1px solid rgba(255, 255, 255, .14);
+  color: #bfb6a7;
+  cursor: pointer;
+  transition: border-color .18s, color .18s, background .18s;
+}
+.pr-conn::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8f8778;
+}
+.pr-conn.ok {
+  border-color: rgba(114, 232, 172, .38);
+  color: #a8f0c8;
+  background: rgba(74, 188, 132, .10);
+}
+.pr-conn.ok::before { background: #5be29c; box-shadow: 0 0 6px rgba(91, 226, 156, .65); }
+.pr-conn.warn {
+  border-color: rgba(245, 198, 108, .44);
+  color: #f7d68f;
+  background: rgba(245, 198, 108, .10);
+}
+.pr-conn.warn::before { background: #f5c66c; }
+.pr-conn:hover { filter: brightness(1.12); }
+
+.pr-box {
+  display: grid;
+  gap: 7px;
+  padding: 9px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(245, 214, 143, .06), rgba(255, 255, 255, .02));
+  border: 1px solid rgba(245, 214, 143, .28);
+  transition: border-color .22s, box-shadow .25s;
+}
+.pr-box:focus-within {
+  border-color: rgba(245, 214, 143, .65);
+  box-shadow: 0 0 22px rgba(245, 214, 143, .14);
+}
+.pr-box.busy {
+  border-color: rgba(122, 240, 255, .65);
+  box-shadow: 0 0 24px rgba(122, 240, 255, .18);
+}
+#prompt-input {
+  width: 100%;
+  min-height: 76px;
+  max-height: 180px;
+  resize: vertical;
+  background: rgba(6, 8, 14, .78);
+  color: #f5efe4;
+  border: 1px solid rgba(245, 214, 143, .18);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: 400 12px/1.45 "Segoe UI", system-ui, sans-serif;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#prompt-input::placeholder { color: #847c6f; }
+#prompt-input:focus { border-color: rgba(245, 214, 143, .52); }
+
+.pr-actions {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr auto;
+  gap: 5px;
+}
+#btn-prompt-run {
+  border-radius: 8px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+#btn-prompt-run.busy {
+  background: rgba(122, 240, 255, .16);
+  border-color: rgba(122, 240, 255, .55);
+  color: #9beeff;
+}
+#btn-prompt-undo:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
+.pr-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pr-kbd {
+  font-size: 9.5px;
+  color: #8f8778;
+}
+.pr-result {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(245, 214, 143, .06);
+  border: 1px solid rgba(245, 214, 143, .26);
+  display: grid;
+  gap: 7px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.pr-result[hidden] { display: none; }
+.pr-summary {
+  font-size: 11.5px;
+  color: #f4eee2;
+  line-height: 1.45;
+}
+.pr-swatches {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.pr-swatches[hidden] { display: none; }
+.pr-swatches i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: block;
+  border: 1px solid rgba(255, 255, 255, .28);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, .55);
+}
+.pr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pr-diff-chip {
+  font-size: 10px;
+  color: #e4dbcc;
+  background: rgba(255, 255, 255, .05);
+  border: 1px solid rgba(245, 214, 143, .20);
+  border-radius: 99px;
+  padding: 2px 7px;
+  line-height: 1.35;
+}
+.pr-diff-chip em {
+  font-style: normal;
+  color: var(--cat-accent);
+  margin-right: 3px;
+  font-weight: 600;
+}
+.pr-error {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(220, 62, 62, .14);
+  border: 1px solid rgba(240, 102, 102, .45);
+  color: #ffb2b2;
+  font-size: 11px;
+  line-height: 1.4;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.pr-error[hidden] { display: none; }
+
+.pr-key-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+}
+#inp-prompt-key {
+  background: #0c1018;
+  color: #ece6dc;
+  border: 1px solid rgba(245, 214, 143, .24);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font: 11px/1.2 ui-monospace, Consolas, monospace;
+  width: 100%;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#inp-prompt-key:focus { border-color: rgba(245, 214, 143, .55); }
+
+.pr-hist-wrap[hidden] { display: none; }
+.pr-hist-list {
+  display: grid;
+  gap: 5px;
+  max-height: 132px;
+  overflow-y: auto;
+}
+.pr-hist-item {
+  text-align: left;
+  background: rgba(255, 255, 255, .025);
+  border: 1px solid rgba(245, 214, 143, .14);
+  border-radius: 8px;
+  padding: 6px 8px;
+  display: grid;
+  gap: 2px;
+  cursor: pointer;
+  color: #ece6dc;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+.pr-hist-item:hover {
+  border-color: rgba(245, 214, 143, .42);
+  background: rgba(245, 214, 143, .07);
+}
+.pr-hist-item strong {
+  font-size: 11px;
+  font-weight: 600;
+  color: #f5efe2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pr-hist-item span {
+  font-size: 10px;
+  color: #9e9587;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Fixed footer bar */
 .sp-foot {
   padding: 9px 12px 10px;
   border-top: 1px solid rgba(245, 214, 143, .16);
@@ -896,7 +1156,7 @@ input[type="range"]::-moz-range-thumb {
 #save-status { font-size: 10px; color: #8ae8ff; min-height: 13px; }
 
 /* ============================================================
-   STIJL- & VLOEISTOFKAART in het hoofdmenu (scrolt mee, header blijft laag)
+   STYLE & FLUID CARD in the main menu (scrolls along, header stays low)
    ============================================================ */
 .hm-studio-strip {
   margin-top: 6px;
@@ -960,7 +1220,7 @@ input[type="range"]::-moz-range-thumb {
   border-color: color-mix(in srgb, var(--chip-a, #f5d68f) 80%, transparent);
   box-shadow: 0 0 16px color-mix(in srgb, var(--chip-a, #f5d68f) 20%, transparent);
 }
-/* Kleurstipje: verraadt de sfeer van elke stijl in één oogopslag */
+/* Color dot: reveals the mood of each style at a glance */
 .sc-dot {
   width: 10px;
   height: 10px;
@@ -984,7 +1244,7 @@ input[type="range"]::-moz-range-thumb {
 [data-fluid-mode="vloeibaar-goud"] { --chip-a: #ffd77a; --chip-b: #8a8f99; }
 .fluid-chip[data-fluid-mode="uit"] .sc-dot { background: transparent; box-shadow: inset 0 0 0 1.5px #6f6a62; }
 
-/* Metaal-stippen: tweekleurig met een spiegelende hooglicht-vlek, zodat ze glanzen als gepolijst metaal */
+/* Metal dots: two-tone with a specular highlight, so they shine like polished metal */
 [data-metal-mode="uit"]      { --chip-a: #6f6a62; --chip-b: #2a2824; }
 [data-metal-mode="smederij"] { --chip-a: #d9a85a; --chip-b: #2b2f36; }
 [data-metal-mode="bismut"]   { --chip-a: #ff6fd8; --chip-b: #34e0c4; }
@@ -1004,11 +1264,11 @@ input[type="range"]::-moz-range-thumb {
 }
 .metal-chip[data-metal-mode="uit"] .sc-dot { background: transparent; box-shadow: inset 0 0 0 1.5px #6f6a62; }
 
-/* Smidse: kleine wis-knop naast de vloeistofsectie */
+/* Forge: small clear button next to the fluid section */
 #btn-fluid-clear { flex: 1; }
 
 /* ============================================================
-   LICHT PAPIER (sumi-inkt): hoek-elementen blijven loepzuiver leesbaar
+   LIGHT PAPER (sumi-e ink): corner elements stay crisply legible
    ============================================================ */
 body.light-paper #btn-open-menu,
 body.light-paper #viewer-dock {
@@ -1039,7 +1299,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
   .brand { padding: 16px; gap: clamp(12px, 3vw, 20px); }
   .logo-eye { width: clamp(92px, 28vw, 124px); }
   .word { font-size: clamp(23px, 7.8vw, 36px); letter-spacing: .18em; padding-left: .18em; }
-  /* Hoofdmenu: rustig 2-koloms raster, chips horizontaal scrollbaar */
+  /* Main menu: calm 2-column grid, chips scroll horizontally */
   .hm-inner { padding: 0 max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
   .hm-top { margin: 0 -16px; padding: max(18px, env(safe-area-inset-top)) 16px 10px; }
   .hm-head { gap: 12px; }
@@ -1063,7 +1323,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
   #cat-chips::-webkit-scrollbar { display: none; }
   .cat-chip { height: 38px; padding: 0 15px; font-size: 12px; scroll-snap-align: start; }
   #cat-subtitle { font-size: 11px; }
-  /* Stijl-, vloeistof- & metaalkaart: drie horizontaal scrollende rijen, ca. 160px hoog */
+  /* Style, fluid & metal card: three horizontally scrolling rows, about 160px tall */
   .hm-studio-strip { margin: 4px -16px 0; padding: 9px 0 8px; gap: 7px; border-radius: 0; border-left: none; border-right: none; }
   .hss-row { grid-template-columns: 1fr; gap: 5px; }
   .hss-row + .hss-row { padding-top: 7px; }
@@ -1085,7 +1345,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
   .v-btn strong { font-size: 13.5px; }
   .v-btn > span { font-size: 10.5px; line-height: 1.4; }
 
-  /* Hoek-elementen: iets compacter, duimvriendelijk */
+  /* Corner elements: slightly more compact, thumb-friendly */
   #btn-open-menu {
     top: max(14px, env(safe-area-inset-top));
     left: max(14px, env(safe-area-inset-left));
@@ -1107,7 +1367,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
     transform: translate(-50%, 16px);
   }
 
-  /* Settings-lade als bottom-sheet met sleepgreep */
+  /* Settings drawer as a bottom sheet with drag handle */
   #studio-panel {
     top: auto;
     left: 0; right: 0; bottom: 0; width: 100%;
@@ -1118,6 +1378,10 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
     transform: translateY(104%) scale(.98);
     transform-origin: bottom center;
     transition: transform .42s cubic-bezier(.22,1,.36,1), opacity .3s ease, visibility .42s ease;
+  }
+  #studio-panel:not(.open) {
+    transition: transform .42s cubic-bezier(.22,1,.36,1), opacity .3s ease, visibility .42s ease,
+                backdrop-filter 0s linear .42s, -webkit-backdrop-filter 0s linear .42s;
   }
   #studio-panel.dragging-sheet { transition: none; }
   #studio-panel.open { transform: translateY(0) scale(1); }
@@ -1142,7 +1406,9 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
   #btn-switch-world { height: 32px; }
   #studio-close { width: 32px; height: 32px; }
 
-  .sp-tab { padding: 11px 3px; font-size: 10.5px; }
+  .sp-tab { padding: 11px 2px; font-size: 9.5px; letter-spacing: .04em; white-space: nowrap; }
+  #prompt-input { font-size: 14px; }
+  #inp-prompt-key { font-size: 14px; min-height: 38px; }
   .sp-pane select { padding: 9px 10px; font-size: 13px; min-height: 40px; border-radius: 8px; }
   .sp-act { min-height: 38px; font-size: 11.5px; border-radius: 6px; }
   input[type="range"] { height: 6px; margin: 8px 0; }
@@ -1207,7 +1473,7 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
 </section>
 
 <!-- ============================================================
-     STAND A · HOOFDMENU: alle vormen, één logische structuur
+     STATE A · MAIN MENU: all forms, one logical structure
      ============================================================ -->
 <div id="home-menu" role="dialog" aria-modal="true" aria-labelledby="hm-title">
   <div class="hm-inner">
@@ -1223,57 +1489,57 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
           </svg>
           <div>
             <h2 id="hm-title">Yantra Nalicht</h2>
-            <p class="hm-sub">58 driedimensionale vormen in Rust WebAssembly · Kies een vorm om te verkennen</p>
+            <p class="hm-sub">68 three-dimensional forms in Rust WebAssembly · Choose a form to explore</p>
           </div>
         </div>
         <div class="hm-actions">
-          <nav class="hm-links" aria-label="Andere galerijen">
-            <a href="24-yantras/">24 Yantra's</a>
+          <nav class="hm-links" aria-label="Other galleries">
+            <a href="24-yantras/">24 Yantras</a>
             <a href="sefirot/">Sefirot</a>
           </nav>
-          <button id="btn-home-resume" type="button" hidden>Terug naar vorm <span aria-hidden="true">›</span></button>
+          <button id="btn-home-resume" type="button" hidden>Back to form <span aria-hidden="true">›</span></button>
         </div>
       </header>
 
       <div class="hm-cats">
-        <div id="cat-chips" role="group" aria-label="Categorieën"></div>
+        <div id="cat-chips" role="group" aria-label="Categories"></div>
         <div id="cat-subtitle"></div>
       </div>
     </div>
 
-    <section class="hm-studio-strip" aria-label="Tekenstijl, vloeistof en metaal voor alle vormen">
+    <section class="hm-studio-strip" aria-label="Line style, fluid and metal for every form">
       <div class="hss-row">
-        <div class="hss-label"><strong>Lijnkarakter</strong><span>Verandert de hele tekenstijl</span></div>
-        <div id="home-line-chips" class="hss-chips" role="group" aria-label="Lijnkarakter">
-          <button class="style-chip active" type="button" data-line-style="nalicht" aria-pressed="true" title="Gouden nalicht, de oorspronkelijke stijl"><i class="sc-dot" aria-hidden="true"></i>Nalicht</button>
-          <button class="style-chip" type="button" data-line-style="sumi-inkt" aria-pressed="false" title="Warm washi-papier en zwarte inkt"><i class="sc-dot" aria-hidden="true"></i>Sumi-e Inkt</button>
-          <button class="style-chip" type="button" data-line-style="blauwdruk" aria-pressed="false" title="Cyanotype met raster"><i class="sc-dot" aria-hidden="true"></i>Blauwdruk</button>
-          <button class="style-chip" type="button" data-line-style="goudgravure" aria-pressed="false" title="Ets en arcering in goud"><i class="sc-dot" aria-hidden="true"></i>Goudgravure</button>
-          <button class="style-chip" type="button" data-line-style="neon-laser" aria-pressed="false" title="Elektrische kern in cyaan en magenta"><i class="sc-dot" aria-hidden="true"></i>Laser</button>
-          <button class="style-chip" type="button" data-line-style="sterrenstof" aria-pressed="false" title="Lijnen van fonkelende deeltjes"><i class="sc-dot" aria-hidden="true"></i>Sterrenstof</button>
-          <button class="style-chip" type="button" data-line-style="kalligrafie" aria-pressed="false" title="Organisch vuurpenseel"><i class="sc-dot" aria-hidden="true"></i>Penseel</button>
+        <div class="hss-label"><strong>Line Character</strong><span>Changes the entire drawing style</span></div>
+        <div id="home-line-chips" class="hss-chips" role="group" aria-label="Line character">
+          <button class="style-chip active" type="button" data-line-style="nalicht" aria-pressed="true" title="Golden afterglow, the original style"><i class="sc-dot" aria-hidden="true"></i>Afterglow</button>
+          <button class="style-chip" type="button" data-line-style="sumi-inkt" aria-pressed="false" title="Warm washi paper and black ink"><i class="sc-dot" aria-hidden="true"></i>Sumi-e Ink</button>
+          <button class="style-chip" type="button" data-line-style="blauwdruk" aria-pressed="false" title="Cyanotype with a grid"><i class="sc-dot" aria-hidden="true"></i>Blueprint</button>
+          <button class="style-chip" type="button" data-line-style="goudgravure" aria-pressed="false" title="Etching and hatching in gold"><i class="sc-dot" aria-hidden="true"></i>Gold Engraving</button>
+          <button class="style-chip" type="button" data-line-style="neon-laser" aria-pressed="false" title="Electric core in cyan and magenta"><i class="sc-dot" aria-hidden="true"></i>Laser</button>
+          <button class="style-chip" type="button" data-line-style="sterrenstof" aria-pressed="false" title="Lines made of sparkling particles"><i class="sc-dot" aria-hidden="true"></i>Stardust</button>
+          <button class="style-chip" type="button" data-line-style="kalligrafie" aria-pressed="false" title="Organic fire brush"><i class="sc-dot" aria-hidden="true"></i>Brush</button>
         </div>
       </div>
       <div class="hss-row">
-        <div class="hss-label"><strong>Fluid Dynamics · WebGL</strong><span>Echte GPU-stroming rond elke 3D-vorm</span></div>
-        <div id="home-fluid-chips" class="hss-chips" role="group" aria-label="Fluid Dynamics">
-          <button class="fluid-chip active" type="button" data-fluid-mode="uit" aria-pressed="true" title="Geen vloeistof"><i class="sc-dot" aria-hidden="true"></i>Uit</button>
-          <button class="fluid-chip" type="button" data-fluid-mode="wierook" aria-pressed="false" title="Opstijgende rookslierten"><i class="sc-dot" aria-hidden="true"></i>Wierook</button>
-          <button class="fluid-chip" type="button" data-fluid-mode="inkt-water" aria-pressed="false" title="Inkt die in water openwaaiert"><i class="sc-dot" aria-hidden="true"></i>Inkt in Water</button>
-          <button class="fluid-chip" type="button" data-fluid-mode="plasma" aria-pressed="false" title="Gloeiend plasma met wervels"><i class="sc-dot" aria-hidden="true"></i>Plasma</button>
-          <button class="fluid-chip" type="button" data-fluid-mode="nevel" aria-pressed="false" title="Zachte kosmische nevel"><i class="sc-dot" aria-hidden="true"></i>Nevel</button>
-          <button class="fluid-chip" type="button" data-fluid-mode="vloeibaar-goud" aria-pressed="false" title="Vloeibaar metaal met lichtbreking"><i class="sc-dot" aria-hidden="true"></i>Vloeibaar Metaal</button>
+        <div class="hss-label"><strong>Fluid Dynamics · WebGL</strong><span>Real GPU flow around every 3D form</span></div>
+        <div id="home-fluid-chips" class="hss-chips" role="group" aria-label="Fluid dynamics">
+          <button class="fluid-chip active" type="button" data-fluid-mode="uit" aria-pressed="true" title="No fluid"><i class="sc-dot" aria-hidden="true"></i>Off</button>
+          <button class="fluid-chip" type="button" data-fluid-mode="wierook" aria-pressed="false" title="Rising wisps of smoke"><i class="sc-dot" aria-hidden="true"></i>Incense</button>
+          <button class="fluid-chip" type="button" data-fluid-mode="inkt-water" aria-pressed="false" title="Ink fanning out in water"><i class="sc-dot" aria-hidden="true"></i>Ink in Water</button>
+          <button class="fluid-chip" type="button" data-fluid-mode="plasma" aria-pressed="false" title="Glowing plasma with swirling vortices"><i class="sc-dot" aria-hidden="true"></i>Plasma</button>
+          <button class="fluid-chip" type="button" data-fluid-mode="nevel" aria-pressed="false" title="Soft cosmic nebula"><i class="sc-dot" aria-hidden="true"></i>Nebula</button>
+          <button class="fluid-chip" type="button" data-fluid-mode="vloeibaar-goud" aria-pressed="false" title="Liquid metal with refraction"><i class="sc-dot" aria-hidden="true"></i>Liquid Metal</button>
         </div>
       </div>
       <div class="hss-row">
-        <div class="hss-label"><strong>Metaal-achtergrond</strong><span>Reflecterend metaal gekoppeld aan de geometrie</span></div>
-        <div id="home-metal-chips" class="hss-chips" role="group" aria-label="Metaal-achtergrond">
-          <button class="metal-chip active" type="button" data-metal-mode="uit" aria-pressed="true" title="Geen metalen achtergrond"><i class="sc-dot" aria-hidden="true"></i>Uit</button>
-          <button class="metal-chip" type="button" data-metal-mode="smederij" aria-pressed="false" title="Donker staal met warm bronsgoud"><i class="sc-dot" aria-hidden="true"></i>Smeedijzer</button>
-          <button class="metal-chip" type="button" data-metal-mode="bismut" aria-pressed="false" title="Iriserend regenboog-oxide"><i class="sc-dot" aria-hidden="true"></i>Bismut Spectrum</button>
-          <button class="metal-chip" type="button" data-metal-mode="chroom" aria-pressed="false" title="Spiegelzilver op diep grafiet"><i class="sc-dot" aria-hidden="true"></i>Vloeibaar Chroom</button>
-          <button class="metal-chip" type="button" data-metal-mode="damast" aria-pressed="false" title="Gevouwen staal met warm koper"><i class="sc-dot" aria-hidden="true"></i>Damast Brons</button>
-          <button class="metal-chip" type="button" data-metal-mode="titanium" aria-pressed="false" title="Diep kobalt met paars en goud"><i class="sc-dot" aria-hidden="true"></i>Anodisch Titanium</button>
+        <div class="hss-label"><strong>Metal Background</strong><span>Reflective metal linked to the geometry</span></div>
+        <div id="home-metal-chips" class="hss-chips" role="group" aria-label="Metal background">
+          <button class="metal-chip active" type="button" data-metal-mode="uit" aria-pressed="true" title="No metal background"><i class="sc-dot" aria-hidden="true"></i>Off</button>
+          <button class="metal-chip" type="button" data-metal-mode="smederij" aria-pressed="false" title="Dark steel with warm bronze gold"><i class="sc-dot" aria-hidden="true"></i>Forged Iron</button>
+          <button class="metal-chip" type="button" data-metal-mode="bismut" aria-pressed="false" title="Iridescent rainbow oxide"><i class="sc-dot" aria-hidden="true"></i>Bismuth Spectrum</button>
+          <button class="metal-chip" type="button" data-metal-mode="chroom" aria-pressed="false" title="Mirror silver on deep graphite"><i class="sc-dot" aria-hidden="true"></i>Liquid Chrome</button>
+          <button class="metal-chip" type="button" data-metal-mode="damast" aria-pressed="false" title="Folded steel with warm copper"><i class="sc-dot" aria-hidden="true"></i>Damascus Bronze</button>
+          <button class="metal-chip" type="button" data-metal-mode="titanium" aria-pressed="false" title="Deep cobalt with purple and gold"><i class="sc-dot" aria-hidden="true"></i>Anodic Titanium</button>
         </div>
       </div>
     </section>
@@ -1282,8 +1548,8 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
   </div>
 </div>
 <script>
-  /* Beginstand van het hoofdmenu, vóór de eerste tekening: met ?versie= of ?t= opent direct de vorm,
-     en als ingebedde opening (iframe zonder ?studio=1) verschijnt het menu nooit. */
+  /* Initial state of the main menu, before the first frame: with ?versie= or ?t= the form opens directly,
+     and as an embedded opening (iframe without ?studio=1) the menu never appears. */
   (function () {
     var p = new URLSearchParams(location.search);
     var ingebed = window.parent !== window && p.get('studio') !== '1';
@@ -1296,22 +1562,22 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
 </script>
 
 <!-- ============================================================
-     STAND B · DE GEOPENDE VORM: alleen drie stille hoek-elementen
-     (moeten ná #home-menu staan: ze verbergen zich via #home-menu:not(.hidden) ~ .vw-chrome)
+     STATE B · THE OPENED FORM: only three quiet corner elements
+     (must come after #home-menu: they hide themselves via #home-menu:not(.hidden) ~ .vw-chrome)
      ============================================================ -->
-<button id="btn-open-menu" class="vw-chrome" type="button" aria-controls="home-menu" title="Terug naar het hoofdmenu met alle vormen">
+<button id="btn-open-menu" class="vw-chrome" type="button" aria-controls="home-menu" title="Back to the main menu with all forms">
   <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><rect x="1" y="1" width="5" height="5" rx="1"/><rect x="8" y="1" width="5" height="5" rx="1"/><rect x="1" y="8" width="5" height="5" rx="1"/><rect x="8" y="8" width="5" height="5" rx="1"/></svg>
   <span class="bom-label">Menu</span>
 </button>
 
-<div id="viewer-dock" class="vw-chrome" role="group" aria-label="Blader door de vormen">
-  <button class="vd-step" id="viewer-prev" type="button" aria-label="Vorige vorm">‹</button>
-  <button id="viewer-title" type="button" title="Open het hoofdmenu">Yantra Nalicht</button>
-  <button class="vd-step" id="viewer-next" type="button" aria-label="Volgende vorm">›</button>
+<div id="viewer-dock" class="vw-chrome" role="group" aria-label="Browse the forms">
+  <button class="vd-step" id="viewer-prev" type="button" aria-label="Previous form">‹</button>
+  <button id="viewer-title" type="button" title="Open the main menu">Yantra Nalicht</button>
+  <button class="vd-step" id="viewer-next" type="button" aria-label="Next form">›</button>
 </div>
 
 <div id="studio-backdrop" class="vw-chrome" aria-hidden="true"></div>
-<button id="studio-toggle" class="vw-chrome" type="button" aria-expanded="false" aria-controls="studio-panel" aria-label="Open instellingen" title="Instellingen van deze vorm">
+<button id="studio-toggle" class="vw-chrome" type="button" aria-expanded="false" aria-controls="studio-panel" aria-label="Open settings" title="Settings for this form">
   <span class="sri-pulse" aria-hidden="true"></span>
   <svg class="sri-svg" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
     <g class="sri-outer">
@@ -1343,69 +1609,125 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
   </svg>
 </button>
 
-<aside id="studio-panel" class="vw-chrome" aria-label="Instellingen van deze vorm" aria-hidden="true">
+<aside id="studio-panel" class="vw-chrome" aria-label="Settings for this form" aria-hidden="true">
   <div class="sp-grab" id="sp-grab" aria-hidden="true"></div>
   <div class="sp-head">
     <div class="sp-head-meta">
-      <div class="sp-head-kicker" id="sp-cat-kicker">Instellingen</div>
-      <div id="sp-world-title">Hiërarchisch Hologram</div>
-      <div id="sp-world-summary">Tiferet · I Tjing Q6 · Naraka &amp; Tijger</div>
+      <div class="sp-head-kicker" id="sp-cat-kicker">Settings</div>
+      <div id="sp-world-title">Hierarchical Hologram</div>
+      <div id="sp-world-summary">Tiferet · I Ching Q6 · Naraka &amp; Tiger</div>
     </div>
     <div class="sp-head-actions">
-      <button id="btn-switch-world" type="button" aria-controls="home-menu" title="Kies een andere vorm in het hoofdmenu">Andere vorm</button>
-      <button id="studio-close" type="button" aria-label="Sluit instellingen">✕</button>
+      <button id="btn-switch-world" type="button" aria-controls="home-menu" title="Choose another form in the main menu">Switch form</button>
+      <button id="studio-close" type="button" aria-label="Close settings">✕</button>
     </div>
   </div>
 
   <div class="sp-tabs" role="tablist">
-    <button class="sp-tab active" data-tab="lagen" role="tab" type="button">Lagen</button>
-    <button class="sp-tab" data-tab="wiskunde" role="tab" type="button">Wiskunde</button>
-    <button class="sp-tab" data-tab="ruimte" role="tab" type="button">Ruimte</button>
-    <button class="sp-tab" data-tab="smidse" role="tab" type="button">Smidse</button>
+    <button class="sp-tab active" data-tab="prompt" role="tab" type="button">✦ Prompt</button>
+    <button class="sp-tab" data-tab="lagen" role="tab" type="button">Layers</button>
+    <button class="sp-tab" data-tab="wiskunde" role="tab" type="button">Math</button>
+    <button class="sp-tab" data-tab="ruimte" role="tab" type="button">Space</button>
+    <button class="sp-tab" data-tab="smidse" role="tab" type="button">Forge</button>
   </div>
 
   <div class="sp-body">
-    <!-- TAB 1: LAGEN (UNIVERSELE 4-LAAGS MENGTAFEL VOOR ALLE CATEGORIEËN) -->
-    <div class="sp-pane active" data-pane="lagen">
+    <!-- TAB 0: DEEP PROMPT WINDOW VIA CLAUDE API -->
+    <div class="sp-pane active" data-pane="prompt">
+      <div class="pr-top">
+        <span class="sp-title"><span>Deep Studio Prompt</span></span>
+        <button id="prompt-conn-pill" class="pr-conn" type="button" title="Open Claude API settings">Claude API</button>
+      </div>
+
+      <div id="prompt-box" class="pr-box">
+        <textarea id="prompt-input" rows="4" spellcheck="false" placeholder="Describe in one prompt how you want to transform the whole world, its math, colors, 3D/4D camera, fluid dynamics, metal or optics at a deep level..."></textarea>
+        <div class="pr-actions">
+          <button id="btn-prompt-run" class="sp-act prim" type="button">✦ Apply</button>
+          <button id="btn-prompt-undo" class="sp-act" type="button" disabled title="Restore the previous settings">↺ Undo</button>
+          <button id="btn-prompt-new" class="sp-act" type="button" title="Start a new prompt conversation">New</button>
+        </div>
+        <div class="pr-meta-row">
+          <label class="sp-check" title="Keep the current 3D form and only change mood, colors, math, camera and effects"><input id="chk-prompt-keep" type="checkbox"><span>Keep current form</span></label>
+          <span class="pr-kbd">Enter = apply</span>
+        </div>
+      </div>
+
+      <div id="prompt-error" class="pr-error" role="alert" hidden></div>
+
+      <div id="prompt-result" class="pr-result" hidden>
+        <div id="prompt-summary" class="pr-summary"></div>
+        <div id="prompt-swatches" class="pr-swatches" hidden></div>
+        <div id="prompt-chips" class="pr-chips"></div>
+      </div>
+
+      <div class="sp-sec">
+        <div class="sp-title"><span>Instant inspiration (1 click)</span></div>
+        <div id="prompt-examples" class="sp-row"></div>
+      </div>
+
+      <div id="prompt-history-wrap" class="sp-sec pr-hist-wrap" hidden>
+        <div class="sp-title"><span>Prompt history (follow-up prompting active)</span></div>
+        <div id="prompt-history" class="pr-hist-list"></div>
+      </div>
+
+      <details id="prompt-api-det" class="sp-det sp-sec">
+        <summary>Claude API settings</summary>
+        <div style="display:grid;gap:7px">
+          <label>Claude model
+            <select id="sel-prompt-model"></select>
+          </label>
+          <label>Your own Claude API key (optional)
+            <div class="pr-key-row">
+              <input id="inp-prompt-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-api03-...">
+              <button id="btn-prompt-key-clear" class="sp-act" type="button" title="Clear saved key">Clear</button>
+            </div>
+          </label>
+          <div class="sp-hint">On Vercel, the ANTHROPIC_API_KEY environment variable is enough. For local or personal use, enter a key here. It is stored only in this browser.</div>
+        </div>
+      </details>
+    </div>
+
+    <!-- TAB 1: LAYERS (UNIVERSAL 4-LAYER MIXING DESK FOR ALL CATEGORIES) -->
+    <div class="sp-pane" data-pane="lagen">
       <div class="sp-row" style="justify-content:space-between;align-items:center">
-        <span class="sp-hint">Alle vier lagen werken in elke categorie.</span>
-        <label class="sp-check" title="Houd jouw gekozen Kern, Periferie en Horizon vast wanneer je een andere wereld kiest"><input id="chk-lock-layers" type="checkbox"><span>Vergrendel</span></label>
+        <span class="sp-hint">All four layers work in every category.</span>
+        <label class="sp-check" title="Keep your chosen Core, Periphery and Horizon when you choose another world"><input id="chk-lock-layers" type="checkbox"><span>Lock</span></label>
       </div>
 
       <div class="layer-card" id="card-kern">
         <div class="layer-head">
-          <span class="layer-name">Laag 0 · Kern (Sefirot)</span>
+          <span class="layer-name">Layer 0 · Core (Sefirot)</span>
           <div class="layer-btns">
-            <button class="l-mini" id="btn-mute-kern" type="button" title="Demp kern">◉</button>
-            <button class="l-mini" id="btn-solo-kern" type="button" title="Alleen kern">S</button>
-            <button class="l-mini" id="btn-rst-kern" type="button" title="Volg wereld">↺</button>
+            <button class="l-mini" id="btn-mute-kern" type="button" title="Mute core">◉</button>
+            <button class="l-mini" id="btn-solo-kern" type="button" title="Core only">S</button>
+            <button class="l-mini" id="btn-rst-kern" type="button" title="Follow world">↺</button>
           </div>
         </div>
         <select id="sel-sefira"></select>
         <label>
-          <span class="sp-lrow"><span>Sterkte Kern</span><span id="val-sefirot">108%</span></span>
+          <span class="sp-lrow"><span>Core Strength</span><span id="val-sefirot">108%</span></span>
           <input id="sl-sefirot" type="range" min="0" max="1.6" step="0.02" value="1.08">
         </label>
         <div class="sp-row">
-          <label class="sp-check"><input id="chk-bliksem" type="checkbox"><span>Bliksemreis (Keter → Malkuth)</span></label>
+          <label class="sp-check"><input id="chk-bliksem" type="checkbox"><span>Lightning Path (Keter → Malkuth)</span></label>
           <label class="sp-check"><input id="chk-logo" type="checkbox" checked><span>IDENTITY logo</span></label>
         </div>
       </div>
 
       <div class="layer-card" id="card-hoofd">
         <div class="layer-head">
-          <span class="layer-name">Laag 1 · Hoofdvorm &amp; Yantras</span>
+          <span class="layer-name">Layer 1 · Main Form &amp; Yantras</span>
           <div class="layer-btns">
-            <button class="l-mini" id="btn-mute-hoofd" type="button" title="Demp hoofdvorm">◉</button>
-            <button class="l-mini" id="btn-solo-hoofd" type="button" title="Alleen hoofdvorm">S</button>
+            <button class="l-mini" id="btn-mute-hoofd" type="button" title="Mute main form">◉</button>
+            <button class="l-mini" id="btn-solo-hoofd" type="button" title="Main form only">S</button>
           </div>
         </div>
         <label>
-          <span class="sp-lrow"><span>Sterkte Hoofdvorm</span><span id="val-yantra">86%</span></span>
+          <span class="sp-lrow"><span>Main Form Strength</span><span id="val-yantra">86%</span></span>
           <input id="sl-yantra" type="range" min="0" max="1.6" step="0.02" value="0.86">
         </label>
         <details class="sp-det">
-          <summary>Vrije 24 × 24 Yantra-onderlaag</summary>
+          <summary>Free 24 × 24 Yantra Underlay</summary>
           <div class="sp-grid2">
             <label>Yantra A <select id="sel-a"></select></label>
             <label>Yantra B <select id="sel-b"></select></label>
@@ -1415,88 +1737,94 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
 
       <div class="layer-card" id="card-perif">
         <div class="layer-head">
-          <span class="layer-name">Laag 2 · Legendarische Periferie</span>
+          <span class="layer-name">Layer 2 · Legendary Periphery</span>
           <div class="layer-btns">
-            <button class="l-mini" id="btn-mute-perif" type="button" title="Demp periferie">◉</button>
-            <button class="l-mini" id="btn-solo-perif" type="button" title="Alleen periferie">S</button>
-            <button class="l-mini" id="btn-rst-perif" type="button" title="Volg wereld">↺</button>
+            <button class="l-mini" id="btn-mute-perif" type="button" title="Mute periphery">◉</button>
+            <button class="l-mini" id="btn-solo-perif" type="button" title="Periphery only">S</button>
+            <button class="l-mini" id="btn-rst-perif" type="button" title="Follow world">↺</button>
           </div>
         </div>
         <select id="sel-perif">
-          <option value="preset">Volg wereld</option>
-          <optgroup label="Legendarische Ringen">
-            <option value="itjing">I Tjing · 64 Hexagrammen (Q6)</option>
+          <option value="preset">Follow world</option>
+          <optgroup label="Legendary Rings">
+            <option value="itjing">I Ching · 64 Hexagrams (Q6)</option>
             <option value="sriyantra">Sri Yantra · Meru Chakra</option>
-            <option value="girih">Isfahan · Girih-Koepel</option>
-            <option value="indrasnet">Indra's Net · Juwelen-Hologram</option>
-            <option value="alle4">Alle 4 legendarische lagen samen</option>
+            <option value="girih">Isfahan · Girih Dome</option>
+            <option value="indrasnet">Indra's Net · Jewel Hologram</option>
+            <option value="alle4">All 4 legendary layers combined</option>
           </optgroup>
-          <optgroup label="Tempelplattegronden 3D">
-            <option value="vastu-ring">Vastu Purusha · 9 × 9 Rasterring</option>
-            <option value="hoysala-ster">Hoysala · 16-Punts Sterring</option>
-            <option value="angkor-ring">Angkor Wat · Gracht &amp; Galerijen</option>
+          <optgroup label="3D Temple Floor Plans">
+            <option value="vastu-ring">Vastu Purusha · 9 × 9 Grid Ring</option>
+            <option value="hoysala-ster">Hoysala · 16-Point Star Ring</option>
+            <option value="angkor-ring">Angkor Wat · Moat &amp; Galleries</option>
           </optgroup>
-          <option value="uit">Uit (geen periferie)</option>
+          <option value="uit">Off (no periphery)</option>
         </select>
         <label>
-          <span class="sp-lrow"><span>Sterkte Periferie</span><span id="val-perif">96%</span></span>
+          <span class="sp-lrow"><span>Periphery Strength</span><span id="val-perif">96%</span></span>
           <input id="sl-perif" type="range" min="0" max="1.6" step="0.02" value="0.96">
         </label>
       </div>
 
       <div class="layer-card" id="card-horizon">
         <div class="layer-head">
-          <span class="layer-name">Laag 3 · Buitenste Horizon</span>
+          <span class="layer-name">Layer 3 · Outer Horizon</span>
           <div class="layer-btns">
-            <button class="l-mini" id="btn-mute-horizon" type="button" title="Demp horizon">◉</button>
-            <button class="l-mini" id="btn-solo-horizon" type="button" title="Alleen horizon">S</button>
-            <button class="l-mini" id="btn-rst-horizon" type="button" title="Volg wereld">↺</button>
+            <button class="l-mini" id="btn-mute-horizon" type="button" title="Mute horizon">◉</button>
+            <button class="l-mini" id="btn-solo-horizon" type="button" title="Horizon only">S</button>
+            <button class="l-mini" id="btn-rst-horizon" type="button" title="Follow world">↺</button>
           </div>
         </div>
         <select id="sel-horizon">
-          <option value="preset">Volg wereld</option>
-          <optgroup label="Tibetaanse Thangka &amp; Doek">
-            <option value="naraka">Naraka &amp; Tijger (Tibetaans Thangka)</option>
+          <option value="preset">Follow world</option>
+          <optgroup label="Tibetan Thangka &amp; Canvas">
+            <option value="naraka">Naraka &amp; Tiger (Tibetan Thangka)</option>
             <option value="vajra">Vajra Mandala (Mahakala &amp; Yamantaka)</option>
-            <option value="schilderij">Ogen-Schilderij (Licht wordt Verf)</option>
+            <option value="schilderij">Painting of Eyes (Light Becomes Paint)</option>
           </optgroup>
-          <optgroup label="Kosmische Horizons">
-            <option value="nakshatra">Nakshatra · 27 Maanhuizen</option>
-            <option value="tempelhorizon">Tempelhorizon · Berg Meru Silhouet</option>
+          <optgroup label="Cosmic Horizons">
+            <option value="nakshatra">Nakshatra · 27 Lunar Mansions</option>
+            <option value="tempelhorizon">Temple Horizon · Mount Meru Silhouette</option>
+            <option value="bardo">Bardo Thödol · Rainbow Thigle</option>
+            <option value="himalaya">Himalaya · Lungta Prayer Flags</option>
           </optgroup>
-          <option value="uit">Uit (puur nachtveld)</option>
+          <option value="uit">Off (pure night sky)</option>
         </select>
         <label>
-          <span class="sp-lrow"><span>Sterkte Horizon</span><span id="val-horizon">74%</span></span>
+          <span class="sp-lrow"><span>Horizon Strength</span><span id="val-horizon">74%</span></span>
           <input id="sl-horizon" type="range" min="0" max="1.2" step="0.02" value="0.74">
         </label>
       </div>
 
       <div class="sp-sec">
         <label>
-          <span class="sp-lrow"><span>Neurale SIREN-interferentie</span><span id="val-neural">88%</span></span>
+          <span class="sp-lrow"><span>Neural SIREN Interference</span><span id="val-neural">88%</span></span>
           <input id="sl-neural" type="range" min="0" max="1" step="0.02" value="0.88">
         </label>
         <label>
-          <span class="sp-lrow"><span>Tijd &amp; Tempo</span><span id="val-tempo">1.0×</span></span>
+          <span class="sp-lrow"><span>Time &amp; Tempo</span><span id="val-tempo">1.0×</span></span>
           <input id="sl-tempo" type="range" min="0.1" max="2.5" step="0.05" value="1.0">
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Line Thickness</span><span id="val-line-width-quick">1.00×</span></span>
+          <input id="sl-line-width-quick" type="range" min="0.15" max="4.5" step="0.05" value="1.0">
         </label>
       </div>
     </div>
 
-    <!-- TAB 2: WISKUNDE & GROOTHEDEN-MENGER -->
+    <!-- TAB 2: MATH & QUANTITY MIXER -->
     <div class="sp-pane" data-pane="wiskunde">
       <div class="sp-sec">
         <div class="sp-title">
-          <span>Basiseenheden van de Wiskunde</span>
-          <button class="l-mini" id="btn-rst-math" type="button" title="Herstel wiskundige constanten">↺</button>
+          <span>Fundamental Units of Mathematics</span>
+          <button class="l-mini" id="btn-rst-math" type="button" title="Reset mathematical constants">↺</button>
         </div>
         <label>
-          <span class="sp-lrow"><span>Symmetrie-orde (N)</span><span id="val-sym-n">Wereld</span></span>
+          <span class="sp-lrow"><span>Symmetry Order (N)</span><span id="val-sym-n">World</span></span>
           <input id="sl-sym-n" type="range" min="0" max="32" step="1" value="0">
         </label>
         <label>
-          <span class="sp-lrow"><span>Verhoudingsgetal (φ)</span><span id="val-phi">1.618 (φ)</span></span>
+          <span class="sp-lrow"><span>Ratio (φ)</span><span id="val-phi">1.618 (φ)</span></span>
           <input id="sl-phi" type="range" min="1.05" max="2.75" step="0.002" value="1.618">
         </label>
         <div class="sp-row">
@@ -1507,89 +1835,89 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
           <button class="sp-pill" data-phi="2.7183" type="button">e</button>
         </div>
         <label>
-          <span class="sp-lrow"><span>Ruimtekromming κ (H³ ↔ R³ ↔ S³)</span><span id="val-curv">0.00 · Euclidisch</span></span>
+          <span class="sp-lrow"><span>Space Curvature κ (H³ ↔ R³ ↔ S³)</span><span id="val-curv">0.00 · Euclidean</span></span>
           <input id="sl-curv" type="range" min="-1.5" max="1.5" step="0.02" value="0">
         </label>
         <label>
-          <span class="sp-lrow"><span>Dimensie-/Spectraalverval (α)</span><span id="val-alpha">1.00</span></span>
+          <span class="sp-lrow"><span>Dimensional / Spectral Decay (α)</span><span id="val-alpha">1.00</span></span>
           <input id="sl-alpha" type="range" min="0.35" max="2.40" step="0.02" value="1.00">
         </label>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Harmonisch p</span><span id="val-hp">3</span></span>
+            <span class="sp-lrow"><span>Harmonic p</span><span id="val-hp">3</span></span>
             <input id="sl-hp" type="range" min="1" max="13" step="1" value="3">
           </label>
           <label>
-            <span class="sp-lrow"><span>Harmonisch q</span><span id="val-hq">5</span></span>
+            <span class="sp-lrow"><span>Harmonic q</span><span id="val-hq">5</span></span>
             <input id="sl-hq" type="range" min="1" max="17" step="1" value="5">
           </label>
         </div>
         <label>
-          <span class="sp-lrow"><span>Fractale Recursiediepte (k)</span><span id="val-rec">3</span></span>
+          <span class="sp-lrow"><span>Fractal Recursion Depth (k)</span><span id="val-rec">3</span></span>
           <input id="sl-rec" type="range" min="1" max="5" step="1" value="3">
         </label>
         <label>
-          <span class="sp-lrow"><span>Gulden Hoek · Phyllotaxis (ψ)</span><span id="val-ga">137.5°</span></span>
+          <span class="sp-lrow"><span>Golden Angle · Phyllotaxis (ψ)</span><span id="val-ga">137.5°</span></span>
           <input id="sl-ga" type="range" min="110" max="160" step="0.1" value="137.5">
         </label>
         <label>
-          <span class="sp-lrow"><span>Priemklok-frequentie (ωp)</span><span id="val-pclock">1.00×</span></span>
+          <span class="sp-lrow"><span>Prime Clock Frequency (ωp)</span><span id="val-pclock">1.00×</span></span>
           <input id="sl-pclock" type="range" min="0.2" max="2.4" step="0.05" value="1.0">
         </label>
       </div>
 
       <div class="sp-sec">
         <div class="sp-title">
-          <span>Grootheden &amp; Eigenschappen Vrij Mengen</span>
-          <button class="l-mini" id="btn-rst-mix" type="button" title="Herstel menging">↺</button>
+          <span>Freely Mix Quantities &amp; Properties</span>
+          <button class="l-mini" id="btn-rst-mix" type="button" title="Reset mix">↺</button>
         </div>
-        <div class="sp-hint">Kruis de vorm, kleur, bewegingswet en resonantie van willekeurige goden, tempels, oneindigheden en yantras.</div>
-        <label>Tweede Grootheid (Vorm-DNA B)
+        <div class="sp-hint">Cross the form, color, law of motion and resonance of any deities, temples, infinities and yantras.</div>
+        <label>Second Quantity (Form DNA B)
           <select id="sel-mix-form"></select>
         </label>
         <div class="sp-grid2">
-          <label>Meng-Modus
+          <label>Mix Mode
             <select id="sel-mix-mode">
-              <option value="superpositie">Superpositie (A + B)</option>
-              <option value="morph">Geodetische 3D-Morph</option>
-              <option value="duoprisma">4D Clifford-Duoprisma</option>
-              <option value="harmonie">Harmonie-Modulatie</option>
+              <option value="superpositie">Superposition (A + B)</option>
+              <option value="morph">Geodesic 3D Morph</option>
+              <option value="duoprisma">4D Clifford Duoprism</option>
+              <option value="harmonie">Harmonic Modulation</option>
             </select>
           </label>
           <label>
-            <span class="sp-lrow"><span>Mengverhouding</span><span id="val-mix-w">50%</span></span>
+            <span class="sp-lrow"><span>Mix Ratio</span><span id="val-mix-w">50%</span></span>
             <input id="sl-mix-w" type="range" min="0" max="1" step="0.02" value="0.50">
           </label>
         </div>
-        <label>Kleur &amp; Licht-Alchemie (Palet van grootheid)
+        <label>Color &amp; Light Alchemy (palette from quantity)
           <select id="sel-mix-palet"></select>
         </label>
-        <label>Bewegingswet (Dynamiek van grootheid)
+        <label>Law of Motion (dynamics from quantity)
           <select id="sel-mix-motion"></select>
         </label>
-        <label>Veld-Resonantie (SIREN-symmetrie van grootheid)
+        <label>Field Resonance (SIREN symmetry from quantity)
           <select id="sel-mix-field"></select>
         </label>
         <div class="sp-row">
-          <button class="sp-act prim" id="btn-alchemy" type="button">Alchemie-Mix (Willekeurig)</button>
+          <button class="sp-act prim" id="btn-alchemy" type="button">Alchemy Mix (Random)</button>
         </div>
       </div>
     </div>
 
-    <!-- TAB 3: RUIMTE (3D-STANDPUNTEN, DIEPTE & 4D/∞D HYPERROTATIE) -->
+    <!-- TAB 3: SPACE (3D VIEWPOINTS, DEPTH & 4D/∞D HYPERROTATION) -->
     <div class="sp-pane" data-pane="ruimte">
-      <div class="sp-hint">Sleep op het beeld om 3D te draaien · scroll om te zoomen · dubbeltik voor Mandala.</div>
-      <div class="sp-cam-row" role="group" aria-label="3D-standpunten">
-        <button class="sp-act" data-cam="mandala" type="button" title="Recht van boven">Mandala</button>
-        <button class="sp-act" data-cam="iso" type="button" title="Isometrisch 3D">Iso 3D</button>
-        <button class="sp-act" data-cam="tempel" type="button" title="Zijaanzicht">Tempel</button>
-        <button class="sp-act" data-cam="kathedraal" type="button" title="Van onderen omhoog">Gewelf</button>
-        <button class="sp-act" id="btn-hud-orbit" type="button" title="Draai 3D automatisch">Baan</button>
-        <button class="sp-act" data-cam="reset" type="button" title="Standaard standpunt">Reset</button>
+      <div class="sp-hint">Drag the image to rotate in 3D · scroll to zoom · double-tap for Mandala.</div>
+      <div class="sp-cam-row" role="group" aria-label="3D viewpoints">
+        <button class="sp-act" data-cam="mandala" type="button" title="Straight from above">Mandala</button>
+        <button class="sp-act" data-cam="iso" type="button" title="Isometric 3D">Iso 3D</button>
+        <button class="sp-act" data-cam="tempel" type="button" title="Side view">Temple</button>
+        <button class="sp-act" data-cam="kathedraal" type="button" title="Looking up from below">Vault</button>
+        <button class="sp-act" id="btn-hud-orbit" type="button" title="Rotate 3D automatically">Orbit</button>
+        <button class="sp-act" data-cam="reset" type="button" title="Default viewpoint">Reset</button>
       </div>
       <div class="sp-sec">
         <label>
-          <span class="sp-lrow"><span>Automatische 3D-baan</span><span id="val-orbit">0%</span></span>
+          <span class="sp-lrow"><span>Automatic 3D Orbit</span><span id="val-orbit">0%</span></span>
           <input id="sl-orbit" type="range" min="0" max="1" step="0.02" value="0">
         </label>
         <label>
@@ -1597,76 +1925,87 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
           <input id="sl-zoom" type="range" min="0.45" max="2.6" step="0.02" value="1.0">
         </label>
         <label>
-          <span class="sp-lrow"><span>Perspectief (Plat ↔ Groothoek)</span><span id="val-persp">55%</span></span>
+          <span class="sp-lrow"><span>Perspective (Flat ↔ Wide Angle)</span><span id="val-persp">55%</span></span>
           <input id="sl-persp" type="range" min="0" max="1" step="0.02" value="0.55">
         </label>
         <label>
-          <span class="sp-lrow"><span>3D Reliëf &amp; Diepteschaling</span><span id="val-relief">100%</span></span>
+          <span class="sp-lrow"><span>3D Relief &amp; Depth Scale</span><span id="val-relief">100%</span></span>
           <input id="sl-relief" type="range" min="0" max="2" step="0.02" value="1.0">
         </label>
         <label>
-          <span class="sp-lrow"><span>Optische Scherptediepte (DoF)</span><span id="val-dof">28%</span></span>
+          <span class="sp-lrow"><span>Optical Depth of Field (DoF)</span><span id="val-dof">28%</span></span>
           <input id="sl-dof" type="range" min="0" max="1" step="0.02" value="0.28">
         </label>
         <label>
-          <span class="sp-lrow"><span>Focusvlak (Voorgrond ↔ Achtergrond)</span><span id="val-focus">45%</span></span>
+          <span class="sp-lrow"><span>Focal Plane (Foreground ↔ Background)</span><span id="val-focus">45%</span></span>
           <input id="sl-focus" type="range" min="0" max="1" step="0.02" value="0.45">
         </label>
       </div>
       <div class="sp-sec">
-        <div class="sp-title">4D / ∞D Hyperrotatie &amp; Parallax</div>
+        <div class="sp-title">4D / ∞D Hyperrotation &amp; Parallax</div>
         <label>
-          <span class="sp-lrow"><span>Hyperrotatie-snelheid (4D)</span><span id="val-hyperw">0%</span></span>
+          <span class="sp-lrow"><span>Hyperrotation Speed (4D)</span><span id="val-hyperw">0%</span></span>
           <input id="sl-hyperw" type="range" min="0" max="1" step="0.02" value="0">
         </label>
         <div class="sp-grid2">
-          <label>Hypervlak
+          <label>Hyperplane
             <select id="sel-hplane">
-              <option value="xw">XW-vlak</option>
-              <option value="yw">YW-vlak</option>
-              <option value="zw">ZW-vlak</option>
+              <option value="xw">XW plane</option>
+              <option value="yw">YW plane</option>
+              <option value="zw">ZW plane</option>
             </select>
           </label>
           <label class="sp-check" style="align-self:end;padding-bottom:6px">
-            <input id="chk-dimflow" type="checkbox"><span>Dimensiestroom</span>
+            <input id="chk-dimflow" type="checkbox"><span>Dimension Flow</span>
           </label>
         </div>
         <label>
-          <span class="sp-lrow"><span>Muis-Parallax</span><span id="val-parallax">65%</span></span>
+          <span class="sp-lrow"><span>Mouse Parallax</span><span id="val-parallax">65%</span></span>
           <input id="sl-parallax" type="range" min="0" max="1" step="0.02" value="0.65">
         </label>
       </div>
     </div>
 
-    <!-- TAB 4: SMIDSE (ALLE COMBINEERBARE FACTOREN VAN DE LICHTSMIDSE) -->
+    <!-- TAB 4: FORGE (ALL COMBINABLE FACTORS OF THE LIGHT FORGE) -->
     <div class="sp-pane" data-pane="smidse">
-      <div class="sp-hint">Leg de wetten van de Lichtsmidse op elke tempel, god, oneindigheid of fusie. Recept-chips laden alleen de factoren.</div>
+      <div class="sp-hint">Apply the laws of the Light Forge to any temple, deity, infinity or fusion. Recipe chips load only the factors.</div>
       <div id="fx-recipe-chips" class="sp-row"></div>
 
       <div class="sp-sec">
-        <div class="sp-title">Lijnkarakter &amp; Tekenstijl</div>
-        <label>Tekenstijl
+        <div class="sp-title">Line Character &amp; Drawing Style</div>
+        <label>Drawing Style
           <select id="sel-line-style">
-            <option value="nalicht" selected>Nalicht · goud op nacht</option>
-            <option value="sumi-inkt">Sumi-e Inkt · washi en zwarte inkt</option>
-            <option value="blauwdruk">Blauwdruk · cyanotype en raster</option>
-            <option value="goudgravure">Goudgravure · ets en arcering</option>
-            <option value="neon-laser">Laser · elektrische kern</option>
-            <option value="sterrenstof">Sterrenstof · fonkelende deeltjes</option>
-            <option value="kalligrafie">Penseel · organisch vuurpenseel</option>
+            <option value="nalicht" selected>Afterglow · gold on night</option>
+            <option value="sumi-inkt">Sumi-e Ink · washi and black ink</option>
+            <option value="blauwdruk">Blueprint · cyanotype and grid</option>
+            <option value="goudgravure">Gold Engraving · etching and hatching</option>
+            <option value="neon-laser">Laser · electric core</option>
+            <option value="sterrenstof">Stardust · sparkling particles</option>
+            <option value="kalligrafie">Brush · organic fire brush</option>
           </select>
         </label>
         <label>
-          <span class="sp-lrow"><span>Lijndikte</span><span id="val-line-width">1.00×</span></span>
-          <input id="sl-line-width" type="range" min="0.4" max="2.4" step="0.05" value="1.0">
+          <span class="sp-lrow"><span>Line Thickness</span><span id="val-line-width">1.00×</span></span>
+          <input id="sl-line-width" type="range" min="0.15" max="4.5" step="0.05" value="1.0">
+        </label>
+        <div class="sp-row">
+          <button class="sp-pill" data-line-width="0.30" type="button">Hairline</button>
+          <button class="sp-pill" data-line-width="0.65" type="button">Fine</button>
+          <button class="sp-pill" data-line-width="1.00" type="button">Normal</button>
+          <button class="sp-pill" data-line-width="1.80" type="button">Bold</button>
+          <button class="sp-pill" data-line-width="3.00" type="button">Ribbon</button>
+        </div>
+        <label>
+          <span class="sp-lrow"><span>Thickness Flex (Taper &amp; Breath)</span><span id="val-line-flex">0%</span></span>
+          <input id="sl-line-flex" type="range" min="0" max="1" step="0.02" value="0">
         </label>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Korrel &amp; Textuur</span><span id="val-line-grain">0%</span></span>
+            <span class="sp-lrow"><span>Grain &amp; Texture</span><span id="val-line-grain">0%</span></span>
             <input id="sl-line-grain" type="range" min="0" max="1" step="0.02" value="0">
           </label>
           <label>
-            <span class="sp-lrow"><span>Energie langs lijn</span><span id="val-line-flow">0%</span></span>
+            <span class="sp-lrow"><span>Energy Along Line</span><span id="val-line-flow">0%</span></span>
             <input id="sl-line-flow" type="range" min="0" max="1" step="0.02" value="0">
           </label>
         </div>
@@ -1674,205 +2013,205 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
 
       <div class="sp-sec">
         <div class="sp-title">Fluid Dynamics · WebGL (Navier-Stokes)</div>
-        <label>Stroming
+        <label>Flow
           <select id="sel-fluid-mode">
-            <option value="uit" selected>Uit</option>
-            <option value="wierook">Wierook</option>
-            <option value="inkt-water">Inkt in Water</option>
+            <option value="uit" selected>Off</option>
+            <option value="wierook">Incense</option>
+            <option value="inkt-water">Ink in Water</option>
             <option value="plasma">Plasma</option>
-            <option value="nevel">Nevel</option>
-            <option value="vloeibaar-goud">Vloeibaar Metaal</option>
+            <option value="nevel">Nebula</option>
+            <option value="vloeibaar-goud">Liquid Metal</option>
           </select>
         </label>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Stromingssterkte</span><span id="val-fluid-str">78%</span></span>
+            <span class="sp-lrow"><span>Flow Strength</span><span id="val-fluid-str">78%</span></span>
             <input id="sl-fluid-str" type="range" min="0" max="1" step="0.02" value="0.78">
           </label>
           <label>
-            <span class="sp-lrow"><span>Vorticiteit</span><span id="val-fluid-vort">26</span></span>
+            <span class="sp-lrow"><span>Vorticity</span><span id="val-fluid-vort">26</span></span>
             <input id="sl-fluid-vort" type="range" min="0" max="50" step="1" value="26">
           </label>
         </div>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Nalicht / Behoud</span><span id="val-fluid-diss">98.5%</span></span>
+            <span class="sp-lrow"><span>Afterglow / Persistence</span><span id="val-fluid-diss">98.5%</span></span>
             <input id="sl-fluid-diss" type="range" min="0.90" max="0.996" step="0.002" value="0.985">
           </label>
           <label>
-            <span class="sp-lrow"><span>Drijfkracht</span><span id="val-fluid-buoy">+0.25</span></span>
+            <span class="sp-lrow"><span>Buoyancy</span><span id="val-fluid-buoy">+0.25</span></span>
             <input id="sl-fluid-buoy" type="range" min="-1" max="1" step="0.05" value="0.25">
           </label>
         </div>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Meta-geometrie stroming</span><span id="val-meta-flow">0%</span></span>
+            <span class="sp-lrow"><span>Meta-Geometry Flow</span><span id="val-meta-flow">0%</span></span>
             <input id="sl-meta-flow" type="range" min="0" max="1" step="0.02" value="0">
           </label>
           <label>
-            <span class="sp-lrow"><span>Lichtbreking</span><span id="val-fluid-refr">18%</span></span>
+            <span class="sp-lrow"><span>Refraction</span><span id="val-fluid-refr">18%</span></span>
             <input id="sl-fluid-refr" type="range" min="0" max="1" step="0.02" value="0.18">
           </label>
         </div>
         <div class="sp-row">
-          <button class="sp-act" id="btn-fluid-clear" type="button" title="Wis de vloeistofsimulatie direct">Maak vloeistof leeg</button>
+          <button class="sp-act" id="btn-fluid-clear" type="button" title="Clear the fluid simulation immediately">Clear fluid</button>
         </div>
       </div>
 
       <div class="sp-sec">
-        <div class="sp-title">Metallic Achtergrond · PBR &amp; Spectrum</div>
+        <div class="sp-title">Metallic Background · PBR &amp; Spectrum</div>
         <div class="sp-grid2">
-          <label>Metaal-preset
+          <label>Metal Preset
             <select id="sel-metal-mode">
-              <option value="uit" selected>Uit</option>
-              <option value="smederij">Smeedijzer</option>
-              <option value="bismut">Bismut Spectrum</option>
-              <option value="chroom">Vloeibaar Chroom</option>
-              <option value="damast">Damast Brons</option>
-              <option value="titanium">Anodisch Titanium</option>
+              <option value="uit" selected>Off</option>
+              <option value="smederij">Forged Iron</option>
+              <option value="bismut">Bismuth Spectrum</option>
+              <option value="chroom">Liquid Chrome</option>
+              <option value="damast">Damascus Bronze</option>
+              <option value="titanium">Anodic Titanium</option>
             </select>
           </label>
-          <label>Textuur
+          <label>Texture
             <select id="sel-metal-tex">
-              <option value="geborsteld" selected>Geborsteld staal</option>
-              <option value="gehamerd">Gehamerd brons</option>
-              <option value="damast">Damascus aderen</option>
-              <option value="kwik">Vloeibaar kwik</option>
-              <option value="oxide">Bismut-oxide kristal</option>
+              <option value="geborsteld" selected>Brushed steel</option>
+              <option value="gehamerd">Hammered bronze</option>
+              <option value="damast">Damascus veins</option>
+              <option value="kwik">Liquid mercury</option>
+              <option value="oxide">Bismuth oxide crystal</option>
             </select>
           </label>
         </div>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Metaalsterkte</span><span id="val-metal-amt">0%</span></span>
+            <span class="sp-lrow"><span>Metal Strength</span><span id="val-metal-amt">0%</span></span>
             <input id="sl-metal-amt" type="range" min="0" max="1" step="0.02" value="0">
           </label>
           <label>
-            <span class="sp-lrow"><span>Ruwheid</span><span id="val-metal-rough">28%</span></span>
+            <span class="sp-lrow"><span>Roughness</span><span id="val-metal-rough">28%</span></span>
             <input id="sl-metal-rough" type="range" min="0.06" max="0.95" step="0.01" value="0.28">
           </label>
         </div>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Donker / Licht</span><span id="val-metal-contrast">1.25×</span></span>
+            <span class="sp-lrow"><span>Dark / Light</span><span id="val-metal-contrast">1.25×</span></span>
             <input id="sl-metal-contrast" type="range" min="0.2" max="2.4" step="0.05" value="1.25">
           </label>
           <label>
-            <span class="sp-lrow"><span>Geometrie-relatie</span><span id="val-metal-geom">85%</span></span>
+            <span class="sp-lrow"><span>Geometry Link</span><span id="val-metal-geom">85%</span></span>
             <input id="sl-metal-geom" type="range" min="0" max="1" step="0.02" value="0.85">
           </label>
         </div>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Spectrum-breedte</span><span id="val-metal-span">75%</span></span>
+            <span class="sp-lrow"><span>Spectrum Width</span><span id="val-metal-span">75%</span></span>
             <input id="sl-metal-span" type="range" min="0" max="1" step="0.02" value="0.75">
           </label>
           <label>
-            <span class="sp-lrow"><span>Spectrum-tempo</span><span id="val-metal-speed">0.55×</span></span>
+            <span class="sp-lrow"><span>Spectrum Speed</span><span id="val-metal-speed">0.55×</span></span>
             <input id="sl-metal-speed" type="range" min="0" max="2" step="0.05" value="0.55">
           </label>
         </div>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Textuurschaal</span><span id="val-metal-scale">1.00×</span></span>
+            <span class="sp-lrow"><span>Texture Scale</span><span id="val-metal-scale">1.00×</span></span>
             <input id="sl-metal-scale" type="range" min="0.4" max="3.0" step="0.05" value="1.0">
           </label>
           <label>
-            <span class="sp-lrow"><span>Kleur &amp; Lichthoek</span><span id="val-metal-phase">0°</span></span>
+            <span class="sp-lrow"><span>Color &amp; Light Angle</span><span id="val-metal-phase">0°</span></span>
             <input id="sl-metal-phase" type="range" min="0" max="360" step="1" value="0">
           </label>
         </div>
       </div>
 
       <div class="sp-sec">
-        <div class="sp-title">Licht, Fosfor &amp; Optiek</div>
+        <div class="sp-title">Light, Phosphor &amp; Optics</div>
         <label>
-          <span class="sp-lrow"><span>Nalicht · Fosforspoor</span><span id="val-fx-nalicht">0%</span></span>
+          <span class="sp-lrow"><span>Afterglow · Phosphor Trail</span><span id="val-fx-nalicht">0%</span></span>
           <input id="sl-fx-nalicht" type="range" min="0" max="1" step="0.02" value="0">
         </label>
-        <label class="sp-check"><input id="chk-fx-p7" type="checkbox"><span>P7 Fosforkleur (blauwe flits, geelgroen nalicht)</span></label>
+        <label class="sp-check"><input id="chk-fx-p7" type="checkbox"><span>P7 Phosphor Color (blue flash, yellow-green afterglow)</span></label>
         <label>
-          <span class="sp-lrow"><span>Zwaartekrachtlens (Einstein-ring)</span><span id="val-fx-zwaarte">0%</span></span>
+          <span class="sp-lrow"><span>Gravitational Lens (Einstein Ring)</span><span id="val-fx-zwaarte">0%</span></span>
           <input id="sl-fx-zwaarte" type="range" min="0" max="1" step="0.02" value="0">
         </label>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Prisma-dispersie</span><span id="val-fx-disp">0%</span></span>
+            <span class="sp-lrow"><span>Prism Dispersion</span><span id="val-fx-disp">0%</span></span>
             <input id="sl-fx-disp" type="range" min="0" max="1" step="0.02" value="0">
           </label>
           <label>
-            <span class="sp-lrow"><span>Dunfilm-kleur</span><span id="val-fx-irid">0%</span></span>
+            <span class="sp-lrow"><span>Thin-Film Color</span><span id="val-fx-irid">0%</span></span>
             <input id="sl-fx-irid" type="range" min="0" max="1" step="0.02" value="0">
           </label>
         </div>
         <label>
-          <span class="sp-lrow"><span>Vloeibaar Goud (Caustics)</span><span id="val-fx-caust">0%</span></span>
+          <span class="sp-lrow"><span>Liquid Gold (Caustics)</span><span id="val-fx-caust">0%</span></span>
           <input id="sl-fx-caust" type="range" min="0" max="1" step="0.02" value="0">
         </label>
       </div>
 
       <div class="sp-sec">
-        <div class="sp-title">Vorm, Resonantie &amp; Spiegeling</div>
+        <div class="sp-title">Form, Resonance &amp; Mirroring</div>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Klankkristal</span><span id="val-fx-klank">0%</span></span>
+            <span class="sp-lrow"><span>Sound Crystal</span><span id="val-fx-klank">0%</span></span>
             <input id="sl-fx-klank" type="range" min="0" max="1" step="0.02" value="0">
           </label>
           <label>
-            <span class="sp-lrow"><span>Toon (m)</span><span id="val-fx-toon">5</span></span>
+            <span class="sp-lrow"><span>Tone (m)</span><span id="val-fx-toon">5</span></span>
             <input id="sl-fx-toon" type="range" min="1" max="12" step="1" value="5">
           </label>
         </div>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Binnenstebuiten</span><span id="val-fx-inv">0%</span></span>
+            <span class="sp-lrow"><span>Inside Out</span><span id="val-fx-inv">0%</span></span>
             <input id="sl-fx-inv" type="range" min="0" max="1" step="0.02" value="0">
           </label>
           <label>
-            <span class="sp-lrow"><span>Caleidoscoop</span><span id="val-fx-kal">Uit</span></span>
+            <span class="sp-lrow"><span>Kaleidoscope</span><span id="val-fx-kal">Off</span></span>
             <input id="sl-fx-kal" type="range" min="0" max="24" step="1" value="0">
           </label>
         </div>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>SU(2) Torsie</span><span id="val-fx-torsie">0°</span></span>
+            <span class="sp-lrow"><span>SU(2) Torsion</span><span id="val-fx-torsie">0°</span></span>
             <input id="sl-fx-torsie" type="range" min="0" max="720" step="15" value="0">
           </label>
           <label>
-            <span class="sp-lrow"><span>Vortex-veld</span><span id="val-fx-vortex">0%</span></span>
+            <span class="sp-lrow"><span>Vortex Field</span><span id="val-fx-vortex">0%</span></span>
             <input id="sl-fx-vortex" type="range" min="0" max="1" step="0.02" value="0">
           </label>
         </div>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Fractale Echo's</span><span id="val-fx-echos">0</span></span>
+            <span class="sp-lrow"><span>Fractal Echoes</span><span id="val-fx-echos">0</span></span>
             <input id="sl-fx-echos" type="range" min="0" max="6" step="1" value="0">
           </label>
           <label>
-            <span class="sp-lrow"><span>Echoschaal</span><span id="val-fx-eschaal">0.62×</span></span>
+            <span class="sp-lrow"><span>Echo Scale</span><span id="val-fx-eschaal">0.62×</span></span>
             <input id="sl-fx-eschaal" type="range" min="0.40" max="0.90" step="0.01" value="0.618">
           </label>
         </div>
       </div>
 
       <div class="sp-sec">
-        <div class="sp-title">Beeldkwaliteit &amp; Bloom</div>
+        <div class="sp-title">Image Quality &amp; Bloom</div>
         <div class="sp-grid2">
           <label>
-            <span class="sp-lrow"><span>Optische Gloed</span><span id="val-fx-gloed">55%</span></span>
+            <span class="sp-lrow"><span>Optical Glow</span><span id="val-fx-gloed">55%</span></span>
             <input id="sl-fx-gloed" type="range" min="0" max="1.5" step="0.02" value="0.55">
           </label>
-          <label>Kwaliteit
+          <label>Quality
             <select id="sel-quality">
-              <option value="zuinig">Zuinig (batterij)</option>
-              <option value="helder" selected>Helder (standaard)</option>
-              <option value="maximaal">Maximaal (HiDPI 2×)</option>
+              <option value="zuinig">Economy (battery)</option>
+              <option value="helder" selected>Clear (default)</option>
+              <option value="maximaal">Maximum (HiDPI 2×)</option>
             </select>
           </label>
         </div>
         <div class="sp-row">
-          <button class="sp-act prim" id="btn-fx-surprise" type="button">Verras me</button>
-          <button class="sp-act" id="btn-fx-zero" type="button">Factoren op 0</button>
+          <button class="sp-act prim" id="btn-fx-surprise" type="button">Surprise me</button>
+          <button class="sp-act" id="btn-fx-zero" type="button">Zero effects</button>
         </div>
       </div>
     </div>
@@ -1880,16 +2219,16 @@ body.light-paper .sri-bindu { fill: #b0281a; filter: none; }
 
   <div class="sp-foot">
     <div class="sp-foot-main">
-      <button id="btn-prev" class="sp-act" type="button" title="Vorige wereld">‹</button>
-      <button id="btn-pause" class="sp-act" type="button">Pauze</button>
-      <button id="btn-replay" class="sp-act" type="button">Herhaal</button>
-      <button id="btn-save" class="sp-act prim" type="button">Bewaar</button>
-      <button id="btn-next" class="sp-act" type="button" title="Volgende wereld">›</button>
+      <button id="btn-prev" class="sp-act" type="button" title="Previous world">‹</button>
+      <button id="btn-pause" class="sp-act" type="button">Pause</button>
+      <button id="btn-replay" class="sp-act" type="button">Replay</button>
+      <button id="btn-save" class="sp-act prim" type="button">Save</button>
+      <button id="btn-next" class="sp-act" type="button" title="Next world">›</button>
     </div>
     <div class="sp-foot-sub">
       <button id="btn-reset" class="sp-act" type="button">Reset</button>
-      <button id="btn-rotate" class="sp-act" type="button">Rouleer</button>
-      <button id="btn-orig" class="sp-act" type="button">Origineel</button>
+      <button id="btn-rotate" class="sp-act" type="button">Rotate</button>
+      <button id="btn-orig" class="sp-act" type="button">Original</button>
     </div>
     <div id="save-status" role="status"></div>
   </div>

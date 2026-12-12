@@ -63,46 +63,56 @@ function addCir(cx, cy, r, w) {
   cirCount++;
 }
 
+  // Zero-GC line/box clip: writes the first two distinct box hits to _clip[0..3] and returns true,
+  // or returns false when fewer than two distinct hits exist.
+  const _clip = new Float64Array(8);
+  function clipPush(n, px, py) {
+    for (let k = 0; k < n; k += 2) {
+      if (Math.hypot(_clip[k] - px, _clip[k + 1] - py) < 1e-5) return n;
+    }
+    _clip[n] = px; _clip[n + 1] = py;
+    return n + 2;
+  }
   function clipLineBox(a, b, c, lim) {
-    const pts = [];
+    let n = 0;
     if (Math.abs(b) > 1e-12) {
-      for (const x of [-lim, lim]) {
-        const y = -(a * x + c) / b;
-        if (y >= -lim - 1e-7 && y <= lim + 1e-7) pts.push([x, Math.max(-lim, Math.min(lim, y))]);
-      }
+      let x = -lim, y = -(a * x + c) / b;
+      if (y >= -lim - 1e-7 && y <= lim + 1e-7) n = clipPush(n, x, Math.max(-lim, Math.min(lim, y)));
+      x = lim; y = -(a * x + c) / b;
+      if (y >= -lim - 1e-7 && y <= lim + 1e-7) n = clipPush(n, x, Math.max(-lim, Math.min(lim, y)));
     }
     if (Math.abs(a) > 1e-12) {
-      for (const y of [-lim, lim]) {
-        const x = -(b * y + c) / a;
-        if (x >= -lim - 1e-7 && x <= lim + 1e-7) pts.push([Math.max(-lim, Math.min(lim, x)), y]);
-      }
+      let y = -lim, x = -(b * y + c) / a;
+      if (x >= -lim - 1e-7 && x <= lim + 1e-7) n = clipPush(n, Math.max(-lim, Math.min(lim, x)), y);
+      y = lim; x = -(b * y + c) / a;
+      if (x >= -lim - 1e-7 && x <= lim + 1e-7) n = clipPush(n, Math.max(-lim, Math.min(lim, x)), y);
     }
-    const uniq = [];
-    for (const p of pts) {
-      if (!uniq.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-5)) uniq.push(p);
-    }
-    return uniq.length >= 2 ? [uniq[0][0], uniq[0][1], uniq[1][0], uniq[1][1]] : null;
+    return n >= 4;
   }
 
-  // Quaternion helpers
-  function qMul(a, b) {
-    return [
-      a[0]*b[0] - a[1]*b[1] - a[2]*b[2] - a[3]*b[3],
-      a[0]*b[1] + a[1]*b[0] + a[2]*b[3] - a[3]*b[2],
-      a[0]*b[2] - a[1]*b[3] + a[2]*b[0] + a[3]*b[1],
-      a[0]*b[3] + a[1]*b[2] - a[2]*b[1] + a[3]*b[0]
-    ];
-  }
-  function qExp(ax, ay, az, ang) {
+  // Quaternion helpers (zero-GC)
+  const _qL = new Float64Array(4), _qR = new Float64Array(4);
+  function qExpInto(out, ax, ay, az, ang) {
     const s = Math.sin(ang), c = Math.cos(ang);
-    return [c, ax * s, ay * s, az * s];
+    out[0] = c; out[1] = ax * s; out[2] = ay * s; out[3] = az * s;
+    return out;
   }
   const INV_SQRT18 = 1 / Math.sqrt(18);
-  function projD(q) {
-    return [
-      0.96 * (q[0] + 2 * q[1] + 2 * q[2]) / 3,
-      0.96 * (2 * q[0] - 2 * q[1] + q[2] + 3 * q[3]) * INV_SQRT18
-    ];
+  // projD(qMul(qMul(ql, v), qr)) without temporaries; result in _pdX/_pdY.
+  let _pdX = 0, _pdY = 0;
+  function rotProj4(ql, v0, v1, v2, v3, qr) {
+    const a0 = ql[0], a1 = ql[1], a2 = ql[2], a3 = ql[3];
+    const m0 = a0*v0 - a1*v1 - a2*v2 - a3*v3;
+    const m1 = a0*v1 + a1*v0 + a2*v3 - a3*v2;
+    const m2 = a0*v2 - a1*v3 + a2*v0 + a3*v1;
+    const m3 = a0*v3 + a1*v2 - a2*v1 + a3*v0;
+    const b0 = qr[0], b1 = qr[1], b2 = qr[2], b3 = qr[3];
+    const n0 = m0*b0 - m1*b1 - m2*b2 - m3*b3;
+    const n1 = m0*b1 + m1*b0 + m2*b3 - m3*b2;
+    const n2 = m0*b2 - m1*b3 + m2*b0 + m3*b1;
+    const n3 = m0*b3 + m1*b2 - m2*b1 + m3*b0;
+    _pdX = 0.96 * (n0 + 2 * n1 + 2 * n2) / 3;
+    _pdY = 0.96 * (2 * n0 - 2 * n1 + n2 + 3 * n3) * INV_SQRT18;
   }
 
   // =========================================================================
@@ -135,12 +145,64 @@ function addCir(cx, cy, r, w) {
       ALS_GENS.push({ cx: 2 * u, cy: 2 * v, c2: 4 * (u * u + v * v), q: 4 * (u * u + v * v) - 1 });
     }
   }
-  function invertIntCircle(c, g) {
-    const b2 = c.q - 2 * (g.cx * c.vx + g.cy * c.vy) + g.c2 * c.b;
-    const vx2 = c.vx + g.cx * (b2 - c.b);
-    const vy2 = c.vy + g.cy * (b2 - c.b);
-    const q2 = g.c2 * b2 + 2 * (g.cx * (c.vx - c.b * g.cx) + g.cy * (c.vy - c.b * g.cy)) + c.b;
-    return { b: b2, vx: vx2, vy: vy2, q: q2 };
+  // Zero-GC: integer-circle inversion (b, vx, vy, q) in mirror g, result in _iB/_iVX/_iVY/_iQ.
+  let _iB = 0, _iVX = 0, _iVY = 0, _iQ = 0;
+  function alsInvert(cb, cvx, cvy, cq, g) {
+    const b2 = cq - 2 * (g.cx * cvx + g.cy * cvy) + g.c2 * cb;
+    _iVX = cvx + g.cx * (b2 - cb);
+    _iVY = cvy + g.cy * (b2 - cb);
+    _iQ = g.c2 * b2 + 2 * (g.cx * (cvx - cb * g.cx) + g.cy * (cvy - cb * g.cy)) + cb;
+    _iB = b2;
+  }
+  // Per-frame Möbius map M(z) = (A*z + B) / (C*z + D) of #4, published by its build().
+  let alsHasPole = false, alsAr = 0, alsAi = 0, alsBr = 0, alsBi = 0;
+  let alsCr = 0, alsCi = 0, alsDr = 0, alsDi = 0, alsZInfX = 0, alsZInfY = 0;
+  let _mzX = 0, _mzY = 0, _mcX = 0, _mcY = 0, _mcR = 0;
+  function alsMobius(zx, zy) {
+    if (!alsHasPole) { _mzX = zx; _mzY = zy; return; }
+    const nr = alsAr * zx - alsAi * zy + alsBr;
+    const ni = alsAr * zy + alsAi * zx + alsBi;
+    const dr = alsCr * zx - alsCi * zy + alsDr;
+    const di = alsCr * zy + alsCi * zx + alsDi;
+    const dn = dr * dr + di * di;
+    _mzX = (nr * dr + ni * di) / dn;
+    _mzY = (ni * dr - nr * di) / dn;
+  }
+  function alsMapCircle(px, py, r) {
+    if (!alsHasPole) { _mcX = px * ALS_A; _mcY = py * ALS_A; _mcR = r * ALS_A; return; }
+    const dx = alsZInfX - px, dy = alsZInfY - py;
+    const d2 = dx * dx + dy * dy;
+    if (Math.abs(d2 - r * r) < 1e-6) {
+      alsMobius(px + r, py);
+      _mcX = _mzX * ALS_A; _mcY = _mzY * ALS_A; _mcR = 999;
+      return;
+    }
+    const k = (r * r) / d2;
+    alsMobius(px + dx * k, py + dy * k);
+    const cx = _mzX, cy = _mzY;
+    alsMobius(px + r, py);
+    const nr = Math.hypot(_mzX - cx, _mzY - cy);
+    _mcX = cx * ALS_A; _mcY = cy * ALS_A; _mcR = nr * ALS_A;
+  }
+  function alsContainsPole(px, py, r) {
+    return alsHasPole && Math.hypot(alsZInfX - px, alsZInfY - py) < r * 1.02;
+  }
+  // Grow-on-demand BFS queue, stride 10: c.b, c.vx, c.vy, c.q, sup.b, sup.vx, sup.vy, sup.q, first, depth
+  const ALS_QS = 10;
+  let alsQueue = new Float64Array(4096 * ALS_QS);
+  let alsQLen = 0;
+  function alsPush(cb, cvx, cvy, cq, sb, svx, svy, sq, first, depth) {
+    const o = alsQLen * ALS_QS;
+    if (o + ALS_QS > alsQueue.length) {
+      const grown = new Float64Array(alsQueue.length * 2);
+      grown.set(alsQueue);
+      alsQueue = grown;
+    }
+    const q = alsQueue;
+    q[o] = cb; q[o + 1] = cvx; q[o + 2] = cvy; q[o + 3] = cq;
+    q[o + 4] = sb; q[o + 5] = svx; q[o + 6] = svy; q[o + 7] = sq;
+    q[o + 8] = first; q[o + 9] = depth;
+    alsQLen++;
   }
 
   // #8 Parelsnede lazy 3D Soddy sphere cache
@@ -497,12 +559,138 @@ function addCir(cx, cy, r, w) {
   let drakenLambda = { x: Math.cos(PI / 9), y: Math.sin(PI / 9) };
 
   // =========================================================================
+  // ZERO-GC SCRATCH: preallocated per-yantra work buffers, reused every frame.
+  // Float64Array holds JS numbers exactly; Float32Array only where the original also rounded to float32.
+  // =========================================================================
+
+  // #1 Keerwater
+  const KW_MS = [3, 5, 7, 9];
+  const KW_AS = new Float64Array(4), KW_US = new Float64Array(4);
+  let kwB = 0, _kwG = 0, _kwDG = 0;
+  function kwEvalG(th) {
+    // Original plate h0(th) = 1 + cos^3(3*(th - pi/2))/39
+    const b = kwB;
+    const t0 = th - PI * 0.5;
+    const u0 = Math.cos(3 * t0);
+    const g0 = (u0 * u0 * u0) / 39;
+    const dg0 = -9 * u0 * u0 * Math.sin(3 * t0) / 39;
+    let g1 = 0, dg1 = 0;
+    for (let k = 0; k < 4; k++) {
+      const m = KW_MS[k], c = KW_AS[k] / (1 - m * m), ph = m * th + KW_US[k];
+      g1 += c * Math.cos(ph);
+      dg1 -= c * m * Math.sin(ph);
+    }
+    _kwG = (1 - b) * g0 + b * g1;
+    _kwDG = (1 - b) * dg0 + b * dg1;
+  }
+
+  // #2 Nadering: flat polygon vertices, j <= 58 -> at most 59 vertices
+  const NAD_VERTS = new Float64Array(2 * 60);
+
+  // #3 Zeventij
+  const Z7_EX = new Float64Array(7), Z7_EY = new Float64Array(7), Z7_GAM = new Float64Array(7);
+
+  // #6 Elfvoud
+  const Z11_OM = new Float64Array([0.20, 0.23, 0.17, 0.26]), Z11_PH = new Float64Array([0.3, 1.1, 2.0, 4.0]);
+  const Z11_TH = new Float64Array(11), Z11_EX = new Float64Array(11), Z11_EY = new Float64Array(11), Z11_GAM = new Float64Array(11);
+  let Z11_US = new Float64Array(256); // grows on demand
+
+  // #9 Vijfwortel
+  const VW_OMR = new Float64Array(5), VW_OMI = new Float64Array(5);
+  for (let k = 0; k < 5; k++) { VW_OMR[k] = Math.cos(TAU * k / 5); VW_OMI[k] = Math.sin(TAU * k / 5); }
+  const VW_XIS = new Float64Array([-1, -0.5, 0, 0.5, 1]);
+  let vwCChi = 0, vwEdr = 0, vwEdi = 0, _vwX = 0, _vwY = 0;
+  function vwEvalPt(k1, k2, xi, th) {
+    const omR = VW_OMR, omI = VW_OMI, cChi = vwCChi, edr = vwEdr, edi = vwEdi;
+    const sh = Math.sinh(xi), ch = Math.cosh(xi), st = Math.sin(th), ct = Math.cos(th);
+    const cr = ch * ct, ci = sh * st;
+    const sr = sh * ct, si = ch * st;
+    // (-i * sinh) = (si, -sr)
+    const r1 = Math.pow(Math.hypot(cr, ci), 0.4), a1 = Math.atan2(ci, cr) * 0.4;
+    const r2 = Math.pow(Math.hypot(si, -sr), 0.4), a2 = Math.atan2(-sr, si) * 0.4;
+    const p1r = r1 * Math.cos(a1), p1i = r1 * Math.sin(a1);
+    const p2r = r2 * Math.cos(a2), p2i = r2 * Math.sin(a2);
+    const z1r = omR[k1]*p1r - omI[k1]*p1i, z1i = omR[k1]*p1i + omI[k1]*p1r;
+    const z2r = omR[k2]*p2r - omI[k2]*p2i, z2i = omR[k2]*p2i + omI[k2]*p2r;
+    _vwX = 0.64 * (cChi * z1r + edr * z2r - edi * z2i);
+    _vwY = 0.64 * (cChi * z1i + edr * z2i + edi * z2r);
+  }
+
+  // #11 Krulval
+  const KV_XS = new Float64Array(1024 + 1), KV_YS = new Float64Array(1024 + 1);
+
+  // #12 Twaalfadem
+  const TA_A0 = new Float64Array([0.8, 0.5, 0.3, Math.sqrt(0.02)]);
+  const TA_OM = new Float64Array([0.1 * SQRT2, -0.1 * SQRT3, 0.1 * Math.sqrt(5), -0.1 * Math.sqrt(7)]);
+  const TA_TMPR = new Float64Array(4), TA_TMPI = new Float64Array(4);
+  const TA_RX = new Float64Array(4 * 12), TA_RY = new Float64Array(4 * 12);
+
+  // #13 Guldendrift
+  function guldenDrift(ang, u) {
+    const zx = Math.cos(ang), zy = Math.sin(ang);
+    const nr = zx + u, ni = zy;
+    const dr = 1 + u * zx, di = u * zy;
+    return Math.atan2(ni * dr - nr * di, nr * dr + ni * di);
+  }
+
+  // #14 Drakenroos
+  const DR_PR = new Float64Array(9), DR_PI = new Float64Array(9);
+  const DR_VX = new Float64Array(512), DR_VY = new Float64Array(512);
+
+  // #15 Dertigkroon
+  const E8_U = new Float64Array(4), E8_D = new Float64Array(4), E8_CU = new Float64Array(4), E8_SU = new Float64Array(4);
+  const E8_PX = new Float32Array(240), E8_PY = new Float32Array(240);
+
+  // #16 Binnengewelf
+  const H4_PX = new Float32Array(120), H4_PY = new Float32Array(120);
+
+  // #17 Wisselhart
+  const F4_PA = new Float64Array(2 * 24), F4_PB = new Float64Array(2 * 24);
+
+  // #18 Vouwvleugel
+  const VV_CA = new Float64Array(3), VV_SA = new Float64Array(3);
+  const VV_S3 = 1 / SQRT3, VV_S14 = 1 / Math.sqrt(14);
+  const VV_SIGNS = [1, 1, -1, 1, -1, -1, 1, -1];
+  const VV_V = new Float64Array(6), VV_PTS = new Float64Array(8);
+  function vvRp(v, out, o) {
+    const ca = VV_CA, sa = VV_SA;
+    const y0 = ca[0]*v[0] - sa[0]*v[1], y1 = sa[0]*v[0] + ca[0]*v[1];
+    const y2 = ca[1]*v[2] - sa[1]*v[3], y3 = sa[1]*v[2] + ca[1]*v[3];
+    const y4 = ca[2]*v[4] - sa[2]*v[5], y5 = sa[2]*v[4] + ca[2]*v[5];
+    out[o] = 0.96 * (y0 + y2 + y4) * VV_S3;
+    out[o + 1] = 0.96 * (y1 + 2 * y3 - 3 * y5) * VV_S14;
+  }
+
+  // #19 Twaalfslag
+  const TS_VX = new Float64Array(48), TS_VY = new Float64Array(48);
+  const TS_SPECS = [1, 0, 0.36, 3, 1, 0.52, 5, 2, 0.76];
+
+  // #20 Scheefslot
+  const SS_PTS = new Float64Array(2 * 7);
+
+  // #22 Zesadem
+  const ZA_M = [1, 2, 3, 5, 8, 13];
+  const ZA_A = [9/30, 7/30, 5/30, 4/30, 3/30, 2/30];
+  const ZA_U = new Float64Array(6);
+  const ZA_XS = new Float64Array(384), ZA_YS = new Float64Array(384);
+
+  // #23 Spookweef
+  const SW_PTSA = new Float64Array(2 * 64), SW_PTSB = new Float64Array(2 * 64);
+
+  // #24 Kloofzang
+  const KZ_M = [2, 3, 5, 7];
+  const KZ_GS = [0, 0.25, 0.5, 0.75, 1.0];
+  const KZ_PAIRS = [0, 1, 5, 0, 2, 6, 0, 3, 7, 1, 2, 8, 1, 3, 9, 2, 3, 10];
+  const KZ_U = new Float64Array(11);
+  const KZ_RX = new Float64Array(4 * 96), KZ_RY = new Float64Array(4 * 96);
+
+  // =========================================================================
   // ALL 24 YANTRAS
   // =========================================================================
   const YANTRAS = [
     {
-      id: 1, name: 'Keerwater', dim: 'T⁴ ⊂ ℝ⁸', author: 'Astra & Fable', group: 'Oer-vier',
-      desc: '180 kaarsrechte, starre draden van exact gelijke lengte. Vier irrationele fasen op een 4-torus in ℝ⁸ laten de gebogen negenpuntige lichtster splitsen en vloeien terwijl geen enkele draad ooit buigt.',
+      id: 1, name: 'Turnwater', dim: 'T⁴ ⊂ ℝ⁸', author: 'Astra & Fable', group: 'Primal Four',
+      desc: '180 dead-straight, rigid threads of exactly equal length. Four irrational phases on a 4-torus in ℝ⁸ make the curved nine-pointed star of light split and flow, while not a single thread ever bends.',
       build(t) {
         const b = Math.pow(Math.sin(PI * t / 20), 2);
         const u3 = 0.20 * Math.sqrt(2) * t;
@@ -510,26 +698,18 @@ function addCir(cx, cy, r, w) {
         const u7 = 0.20 * Math.sqrt(5) * t;
         const u9 = 0.20 * Math.sqrt(7) * t;
         const a3 = 0.27 * Math.sin(u3), a5 = 0.15 * Math.sin(u5), a7 = 0.11 * Math.sin(u7), a9 = 0.42 * Math.cos(u9);
-        const ms = [3, 5, 7, 9], as = [a3, a5, a7, a9], us = [u3, u5, u7, u9];
-        function evalG(th) {
-          // Original plate h0(th) = 1 + cos^3(3*(th - pi/2))/39
-          const t0 = th - PI * 0.5;
-          const u0 = Math.cos(3 * t0);
-          const g0 = (u0 * u0 * u0) / 39;
-          const dg0 = -9 * u0 * u0 * Math.sin(3 * t0) / 39;
-          let g1 = 0, dg1 = 0;
-          for (let k = 0; k < 4; k++) {
-            const m = ms[k], c = as[k] / (1 - m * m), ph = m * th + us[k];
-            g1 += c * Math.cos(ph);
-            dg1 -= c * m * Math.sin(ph);
-          }
-          return [(1 - b) * g0 + b * g1, (1 - b) * dg0 + b * dg1];
-        }
-        const dx = evalG(0)[0], dy = evalG(PI * 0.5)[0];
+        KW_AS[0] = a3; KW_AS[1] = a5; KW_AS[2] = a7; KW_AS[3] = a9;
+        KW_US[0] = u3; KW_US[1] = u5; KW_US[2] = u7; KW_US[3] = u9;
+        kwB = b;
+        kwEvalG(0);
+        const dx = _kwG;
+        kwEvalG(PI * 0.5);
+        const dy = _kwG;
         const sc = 0.94;
         for (let j = 0; j < 180; j++) {
           const th = PI * j / 180 + PI * 0.5;
-          const [g, dg] = evalG(th);
+          kwEvalG(th);
+          const g = _kwG, dg = _kwDG;
           const nx = Math.cos(th), ny = Math.sin(th), vx = -ny, vy = nx;
           const ax = ((g + 1) * nx + dg * vx - dx) * sc;
           const ay = ((g + 1) * ny + dg * vy - dy) * sc;
@@ -540,8 +720,8 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 2, name: 'Nadering', dim: 'Continuüm ∞D', author: 'Fable & Astra', group: 'Oer-vier',
-      desc: 'Het aantal zijden wordt een reëel getal via de analytische Gamma-wet P(x+1) = cos(π/x)·P(x). Niets draait: elke veelhoek groeit een nieuwe hoek op de gouden draad en zakt naar binnen rond de onaangeraakte Kepler-Bouwkamp-pupil.',
+      id: 2, name: 'Nearing', dim: 'Continuum ∞D', author: 'Fable & Astra', group: 'Primal Four',
+      desc: 'The number of sides becomes a real number through the analytic Gamma law P(x+1) = cos(π/x)·P(x). Nothing rotates: each polygon grows a new corner on the golden thread and sinks inward around the untouched Kepler-Bouwkamp pupil.',
       build(t) {
         const sc = 0.94;
         const tau = ((t / 8) % 1 + 1) % 1;
@@ -556,52 +736,53 @@ function addCir(cx, cy, r, w) {
           const w = sm(2, 3, x) * (1 - sm(56, 58, x));
           if (w < 1e-4) continue;
           const psi = NADERING_PSI[j];
-          const verts = new Array(j + 1);
+          const verts = NAD_VERTS; // flat [x0, y0, x1, y1, ...], j + 1 vertices
           for (let i = 0; i < j; i++) {
             const thI = psi - PI * tau / x - TAU * i / x;
             const ang = thI - PI / x;
-            verts[i] = [rOut * Math.cos(ang) * sc, rOut * Math.sin(ang) * sc];
+            verts[2 * i] = rOut * Math.cos(ang) * sc;
+            verts[2 * i + 1] = rOut * Math.sin(ang) * sc;
           }
           const rNew = rIn / Math.cos(PI * tau / x);
-          verts[j] = [rNew * Math.cos(psi) * sc, rNew * Math.sin(psi) * sc];
+          verts[2 * j] = rNew * Math.cos(psi) * sc;
+          verts[2 * j + 1] = rNew * Math.sin(psi) * sc;
           const wEdge = w * Math.min(1.0, (rOut - rIn) * 60.0);
           for (let i = 0; i <= j; i++) {
-            const a = verts[i], b = verts[(i + 1) % (j + 1)];
+            const ia = 2 * i, ib = 2 * ((i + 1) % (j + 1));
+            const a0 = verts[ia], a1 = verts[ia + 1], b0 = verts[ib], b1 = verts[ib + 1];
             // Clip giant outer j=2 polygon to viewport [-1.4, 1.4]
-            if (Math.max(Math.abs(a[0]), Math.abs(a[1]), Math.abs(b[0]), Math.abs(b[1])) > 1.8) {
-              const seg = clipLineBox(a[1] - b[1], b[0] - a[0], a[0]*b[1] - a[1]*b[0], 1.25);
-              if (seg) addSeg(seg[0], seg[1], seg[2], seg[3], wEdge);
+            if (Math.max(Math.abs(a0), Math.abs(a1), Math.abs(b0), Math.abs(b1)) > 1.8) {
+              if (clipLineBox(a1 - b1, b0 - a0, a0*b1 - a1*b0, 1.25)) addSeg(_clip[0], _clip[1], _clip[2], _clip[3], wEdge);
             } else {
-              addSeg(a[0], a[1], b[0], b[1], wEdge);
+              addSeg(a0, a1, b0, b1, wEdge);
             }
           }
           // Accent thread segment from V_j to first tangency point
           if (j >= 3) {
             const th0 = psi - PI * tau / x;
             const tx = rIn * Math.cos(th0) * sc, ty = rIn * Math.sin(th0) * sc;
-            addSeg(verts[j][0], verts[j][1], tx, ty, wEdge * 0.9);
+            addSeg(verts[2 * j], verts[2 * j + 1], tx, ty, wEdge * 0.9);
           }
         }
       }
     },
     {
-      id: 3, name: 'Zeventij', dim: '5D in ℤ⁷', author: 'Fable & Astra', group: 'Oer-vier',
-      desc: '2D-snede door het 7D-rooster ℤ⁷ met een 5-dimensionale fasongolf door de interne ruimte. Het enige 7-voudige midden opent tot een zevenhoek terwijl lijnen elkaar inhalen en elke 16 seconden exact in één punt terugkeren.',
+      id: 3, name: 'Seventide', dim: '5D in ℤ⁷', author: 'Fable & Astra', group: 'Primal Four',
+      desc: 'A 2D slice through the 7D lattice ℤ⁷, with a 5-dimensional phason wave running through its inner space. The single sevenfold center opens into a heptagon as lines overtake one another, and every 16 seconds they return exactly to one point.',
       build(t) {
         const d = 0.92 / 12;
         const bound = 0.92;
         const sigma = t / 16;
         const s2 = Math.pow(Math.sin(PI * sigma), 2);
-        const e = [], u = [], gam = [];
+        const eX = Z7_EX, eY = Z7_EY, gam = Z7_GAM;
         for (let k = 0; k < 7; k++) {
           const th = k * PI / 7;
-          e.push([Math.cos(th), Math.sin(th)]);
-          u.push([-Math.sin(th), Math.cos(th)]);
+          eX[k] = Math.cos(th); eY[k] = Math.sin(th);
           const th2 = 2 * PI * k / 7;
-          gam.push(sigma + 0.35 * s2 * (Math.cos(2 * th2 + TAU * t / 21) + Math.cos(3 * th2 - TAU * t / 34)));
+          gam[k] = sigma + 0.35 * s2 * (Math.cos(2 * th2 + TAU * t / 21) + Math.cos(3 * th2 - TAU * t / 34));
         }
         for (let k = 0; k < 7; k++) {
-          const [ex, ey] = e[k], [ux, uy] = u[k];
+          const ex = eX[k], ey = eY[k], ux = -ey, uy = ex;
           const shift = gam[k];
           const mCenter = Math.round(-shift);
           for (let dm = -13; dm <= 13; dm++) {
@@ -612,8 +793,8 @@ function addCir(cx, cy, r, w) {
             let tMin = -1e6, tMax = 1e6;
             for (let j = 0; j < 7; j++) {
               if (j === k) continue;
-              const a = ux * e[j][0] + uy * e[j][1];
-              const b = p0x * e[j][0] + p0y * e[j][1];
+              const a = ux * eX[j] + uy * eY[j];
+              const b = p0x * eX[j] + p0y * eY[j];
               if (Math.abs(a) > 1e-12) {
                 const t1 = (-bound - b) / a, t2 = (bound - b) / a;
                 tMin = Math.max(tMin, Math.min(t1, t2));
@@ -630,8 +811,8 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 4, name: 'Alspiegel', dim: 'ℍ³ Loxodroom', author: 'Fable & Astra', group: 'Oer-vier',
-      desc: 'Acht kussende cirkelspiegels onder een hyperbolische schroefstroom I_c∘I_a in ℍ³. Een spiegel zwelt tot rechte lijn terwijl de hele buitenwereld met nul kruisingen door een horizonpunt naar de overzijde stroomt.',
+      id: 4, name: 'Allmirror', dim: 'ℍ³ Loxodrome', author: 'Fable & Astra', group: 'Primal Four',
+      desc: 'Eight kissing circle mirrors under a hyperbolic screw flow I_c∘I_a in ℍ³. One mirror swells into a straight line while the whole outer world streams through a single horizon point to the far side, with zero crossings.',
       build(t) {
         // Two opposite non-kissing mirrors: (-2, 0) and (+2, 0) in unit a=1 coords
         // D = 4, r_a = r_c = 1 => xi- = -sqrt(3), xi+ = +sqrt(3), kappa = 2*acosh(7)
@@ -652,85 +833,74 @@ function addCir(cx, cy, r, w) {
         const hasPole = c2 > 1e-12;
         const zInfX = hasPole ? -(Dr * Cr + Di * Ci) / c2 : 1e9;
         const zInfY = hasPole ? -(Di * Cr - Dr * Ci) / c2 : 0;
-
-        function mobiusZ(zx, zy) {
-          if (!hasPole) return [zx, zy];
-          const nr = Ar * zx - Ai * zy + Br;
-          const ni = Ar * zy + Ai * zx + Bi;
-          const dr = Cr * zx - Ci * zy + Dr;
-          const di = Cr * zy + Ci * zx + Di;
-          const dn = dr * dr + di * di;
-          return [(nr * dr + ni * di) / dn, (ni * dr - nr * di) / dn];
-        }
-        function mapCircle(px, py, r) {
-          if (!hasPole) return [px * ALS_A, py * ALS_A, r * ALS_A];
-          const dx = zInfX - px, dy = zInfY - py;
-          const d2 = dx * dx + dy * dy;
-          if (Math.abs(d2 - r * r) < 1e-6) {
-            const [q1x, q1y] = mobiusZ(px + r, py);
-            return [q1x * ALS_A, q1y * ALS_A, 999];
-          }
-          const k = (r * r) / d2;
-          const [cx, cy] = mobiusZ(px + dx * k, py + dy * k);
-          const [bx, by] = mobiusZ(px + r, py);
-          const nr = Math.hypot(bx - cx, by - cy);
-          return [cx * ALS_A, cy * ALS_A, nr * ALS_A];
-        }
-        function containsPole(px, py, r) {
-          return hasPole && Math.hypot(zInfX - px, zInfY - py) < r * 1.02;
-        }
+        // Publish the per-frame Möbius map to the module-level (zero-GC) helpers
+        alsHasPole = hasPole;
+        alsAr = Ar; alsAi = Ai; alsBr = Br; alsBi = Bi;
+        alsCr = Cr; alsCi = Ci; alsDr = Dr; alsDi = Di;
+        alsZInfX = zInfX; alsZInfY = zInfY;
 
         // BFS in rest coordinates, pruning on mapped image radius r'
         const rMin = 0.0055;
-        const queue = [];
+        alsQLen = 0;
         for (let k = 0; k < 8; k++) {
           const g = ALS_GENS[k];
-          const c0 = { b: 1, vx: g.cx, vy: g.cy, q: g.q };
-          const [mx, my, mr] = mapCircle(g.cx, g.cy, 1.0);
-          addCir(mx, my, mr, 0.92);
+          alsMapCircle(g.cx, g.cy, 1.0);
+          addCir(_mcX, _mcY, _mcR, 0.92);
           for (let j = 0; j < 8; j++) {
             if (j === k) continue;
-            const c1 = invertIntCircle(c0, ALS_GENS[j]);
-            const sup1 = { b: 1, vx: ALS_GENS[j].cx, vy: ALS_GENS[j].cy, q: ALS_GENS[j].q };
-            const px = c1.vx / c1.b, py = c1.vy / c1.b, rr = 1 / c1.b;
-            const [cx, cy, cr] = mapCircle(px, py, rr);
-            const [, , sr] = mapCircle(ALS_GENS[j].cx, ALS_GENS[j].cy, 1.0);
-            const ratio = sr > 1e-6 && sr < 50 ? Math.min(0.99, cr / sr) : (1 / c1.b);
+            const gj = ALS_GENS[j];
+            alsInvert(1, g.cx, g.cy, g.q, gj);
+            const c1b = _iB, c1vx = _iVX, c1vy = _iVY, c1q = _iQ;
+            const px = c1vx / c1b, py = c1vy / c1b, rr = 1 / c1b;
+            alsMapCircle(px, py, rr);
+            const cx = _mcX, cy = _mcY, cr = _mcR;
+            alsMapCircle(gj.cx, gj.cy, 1.0);
+            const sr = _mcR;
+            const ratio = sr > 1e-6 && sr < 50 ? Math.min(0.99, cr / sr) : (1 / c1b);
             const w = Math.pow(Math.min(1, cr / ALS_A), 0.25) * (1 - ratio);
-            if (cr >= rMin || containsPole(px, py, rr)) {
+            if (cr >= rMin || alsContainsPole(px, py, rr)) {
               if (cr >= rMin && Math.hypot(cx, cy) - cr < 1.6) addCir(cx, cy, cr, w * 0.92);
-              queue.push({ c: c1, sup: sup1, first: j, depth: 1 });
+              alsPush(c1b, c1vx, c1vy, c1q, 1, gj.cx, gj.cy, gj.q, j, 1);
             }
           }
         }
         let head = 0;
-        while (head < queue.length && cirCount < 2400) {
-          const item = queue[head++];
-          if (item.depth > 14) continue;
+        while (head < alsQLen && cirCount < 2400) {
+          const o = (head++) * ALS_QS;
+          const Q = alsQueue; // read the item before any push can grow (reallocate) the queue
+          const depth = Q[o + 9];
+          if (depth > 14) continue;
+          const cb = Q[o], cvx = Q[o + 1], cvy = Q[o + 2], cq = Q[o + 3];
+          const sb = Q[o + 4], svx = Q[o + 5], svy = Q[o + 6], sq = Q[o + 7];
+          const first = Q[o + 8];
           for (let j0 = 0; j0 < 8; j0++) {
-            if (j0 === item.first) continue;
-            const nc = invertIntCircle(item.c, ALS_GENS[j0]);
-            if (nc.b <= 0 || nc.b > 4000) continue;
-            const px = nc.vx / nc.b, py = nc.vy / nc.b, rr = 1 / nc.b;
-            const inPole = containsPole(px, py, rr);
-            const [cx, cy, cr] = mapCircle(px, py, rr);
+            if (j0 === first) continue;
+            const g0 = ALS_GENS[j0];
+            alsInvert(cb, cvx, cvy, cq, g0);
+            const ncb = _iB, ncvx = _iVX, ncvy = _iVY, ncq = _iQ;
+            if (ncb <= 0 || ncb > 4000) continue;
+            const px = ncvx / ncb, py = ncvy / ncb, rr = 1 / ncb;
+            const inPole = alsContainsPole(px, py, rr);
+            alsMapCircle(px, py, rr);
+            const cx = _mcX, cy = _mcY, cr = _mcR;
             if (cr < rMin && !inPole) continue;
-            const nsup = invertIntCircle(item.sup, ALS_GENS[j0]);
+            alsInvert(sb, svx, svy, sq, g0);
+            const nsb = _iB, nsvx = _iVX, nsvy = _iVY, nsq = _iQ;
             if (cr >= rMin && Math.hypot(cx, cy) - cr < 1.55) {
-              const ratio = Math.min(0.99, nsup.b / nc.b);
+              const ratio = Math.min(0.99, nsb / ncb);
               const w = Math.pow(Math.min(1, cr / ALS_A), 0.25) * (1 - ratio);
               addCir(cx, cy, cr, w * 0.92);
             }
             if (cr >= rMin * 1.4 || inPole) {
-              queue.push({ c: nc, sup: nsup, first: j0, depth: item.depth + 1 });
+              alsPush(ncb, ncvx, ncvy, ncq, nsb, nsvx, nsvy, nsq, j0, depth + 1);
             }
           }
         }
       }
     },
     {
-      id: 5, name: 'Vezelkrans', dim: '4D Hopf S³', author: 'Claude Fable', group: 'Fables 10',
-      desc: '192 exacte Hopf-vezels op S³ ⊂ ℂ² als zuivere cirkels onder complexe perspectief. Een isokliene 4D-rotatie zonder as keert alle zes kransen vloeiend binnenstebuiten.',
+      id: 5, name: 'Fiber Wreath', dim: '4D Hopf S³', author: 'Claude Fable', group: 'Fable\'s Ten',
+      desc: '192 exact Hopf fibers on S³ ⊂ ℂ², drawn as pure circles under complex perspective. An axisless isoclinic 4D rotation turns all six wreaths smoothly inside out.',
       build(t) {
         const beta = TAU * t / 24;
         const chi = TAU * t / (24 * PHI * PHI);
@@ -762,13 +932,13 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 6, name: 'Elfvoud', dim: '11D Fason', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Duale ruitbetegeling van een 2D-snede door ℤ¹¹, bewegend door vier 8D-fasonvlakken tegelijk. Niets draait: overal klappen zeshoeken van drie ruiten lokaal en polyritmisch om.',
+      id: 6, name: 'Elevenfold', dim: '11D Phason', author: 'Claude Fable', group: 'Fable\'s Ten',
+      desc: 'The dual rhombic tiling of a 2D slice through ℤ¹¹, moving through four 8D phason planes at once. Nothing rotates: everywhere, hexagons of three rhombi flip over locally and polyrhythmically.',
       build(t) {
         const rho = 3.0;
-        const om = [0.20, 0.23, 0.17, 0.26], ph = [0.3, 1.1, 2.0, 4.0];
+        const om = Z11_OM, ph = Z11_PH;
         const amp = Math.pow(Math.sin(PI * t / 60), 2) * 0.25;
-        const th = new Float64Array(11), ex = new Float64Array(11), ey = new Float64Array(11), gam = new Float64Array(11);
+        const th = Z11_TH, ex = Z11_EX, ey = Z11_EY, gam = Z11_GAM;
         for (let i = 0; i < 11; i++) {
           th[i] = TAU * i / 11;
           ex[i] = Math.cos(th[i]); ey[i] = Math.sin(th[i]);
@@ -776,14 +946,14 @@ function addCir(cx, cy, r, w) {
           for (let q = 0; q < 4; q++) s += Math.cos((q + 2) * th[i] + om[q] * t + ph[q]);
           gam[i] = 0.5 + amp * s;
         }
-        const us = [];
         for (let i = 0; i < 11; i++) {
           const mMin = Math.floor(-rho - gam[i]), mMax = Math.ceil(rho - gam[i]);
           for (let m = mMin; m <= mMax; m++) {
             const d = m + gam[i];
             if (Math.abs(d) >= rho) continue;
             const uLim = Math.sqrt(rho * rho - d * d);
-            us.length = 0;
+            // Zero-GC: collect into the scratch array with an in-place insertion sort (ascending, like sort((a, b) => a - b))
+            let us = Z11_US, nUs = 0;
             for (let j = 0; j < 11; j++) {
               if (j === i) continue;
               const sji = Math.sin(th[j] - th[i]), cji = Math.cos(th[j] - th[i]);
@@ -792,11 +962,15 @@ function addCir(cx, cy, r, w) {
                 const dj = mp + gam[j];
                 if (Math.abs(dj) >= rho + 0.01) continue;
                 const u = (dj - d * cji) / sji;
-                if (Math.abs(u) <= uLim) us.push(u);
+                if (Math.abs(u) <= uLim) {
+                  if (nUs >= us.length) { const grown = new Float64Array(us.length * 2); grown.set(us); us = Z11_US = grown; }
+                  let p = nUs++;
+                  while (p > 0 && us[p - 1] > u) { us[p] = us[p - 1]; p--; }
+                  us[p] = u;
+                }
               }
             }
-            us.sort((a, b) => a - b);
-            for (let k = 0; k < us.length - 1; k++) {
+            for (let k = 0; k < nUs - 1; k++) {
               const l = us[k + 1] - us[k];
               if (l < 1e-5) continue;
               const um = 0.5 * (us[k] + us[k + 1]);
@@ -816,8 +990,8 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 7, name: 'Breukenbron', dim: 'PSL(2,ℤ)', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Alle Ford-cirkels van breuken p/q op de Poincaré-schijf onder een continue modulaire scheefstroom. Uit één punt onderaan wellen kussende cirkels op en elke breuk wordt vloeiend zijn buur.',
+      id: 7, name: 'Fraction Spring', dim: 'PSL(2,ℤ)', author: 'Claude Fable', group: 'Fable\'s Ten',
+      desc: 'All Ford circles of the fractions p/q on the Poincaré disk, under a continuous modular shear flow. Kissing circles well up from a single point at the bottom, and every fraction flows smoothly into its neighbor.',
       build(t) {
         const tau = ((t / 12) % 1 + 1) % 1;
         const lim = 1100;
@@ -843,8 +1017,8 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 8, name: 'Parelsnede', dim: 'ℝ⁴˒¹ / ℍ³', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Een 2D-snede door de gehele 3D-bolpakking van Soddy die door de hyperbolische ruimte ℍ³ glijdt. Parels ontstaan uit het niets als lichtpunt, groeien, kussen hun buren en verdwijnen weer zonder overlap.',
+      id: 8, name: 'Pearlslice', dim: 'ℝ⁴˒¹ / ℍ³', author: 'Claude Fable', group: 'Fable\'s Ten',
+      desc: 'A 2D slice through the entire 3D Soddy sphere packing, gliding through hyperbolic space ℍ³. Pearls are born out of nothing as points of light, grow, kiss their neighbors and vanish again without ever overlapping.',
       build(t) {
         const sp = getSoddySpheres();
         const ax = 0.11 * t, ay = 0.11 * PHI * t;
@@ -873,50 +1047,35 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 9, name: 'Vijfwortel', dim: 'ℂ² Calabi-Yau', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'De complexe Fermat-kwintiek z₁⁵ + z₂⁵ = 1 in 25 holomorfe bladen in ℝ⁴. Onder U(2)-fasedraaiing schuiven alle 25 haakse glasbladen door elkaar zonder te scheuren en wisselen elke 14 seconden exact van plaats.',
+      id: 9, name: 'Fiveroot', dim: 'ℂ² Calabi-Yau', author: 'Claude Fable', group: 'Fable\'s Ten',
+      desc: 'The complex Fermat quintic z₁⁵ + z₂⁵ = 1 as 25 holomorphic sheets in ℝ⁴. Under a U(2) phase rotation all 25 right-angled sheets of glass slide through one another without tearing, and every 14 seconds they trade places exactly.',
       build(t) {
         const delta = (TAU / 5) * t / 14;
         const chi = PI * 0.25 + 0.3 * Math.sin(TAU * t / 45);
-        const cChi = Math.cos(chi), sChi = Math.sin(chi);
-        const edr = sChi * Math.cos(delta), edi = sChi * Math.sin(delta);
-        const omR = [], omI = [];
-        for (let k = 0; k < 5; k++) { omR.push(Math.cos(TAU * k / 5)); omI.push(Math.sin(TAU * k / 5)); }
-        function evalPt(k1, k2, xi, th) {
-          const sh = Math.sinh(xi), ch = Math.cosh(xi), st = Math.sin(th), ct = Math.cos(th);
-          const cr = ch * ct, ci = sh * st;
-          const sr = sh * ct, si = ch * st;
-          // (-i * sinh) = (si, -sr)
-          const r1 = Math.pow(Math.hypot(cr, ci), 0.4), a1 = Math.atan2(ci, cr) * 0.4;
-          const r2 = Math.pow(Math.hypot(si, -sr), 0.4), a2 = Math.atan2(-sr, si) * 0.4;
-          const p1r = r1 * Math.cos(a1), p1i = r1 * Math.sin(a1);
-          const p2r = r2 * Math.cos(a2), p2i = r2 * Math.sin(a2);
-          const z1r = omR[k1]*p1r - omI[k1]*p1i, z1i = omR[k1]*p1i + omI[k1]*p1r;
-          const z2r = omR[k2]*p2r - omI[k2]*p2i, z2i = omR[k2]*p2i + omI[k2]*p2r;
-          return [
-            0.64 * (cChi * z1r + edr * z2r - edi * z2i),
-            0.64 * (cChi * z1i + edr * z2i + edi * z2r)
-          ];
-        }
-        const xis = [-1, -0.5, 0, 0.5, 1];
+        vwCChi = Math.cos(chi);
+        const sChi = Math.sin(chi);
+        vwEdr = sChi * Math.cos(delta); vwEdi = sChi * Math.sin(delta);
         for (let k1 = 0; k1 < 5; k1++) {
           for (let k2 = 0; k2 < 5; k2++) {
             for (let j = 0; j < 4; j++) {
               const th = (PI * 0.5) * (j + 0.5) / 4;
-              let prev = evalPt(k1, k2, -1, th);
+              vwEvalPt(k1, k2, -1, th);
+              let prevX = _vwX, prevY = _vwY;
               for (let m = 1; m <= 10; m++) {
-                const cur = evalPt(k1, k2, -1 + 2 * m / 10, th);
-                addSeg(prev[0], prev[1], cur[0], cur[1], 0.34);
-                prev = cur;
+                vwEvalPt(k1, k2, -1 + 2 * m / 10, th);
+                addSeg(prevX, prevY, _vwX, _vwY, 0.34);
+                prevX = _vwX; prevY = _vwY;
               }
             }
-            for (const xi of xis) {
-              let prev = evalPt(k1, k2, xi, 0);
+            for (let xiI = 0; xiI < 5; xiI++) {
+              const xi = VW_XIS[xiI];
+              vwEvalPt(k1, k2, xi, 0);
+              let prevX = _vwX, prevY = _vwY;
               for (let m = 1; m <= 7; m++) {
                 const th = (PI * 0.25) * (1 - Math.cos(PI * m / 7));
-                const cur = evalPt(k1, k2, xi, th);
-                addSeg(prev[0], prev[1], cur[0], cur[1], 0.34);
-                prev = cur;
+                vwEvalPt(k1, k2, xi, th);
+                addSeg(prevX, prevY, _vwX, _vwY, 0.34);
+                prevX = _vwX; prevY = _vwY;
               }
             }
           }
@@ -924,30 +1083,31 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 10, name: 'Einderkeer', dim: 'ℝP² Projectief', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'De 31 grootcirkels van de icosaëder als rechte lijnen in het projectieve vlak ℝP². Lijnen zwaaien over de oneindige horizon weg en keren aan de tegenoverliggende zijde omgekeerd terug terwijl alle 5- en 3-sterren exact sluiten.',
+      id: 10, name: 'Horizon Turn', dim: 'ℝP² Projective', author: 'Claude Fable', group: 'Fable\'s Ten',
+      desc: 'The 31 great circles of the icosahedron as straight lines in the projective plane ℝP². Lines sweep away over the infinite horizon and return reversed on the opposite side, while every five- and three-pointed star closes exactly.',
       build(t) {
         const beta = PI * t / 30;
         const sb = Math.sin(beta), cb = Math.cos(beta);
         for (let i = 0; i < EINDER_NORMALS.length; i++) {
-          const [vx, vy, vz, w] = EINDER_NORMALS[i];
+          const nrm = EINDER_NORMALS[i];
+          const vx = nrm[0], vy = nrm[1], vz = nrm[2], w = nrm[3];
           const mx = vx;
           const my = cb * vy - sb * vz;
           const mz = sb * vy + cb * vz;
-          const seg = clipLineBox(mx, my, 0.55 * mz, 0.96);
-          if (seg) addSeg(seg[0], seg[1], seg[2], seg[3], w * 1.05);
+          if (clipLineBox(mx, my, 0.55 * mz, 0.96)) addSeg(_clip[0], _clip[1], _clip[2], _clip[3], w * 1.05);
         }
       }
     },
     {
-      id: 11, name: 'Krulval', dim: '∞D Torus', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Een kwadratische Gauss-som als keten van 2.048 segmenten: elk segment draait met snelheid (k+½)², een rechte lijn op een oneindig-dimensionale torus. Eén rechte straal rolt op tot een waterval van Euler-tempels.',
+      id: 11, name: 'Curlfall', dim: '∞D Torus', author: 'Claude Fable', group: 'Fable\'s Ten',
+      desc: 'A quadratic Gauss sum as a chain of 2,048 segments: each segment turns at speed (k+½)², a straight line on an infinite-dimensional torus. A single straight ray curls up into a waterfall of Euler temples.',
       build(t) {
         const N = 1024;
         const tOff = t + 14.0;
         const u = 9.44 * 0.5 * (1 - Math.cos(TAU * tOff / 120));
         const alpha = (Math.exp(u) - 1) / (N * N);
-        const xs = new Float64Array(N + 1), ys = new Float64Array(N + 1);
+        const xs = KV_XS, ys = KV_YS;
+        xs[0] = 0; ys[0] = 0;
         let rMax = 1e-9;
         for (let k = 0; k < N; k++) {
           const kf = k + 0.5;
@@ -967,20 +1127,20 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 12, name: 'Twaalfadem', dim: '8D ℂ⁴', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'De 8-dimensionale veralgemeende kruispolytoop β₄¹²: vier twaalfhoeken in vier loodrechte vlakken met 864 snaren. De ringen ademen irrationeel door elkaar met exact behoud van Σ|A_j|² = 1.',
+      id: 12, name: 'Twelvebreath', dim: '8D ℂ⁴', author: 'Claude Fable', group: 'Fable\'s Ten',
+      desc: 'The 8-dimensional generalized cross-polytope β₄¹²: four dodecagons in four perpendicular planes, strung with 864 chords. The rings breathe through one another irrationally while Σ|A_j|² = 1 is preserved exactly.',
       build(t) {
         const s25 = Math.sqrt(0.4);
-        const a0 = [0.8, 0.5, 0.3, Math.sqrt(0.02)];
-        const om = [0.1 * SQRT2, -0.1 * SQRT3, 0.1 * Math.sqrt(5), -0.1 * Math.sqrt(7)];
-        const tmpR = [0,0,0,0], tmpI = [0,0,0,0];
+        const a0 = TA_A0;
+        const om = TA_OM;
+        const tmpR = TA_TMPR, tmpI = TA_TMPI;
         for (let l = 0; l < 4; l++) {
           let s = 0;
           for (let j = 0; j < 4; j++) s += s25 * Math.sin(PI * (j + 1) * (l + 1) / 5) * a0[j];
           tmpR[l] = s * Math.cos(om[l] * t);
           tmpI[l] = s * Math.sin(om[l] * t);
         }
-        const rx = [], ry = [];
+        const rx = TA_RX, ry = TA_RY; // flat [j * 12 + k]
         const sc = 1.15;
         for (let j = 0; j < 4; j++) {
           let ar = 0, ai = 0;
@@ -988,19 +1148,17 @@ function addCir(cx, cy, r, w) {
             const q = s25 * Math.sin(PI * (j + 1) * (l + 1) / 5);
             ar += q * tmpR[l]; ai += q * tmpI[l];
           }
-          const rjX = new Float64Array(12), rjY = new Float64Array(12);
           for (let k = 0; k < 12; k++) {
             const c = Math.cos(TAU * k / 12), s = Math.sin(TAU * k / 12);
-            rjX[k] = (ar * c - ai * s) * sc;
-            rjY[k] = (ar * s + ai * c) * sc;
+            rx[j * 12 + k] = (ar * c - ai * s) * sc;
+            ry[j * 12 + k] = (ar * s + ai * c) * sc;
           }
-          rx.push(rjX); ry.push(rjY);
         }
         for (let j = 0; j < 4; j++) {
           for (let jp = j + 1; jp < 4; jp++) {
             for (let k = 0; k < 12; k++) {
               for (let kp = 0; kp < 12; kp++) {
-                addSeg(rx[j][k], ry[j][k], rx[jp][kp], ry[jp][kp], 0.28);
+                addSeg(rx[j * 12 + k], ry[j * 12 + k], rx[jp * 12 + kp], ry[jp * 12 + kp], 0.28);
               }
             }
           }
@@ -1008,8 +1166,8 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 13, name: 'Guldendrift', dim: 'ℍ² {5,4}', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Hyperbolische betegeling van rechthoekige vijfhoeken met exacte gulden-snede-ribbe cosh ℓ = φ. Vijfhoeken zwellen eindeloos uit het linker randpunt, passeren het midden en lossen rechts op in oneindige fijnte.',
+      id: 13, name: 'Golden Drift', dim: 'ℍ² {5,4}', author: 'Claude Fable', group: 'Fable\'s Ten',
+      desc: 'A hyperbolic tiling of right-angled pentagons whose edge is exactly the golden ratio, cosh ℓ = φ. Pentagons swell endlessly out of the left boundary point, pass through the center and dissolve on the right into infinite fineness.',
       build(t) {
         const geods = getGuldenGeodesics();
         const ell = Math.acosh(PHI);
@@ -1017,14 +1175,8 @@ function addCir(cx, cy, r, w) {
         if (sv >= 0.5 * ell) sv -= ell;
         const u = Math.tanh(sv * 0.5);
         const sc = 0.94;
-        function drift(ang) {
-          const zx = Math.cos(ang), zy = Math.sin(ang);
-          const nr = zx + u, ni = zy;
-          const dr = 1 + u * zx, di = u * zy;
-          return Math.atan2(ni * dr - nr * di, nr * dr + ni * di);
-        }
         for (let i = 0; i < geods.length; i++) {
-          const a2 = drift(geods[i][0]), b2 = drift(geods[i][1]);
+          const a2 = guldenDrift(geods[i][0], u), b2 = guldenDrift(geods[i][1], u);
           let diff = ((b2 - a2) % TAU + TAU) % TAU;
           let delta, mu;
           if (diff <= PI) { delta = 0.5 * diff; mu = a2 + delta; }
@@ -1053,8 +1205,8 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 14, name: 'Drakenroos', dim: '9D → ∞D', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Schaduw van de 9-dimensionale hyperkubus onder e_k ↦ λ^k (2.304 ribben). Eén complex getal λ vouwt dezelfde 18-voudige roos zonder scheur om tot een tweelingdraak of een rechthoekig raster. Sleep zelf over het doek!',
+      id: 14, name: 'Dragon Rose', dim: '9D → ∞D', author: 'Claude Fable', group: 'Fable\'s Ten',
+      desc: 'The shadow of the 9-dimensional hypercube under e_k ↦ λ^k (2,304 edges). A single complex number λ refolds the same eighteenfold rose, without a tear, into a twin dragon or a rectangular grid. Drag across the canvas yourself!',
       interactive: true,
       build(t) {
         let lr, li, rho;
@@ -1066,13 +1218,13 @@ function addCir(cx, cy, r, w) {
           const th = PI / 9 + (7 * PI / 36) * (1 - Math.cos(TAU * t / 55));
           lr = rho * Math.cos(th); li = rho * Math.sin(th);
         }
-        const pr = new Float64Array(9), pi = new Float64Array(9);
+        const pr = DR_PR, pi = DR_PI;
         pr[0] = 1; pi[0] = 0;
         for (let k = 1; k < 9; k++) {
           pr[k] = pr[k - 1] * lr - pi[k - 1] * li;
           pi[k] = pr[k - 1] * li + pi[k - 1] * lr;
         }
-        const vx = new Float64Array(512), vy = new Float64Array(512);
+        const vx = DR_VX, vy = DR_VY;
         let rMax = 1e-9;
         for (let m = 0; m < 512; m++) {
           let x = 0, y = 0;
@@ -1098,16 +1250,18 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 15, name: 'Dertigkroon', dim: '8D E₈', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Het 8-dimensionale E₈ Gosset-wortelsysteem (240 wortels, 840 kanten). Op t = 0 exact het 30-voudige Coxetervlak; daarna kantelt het orthogonale kijkvlak door alle vier eigen-vlakken van ℝ⁸ tegelijk.',
+      id: 15, name: 'Thirty Crown', dim: '8D E₈', author: 'Codex Astra', group: 'Astra\'s Ten',
+      desc: 'The 8-dimensional E₈ Gosset root system (240 roots, 840 edges). At t = 0 it is exactly the thirtyfold Coxeter plane; then the orthogonal viewing plane tilts through all four eigenplanes of ℝ⁸ at once.',
       build(t) {
-        const { zTable, edges } = getE8();
-        const u = [uClock(1, t), uClock(2, t), uClock(3, t), uClock(4, t)];
-        const d = [1, 0.38 * Math.sin(u[1]), 0.32 * Math.sin(u[2]), 0.26 * Math.sin(u[3])];
+        const e8 = getE8();
+        const zTable = e8.zTable, edges = e8.edges;
+        const u = E8_U, d = E8_D, cu = E8_CU, su = E8_SU;
+        u[0] = uClock(1, t); u[1] = uClock(2, t); u[2] = uClock(3, t); u[3] = uClock(4, t);
+        d[0] = 1; d[1] = 0.38 * Math.sin(u[1]); d[2] = 0.32 * Math.sin(u[2]); d[3] = 0.26 * Math.sin(u[3]);
         const dNorm = Math.hypot(d[0], d[1], d[2], d[3]);
         const sc = 0.96 / (SQRT2 * dNorm);
-        const cu = u.map(Math.cos), su = u.map(Math.sin);
-        const px = new Float32Array(240), py = new Float32Array(240);
+        for (let j = 0; j < 4; j++) { cu[j] = Math.cos(u[j]); su[j] = Math.sin(u[j]); }
+        const px = E8_PX, py = E8_PY; // Float32 on purpose: same rounding as before
         for (let i = 0; i < 240; i++) {
           let rx = 0, ry = 0;
           const base = i * 8;
@@ -1125,17 +1279,19 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 16, name: 'Binnengewelf', dim: '4D H₄', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'De 4-dimensionale 600-cel (120 eenheidsquaternionen, 720 kanten) onder dubbele linker- en rechter-isokliene SO(4)-rotatie. De hele kathedraal vouwt zich continu binnenstebuiten zonder ooit te vervormen in 4D.',
+      id: 16, name: 'Inner Vault', dim: '4D H₄', author: 'Codex Astra', group: 'Astra\'s Ten',
+      desc: 'The 4-dimensional 600-cell (120 unit quaternions, 720 edges) under a double left and right isoclinic SO(4) rotation. The whole cathedral folds itself continuously inside out without ever deforming in 4D.',
       build(t) {
-        const { verts, edges } = getH4();
+        const h4 = getH4();
+        const verts = h4.verts, edges = h4.edges;
         const s2 = 1 / SQRT2;
-        const ql = qExp(s2, 0, s2, uClock(1, t));
-        const qr = qExp(0, 1, 0, uClock(2, t));
-        const px = new Float32Array(120), py = new Float32Array(120);
+        const ql = qExpInto(_qL, s2, 0, s2, uClock(1, t));
+        const qr = qExpInto(_qR, 0, 1, 0, uClock(2, t));
+        const px = H4_PX, py = H4_PY; // Float32 on purpose: same rounding as before
         for (let i = 0; i < 120; i++) {
-          const p = projD(qMul(qMul(ql, verts[i]), qr));
-          px[i] = p[0]; py[i] = p[1];
+          const v = verts[i];
+          rotProj4(ql, v[0], v[1], v[2], v[3], qr);
+          px[i] = _pdX; py[i] = _pdY;
         }
         for (let e = 0; e < edges.length; e += 2) {
           const i = edges[e], j = edges[e + 1];
@@ -1144,61 +1300,68 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 17, name: 'Wisselhart', dim: '4D F₄', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'De zelf-duale 4D 24-cel (helder) met zijn exacte duaal (zacht) en 96 driehoeksstralen. Elke 10 seconden voert linksvermenigvuldiging met (1+i)/√2 een exacte plaatswisseling uit tussen beide.',
+      id: 17, name: 'Changeheart', dim: '4D F₄', author: 'Codex Astra', group: 'Astra\'s Ten',
+      desc: 'The self-dual 4D 24-cell (bright) with its exact dual (soft) and 96 triangle rays. Every 10 seconds, left multiplication by (1+i)/√2 makes the two trade places exactly.',
       build(t) {
-        const { A, B, edgesA, edgesB, rays } = getF4();
-        const ql = qExp(1, 0, 0, PI * t / 40);
-        const qr = qExp(0, 1, 0, 0.38 * Math.sin(PI * t / 10));
-        const pa = A.map(q => projD(qMul(qMul(ql, q), qr)));
-        const pb = B.map(q => projD(qMul(qMul(ql, q), qr)));
+        const f4 = getF4();
+        const A = f4.A, B = f4.B, edgesA = f4.edgesA, edgesB = f4.edgesB, rays = f4.rays;
+        const ql = qExpInto(_qL, 1, 0, 0, PI * t / 40);
+        const qr = qExpInto(_qR, 0, 1, 0, 0.38 * Math.sin(PI * t / 10));
+        const pa = F4_PA, pb = F4_PB; // flat [x0, y0, x1, y1, ...]
+        for (let i = 0; i < A.length; i++) {
+          const q = A[i];
+          rotProj4(ql, q[0], q[1], q[2], q[3], qr);
+          pa[2 * i] = _pdX; pa[2 * i + 1] = _pdY;
+        }
+        for (let i = 0; i < B.length; i++) {
+          const q = B[i];
+          rotProj4(ql, q[0], q[1], q[2], q[3], qr);
+          pb[2 * i] = _pdX; pb[2 * i + 1] = _pdY;
+        }
         for (let e = 0; e < edgesA.length; e += 2) {
-          const a = pa[edgesA[e]], b = pa[edgesA[e + 1]];
-          addSeg(a[0], a[1], b[0], b[1], 0.70);
+          const a = 2 * edgesA[e], b = 2 * edgesA[e + 1];
+          addSeg(pa[a], pa[a + 1], pa[b], pa[b + 1], 0.70);
         }
         for (let e = 0; e < edgesB.length; e += 2) {
-          const a = pb[edgesB[e]], b = pb[edgesB[e + 1]];
-          addSeg(a[0], a[1], b[0], b[1], 0.30);
+          const a = 2 * edgesB[e], b = 2 * edgesB[e + 1];
+          addSeg(pb[a], pb[a + 1], pb[b], pb[b + 1], 0.30);
         }
         for (let r = 0; r < rays.length; r++) {
-          const p = projD(qMul(qMul(ql, rays[r]), qr));
-          addSeg(0, 0, p[0], p[1], 0.16);
+          const q = rays[r];
+          rotProj4(ql, q[0], q[1], q[2], q[3], qr);
+          addSeg(0, 0, _pdX, _pdY, 0.16);
         }
       }
     },
     {
-      id: 18, name: 'Vouwvleugel', dim: '6D D₆', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Vijftien open gouden vierkanten in de 15 coördinaatvlakken van ℝ⁶ onder drie gelijktijdige onafhankelijke vlakrotaties. Een ruit vouwt bijna tot één streep dicht terwijl zijn vier hoeken in 6D op vaste afstand blijven.',
+      id: 18, name: 'Foldwing', dim: '6D D₆', author: 'Codex Astra', group: 'Astra\'s Ten',
+      desc: 'Fifteen open golden squares in the 15 coordinate planes of ℝ⁶, under three simultaneous, independent plane rotations. A rhombus folds almost shut into a single stroke while its four corners keep a fixed distance in 6D.',
       build(t) {
-        const ang = [uClock(1, t) + 0.2, uClock(2, t) + 0.7, uClock(3, t) + 1.1];
-        const ca = ang.map(Math.cos), sa = ang.map(Math.sin);
-        const s3 = 1 / SQRT3, s14 = 1 / Math.sqrt(14), s2 = 1 / SQRT2;
-        const signs = [[1,1],[-1,1],[-1,-1],[1,-1]];
-        function rp(v) {
-          const y0 = ca[0]*v[0] - sa[0]*v[1], y1 = sa[0]*v[0] + ca[0]*v[1];
-          const y2 = ca[1]*v[2] - sa[1]*v[3], y3 = sa[1]*v[2] + ca[1]*v[3];
-          const y4 = ca[2]*v[4] - sa[2]*v[5], y5 = sa[2]*v[4] + ca[2]*v[5];
-          return [0.96 * (y0 + y2 + y4) * s3, 0.96 * (y1 + 2 * y3 - 3 * y5) * s14];
-        }
+        const ca = VV_CA, sa = VV_SA;
+        const a0 = uClock(1, t) + 0.2, a1 = uClock(2, t) + 0.7, a2 = uClock(3, t) + 1.1;
+        ca[0] = Math.cos(a0); ca[1] = Math.cos(a1); ca[2] = Math.cos(a2);
+        sa[0] = Math.sin(a0); sa[1] = Math.sin(a1); sa[2] = Math.sin(a2);
+        const s2 = 1 / SQRT2;
+        const v = VV_V, pts = VV_PTS; // pts flat [x0, y0, ..., x3, y3]
         for (let i = 0; i < 6; i++) {
           for (let j = i + 1; j < 6; j++) {
-            const pts = signs.map(([si, sj]) => {
-              const v = [0,0,0,0,0,0]; v[i] = si * s2; v[j] = sj * s2;
-              return rp(v);
-            });
             for (let k = 0; k < 4; k++) {
-              const a = pts[k], b = pts[(k + 1) & 3];
-              addSeg(a[0], a[1], b[0], b[1], 0.78);
+              v.fill(0); v[i] = VV_SIGNS[2 * k] * s2; v[j] = VV_SIGNS[2 * k + 1] * s2;
+              vvRp(v, pts, 2 * k);
+            }
+            for (let k = 0; k < 4; k++) {
+              const a = 2 * k, b = 2 * ((k + 1) & 3);
+              addSeg(pts[a], pts[a + 1], pts[b], pts[b + 1], 0.78);
             }
           }
         }
       }
     },
     {
-      id: 19, name: 'Twaalfslag', dim: '24D SO(24)', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'De 48 hoekpunten van de 24-dimensionale orthoplex in twaalf onderling loodrechte roterende vlakken. Twaalf irrationele priemklokken laten heldere lichtknopen elkaar langs een ongetekende cirkel inhalen.',
+      id: 19, name: 'Twelvebeat', dim: '24D SO(24)', author: 'Codex Astra', group: 'Astra\'s Ten',
+      desc: 'The 48 vertices of the 24-dimensional orthoplex in twelve mutually perpendicular rotating planes. Twelve irrational prime clocks let bright knots of light overtake one another along an undrawn circle.',
       build(t) {
-        const vx = new Float64Array(48), vy = new Float64Array(48);
+        const vx = TS_VX, vy = TS_VY;
         for (let j = 0; j < 12; j++) {
           const u = uClock(j + 1, t);
           for (let a = 0; a < 4; a++) {
@@ -1207,11 +1370,12 @@ function addCir(cx, cy, r, w) {
             vy[j * 4 + a] = 0.94 * Math.sin(ang);
           }
         }
-        const specs = [[1, 0, 0.36], [3, 1, 0.52], [5, 2, 0.76]];
+        const specs = TS_SPECS; // flat triples [dj, da, w]
         for (let j = 0; j < 12; j++) {
           for (let a = 0; a < 4; a++) {
             const i0 = j * 4 + a;
-            for (const [dj, da, w] of specs) {
+            for (let si = 0; si < 9; si += 3) {
+              const dj = specs[si], da = specs[si + 1], w = specs[si + 2];
               const i1 = ((j + dj) % 12) * 4 + ((a + da) & 3);
               addSeg(vx[i0], vy[i0], vx[i1], vy[i1], w);
             }
@@ -1220,52 +1384,54 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 20, name: 'Scheefslot', dim: 'Poncelet T⁴', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: '24 zevenpuntige Poncelet-lichtketens tussen een ongetekende cirkel en een excentrische binnen-ellips. Een 4-fasige golf laat alle stralen rond het ooglid glijden terwijl elke keten na exact zeven sprongen sluit.',
+      id: 20, name: 'Skewlock', dim: 'Poncelet T⁴', author: 'Codex Astra', group: 'Astra\'s Ten',
+      desc: '24 seven-point Poncelet chains of light between an undrawn circle and an off-center inner ellipse. A four-phase wave sends every ray gliding around the eyelid, while each chain closes after exactly seven leaps.',
       build(t) {
         const a = 0.53, s1a2 = Math.sqrt(1 - a * a);
         const u1 = uClock(1, t), u2 = uClock(2, t), u3 = uClock(3, t), u4 = uClock(4, t);
-        function mapF(ang) {
-          const x = Math.cos(ang), y = Math.sin(ang), den = 1 + a * x;
-          return [0.95 * (x + a) / den, 0.95 * s1a2 * y / den];
-        }
+        const pts = SS_PTS; // flat [x0, y0, ..., x6, y6]
         for (let r = 0; r < 24; r++) {
           const sr = TAU * r / 24;
           const beta = 0.23 * t + (sr + 0.48 * Math.sin(sr + u1) + 0.22 * Math.sin(2 * sr + u2) + 0.10 * Math.sin(3 * sr + u3) + 0.04 * Math.sin(4 * sr + u4)) / 7;
-          const pts = [];
-          for (let k = 0; k < 7; k++) pts.push(mapF(beta + 4 * PI * k / 7));
           for (let k = 0; k < 7; k++) {
-            const p0 = pts[k], p1 = pts[(k + 1) % 7];
-            addSeg(p0[0], p0[1], p1[0], p1[1], 0.52);
+            const ang = beta + 4 * PI * k / 7;
+            const x = Math.cos(ang), y = Math.sin(ang), den = 1 + a * x;
+            pts[2 * k] = 0.95 * (x + a) / den;
+            pts[2 * k + 1] = 0.95 * s1a2 * y / den;
+          }
+          for (let k = 0; k < 7; k++) {
+            const p0 = 2 * k, p1 = 2 * ((k + 1) % 7);
+            addSeg(pts[p0], pts[p0 + 1], pts[p1], pts[p1 + 1], 0.52);
           }
         }
       }
     },
     {
-      id: 21, name: 'Splijtoog', dim: 'Topologie T⁴', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: '360 rechte koorden P(θ) → P(k(t)·θ) waarvan de orde continu door 2, 3, 4, 5, 6, 7 en terug glijdt. Zonder dat één draad breekt splijten nieuwe gouden lichtbladen vloeiend uit het midden.',
+      id: 21, name: 'Cleft Eye', dim: 'Topology T⁴', author: 'Codex Astra', group: 'Astra\'s Ten',
+      desc: '360 straight chords P(θ) → P(k(t)·θ) whose order glides continuously through 2, 3, 4, 5, 6, 7 and back. Without a single thread breaking, new golden leaves of light split smoothly out of the center.',
       build(t) {
         const k = 4.5 - 2.5 * Math.cos(0.30 * (t + 5.0));
-        const cu = [Math.cos(uClock(1, t)), Math.cos(uClock(2, t)), Math.cos(uClock(3, t)), Math.cos(uClock(4, t))];
+        const cu0 = Math.cos(uClock(1, t)), cu1 = Math.cos(uClock(2, t)), cu2 = Math.cos(uClock(3, t)), cu3 = Math.cos(uClock(4, t));
         for (let j = 0; j < 360; j++) {
           const s = -PI + TAU * (j + 0.5) / 360;
           const th = s
-            + 0.13 * Math.sin(s) * cu[0]
-            + 0.065 * Math.sin(2 * s) * cu[1]
-            + (0.13 / 3) * Math.sin(3 * s) * cu[2]
-            + 0.0325 * Math.sin(4 * s) * cu[3];
+            + 0.13 * Math.sin(s) * cu0
+            + 0.065 * Math.sin(2 * s) * cu1
+            + (0.13 / 3) * Math.sin(3 * s) * cu2
+            + 0.0325 * Math.sin(4 * s) * cu3;
           addSeg(0.94 * Math.cos(th), 0.94 * Math.sin(th), 0.94 * Math.cos(k * th), 0.94 * Math.sin(k * th), 0.56);
         }
       }
     },
     {
-      id: 22, name: 'Zesadem', dim: 'T⁶ in 12D', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Een gesloten Fibonacci-geodeet (1,2,3,5,8,13) op de vlakke 6-torus in ℝ¹² met zes onvergelijkbare tijdklokken en een fijn koordenweefsel. De lijn blijft altijd gesloten terwijl de lussen eeuwig van plaats wisselen.',
+      id: 22, name: 'Sixbreath', dim: 'T⁶ in 12D', author: 'Codex Astra', group: 'Astra\'s Ten',
+      desc: 'A closed Fibonacci geodesic (1,2,3,5,8,13) on the flat 6-torus in ℝ¹², with six incommensurable clocks and a fine weave of chords. The line always stays closed while its loops trade places forever.',
       build(t) {
-        const m = [1, 2, 3, 5, 8, 13];
-        const a = [9/30, 7/30, 5/30, 4/30, 3/30, 2/30];
-        const u = [uClock(1, t), uClock(2, t), uClock(3, t), uClock(4, t), uClock(5, t), uClock(6, t)];
-        const xs = new Float64Array(384), ys = new Float64Array(384);
+        const m = ZA_M;
+        const a = ZA_A;
+        const u = ZA_U;
+        for (let l = 0; l < 6; l++) u[l] = uClock(l + 1, t);
+        const xs = ZA_XS, ys = ZA_YS;
         let rMax = 0.01;
         for (let j = 0; j < 384; j++) {
           const s = TAU * j / 384;
@@ -1288,63 +1454,66 @@ function addCir(cx, cy, r, w) {
       }
     },
     {
-      id: 23, name: 'Spookweef', dim: '4D S³ Tori', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Twee families gouden hoepels op twee gescheiden Clifford-tori in S³ (η = π/7 en η = π/3). In 4D raken ze elkaar nooit aan; in 2D glijden de bundels als twee spookgolven dwars door elkaar.',
+      id: 23, name: 'Ghostweave', dim: '4D S³ Tori', author: 'Codex Astra', group: 'Astra\'s Ten',
+      desc: 'Two families of golden hoops on two separate Clifford tori in S³ (η = π/7 and η = π/3). In 4D they never touch; in 2D the bundles glide straight through each other like two ghostly waves.',
       build(t) {
         const s2 = 1 / SQRT2;
-        const ql = qExp(s2, 0, s2, uClock(2, t));
-        const qr = qExp(0, 1, 0, uClock(3, t));
+        const ql = qExpInto(_qL, s2, 0, s2, uClock(2, t));
+        const qr = qExpInto(_qR, 0, 1, 0, uClock(3, t));
         const ceA = Math.cos(PI / 7), seA = Math.sin(PI / 7);
         const ceB = Math.cos(PI / 3), seB = Math.sin(PI / 3);
         const N = 64;
-        const ptsA = new Array(N), ptsB = new Array(N);
+        const ptsA = SW_PTSA, ptsB = SW_PTSB; // flat [x0, y0, x1, y1, ...]
         for (let r = 0; r < 12; r++) {
           const betaA = TAU * r / 12, cbA = Math.cos(betaA), sbA = Math.sin(betaA);
           const alphaB = TAU * (r + 0.5) / 12, caB = Math.cos(alphaB), saB = Math.sin(alphaB);
           for (let k = 0; k < N; k++) {
             const s = TAU * k / N, cs = Math.cos(s), ss = Math.sin(s);
-            ptsA[k] = projD(qMul(qMul(ql, [ceA*cs, ceA*ss, seA*cbA, seA*sbA]), qr));
-            ptsB[k] = projD(qMul(qMul(ql, [ceB*caB, ceB*saB, seB*cs, seB*ss]), qr));
+            rotProj4(ql, ceA*cs, ceA*ss, seA*cbA, seA*sbA, qr);
+            ptsA[2 * k] = _pdX; ptsA[2 * k + 1] = _pdY;
+            rotProj4(ql, ceB*caB, ceB*saB, seB*cs, seB*ss, qr);
+            ptsB[2 * k] = _pdX; ptsB[2 * k + 1] = _pdY;
           }
           for (let k = 0; k < N; k++) {
-            const kn = (k + 1) % N;
-            addSeg(ptsA[k][0], ptsA[k][1], ptsA[kn][0], ptsA[kn][1], 0.55);
-            addSeg(ptsB[k][0], ptsB[k][1], ptsB[kn][0], ptsB[kn][1], 0.40);
+            const o = 2 * k, on = 2 * ((k + 1) % N);
+            addSeg(ptsA[o], ptsA[o + 1], ptsA[on], ptsA[on + 1], 0.55);
+            addSeg(ptsB[o], ptsB[o + 1], ptsB[on], ptsB[on + 1], 0.40);
           }
         }
       }
     },
     {
-      id: 24, name: 'Kloofzang', dim: '10D Spectraal', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Vier gekoppelde eigenwaarden van een 10-dimensionale reële symmetrische 4×4-matrix over vijf koppelsterkten. Waar twee tonen elkaar bijna kruisen, wijken de gouden nerven uit elkaar met een fijne waaier.',
+      id: 24, name: 'Chasmsong', dim: '10D Spectral', author: 'Codex Astra', group: 'Astra\'s Ten',
+      desc: 'Four coupled eigenvalues of a 10-dimensional real symmetric 4×4 matrix, across five coupling strengths. Where two tones almost cross, the golden veins veer apart in a fine fan.',
       build(t) {
-        const m = [2, 3, 5, 7];
-        const gs = [0, 0.25, 0.5, 0.75, 1.0];
-        const pairs = [[0,1,5],[0,2,6],[0,3,7],[1,2,8],[1,3,9],[2,3,10]];
-        const u = new Float64Array(11);
+        const m = KZ_M;
+        const gs = KZ_GS;
+        const pairs = KZ_PAIRS; // flat triples [a, b, l]
+        const u = KZ_U; // u[0] stays 0 (unused)
         for (let i = 1; i <= 10; i++) u[i] = uClock(i, t);
         const N = 96;
-        const rx = [new Float64Array(N), new Float64Array(N), new Float64Array(N), new Float64Array(N)];
-        const ry = [new Float64Array(N), new Float64Array(N), new Float64Array(N), new Float64Array(N)];
-        for (const g of gs) {
+        const rx = KZ_RX, ry = KZ_RY; // flat [h * N + k]
+        for (let gi = 0; gi < 5; gi++) {
+          const g = gs[gi];
           const w = 0.24 + 0.48 * g;
           for (let k = 0; k < N; k++) {
             const s = TAU * k / N, cs = Math.cos(s), ss = Math.sin(s);
             for (let j = 0; j < 4; j++) H4_MAT[j*4+j] = 0.55 * Math.cos(m[j] * s + u[j + 1]);
-            for (const [a, b, l] of pairs) {
+            for (let pi = 0; pi < 18; pi += 3) {
+              const a = pairs[pi], b = pairs[pi + 1], l = pairs[pi + 2];
               const v = g * (0.07 + 0.04 * Math.cos((a + b + 3) * s + u[l]));
               H4_MAT[a*4+b] = H4_MAT[b*4+a] = v;
             }
             eigvals4x4();
             for (let h = 0; h < 4; h++) {
               const rad = 0.57 + 0.40 * H4_VALS[h];
-              rx[h][k] = rad * cs; ry[h][k] = rad * ss;
+              rx[h * N + k] = rad * cs; ry[h * N + k] = rad * ss;
             }
           }
           for (let h = 0; h < 4; h++) {
             for (let k = 0; k < N; k++) {
               const kn = (k + 1) % N;
-              addSeg(rx[h][k], ry[h][k], rx[h][kn], ry[h][kn], w);
+              addSeg(rx[h * N + k], ry[h * N + k], rx[h * N + kn], ry[h * N + kn], w);
             }
           }
         }
@@ -1372,41 +1541,48 @@ export function bouwYantra(id, t, buf, { rot = 0, scale = 1, weight = 1, append 
 
 // Koppelt dominante knooppunten van Yantra A en Yantra B in een 3e synaptisch/tensor kanaal:
 // vormt hogerdimensionale kruisbruggen tussen nabije punten uit beide dimensies + complexe fase-projectie.
+// Zero-GC sample scratch for bouwSynapsen: flat triples (x, y, w), filled up to SYN_MAX_FLOATS.
+// The fill guards (< 110 for segments, < 150 total, 3 floats per point) cap a buffer at exactly 150 floats.
+// Float64Array so the copy is exact whatever typed array the source buffer is (the old code copied into a JS array).
+const SYN_MAX_FLOATS = 150;
+const _synA = new Float64Array(SYN_MAX_FLOATS);
+const _synB = new Float64Array(SYN_MAX_FLOATS);
+
+// Samples up to 50 anchor points (segment starts, then circle centers) of buf into out; returns the float count.
+function synSample(buf, out) {
+  let n = 0;
+  const segBuf = buf.segBuf, cirBuf = buf.cirBuf;
+  const step = Math.max(1, Math.floor(buf.segCount / 90));
+  for (let i = 0; i < buf.segCount && n < 110; i += step) {
+    const o = i * 5;
+    out[n] = segBuf[o]; out[n + 1] = segBuf[o + 1]; out[n + 2] = segBuf[o + 4];
+    n += 3;
+  }
+  const stepC = Math.max(1, Math.floor(buf.cirCount / 40));
+  for (let i = 0; i < buf.cirCount && n < SYN_MAX_FLOATS; i += stepC) {
+    const o = i * 4;
+    out[n] = cirBuf[o]; out[n + 1] = cirBuf[o + 1]; out[n + 2] = cirBuf[o + 3];
+    n += 3;
+  }
+  return n;
+}
+
 export function bouwSynapsen(bufA, bufB, outBuf, { maxBruggen = 260, minDist = 0.04, maxDist = 0.28, weight = 0.24, twist = 0 } = {}) {
   outBuf.segCount = 0;
   outBuf.cirCount = 0;
-  const ptsA = [];
-  const ptsB = [];
-  const stepA = Math.max(1, Math.floor(bufA.segCount / 90));
-  for (let i = 0; i < bufA.segCount && ptsA.length < 110; i += stepA) {
-    const o = i * 5;
-    ptsA.push(bufA.segBuf[o], bufA.segBuf[o + 1], bufA.segBuf[o + 4]);
-  }
-  const stepCA = Math.max(1, Math.floor(bufA.cirCount / 40));
-  for (let i = 0; i < bufA.cirCount && ptsA.length < 150; i += stepCA) {
-    const o = i * 4;
-    ptsA.push(bufA.cirBuf[o], bufA.cirBuf[o + 1], bufA.cirBuf[o + 3]);
-  }
-  const stepB = Math.max(1, Math.floor(bufB.segCount / 90));
-  for (let i = 0; i < bufB.segCount && ptsB.length < 110; i += stepB) {
-    const o = i * 5;
-    ptsB.push(bufB.segBuf[o], bufB.segBuf[o + 1], bufB.segBuf[o + 4]);
-  }
-  const stepCB = Math.max(1, Math.floor(bufB.cirCount / 40));
-  for (let i = 0; i < bufB.cirCount && ptsB.length < 150; i += stepCB) {
-    const o = i * 4;
-    ptsB.push(bufB.cirBuf[o], bufB.cirBuf[o + 1], bufB.cirBuf[o + 3]);
-  }
+  const ptsA = _synA, ptsB = _synB;
+  const nA = synSample(bufA, ptsA);
+  const nB = synSample(bufB, ptsB);
   const minD2 = minDist * minDist;
   const maxD2 = maxDist * maxDist;
   const seg = outBuf.segBuf;
   const cir = outBuf.cirBuf;
   let sc = 0, cc = 0;
   const cT = Math.cos(twist), sT = Math.sin(twist);
-  for (let i = 0; i < ptsA.length && sc < maxBruggen; i += 3) {
+  for (let i = 0; i < nA && sc < maxBruggen; i += 3) {
     const ax = ptsA[i], ay = ptsA[i + 1];
     let bestJ = -1, bestD2 = maxD2;
-    for (let j = 0; j < ptsB.length; j += 3) {
+    for (let j = 0; j < nB; j += 3) {
       const dx = ptsB[j] - ax, dy = ptsB[j + 1] - ay;
       const d2 = dx * dx + dy * dy;
       if (d2 > minD2 && d2 < bestD2) { bestD2 = d2; bestJ = j; }
@@ -1437,68 +1613,113 @@ export function bouwSynapsen(bufA, bufB, outBuf, { maxBruggen = 260, minDist = 0
 
 // 4D Duoprisma / Clifford-product projectie van twee yantra-contouren in C^2 = R^4:
 // P_jk = (p_j, q_k) geroteerd met isokliene Clifford-rotatie naar een nieuw 4D/8D weefsel.
+// Runs every frame, so the contour samples live in two reusable scratch arrays (zero GC):
+// one (x, y, polar angle) triple per point.
+let _duoA = new Float64Array(3 * 32);
+let _duoB = new Float64Array(3 * 32);
+
+function duoScratch(scratch, buf, targetN) {
+  const need = 3 * Math.max(0, Math.min(Math.ceil(targetN) || 0, buf.segCount + buf.cirCount));
+  return scratch.length >= need ? scratch : new Float64Array(need);
+}
+
+// Samples up to targetN contour points of buf into out, sorted by polar angle. Returns the count.
+function duoSample(buf, targetN, out) {
+  const segBuf = buf.segBuf, cirBuf = buf.cirBuf;
+  let n = 0;
+  if (buf.segCount > 0) {
+    const step = Math.max(1, Math.floor(buf.segCount / targetN));
+    for (let i = 0; i < buf.segCount && n < targetN; i += step) {
+      const o = i * 5, m = n * 3;
+      out[m] = 0.5 * (segBuf[o] + segBuf[o + 2]);
+      out[m + 1] = 0.5 * (segBuf[o + 1] + segBuf[o + 3]);
+      n++;
+    }
+  }
+  if (n < targetN && buf.cirCount > 0) {
+    const step = Math.max(1, Math.floor(buf.cirCount / Math.max(1, targetN - n)));
+    for (let i = 0; i < buf.cirCount && n < targetN; i += step) {
+      const o = i * 4, m = n * 3;
+      const ang = (i * 2.399963) % (Math.PI * 2);
+      out[m] = cirBuf[o] + Math.cos(ang) * cirBuf[o + 2];
+      out[m + 1] = cirBuf[o + 1] + Math.sin(ang) * cirBuf[o + 2];
+      n++;
+    }
+  }
+  for (let i = 0; i < n; i++) out[i * 3 + 2] = Math.atan2(out[i * 3 + 1], out[i * 3]);
+  // Stable insertion sort: the same order as a stable Array.prototype.sort on the angle.
+  for (let i = 1; i < n; i++) {
+    const x = out[i * 3], y = out[i * 3 + 1], a = out[i * 3 + 2];
+    let j = i - 1;
+    while (j >= 0 && out[j * 3 + 2] > a) {
+      out[j * 3 + 3] = out[j * 3];
+      out[j * 3 + 4] = out[j * 3 + 1];
+      out[j * 3 + 5] = out[j * 3 + 2];
+      j--;
+    }
+    out[j * 3 + 3] = x;
+    out[j * 3 + 4] = y;
+    out[j * 3 + 5] = a;
+  }
+  return n;
+}
+
 export function bouwDuoprisma(bufA, bufB, outBuf, { tau = 0.78, nA = 20, nB = 16, weight = 0.16, scale = 0.92 } = {}) {
   outBuf.segCount = 0;
   outBuf.cirCount = 0;
-  const samplePts = (buf, targetN) => {
-    const pts = [];
-    if (buf.segCount > 0) {
-      const step = Math.max(1, Math.floor(buf.segCount / targetN));
-      for (let i = 0; i < buf.segCount && pts.length < targetN; i += step) {
-        const o = i * 5;
-        pts.push([0.5 * (buf.segBuf[o] + buf.segBuf[o + 2]), 0.5 * (buf.segBuf[o + 1] + buf.segBuf[o + 3])]);
-      }
-    }
-    if (pts.length < targetN && buf.cirCount > 0) {
-      const step = Math.max(1, Math.floor(buf.cirCount / Math.max(1, targetN - pts.length)));
-      for (let i = 0; i < buf.cirCount && pts.length < targetN; i += step) {
-        const o = i * 4;
-        const ang = (i * 2.399963) % (Math.PI * 2);
-        pts.push([buf.cirBuf[o] + Math.cos(ang) * buf.cirBuf[o + 2], buf.cirBuf[o + 1] + Math.sin(ang) * buf.cirBuf[o + 2]]);
-      }
-    }
-    pts.sort((a, b) => Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]));
-    return pts;
-  };
-  const A = samplePts(bufA, nA);
-  const B = samplePts(bufB, nB);
-  if (A.length < 3 || B.length < 3) return;
+  const A = _duoA = duoScratch(_duoA, bufA, nA);
+  const B = _duoB = duoScratch(_duoB, bufB, nB);
+  const countA = duoSample(bufA, nA, A);
+  const countB = duoSample(bufB, nB, B);
+  if (countA < 3 || countB < 3) return;
   const ct = Math.cos(tau), st = Math.sin(tau);
   const seg = outBuf.segBuf;
   const cir = outBuf.cirBuf;
   let sc = 0, cc = 0;
-  const proj = (p, q) => {
-    const x = (ct * p[0] + st * q[0]) * scale;
-    const y = (ct * p[1] + st * q[1]) * scale;
-    const depth = Math.hypot(ct * q[0] - st * p[0], ct * q[1] - st * p[1]);
-    return [x, y, depth];
-  };
+  // Each 4D point (p, q) projects to x, y after the Clifford rotation; its depth is the length
+  // of the part that rotates out of view.
   // Ribben langs contour A voor elke 2e laag van B, en langs B voor elke 2e laag van A
-  const strideB = Math.max(1, Math.floor(B.length / 8));
-  for (let k = 0; k < B.length; k += strideB) {
-    for (let j = 0; j < A.length && sc < MAX_SEGS; j++) {
-      const p1 = proj(A[j], B[k]);
-      const p2 = proj(A[(j + 1) % A.length], B[k]);
-      const d = 0.5 * (p1[2] + p2[2]);
+  const strideB = Math.max(1, Math.floor(countB / 8));
+  for (let k = 0; k < countB; k += strideB) {
+    const qx = B[k * 3], qy = B[k * 3 + 1];
+    for (let j = 0; j < countA && sc < MAX_SEGS; j++) {
+      const j2 = (j + 1) % countA;
+      const px = A[j * 3], py = A[j * 3 + 1];
+      const rx = A[j2 * 3], ry = A[j2 * 3 + 1];
+      const d = 0.5 * (Math.hypot(ct * qx - st * px, ct * qy - st * py)
+                     + Math.hypot(ct * qx - st * rx, ct * qy - st * ry));
       const w = weight * (0.45 + 0.55 / (1 + d * 1.4));
       const o = sc * 5;
-      seg[o] = p1[0]; seg[o + 1] = p1[1]; seg[o + 2] = p2[0]; seg[o + 3] = p2[1]; seg[o + 4] = w;
+      seg[o] = (ct * px + st * qx) * scale;
+      seg[o + 1] = (ct * py + st * qy) * scale;
+      seg[o + 2] = (ct * rx + st * qx) * scale;
+      seg[o + 3] = (ct * ry + st * qy) * scale;
+      seg[o + 4] = w;
       sc++;
     }
   }
-  const strideA = Math.max(1, Math.floor(A.length / 8));
-  for (let j = 0; j < A.length; j += strideA) {
-    for (let k = 0; k < B.length && sc < MAX_SEGS; k++) {
-      const p1 = proj(A[j], B[k]);
-      const p2 = proj(A[j], B[(k + 1) % B.length]);
-      const d = 0.5 * (p1[2] + p2[2]);
+  const strideA = Math.max(1, Math.floor(countA / 8));
+  for (let j = 0; j < countA; j += strideA) {
+    const px = A[j * 3], py = A[j * 3 + 1];
+    for (let k = 0; k < countB && sc < MAX_SEGS; k++) {
+      const k2 = (k + 1) % countB;
+      const qx = B[k * 3], qy = B[k * 3 + 1];
+      const rx = B[k2 * 3], ry = B[k2 * 3 + 1];
+      const x1 = (ct * px + st * qx) * scale;
+      const y1 = (ct * py + st * qy) * scale;
+      const d = 0.5 * (Math.hypot(ct * qx - st * px, ct * qy - st * py)
+                     + Math.hypot(ct * rx - st * px, ct * ry - st * py));
       const w = weight * (0.45 + 0.55 / (1 + d * 1.4));
       const o = sc * 5;
-      seg[o] = p1[0]; seg[o + 1] = p1[1]; seg[o + 2] = p2[0]; seg[o + 3] = p2[1]; seg[o + 4] = w;
+      seg[o] = x1;
+      seg[o + 1] = y1;
+      seg[o + 2] = (ct * px + st * rx) * scale;
+      seg[o + 3] = (ct * py + st * ry) * scale;
+      seg[o + 4] = w;
       sc++;
       if (cc < 72 && d < 0.42 && k % 2 === 0) {
         const co = cc * 4;
-        cir[co] = p1[0]; cir[co + 1] = p1[1]; cir[co + 2] = 0.007 + 0.011 * (1 - d); cir[co + 3] = w * 1.9;
+        cir[co] = x1; cir[co + 1] = y1; cir[co + 2] = 0.007 + 0.011 * (1 - d); cir[co + 3] = w * 1.9;
         cc++;
       }
     }

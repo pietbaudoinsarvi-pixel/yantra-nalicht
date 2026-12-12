@@ -1,5 +1,5 @@
-// Zero-Copy WebAssembly Bridge voor de pure Rust Yantra Nalicht 3D/4D/∞D Engine (`nalicht_engine.wasm`)
-// Leest direct `Float32Array` views uit WASM lineair geheugen zonder per-frame kopieën naar WebGL2!
+// Zero-copy WebAssembly bridge for the pure Rust Yantra Nalicht 3D/4D/∞D engine (`nalicht_engine.wasm`).
+// Reads `Float32Array` views straight from WASM linear memory, with no per-frame copies to WebGL2.
 
 export const PHI_CONST = (1 + Math.sqrt(5)) * 0.5;
 export const GOLDEN_ANGLE_DEG = 137.50776405003785;
@@ -31,18 +31,28 @@ export const CAM_PRESETS = {
 };
 
 export const BEWEGINGSWETTEN = [
-  { id: 'wereld',         naam: 'Volg wereld',            kort: 'Eigen tempo en ademhaling van de actieve wereld' },
-  { id: 'shiva-tandava',  naam: 'Shiva · Tandava',        kort: 'Vijfvoudige kosmische danspuls met draaiende versnelling' },
-  { id: 'kali-kerr',      naam: 'Kali · Kerr-vortex',     kort: 'Versnellende zwaartekracht-tijdspiraal naar het centrum' },
-  { id: 'hilbert-priem',  naam: 'Hilbert · Priemklok',    kort: 'Incommensurabele √p golven die nooit precies herhalen' },
-  { id: 'brahma-4d',      naam: 'Brahma · 4D-ontvouwing', kort: 'Zachte continue 4D-hyperrotatie door het XW-vlak' },
-  { id: 'saraswati-golf', naam: 'Saraswati · Trilling',   kort: 'Harmonische snaar-ademhaling op staande boventonen' },
-  { id: 'stilte-mauna',   naam: 'Dakshinamurti · Stilte', kort: 'Bijna volledig vertraagde contemplatieve ademhaling (0.18×)' },
-  { id: 'surya-baan',     naam: 'Surya · Zonnebaan',      kort: 'Statige 3D-camera omloopbaan rond het heiligdom' },
+  { id: 'wereld',         naam: 'Follow world',             kort: 'The active world\'s own tempo and breath' },
+  { id: 'shiva-tandava',  naam: 'Shiva: Tandava',           kort: 'A fivefold cosmic dance pulse with whirling acceleration' },
+  { id: 'kali-kerr',      naam: 'Kali: Kerr Vortex',        kort: 'An accelerating gravitational time spiral toward the center' },
+  { id: 'hilbert-priem',  naam: 'Hilbert: Prime Clock',     kort: 'Incommensurable √p waves that never quite repeat' },
+  { id: 'brahma-4d',      naam: 'Brahma: 4D Unfolding',     kort: 'Gentle, continuous 4D hyperrotation through the XW plane' },
+  { id: 'saraswati-golf', naam: 'Saraswati: Resonance',     kort: 'Harmonic string breathing on standing overtones' },
+  { id: 'stilte-mauna',   naam: 'Dakshinamurti: Stillness', kort: 'Contemplative breathing slowed almost to a halt (0.18×)' },
+  { id: 'surya-baan',     naam: 'Surya: Solar Orbit',       kort: 'A stately 3D camera orbit around the sanctuary' },
 ];
 
+// Runs every frame, so it refills one shared result object instead of allocating. Read the
+// fields before the next call; do not keep the object.
+const bewegingResultaat = { tMod: 0, extraYaw: 0, extraPitch: 0, extraHyperW: 0, extraTorsion: 0, fieldWarp: 0 };
+
 export function pasBewegingswetToe(wetId, t) {
-  const out = { tMod: t, extraYaw: 0, extraPitch: 0, extraHyperW: 0, extraTorsion: 0, fieldWarp: 0 };
+  const out = bewegingResultaat;
+  out.tMod = t;
+  out.extraYaw = 0;
+  out.extraPitch = 0;
+  out.extraHyperW = 0;
+  out.extraTorsion = 0;
+  out.fieldWarp = 0;
   if (!wetId || wetId === 'wereld') return out;
   if (wetId === 'shiva-tandava') {
     out.tMod = t * 1.28 + 0.22 * Math.sin(t * 1.4);
@@ -107,18 +117,32 @@ export const BRON_3D_IDS = {
   itjing: 0, sriyantra: 1, girih: 2, indrasnet: 3,
 };
 export const SEFIRA_IDS = {
-  keter: 0, chokhmah: 1, binah: 2, daat: 3, chesed: 4, gevurah: 5,
+  keter: 0, chokmah: 1, binah: 2, daat: 3, chesed: 4, gevurah: 5,
   tiferet: 6, netzach: 7, hod: 8, yesod: 9, malkuth: 10,
+};
+export const TIBET_IDS = {
+  'dorje-drolo': 0,
+  'mahakala': 1,
+  'vajrayogini': 2,
+  'citipati': 3,
+  'garuda': 4,
+  'vajrabhairava': 5,
+  'manjushri': 6,
+  'chenrezig': 7,
+  'groene-tara': 8,
+  'kalachakra': 9,
+  'milarepa': 10,
+  'yama-bhavachakra': 11,
 };
 export const META_FLOW_IDS = {
   uit: 0, wierook: 1, 'inkt-water': 2, plasma: 3, nevel: 4, 'vloeibaar-goud': 5,
 };
 
-export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
+export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm?v=tibet1') {
   let instance;
   try {
     const resp = await fetch(wasmUrl);
-    if (!resp.ok) throw new Error(`HTTP ${resp.status} voor ${wasmUrl}`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${wasmUrl}`);
     if (WebAssembly.instantiateStreaming) {
       try {
         const res = await WebAssembly.instantiateStreaming(resp.clone(), {});
@@ -134,7 +158,7 @@ export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
       instance = res.instance;
     }
   } catch (err) {
-    console.error('Kon Rust WebAssembly engine niet laden:', err);
+    console.error('Could not load the Rust WebAssembly engine:', err);
     throw err;
   }
 
@@ -142,7 +166,7 @@ export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
   const maxSegs = ex.wasm_max_segs();
   const maxCirs = ex.wasm_max_cirs();
 
-  // Initialiseer de Rust Engine-slots vóór we views op memory.buffer bouwen, zodat memory.grow() eerst plaatsvindt!
+  // Initialize the Rust engine slots before building views on memory.buffer, so any memory.grow() happens first.
   ex.wasm_clear_slot(0);
   const slotPtrs = Array.from({ length: 8 }, (_, s) => ({
     seg: ex.wasm_seg_ptr(s),
@@ -151,7 +175,7 @@ export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
     cirDepth: ex.wasm_cir_depth_ptr(s),
   }));
 
-  // Houd een cached memory-buffer referentie bij zodat bij eventuele latere memory.grow() de Float32Array views automatisch verversen!
+  // Keep a cached memory-buffer reference so the Float32Array views refresh automatically after any later memory.grow().
   let cachedBuffer = null;
   const slotViews = Array.from({ length: 8 }, () => ({
     segBuf: null,
@@ -178,7 +202,7 @@ export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
   }
   ensureViews();
 
-  // Retourneer een WebGL2-compatibel buffer-object met actuele tellers rechtstreeks op WASM-geheugen!
+  // Return a WebGL2-compatible buffer object with live counts, directly on WASM memory.
   function view(slot) {
     ensureViews();
     const v = slotViews[slot];
@@ -188,8 +212,8 @@ export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
     return v;
   }
 
-  // Upload een JS 2D-buffer (bijv. 24 Yantra's) in SLOT_IN_2D en beeldhouw hem in Rust tot echte 3D!
-  // mode: 0 = Meru-kristal, 1 = Riemann-sfeer, 2 = 3D Clifford-torus, 3 = 3D Kroon, 4 = Kathedraalgewelf
+  // Upload a JS 2D buffer (e.g. the 24 yantras) into SLOT_IN_2D and let Rust sculpt it into true 3D.
+  // mode: 0 = Meru crystal, 1 = Riemann sphere, 2 = 3D Clifford torus, 3 = 3D crown, 4 = cathedral vault
   function lift2DToSlot(jsBuf, dstSlot, { mode = 0, reliefAmp = 0, zPlane = 0, radialInnerMask = 0, torsionRad = 0, hyperAngle = 0 } = {}) {
     ensureViews();
     const sc = Math.min(jsBuf.segCount || 0, maxSegs);
@@ -203,6 +227,7 @@ export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
   }
 
   const planeIdx = p => (p === 'yw' ? 1 : p === 'zw' ? 2 : 0);
+  const tibetPaar = [null, null];
 
   return {
     ex,
@@ -262,7 +287,18 @@ export async function laadRustWasmEngine(wasmUrl = 'nalicht_engine.wasm') {
       ex.wasm_bouw_ijzerwerk(slot, IJZER_IDS[geoId] ?? 0, t, scale, weight, zOffset, torsionRad, hyperAngle);
       return view(slot);
     },
-    bouwBindu(slot, t, { weight = 1, torsionRad = 0, hyperAngle = 0 } = {}) {
+    // Living Tibetan pantheon: Rust fills two slots (slotA, slotB) in a single call.
+    heeftTibet: typeof ex.wasm_bouw_tibet === 'function',
+    // Returns one reused pair [viewA, viewB]; read it before the next bouwTibet call.
+    bouwTibet(slotA, slotB, geoId, t, { scale = 1, weight = 1, zOffset = 0, torsionRad = 0, hyperAngle = 0 } = {}) {
+      if (typeof ex.wasm_bouw_tibet === 'function') {
+        ex.wasm_bouw_tibet(slotA, slotB, TIBET_IDS[geoId] ?? 0, t, scale, weight, zOffset, torsionRad, hyperAngle);
+      }
+      tibetPaar[0] = view(slotA);
+      tibetPaar[1] = view(slotB);
+      return tibetPaar;
+    },
+    bouwBindu(slot, t,{ weight = 1, torsionRad = 0, hyperAngle = 0 } = {}) {
       ex.wasm_bouw_bindu(slot, t, weight, torsionRad, hyperAngle);
       return view(slot);
     },

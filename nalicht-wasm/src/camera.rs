@@ -191,9 +191,6 @@ pub fn build_cam_matrix(yaw: f64, pitch: f64, roll: f64, turntable_z: bool) -> [
 
 #[inline]
 fn apply_curvature(x: f64, y: f64, z: f64, kappa: f64) -> [f64; 3] {
-    if kappa.abs() < 1e-4 {
-        return [x, y, z];
-    }
     let r2 = x * x + y * y + z * z;
     let r = r2.sqrt();
     if r < 1e-6 {
@@ -201,7 +198,8 @@ fn apply_curvature(x: f64, y: f64, z: f64, kappa: f64) -> [f64; 3] {
     }
     if kappa < 0.0 {
         let k = -kappa;
-        let scale = (k * r).tanh() / (k * r);
+        let kr = k * r;
+        let scale = kr.tanh() / kr;
         let saddle = 0.14 * k * (x * x - y * y) / (1.0 + r2);
         [x * scale * 1.18, y * scale * 1.18, (z * scale + saddle) * 1.12]
     } else {
@@ -214,11 +212,7 @@ fn apply_curvature(x: f64, y: f64, z: f64, kappa: f64) -> [f64; 3] {
 }
 
 #[inline]
-fn apply_hyper_rot(x: f64, y: f64, z: f64, w: f64, angle: f64, plane: u32) -> [f64; 4] {
-    if angle.abs() < 1e-5 {
-        return [x, y, z, w];
-    }
-    let (s, c) = angle.sin_cos();
+fn apply_hyper_rot(x: f64, y: f64, z: f64, w: f64, (s, c): (f64, f64), plane: u32) -> [f64; 4] {
     match plane {
         1 => [x, y * c - w * s, z, y * s + w * c],
         2 => [x, y, z * c - w * s, z * s + w * c],
@@ -262,55 +256,106 @@ fn clip_guard_2d(
 
 /// 3D Meta-Geometrie: divergentievrije Beltrami ABC-eigenstroming + N-voudige symmetrische wervel (RK2).
 /// Vervormt de 3D-ruimte zelf glad en topologie-behoudend zodat de geometrie meebeweegt als levende vloeistof.
-#[inline]
-fn apply_meta_fluid_flow(
-    x: f64,
-    y: f64,
-    z: f64,
-    mode: u32,
-    amt: f64,
-    time: f64,
-    sym_n: f64,
+struct MetaFlow {
+    k_wave: f64,
+    swirl_gain: f64,
+    abc_gain: f64,
+    buoy_gain: f64,
+    ph1: f64,
+    ph2: f64,
+    ph3: f64,
+    n_sym: f64,
     hp: f64,
     hq: f64,
-) -> [f64; 3] {
-    if amt <= 1e-4 || mode == 0 {
-        return [x, y, z];
-    }
-    let (k_wave, omega, swirl_gain, abc_gain, buoy_gain) = match mode {
-        1 => (2.3, 0.72, 0.42, 0.48, 0.24),  // Wierook: zachte opwaartse krullen
-        2 => (2.0, 0.55, 0.78, 0.36, -0.05), // Inkt in Water: zijdezachte N-voudige symmetriewervel
-        3 => (3.4, 1.35, 0.62, 0.82, 0.08),  // Plasma: energetische Beltrami-filamenten
-        4 => (1.6, 0.44, 0.52, 0.50, 0.03),  // Nevel: brede kosmische ademhalingsgolven
-        _ => (2.8, 0.92, 0.85, 0.56, -0.08), // Vloeibaar Metaal: coherente kwikgolven langs symmetrie-assen
-    };
-    let n_sym = sym_n.clamp(3.0, 16.0);
-    let vel = |px: f64, py: f64, pz: f64| -> [f64; 3] {
-        let ph1 = time * omega;
-        let ph2 = time * omega * 0.78 + 1.1;
-        let ph3 = time * omega * 0.61 + 2.3;
-        // 1. Exact divergentievrije ABC Beltrami-stroming (div v = 0, curl v = k v)
-        let bx = (k_wave * pz + ph1).sin() + 0.82 * (k_wave * py - ph2).cos();
-        let by = (k_wave * px + ph2).sin() + 0.82 * (k_wave * pz - ph3).cos();
-        let bz = (k_wave * py + ph3).sin() + 0.82 * (k_wave * px - ph1).cos();
-        // 2. Symmetrie-behoudende 3D azimuthale & harmonische meta-wervel
-        let r2 = px * px + py * py;
-        let r = r2.sqrt();
-        let ang = py.atan2(px);
-        let omega_swirl = swirl_gain * (hp * pz * 1.4 - ph1).cos() / (1.0 + 0.65 * r2);
-        let sym_wave = 0.26 * swirl_gain * (n_sym * ang - hq * pz * 0.7 + ph2).sin() / (1.0 + 0.8 * r2);
-        let vx = abc_gain * bx - omega_swirl * py + sym_wave * (if r > 1e-4 { px / r } else { 0.0 });
-        let vy = abc_gain * by + omega_swirl * px + sym_wave * (if r > 1e-4 { py / r } else { 0.0 });
-        let vz = abc_gain * bz + buoy_gain * (1.0 + 0.45 * (n_sym * ang - ph1).cos()) / (1.0 + 0.7 * r2);
-        [vx, vy, vz]
-    };
+    step: f64,
+}
 
-    // Ademende meta-geometrie: vloeit uit en kristalliseert periodiek weer aan
-    let breath = 0.62 + 0.38 * (time * 0.48).sin();
-    let step = amt * 0.22 * breath;
-    let v1 = vel(x, y, z);
-    let v2 = vel(x + 0.5 * step * v1[0], y + 0.5 * step * v1[1], z + 0.5 * step * v1[2]);
-    [x + step * v2[0], y + step * v2[1], z + step * v2[2]]
+impl MetaFlow {
+    fn new(cam: CamState, math: MathParams) -> Option<Self> {
+        if cam.meta_flow_mode == 0 || !(cam.meta_flow_amt > 1e-4) {
+            return None;
+        }
+        let (k_wave, omega, swirl_gain, abc_gain, buoy_gain) = match cam.meta_flow_mode {
+            1 => (2.3, 0.72, 0.42, 0.48, 0.24), // Wierook: zachte opwaartse krullen
+            2 => (2.0, 0.55, 0.78, 0.36, -0.05), // Inkt in Water: zijdezachte N-voudige symmetriewervel
+            3 => (3.4, 1.35, 0.62, 0.82, 0.08),  // Plasma: energetische Beltrami-filamenten
+            4 => (1.6, 0.44, 0.52, 0.50, 0.03),  // Nevel: brede kosmische ademhalingsgolven
+            _ => (2.8, 0.92, 0.85, 0.56, -0.08), // Vloeibaar Metaal: coherente kwikgolven langs symmetrie-assen
+        };
+        let ph1 = cam.meta_flow_time * omega;
+        let breath = 0.62 + 0.38 * (cam.meta_flow_time * 0.48).sin();
+        Some(Self {
+            k_wave,
+            swirl_gain,
+            abc_gain,
+            buoy_gain,
+            ph1,
+            ph2: ph1 * 0.78 + 1.1,
+            ph3: ph1 * 0.61 + 2.3,
+            n_sym: if math.sym_override >= 3 {
+                math.sym_override.min(16) as f64
+            } else {
+                6.0
+            },
+            hp: math.harmonic_p.max(1) as f64,
+            hq: math.harmonic_q.max(1) as f64,
+            step: clamp(cam.meta_flow_amt, 0.0, 1.0) * 0.22 * breath,
+        })
+    }
+
+    fn apply(&self, x: f64, y: f64, z: f64) -> [f64; 3] {
+        let Self {
+            k_wave,
+            swirl_gain,
+            abc_gain,
+            buoy_gain,
+            ph1,
+            ph2,
+            ph3,
+            n_sym,
+            hp,
+            hq,
+            step,
+        } = *self;
+        let vel = |px: f64, py: f64, pz: f64| -> [f64; 3] {
+            // 1. Exact divergentievrije ABC Beltrami-stroming (div v = 0, curl v = k v)
+            let bx = (k_wave * pz + ph1).sin() + 0.82 * (k_wave * py - ph2).cos();
+            let by = (k_wave * px + ph2).sin() + 0.82 * (k_wave * pz - ph3).cos();
+            let bz = (k_wave * py + ph3).sin() + 0.82 * (k_wave * px - ph1).cos();
+            // 2. Symmetrie-behoudende 3D azimuthale & harmonische meta-wervel
+            let r2 = px * px + py * py;
+            let r = r2.sqrt();
+            let ang = py.atan2(px);
+            let omega_swirl = swirl_gain * (hp * pz * 1.4 - ph1).cos() / (1.0 + 0.65 * r2);
+            let sym_wave =
+                0.26 * swirl_gain * (n_sym * ang - hq * pz * 0.7 + ph2).sin() / (1.0 + 0.8 * r2);
+            let vx =
+                abc_gain * bx - omega_swirl * py + sym_wave * (if r > 1e-4 { px / r } else { 0.0 });
+            let vy =
+                abc_gain * by + omega_swirl * px + sym_wave * (if r > 1e-4 { py / r } else { 0.0 });
+            let vz = abc_gain * bz
+                + buoy_gain * (1.0 + 0.45 * (n_sym * ang - ph1).cos()) / (1.0 + 0.7 * r2);
+            [vx, vy, vz]
+        };
+
+        let v1 = vel(x, y, z);
+        let v2 = vel(
+            x + 0.5 * step * v1[0],
+            y + 0.5 * step * v1[1],
+            z + 0.5 * step * v1[2],
+        );
+        [x + step * v2[0], y + step * v2[1], z + step * v2[2]]
+    }
+}
+
+/// Camera and screen coordinates of a world vertex. Near-plane intersections
+/// are segment-specific and never overwrite the shared endpoint.
+#[derive(Clone, Copy, Default)]
+pub struct ProjectedPt {
+    view: [f64; 3],
+    screen: [f64; 4],
+    valid: bool,
+    inside: bool,
 }
 
 pub struct Projector3D<'a> {
@@ -319,21 +364,20 @@ pub struct Projector3D<'a> {
     scale: f64,
     weight: f64,
     zoom: f64,
-    persp: f64,
+    focal: f64,
     relief: f64,
     z_offset: f64,
     kappa: f64,
     torsion: f64,
-    hyper_angle: f64,
+    hyper_rotation: (f64, f64),
     hyper_plane: u32,
-    focal_dist: f64,
+    has_deformation: bool,
+    has_relief: bool,
+    has_curv: bool,
+    has_torsion: bool,
+    has_hyper: bool,
     guard_lim: f64,
-    meta_flow_mode: u32,
-    meta_flow_amt: f64,
-    meta_flow_time: f64,
-    sym_n: f64,
-    hp: f64,
-    hq: f64,
+    meta_flow: Option<MetaFlow>,
 }
 
 impl<'a> Projector3D<'a> {
@@ -343,48 +387,70 @@ impl<'a> Projector3D<'a> {
         }
         buf.has_depth = true;
         let mat = build_cam_matrix(cam.yaw, cam.pitch, cam.roll, cam.turntable_z);
+        let meta_flow = MetaFlow::new(cam, math);
+        let has_hyper = opts.hyper_angle.abs() > 1e-5;
+        let has_torsion = opts.extra_torsion_rad.abs() > 1e-5;
+        let has_curv = math.curvature.abs() > 1e-4;
         Self {
             buf,
             mat,
             scale: opts.scale,
             weight: opts.weight,
             zoom: cam.zoom,
-            persp: clamp(cam.persp, 0.0, 1.0),
+            focal: opts.focal_dist / clamp(cam.persp, 0.0, 1.0).max(0.04),
             relief: if opts.use_relief { cam.relief } else { 1.0 },
             z_offset: opts.z_offset,
             kappa: math.curvature,
             torsion: opts.extra_torsion_rad,
-            hyper_angle: opts.hyper_angle,
+            hyper_rotation: if has_hyper {
+                opts.hyper_angle.sin_cos()
+            } else {
+                (0.0, 1.0)
+            },
             hyper_plane: cam.hyper_plane,
-            focal_dist: opts.focal_dist,
+            has_relief: opts.use_relief && cam.relief != 1.0,
+            has_deformation: has_torsion || has_hyper || has_curv || meta_flow.is_some(),
+            has_torsion,
+            has_curv,
+            has_hyper,
             guard_lim: opts.guard_lim,
-            meta_flow_mode: cam.meta_flow_mode,
-            meta_flow_amt: clamp(cam.meta_flow_amt, 0.0, 1.0),
-            meta_flow_time: cam.meta_flow_time,
-            sym_n: if math.sym_override >= 3 { math.sym_override as f64 } else { 6.0 },
-            hp: math.harmonic_p.max(1) as f64,
-            hq: math.harmonic_q.max(1) as f64,
+            meta_flow,
         }
     }
 
     #[inline]
     pub fn to_view(&self, wx: f64, wy: f64, wz: f64) -> [f64; 3] {
-        let mut x = wx * self.scale;
-        let mut y = wy * self.scale;
-        let mut z = wz * self.scale * self.relief + self.z_offset;
+        let x = wx * self.scale;
+        let y = wy * self.scale;
+        let mut z = wz * self.scale;
+        if self.has_relief {
+            z *= self.relief;
+        }
+        z += self.z_offset;
 
-        if self.meta_flow_amt > 1e-4 && self.meta_flow_mode > 0 {
-            let f = apply_meta_fluid_flow(
-                x, y, z,
-                self.meta_flow_mode, self.meta_flow_amt, self.meta_flow_time,
-                self.sym_n, self.hp, self.hq,
-            );
+        let [x, y, z] = if self.has_deformation {
+            self.deform(x, y, z)
+        } else {
+            [x, y, z]
+        };
+        let m = &self.mat;
+        [
+            m[0] * x + m[1] * y + m[2] * z,
+            m[3] * x + m[4] * y + m[5] * z,
+            m[6] * x + m[7] * y + m[8] * z,
+        ]
+    }
+
+    #[inline(never)]
+    fn deform(&self, mut x: f64, mut y: f64, mut z: f64) -> [f64; 3] {
+        if let Some(flow) = &self.meta_flow {
+            let f = flow.apply(x, y, z);
             x = f[0];
             y = f[1];
             z = f[2];
         }
 
-        if self.torsion.abs() > 1e-5 {
+        if self.has_torsion {
             let r = x.hypot(y);
             let ang = self.torsion * (0.45 * z + 0.38 * r);
             let (st, ct) = ang.sin_cos();
@@ -394,38 +460,28 @@ impl<'a> Projector3D<'a> {
             y = ty;
         }
 
-        if self.hyper_angle.abs() > 1e-5 {
+        if self.has_hyper {
             let w0 = 0.55 * (x * x + y * y + z * z - 0.65);
-            let h = apply_hyper_rot(x, y, z, w0, self.hyper_angle, self.hyper_plane);
+            let h = apply_hyper_rot(x, y, z, w0, self.hyper_rotation, self.hyper_plane);
             let w_persp = 1.0 / (1.35 - 0.32 * h[3]).max(0.42);
             x = h[0] * w_persp;
             y = h[1] * w_persp;
             z = h[2] * w_persp;
         }
 
-        if self.kappa.abs() > 1e-4 {
+        if self.has_curv {
             let k = apply_curvature(x, y, z, self.kappa);
             x = k[0];
             y = k[1];
             z = k[2];
         }
 
-        let m = &self.mat;
-        [
-            m[0] * x + m[1] * y + m[2] * z,
-            m[3] * x + m[4] * y + m[5] * z,
-            m[6] * x + m[7] * y + m[8] * z,
-        ]
-    }
-
-    #[inline]
-    fn eff_focal(&self) -> f64 {
-        self.focal_dist / self.persp.max(0.04)
+        [x, y, z]
     }
 
     #[inline]
     pub fn proj_view(&self, vx: f64, vy: f64, vz: f64) -> [f64; 4] {
-        let d = self.eff_focal();
+        let d = self.focal;
         let denom = (d - vz).max(0.35);
         let p_factor = d / denom;
         let sx = vx * p_factor * self.zoom;
@@ -440,72 +496,186 @@ impl<'a> Projector3D<'a> {
             self.buf.verloren += 1;
             return;
         }
-        if !x1.is_finite() || !y1.is_finite() || !z1.is_finite()
-            || !x2.is_finite() || !y2.is_finite() || !z2.is_finite()
-            || !w.is_finite() || w <= 1e-4
-        {
+        if !w.is_finite() || w <= 1e-4 {
             return;
         }
+        let a = self.project_cached([x1, y1, z1]);
+        let b = self.project_cached([x2, y2, z2]);
+        if a.valid && b.valid {
+            self.write_segment(&a, &b, w);
+        }
+    }
 
-        let mut a = self.to_view(x1, y1, z1);
-        let mut b = self.to_view(x2, y2, z2);
+    #[inline(never)]
+    pub fn project_cached(&self, [x, y, z]: [f64; 3]) -> ProjectedPt {
+        let valid = x.is_finite() && y.is_finite() && z.is_finite();
+        let view = self.to_view(x, y, z);
+        let screen = self.proj_view(view[0], view[1], view[2]);
+        let inside = view[2] <= self.focal - 0.35
+            && screen[0].abs() <= self.guard_lim
+            && screen[1].abs() <= self.guard_lim;
+        ProjectedPt {
+            view,
+            screen,
+            valid,
+            inside,
+        }
+    }
 
-        let max_v = self.eff_focal() - 0.35;
-        if a[2] > max_v && b[2] > max_v {
+    #[inline]
+    fn intersect_near(&self, a: [f64; 3], b: [f64; 3], near: f64) -> [f64; 4] {
+        let t = (near - a[2]) / (b[2] - a[2]);
+        self.proj_view(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), near)
+    }
+
+    pub fn seg3_proj(&mut self, a: &ProjectedPt, b: &ProjectedPt, w: f64) {
+        if self.buf.seg_count >= MAX_SEGS {
+            self.buf.verloren += 1;
             return;
         }
-        if a[2] > max_v {
-            let t = (max_v - a[2]) / (b[2] - a[2]);
-            a[0] += t * (b[0] - a[0]);
-            a[1] += t * (b[1] - a[1]);
-            a[2] = max_v;
-        } else if b[2] > max_v {
-            let t = (max_v - b[2]) / (a[2] - b[2]);
-            b[0] += t * (a[0] - b[0]);
-            b[1] += t * (a[1] - b[1]);
-            b[2] = max_v;
-        }
-
-        let p1 = self.proj_view(a[0], a[1], a[2]);
-        let p2 = self.proj_view(b[0], b[1], b[2]);
-
-        let Some(c) = clip_guard_2d(p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], self.guard_lim) else {
+        if !a.valid || !b.valid || !w.is_finite() || w <= 1e-4 {
             return;
+        }
+        self.write_segment(a, b, w);
+    }
+
+    #[inline(never)]
+    fn write_segment(&mut self, a: &ProjectedPt, b: &ProjectedPt, w: f64) {
+        let (c, factors) = if a.inside && b.inside {
+            let (x, y) = (a.screen, b.screen);
+            // Preserve the original guard interpolation (t=1) and f32 rounding.
+            (
+                [
+                    x[0],
+                    x[1],
+                    x[2],
+                    x[0] + (y[0] - x[0]),
+                    x[1] + (y[1] - x[1]),
+                    x[2] + (y[2] - x[2]),
+                ],
+                x[3] + y[3],
+            )
+        } else {
+            let Some(clipped) = self.clip_segment(a, b) else {
+                return;
+            };
+            clipped
         };
-
+        let sc = self.buf.seg_count;
         let avg_z = 0.5 * (c[2] + c[5]);
         let depth_fade = 0.34 + 0.86 * (1.0 - avg_z);
-        let pf_clamp = clamp(0.5 * (p1[3] + p2[3]), 0.45, 1.55);
+        let pf_clamp = clamp(0.5 * factors, 0.45, 1.55);
         let final_w = w * self.weight * depth_fade * (0.68 + 0.32 * pf_clamp);
 
-        let sc = self.buf.seg_count;
         let o = sc * 5;
-        self.buf.seg[o] = c[0] as f32;
-        self.buf.seg[o + 1] = c[1] as f32;
-        self.buf.seg[o + 2] = c[3] as f32;
-        self.buf.seg[o + 3] = c[4] as f32;
-        self.buf.seg[o + 4] = final_w as f32;
-
+        self.buf.seg[o..o + 5].copy_from_slice(&[
+            c[0] as f32,
+            c[1] as f32,
+            c[3] as f32,
+            c[4] as f32,
+            final_w as f32,
+        ]);
         let d = sc * 2;
-        self.buf.seg_depth[d] = c[2] as f32;
-        self.buf.seg_depth[d + 1] = c[5] as f32;
+        self.buf.seg_depth[d..d + 2].copy_from_slice(&[c[2] as f32, c[5] as f32]);
         self.buf.seg_count = sc + 1;
     }
 
-    pub fn poly3(&mut self, pts: &[[f64; 3]], w: f64, closed: bool) {
-        let n = pts.len();
-        if n < 2 {
+    #[inline(never)]
+    fn clip_segment(&self, a: &ProjectedPt, b: &ProjectedPt) -> Option<([f64; 6], f64)> {
+        let near = self.focal - 0.35;
+        let (mut p1, mut p2) = (a.screen, b.screen);
+        if a.view[2] > near {
+            if b.view[2] > near {
+                return None;
+            }
+            p1 = self.intersect_near(a.view, b.view, near);
+        } else if b.view[2] > near {
+            p2 = self.intersect_near(b.view, a.view, near);
+        }
+        let c = clip_guard_2d(p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], self.guard_lim)?;
+        Some((c, p1[3] + p2[3]))
+    }
+
+    pub fn projected_path<'p>(
+        &mut self,
+        points: impl IntoIterator<Item = &'p ProjectedPt>,
+        w: f64,
+    ) {
+        let mut points = points.into_iter();
+        let Some(mut prev) = points.next() else {
+            return;
+        };
+        for next in points {
+            self.seg3_proj(prev, next, w);
+            prev = next;
+        }
+    }
+
+    pub fn curve(&mut self, steps: usize, w: f64, closed: bool, at: impl Fn(f64) -> [f64; 3]) {
+        if steps == 0 {
             return;
         }
-        for i in 0..(n - 1) {
-            let a = pts[i];
-            let b = pts[i + 1];
-            self.seg3(a[0], a[1], a[2], b[0], b[1], b[2], w);
+        let first = self.project_cached(at(0.0));
+        let mut previous = first;
+        let end = if closed { steps - 1 } else { steps };
+        for i in 1..=end {
+            let next = self.project_cached(at(i as f64 / steps as f64));
+            self.seg3_proj(&previous, &next, w);
+            previous = next;
         }
-        if closed && n > 2 {
-            let a = pts[n - 1];
-            let b = pts[0];
-            self.seg3(a[0], a[1], a[2], b[0], b[1], b[2], w);
+        if closed {
+            self.seg3_proj(&previous, &first, w);
+        }
+    }
+
+    pub fn poly3(&mut self, pts: &[[f64; 3]], w: f64, closed: bool) {
+        self.polyline(pts.iter().copied(), w, closed);
+    }
+
+    pub fn polyline(&mut self, points: impl IntoIterator<Item = [f64; 3]>, w: f64, closed: bool) {
+        let mut points = points.into_iter();
+        let Some(first) = points.next() else { return };
+        let Some(second) = points.next() else { return };
+        let first = self.project_cached(first);
+        let mut prev = self.project_cached(second);
+        self.seg3_proj(&first, &prev, w);
+        let mut close = false;
+        for point in points {
+            let next = self.project_cached(point);
+            self.seg3_proj(&prev, &next, w);
+            prev = next;
+            close = closed;
+        }
+        if close {
+            self.seg3_proj(&prev, &first, w);
+        }
+    }
+
+    fn ring_samples(
+        &mut self,
+        steps: usize,
+        phase: f64,
+        w: f64,
+        point: impl Fn(f64, f64) -> [f64; 3],
+    ) {
+        // Many worlds share these phase-zero rings. Include the original 2*pi
+        // sample so seams retain their exact position even under nonlinear flow.
+        use std::sync::OnceLock;
+        static CIRCLES: [OnceLock<Box<[(f64, f64)]>>; 97] = [const { OnceLock::new() }; 97];
+        let angle = |i: usize| phase + (i as f64 / steps as f64) * TAU;
+        if phase == 0.0 && steps < CIRCLES.len() {
+            let samples =
+                CIRCLES[steps].get_or_init(|| (0..=steps).map(|i| angle(i).sin_cos()).collect());
+            self.polyline(samples.iter().map(|&(s, c)| point(s, c)), w, false);
+        } else {
+            self.polyline(
+                (0..=steps).map(|i| {
+                    let (s, c) = angle(i).sin_cos();
+                    point(s, c)
+                }),
+                w,
+                false,
+            );
         }
     }
 
@@ -513,16 +683,7 @@ impl<'a> Projector3D<'a> {
         if r <= 1e-4 || steps < 3 {
             return;
         }
-        let mut px = cx + phase.cos() * r;
-        let mut py = cy + phase.sin() * r;
-        for i in 1..=steps {
-            let a = phase + (i as f64 / steps as f64) * TAU;
-            let nx = cx + a.cos() * r;
-            let ny = cy + a.sin() * r;
-            self.seg3(px, py, cz, nx, ny, cz, w);
-            px = nx;
-            py = ny;
-        }
+        self.ring_samples(steps, phase, w, |s, c| [cx + c * r, cy + s * r, cz]);
     }
 
     pub fn ring_basis(
@@ -535,48 +696,45 @@ impl<'a> Projector3D<'a> {
         if steps < 3 {
             return;
         }
-        let (s0, c0) = phase.sin_cos();
-        let mut px = cx + ux * c0 + vx * s0;
-        let mut py = cy + uy * c0 + vy * s0;
-        let mut pz = cz + uz * c0 + vz * s0;
-        for i in 1..=steps {
-            let a = phase + (i as f64 / steps as f64) * TAU;
-            let (sa, ca) = a.sin_cos();
-            let nx = cx + ux * ca + vx * sa;
-            let ny = cy + uy * ca + vy * sa;
-            let nz = cz + uz * ca + vz * sa;
-            self.seg3(px, py, pz, nx, ny, nz, w);
-            px = nx;
-            py = ny;
-            pz = nz;
-        }
+        self.ring_samples(steps, phase, w, |s, c| {
+            [
+                cx + ux * c + vx * s,
+                cy + uy * c + vy * s,
+                cz + uz * c + vz * s,
+            ]
+        });
     }
 
     #[inline]
     pub fn dot3(&mut self, x: f64, y: f64, z: f64, r: f64, w: f64) {
+        self.dot3_proj(&self.project_cached([x, y, z]), r, w);
+    }
+
+    pub fn dot3_proj(&mut self, pt: &ProjectedPt, r: f64, w: f64) {
         if self.buf.cir_count >= MAX_CIRS {
             self.buf.verloren += 1;
             return;
         }
-        if !x.is_finite() || !y.is_finite() || !z.is_finite() || !r.is_finite() || r <= 0.0 || !w.is_finite() {
+        if !pt.valid || !r.is_finite() || r <= 0.0 || !w.is_finite() {
             return;
         }
-        let v = self.to_view(x, y, z);
-        if v[2] > self.eff_focal() - 0.35 {
-            return;
-        }
-        let p = self.proj_view(v[0], v[1], v[2]);
-        if p[0].abs() > self.guard_lim || p[1].abs() > self.guard_lim {
+        let p = pt.screen;
+        if pt.view[2] > self.focal - 0.35
+            || p[0].abs() > self.guard_lim
+            || p[1].abs() > self.guard_lim
+        {
             return;
         }
         let sr = clamp(r * self.scale * p[3] * self.zoom, 0.002, 0.45);
         let depth_fade = 0.45 + 0.65 * (1.0 - p[2]);
         let cc = self.buf.cir_count;
         let o = cc * 4;
-        self.buf.cir[o] = p[0] as f32;
-        self.buf.cir[o + 1] = p[1] as f32;
-        self.buf.cir[o + 2] = sr as f32;
-        self.buf.cir[o + 3] = (w * self.weight * depth_fade) as f32;
+        self.buf.cir[o..o + 4].copy_from_slice(&[
+            p[0] as f32,
+            p[1] as f32,
+            sr as f32,
+            (w * self.weight * depth_fade) as f32,
+        ]);
         self.buf.cir_depth[cc] = p[2] as f32;
         self.buf.cir_count = cc + 1;
     }

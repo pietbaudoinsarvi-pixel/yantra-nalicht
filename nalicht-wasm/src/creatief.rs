@@ -101,13 +101,11 @@ impl Shell {
                 // Volg de torusbuis tot de gespiegelde breedtecirkel.
                 let angle = PI * (0.5 + a[1]);
                 let equator = (angle / PI).round() * PI;
-                let mut prev = ends[0];
-                for j in 1..=8 {
+                let arc = (1..=8).map(|j| {
                     let v = angle + (equator - angle) * j as f64 / 4.0;
-                    let q = torus_point(PI * a[0], v);
-                    shell_line(p, prev, q, w);
-                    prev = q;
-                }
+                    torus_point(PI * a[0], v)
+                });
+                p.polyline(std::iter::once(ends[0]).chain(arc), w, false);
             }
             3 => {
                 shell_line(p, ends[0], ends[1], w);
@@ -149,10 +147,13 @@ impl Shell {
             }
             let at = |u: f64| [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
             let mut last = self.pair(at(lo));
+            let mut projected = last.map(|pt| p.project_cached(pt));
             for j in 1..=steps {
                 let next = self.pair(at(lo + (hi - lo) * j as f64 / steps as f64));
-                shell_line(p, last[0], next[0], w);
-                shell_line(p, last[1], next[1], w * 0.74);
+                let end = next.map(|pt| p.project_cached(pt));
+                p.seg3_proj(&projected[0], &end[0], w);
+                p.seg3_proj(&projected[1], &end[1], w * 0.74);
+                projected = end;
                 if rib && j == 1 {
                     self.rib(p, at(lo), last, next, w * 0.52);
                 }
@@ -568,38 +569,78 @@ pub fn bouw_duoprisma_4d(
 ) {
     out.clear();
     out.has_depth = true;
-    let sample_pts = |buf: &GeomBuf, target_n: usize| -> Vec<[f64; 2]> {
-        let mut pts = Vec::with_capacity(target_n);
-        if buf.seg_count > 0 {
-            let step = (buf.seg_count / target_n.max(1)).max(1);
-            let mut i = 0;
-            while i < buf.seg_count && pts.len() < target_n {
-                let o = i * 5;
-                pts.push([
+    thread_local! {
+        static SAMPLES: std::cell::RefCell<[Vec<AngularSample>; 2]> = const {
+            std::cell::RefCell::new([Vec::new(), Vec::new()])
+        };
+    }
+    SAMPLES.with_borrow_mut(|[a, b]| {
+        sample_points(buf_a, n_a, a);
+        sample_points(buf_b, n_b, b);
+        draw_duoprism(a, b, out, tau, weight, scale);
+    });
+}
+
+struct AngularSample {
+    point: Point2,
+    angle: f64,
+    order: usize,
+}
+
+fn sample_points(buf: &GeomBuf, target_n: usize, pts: &mut Vec<AngularSample>) {
+    pts.clear();
+    pts.reserve(target_n.min(buf.seg_count + buf.cir_count));
+    let push = |pts: &mut Vec<AngularSample>, point: Point2| {
+        pts.push(AngularSample {
+            point,
+            angle: point[1].atan2(point[0]),
+            order: pts.len(),
+        });
+    };
+    if buf.seg_count > 0 {
+        let step = (buf.seg_count / target_n.max(1)).max(1);
+        let mut i = 0;
+        while i < buf.seg_count && pts.len() < target_n {
+            let o = i * 5;
+            push(
+                pts,
+                [
                     0.5 * (buf.seg[o] + buf.seg[o + 2]) as f64,
                     0.5 * (buf.seg[o + 1] + buf.seg[o + 3]) as f64,
-                ]);
-                i += step;
-            }
+                ],
+            );
+            i += step;
         }
-        if pts.len() < target_n && buf.cir_count > 0 {
-            let rem = target_n - pts.len();
-            let step = (buf.cir_count / rem.max(1)).max(1);
-            let mut i = 0;
-            while i < buf.cir_count && pts.len() < target_n {
-                let o = i * 4;
-                let ang = (i as f64 * 2.399963) % TAU;
-                let r = buf.cir[o + 2] as f64;
-                pts.push([buf.cir[o] as f64 + ang.cos() * r, buf.cir[o + 1] as f64 + ang.sin() * r]);
-                i += step;
-            }
+    }
+    if pts.len() < target_n && buf.cir_count > 0 {
+        let rem = target_n - pts.len();
+        let step = (buf.cir_count / rem.max(1)).max(1);
+        let mut i = 0;
+        while i < buf.cir_count && pts.len() < target_n {
+            let o = i * 4;
+            let ang = (i as f64 * 2.399963) % TAU;
+            let r = buf.cir[o + 2] as f64;
+            push(
+                pts,
+                [
+                    buf.cir[o] as f64 + ang.cos() * r,
+                    buf.cir[o + 1] as f64 + ang.sin() * r,
+                ],
+            );
+            i += step;
         }
-        pts.sort_by(|a, b| a[1].atan2(a[0]).total_cmp(&b[1].atan2(b[0])));
-        pts
-    };
+    }
+    pts.sort_unstable_by(|a, b| a.angle.total_cmp(&b.angle).then(a.order.cmp(&b.order)));
+}
 
-    let a_pts = sample_pts(buf_a, n_a);
-    let b_pts = sample_pts(buf_b, n_b);
+fn draw_duoprism(
+    a_pts: &[AngularSample],
+    b_pts: &[AngularSample],
+    out: &mut GeomBuf,
+    tau: f64,
+    weight: f64,
+    scale: f64,
+) {
     if a_pts.len() < 3 || b_pts.len() < 3 {
         return;
     }
@@ -616,10 +657,17 @@ pub fn bouw_duoprisma_4d(
     let stride_b = (b_pts.len() / 8).max(1);
     let mut k = 0;
     while k < b_pts.len() {
+        let first = proj(a_pts[0].point, b_pts[k].point);
+        let mut p1 = first;
         for j in 0..a_pts.len() {
-            if sc >= MAX_SEGS { break; }
-            let p1 = proj(a_pts[j], b_pts[k]);
-            let p2 = proj(a_pts[(j + 1) % a_pts.len()], b_pts[k]);
+            if sc >= MAX_SEGS {
+                break;
+            }
+            let p2 = if j + 1 == a_pts.len() {
+                first
+            } else {
+                proj(a_pts[j + 1].point, b_pts[k].point)
+            };
             let d = 0.5 * (p1[2] + p2[2]);
             let w = weight * (0.45 + 0.55 / (1.0 + d * 1.4));
             let o = sc * 5;
@@ -632,6 +680,7 @@ pub fn bouw_duoprisma_4d(
             out.seg_depth[sc * 2] = zn;
             out.seg_depth[sc * 2 + 1] = zn;
             sc += 1;
+            p1 = p2;
         }
         k += stride_b;
     }
@@ -639,10 +688,17 @@ pub fn bouw_duoprisma_4d(
     let stride_a = (a_pts.len() / 8).max(1);
     let mut j = 0;
     while j < a_pts.len() {
+        let first = proj(a_pts[j].point, b_pts[0].point);
+        let mut p1 = first;
         for k in 0..b_pts.len() {
-            if sc >= MAX_SEGS { break; }
-            let p1 = proj(a_pts[j], b_pts[k]);
-            let p2 = proj(a_pts[j], b_pts[(k + 1) % b_pts.len()]);
+            if sc >= MAX_SEGS {
+                break;
+            }
+            let p2 = if k + 1 == b_pts.len() {
+                first
+            } else {
+                proj(a_pts[j].point, b_pts[k + 1].point)
+            };
             let d = 0.5 * (p1[2] + p2[2]);
             let w = weight * (0.45 + 0.55 / (1.0 + d * 1.4));
             let o = sc * 5;
@@ -664,6 +720,7 @@ pub fn bouw_duoprisma_4d(
                 out.cir_depth[cc] = zn;
                 cc += 1;
             }
+            p1 = p2;
         }
         j += stride_a;
     }

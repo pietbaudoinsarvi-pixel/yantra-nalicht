@@ -211,14 +211,14 @@ fn hilbert(p: &mut Projector3D, t: f64, m: MathParams) {
             gr += basis.g[k] * x;
             gi += basis.g[k] * y;
         }
-        let mut prev = [0.9 * br, 0.9 * bi, 0.9 * gr];
+        let mut prev = p.project_cached([0.9 * br, 0.9 * bi, 0.9 * gr]);
         for (i, &(c, s)) in circle.iter().enumerate() {
-            let next = [c * br - s * bi, c * bi + s * br, c * gr - s * gi];
+            let next = p.project_cached([c * br - s * bi, c * bi + s * br, c * gr - s * gi]);
             let wave = (m.harmonic_p as f64 * (angle(i + 1, 80) - PI / 80.0)
                 - 0.16 * m.harmonic_q as f64 * t
                 - angle(j, 24))
             .cos();
-            line(p, prev, next, 0.35 + 0.65 * ((1.0 + wave) / 2.0).powi(4));
+            p.seg3_proj(&prev, &next, 0.35 + 0.65 * ((1.0 + wave) / 2.0).powi(4));
             prev = next;
         }
     }

@@ -140,6 +140,7 @@ fn draw_morph_cell(
     steel: Steel,
 ) -> Ports {
     let nodes: [V; 24] = std::array::from_fn(|i| place(shape.vertex(i)));
+    let projected = nodes.map(|v| p.project_cached(v));
     let center = place(O);
     let mut weld = [0; 24];
     for (i, &v) in nodes.iter().enumerate() {
@@ -200,7 +201,9 @@ fn draw_morph_cell(
     let mut station = 0;
     for edge in &edges[..count] {
         let (a, b) = (nodes[edge.a], nodes[edge.b]);
-        rod(p, a, b, steel.weight);
+        if norm_sq(sub(a, b)) > 1e-18 {
+            p.seg3_proj(&projected[edge.a], &projected[edge.b], steel.weight);
+        }
         if steel.flange > 0.0 {
             rod(
                 p,
@@ -227,18 +230,26 @@ fn draw_morph_cell(
             let right = add(foot, scale(direction, half));
             let lip_a = mix(left, foot, 0.34);
             let lip_b = mix(right, foot, 0.34);
-            if steel.flange > 0.0 {
-                let top_a = mix(lip_a, center, steel.flange);
-                let top_b = mix(lip_b, center, steel.flange);
-                rod(p, left, top_a, steel.weight * 0.52);
-                rod(p, top_a, right, steel.weight * 0.43);
-                rod(p, right, top_b, steel.weight * 0.52);
+            let (path, middle_weight) = if steel.flange > 0.0 {
+                (
+                    [
+                        left,
+                        mix(lip_a, center, steel.flange),
+                        right,
+                        mix(lip_b, center, steel.flange),
+                    ],
+                    0.43,
+                )
             } else {
-                let top_a = add(lip_a, inset);
-                let top_b = add(lip_b, inset);
-                rod(p, left, top_a, steel.weight * 0.52);
-                rod(p, top_a, top_b, steel.weight * 0.60);
-                rod(p, top_b, right, steel.weight * 0.52);
+                ([left, add(lip_a, inset), add(lip_b, inset), right], 0.60)
+            };
+            let mut previous = p.project_cached(path[0]);
+            for (pair, factor) in path.windows(2).zip([0.52, middle_weight, 0.52]) {
+                let next = p.project_cached(pair[1]);
+                if norm_sq(sub(pair[0], pair[1])) > 1e-18 {
+                    p.seg3_proj(&previous, &next, steel.weight * factor);
+                }
+                previous = next;
             }
             station += 1;
         }

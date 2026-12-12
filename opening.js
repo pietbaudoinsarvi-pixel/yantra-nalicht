@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  if(window.__identityOpeningProef==='throw')throw Error('nep dode splash');
+  if(window.__identityOpeningProef==='throw')throw Error('fake dead splash');
   if (!window.__TAURI_INTERNALS__) {
     const p = new URLSearchParams(location.search);
     if (p.get('start') === '1' && window.parent && window.parent !== window) {
@@ -21,9 +21,9 @@
     };
   }
   function report(error) {
-    window.__TAURI_INTERNALS__.invoke('opening_fout',{melding:String(error)}).catch(error=>console.error('Openingdiagnostiek niet beschikbaar',error));
+    window.__TAURI_INTERNALS__.invoke('opening_fout',{melding:String(error)}).catch(error=>console.error('Opening diagnostics not available',error));
   }
-  addEventListener('error',event=>report('opening fout '+event.message));
+  addEventListener('error',event=>report('opening error '+event.message));
   addEventListener('unhandledrejection',event=>report('opening rejection '+String(event.reason)));
   const params = new URLSearchParams(location.search);
   const root = document.documentElement;
@@ -66,7 +66,7 @@
     localStorage.setItem('identity:opening-style',style);}catch{/* Zonder opslag blijft de willekeurige keuze staan. */}}
   const warp = !forcedStyle&&!reduced&&!still&&(params.get('warp')==='1'||Math.random()<1/3);
   const warpCycles = Math.random()<.5?1:2;
-  report(`opening vorm ${style}${warp?'->'+(style==='3'?'4':'3'):''}`);
+  report(`opening shape ${style}${warp?'->'+(style==='3'?'4':'3'):''}`);
   let pupil = /^#?[0-9a-f]{6}$/i.test(params.get('pupil')) ? '#'+params.get('pupil').replace('#','') : '#ffffff';
   root.style.setProperty('--pupil',pupil);
   let variant = params.get('teken') === 'stip' ? 'stip' : 'achter';
@@ -88,7 +88,7 @@
       performance.measure('opstart:frame-werk',{start:begin,end});}});}
   function setWord(opacity) {for(const word of words) word.style.opacity=opacity;}
   function setPhase(next) {if(phase===next)return;phase=next;stage.dataset.phase=next;
-    metrics.phases.push({name:next,at:performance.now()});report(`opening fase ${next} t=${Math.round(performance.now())}`);}
+    metrics.phases.push({name:next,at:performance.now()});report(`opening phase ${next} t=${Math.round(performance.now())}`);}
   function pose(open=1,look=0,lift=0,i=0) {
     eyePlane.style.opacity='1';eyePlane.style.transform=`scaleY(${Math.max(.035,open)})`;
     for(const iris of irises)iris.setAttribute('transform',`translate(${look} 0)`);
@@ -211,7 +211,7 @@
       if(index===1)gl.texImage2D(gl.TEXTURE_2D,0,gl.R16UI,asset.mapWidth,asset.mapHeight,0,gl.RED_INTEGER,gl.UNSIGNED_SHORT,source);
       else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
       gl.uniform1i(uniforms[['paint','map','circuits'][index]],index);});
-    if(gl.getError()!==gl.NO_ERROR)throw Error('Texture-upload mislukt');
+    if(gl.getError()!==gl.NO_ERROR)throw Error('Texture upload failed');
     metrics.map={format:'R16UI',width:asset.mapWidth,height:asset.mapHeight,bytes:map.byteLength};
     gl.uniform1f(uniforms.seed,seed);mode='webgl2';
     canvas.addEventListener('webglcontextlost',()=>{if(gl&&!done){report('opening webglcontextlost');gl=null;mode='css';metrics.mode='css-context-lost';canvas.remove();canvas=null;image.style.opacity=finalShown?'1':String(soft(progress));}});
@@ -248,15 +248,15 @@
       // De E precies op de hoofdletterhoogte: boven gelijk met de I, onder op de basislijn.
       {const c=document.createElement('canvas').getContext('2d');document.querySelectorAll('.e-strepen').forEach(e=>{const w=e.closest('.word');if(!w)return;const st=getComputedStyle(w),px=parseFloat(st.fontSize);if(!px)return;c.font=st.fontWeight+' '+px+'px '+st.fontFamily;const cap=c.measureText('IDNT').actualBoundingBoxAscent/px;if(cap>.4&&cap<1)e.style.setProperty('--e-h',cap.toFixed(4)+'em');});}
       if(!reduced&&!still&&!skipRequested&&params.get('webgl')!=='uit'){
-        try{const response=await fetch(asset.map);if(!response.ok)throw Error('Tijdkaart '+response.status);
-          const data=await response.arrayBuffer();if(data.byteLength!==asset.mapWidth*asset.mapHeight*2)throw Error('Tijdkaartlengte klopt niet');
+        try{const response=await fetch(asset.map);if(!response.ok)throw Error('Time map '+response.status);
+          const data=await response.arrayBuffer();if(data.byteLength!==asset.mapWidth*asset.mapHeight*2)throw Error('Time map length does not match');
           const circuits=new Image();circuits.src='circuits.png';await circuits.decode();
           setupGL(paint,new Uint16Array(data),asset,circuits);
           // Laat de compositor het eindbeeld alvast uploaden achter het
           // ondoorzichtige GL-canvas, zonder het te onthullen.
           if(gl)image.style.opacity='1';
-        }catch(error){report('opening groeikaart/circuits/GL '+String(error));metrics.glError=String(error);releaseGraphics();mode='css';}}
-    } catch(error) {report('opening schilderij/fonts '+String(error));metrics.assetError=String(error);mode='css';stage.style.background='#000';}
+        }catch(error){report('opening growth map/circuits/GL '+String(error));metrics.glError=String(error);releaseGraphics();mode='css';}}
+    } catch(error) {report('opening painting/fonts '+String(error));metrics.assetError=String(error);mode='css';stage.style.background='#000';}
     metrics.mode=mode;started=performance.now();metrics.startedAt=started;performance.mark('opstart:start');
     window.__TAURI_INTERNALS__.invoke('opening_beeld').catch(()=>{});
     if(reduced){hold(values.hold*values.tempo);return;}

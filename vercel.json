@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/prompt.js": {
+      "maxDuration": 30
+    }
+  },
   "redirects": [
     {
       "source": "/fusies",

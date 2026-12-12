@@ -1,8 +1,11 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::f64::consts::SQRT_2;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::camera::{
-    clamp, smoothstep, CamState, GeomBuf, MathParams, ProjOpts, Projector3D, PHI_CONST, PI, TAU,
+    clamp, smoothstep, CamState, GeomBuf, MathParams, ProjOpts, ProjectedPt, Projector3D,
+    PHI_CONST, PI, TAU,
 };
 
 type Point = [f64; 3];
@@ -71,9 +74,18 @@ impl Mesh {
     }
 }
 
+struct IndexedSegment {
+    a: usize,
+    b: usize,
+    angle: usize,
+    weight: f32,
+    group: Group,
+}
+
 struct Scene {
-    shared: &'static [Segment],
-    segments: Box<[Segment]>,
+    vertices: Box<[[f32; 3]]>,
+    angles: Box<[f32]>,
+    segments: Box<[IndexedSegment]>,
     reflection: Box<[Segment]>,
     center: f64,
     half_height: f64,
@@ -93,16 +105,42 @@ impl Scene {
         reflection: Mesh,
     ) -> Self {
         let center = (low + high) / 2.0;
+        // Index once when constructing the cached mesh. Keep signed zero and
+        // the original segment order for reflections and harmonic modulation.
+        let mut vertices = Vec::new();
+        let mut angles = Vec::new();
+        let mut vertex_ids = HashMap::new();
+        let mut angle_ids = HashMap::new();
+        let mut vertex = |pt: [f32; 3]| {
+            *vertex_ids.entry(pt.map(f32::to_bits)).or_insert_with(|| {
+                vertices.push(pt);
+                vertices.len() - 1
+            })
+        };
+        let segments = shared
+            .iter()
+            .chain(&mesh.segments)
+            .map(|s| IndexedSegment {
+                a: vertex(s.a),
+                b: vertex(s.b),
+                weight: s.weight,
+                group: s.group,
+                angle: *angle_ids.entry(s.angle.to_bits()).or_insert_with(|| {
+                    angles.push(s.angle);
+                    angles.len() - 1
+                }),
+            })
+            .collect();
         let mut radius_sq = 0.0_f64;
-        for segment in shared.iter().chain(&mesh.segments) {
-            for [x, y, z] in [segment.a, segment.b].map(|point| point.map(f64::from)) {
-                let dz = z - center;
-                radius_sq = radius_sq.max(x * x + y * y + dz * dz);
-            }
+        for pt in &vertices {
+            let [x, y, z] = pt.map(f64::from);
+            let dz = z - center;
+            radius_sq = radius_sq.max(x * x + y * y + dz * dz);
         }
         Self {
-            shared,
-            segments: mesh.segments.into_boxed_slice(),
+            vertices: vertices.into_boxed_slice(),
+            angles: angles.into_boxed_slice(),
+            segments,
             reflection: reflection.segments.into_boxed_slice(),
             center,
             half_height: (high - low) / 2.0,
@@ -1625,29 +1663,27 @@ impl TempleView {
             + 0.36 * (1.0 - smoothstep(0.0, 0.90, self.view_z))
             + 0.30 * (1.0 - smoothstep(-0.8, 0.15, self.view_z));
         let scale = self.scale;
-        for segment in scene.shared.iter().chain(&scene.segments) {
-            let weight = f64::from(segment.weight)
-                * match segment.group {
-                    Group::Normal => 1.0,
-                    Group::Plan => plan,
-                    Group::Relief => relief,
-                    Group::Ceiling => ceiling,
-                };
-            if weight <= 1e-4 {
-                continue;
-            }
-            let [ax, ay, az] = segment.a.map(f64::from);
-            let [bx, by, bz] = segment.b.map(f64::from);
-            projector.seg3(
-                ax * scale,
-                ay * scale,
-                self.model_z(az, scene) * scale,
-                bx * scale,
-                by * scale,
-                self.model_z(bz, scene) * scale,
-                weight * harmonics.weight(f64::from(segment.angle)),
-            );
+        thread_local! {
+            static SCRATCH: RefCell<(Vec<ProjectedPt>, Vec<f64>)> = const {
+                RefCell::new((Vec::new(), Vec::new()))
+            };
         }
+        SCRATCH.with_borrow_mut(|(vertices, weights)| {
+            vertices.clear();
+            vertices.extend(scene.vertices.iter().map(|pt| {
+                let [x, y, z] = pt.map(f64::from);
+                projector.project_cached([x * scale, y * scale, self.model_z(z, scene) * scale])
+            }));
+            weights.clear();
+            weights.extend(scene.angles.iter().map(|&a| harmonics.weight(f64::from(a))));
+            let gains = [1.0, plan, relief, ceiling];
+            for s in &scene.segments {
+                let weight = f64::from(s.weight) * gains[s.group as usize];
+                if weight > 1e-4 {
+                    projector.seg3_proj(&vertices[s.a], &vertices[s.b], weight * weights[s.angle]);
+                }
+            }
+        });
     }
 }
 
@@ -1949,19 +1985,19 @@ fn vastu_periphery(
 
 fn hoysala_periphery(projector: &mut Projector3D<'_>, index: usize, height: f64, harmonics: Harmonics) {
     let Star { inner, outer, .. } = star(index);
-    let inner_lo: Vec<[f64; 3]> = inner.iter().map(|&[x, y, _]| [x, y, -height * 0.65]).collect();
-    let inner_hi: Vec<[f64; 3]> = inner.iter().map(|&[x, y, _]| [x, y, height * 0.65]).collect();
-    let outer_lo: Vec<[f64; 3]> = outer.iter().map(|&[x, y, _]| [x, y, -height * 0.50]).collect();
-    let outer_hi: Vec<[f64; 3]> = outer.iter().map(|&[x, y, _]| [x, y, height * 0.50]).collect();
-    projector.poly3(&inner_lo, 0.28, true);
-    projector.poly3(&inner_hi, 0.38, true);
-    projector.poly3(&outer_lo, 0.42, true);
-    projector.poly3(&outer_hi, 0.55, true);
+    for (points, z, w) in [
+        (inner, -height * 0.65, 0.28),
+        (inner, height * 0.65, 0.38),
+        (outer, -height * 0.50, 0.42),
+        (outer, height * 0.50, 0.55),
+    ] {
+        projector.polyline(points.iter().map(|&[x, y, _]| [x, y, z]), w, true);
+    }
     for i in (0..outer.len()).step_by(2) {
         let w = harmonics.weight(TAU * i as f64 / outer.len() as f64);
-        let a = inner_hi[i];
-        let b = outer_hi[i];
-        let b_lo = outer_lo[i];
+        let a = [inner[i][0], inner[i][1], height * 0.65];
+        let b = [outer[i][0], outer[i][1], height * 0.50];
+        let b_lo = [b[0], b[1], -height * 0.50];
         projector.seg3(a[0], a[1], a[2], b[0], b[1], b[2], 0.34 * w);
         projector.seg3(b_lo[0], b_lo[1], b_lo[2], b[0], b[1], b[2], 0.36 * w);
         projector.dot3(b[0], b[1], b[2], 0.009, 0.52 * w);

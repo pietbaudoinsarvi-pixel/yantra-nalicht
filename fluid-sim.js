@@ -1,11 +1,12 @@
 // WebGL2 stable fluids. Pointer coordinates and deltas use texture UVs (+y up).
 export const FLUID_PRESETS = {
   uit:              { enabled: false, strength: 0,    vorticity: 0,  dissipation: 0.96,  velDissipation: 0.97,  buoyancy: 0.0,   refract: 0.0,  injectVel: 0.0,  dyeMode: 0 },
-  wierook:          { enabled: true,  strength: 0.78, vorticity: 26, dissipation: 0.985, velDissipation: 0.985, buoyancy: 0.65,  refract: 0.14, injectVel: 0.42, dyeMode: 1 },
-  'inkt-water':     { enabled: true,  strength: 0.88, vorticity: 18, dissipation: 0.992, velDissipation: 0.988, buoyancy: -0.08, refract: 0.22, injectVel: 0.35, dyeMode: 2 },
-  plasma:           { enabled: true,  strength: 0.92, vorticity: 42, dissipation: 0.968, velDissipation: 0.972, buoyancy: 0.15,  refract: 0.32, injectVel: 0.85, dyeMode: 3 },
-  nevel:            { enabled: true,  strength: 0.72, vorticity: 14, dissipation: 0.994, velDissipation: 0.990, buoyancy: 0.05,  refract: 0.12, injectVel: 0.28, dyeMode: 4 },
-  'vloeibaar-goud': { enabled: true,  strength: 0.85, vorticity: 28, dissipation: 0.982, velDissipation: 0.980, buoyancy: -0.15, refract: 0.52, injectVel: 0.58, dyeMode: 5 },
+  // Thin, short-lived dye on a lively flow: the yantra stays the subject.
+  wierook:          { enabled: true,  strength: 0.56, vorticity: 34, dissipation: 0.974, velDissipation: 0.982, buoyancy: 0.55,  refract: 0.08, injectVel: 0.48, dyeMode: 1 },
+  'inkt-water':     { enabled: true,  strength: 0.60, vorticity: 28, dissipation: 0.976, velDissipation: 0.986, buoyancy: -0.06, refract: 0.14, injectVel: 0.42, dyeMode: 2 },
+  plasma:           { enabled: true,  strength: 0.52, vorticity: 46, dissipation: 0.958, velDissipation: 0.970, buoyancy: 0.10,  refract: 0.16, injectVel: 0.80, dyeMode: 3 },
+  nevel:            { enabled: true,  strength: 0.48, vorticity: 22, dissipation: 0.978, velDissipation: 0.988, buoyancy: 0.04,  refract: 0.06, injectVel: 0.30, dyeMode: 4 },
+  'vloeibaar-goud': { enabled: true,  strength: 0.64, vorticity: 30, dissipation: 0.970, velDissipation: 0.980, buoyancy: -0.10, refract: 0.22, injectVel: 0.54, dyeMode: 5 },
 };
 
 const FULL_VS = `#version 300 es
@@ -106,8 +107,9 @@ float energy(vec4 g) {
   float sum = dot(g, vec4(1));
   return sum / (0.25 + sum);
 }
-void source(out vec4 g, out vec2 gradient, out float halo) {
-  g = vec4(0); gradient = vec2(0); halo = 0.0;
+// core is 1 on the centre of a stroke and 0 on its flanks and in open space.
+void source(out vec4 g, out vec2 gradient, out float halo, out float core) {
+  g = vec4(0); gradient = vec2(0); halo = 0.0; core = 0.0;
   if (!uHasAccum) return;
   vec2 radius = uCell * (uMode == 4 ? 2.5 : 1.0);
   vec4 l = geometry(uv - vec2(radius.x, 0)), r = geometry(uv + vec2(radius.x, 0));
@@ -115,7 +117,30 @@ void source(out vec4 g, out vec2 gradient, out float halo) {
   gradient = 0.5 * vec2(energy(r) - energy(l), energy(t) - energy(b));
   vec4 surround = (l + r + b + t) * 0.25;
   halo = energy(surround);
-  g = mix(geometry(uv), surround, uMode == 4 ? 0.64 : 0.18);
+  vec4 c = geometry(uv);
+  float lit = energy(c);
+  // A ridge test (brighter than its ring) works for both the HDR and the
+  // dim UNORM accumulator, where absolute thresholds would not.
+  core = clamp((lit - halo) * 5.0, 0.0, 1.0) * smoothstep(0.06, 0.24, lit);
+  g = mix(c, surround, uMode == 4 ? 0.64 : 0.18);
+}
+float hash21(ivec2 p) {
+  uvec2 q = uvec2(p) * uvec2(1597334673u, 3812015801u);
+  uint n = (q.x ^ q.y) * 1597334673u;
+  return float(n >> 8u) * (1.0 / 16777216.0);
+}
+float valueNoise(vec2 x) {
+  vec2 f = fract(x);
+  ivec2 i = ivec2(floor(x));
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i + ivec2(1,0)), f.x),
+             mix(hash21(i + ivec2(0,1)), hash21(i + ivec2(1,1)), f.x), f.y);
+}
+// Slowly drifting seed field. The orbit is periodic in the host's 10*pi time
+// wrap, so the pattern never jumps.
+float threads(vec2 gridPos, float scale) {
+  vec2 drift = 5.0 * vec2(cos(uTime * 0.2), sin(uTime * 0.4));
+  return valueNoise(gridPos * scale + drift);
 }
 float pointerWeight() {
   vec2 d = (uv - uPointer.xy) * max(uCell.x, uCell.y) / uCell;
@@ -127,48 +152,93 @@ float pointerWeight() {
 const INJECT_VEL_FS = SOURCES + `
 uniform float uBuoyancy, uInjectVel;
 void main() {
-  vec4 g; vec2 grad; float halo;
-  source(g, grad, halo);
+  vec4 g; vec2 grad; float halo, core;
+  source(g, grad, halo, core);
+  float slope = length(grad);
+  float edge = min(1.0, 2.8 * slope);
   vec2 tangent = vec2(-grad.y, grad.x);
+  // Energy rises towards a stroke, so -grad points out into the open space.
+  vec2 outward = -grad / max(slope, 0.0001);
   vec2 gridPos = uv / uCell;
   float turn = sin(dot(gridPos, vec2(0.054, 0.039)) + uTime * 0.8);
-  float spin = uMode == 3 ? 2.6 : 1.0;
-  vec2 impulse = tangent * (2.4 + spin * 1.8 * turn);
+  float spin = uMode == 3 ? 2.2 : uMode == 1 ? 1.6 : uMode == 4 ? 0.8 : 1.0;
+  float peel = uMode == 3 ? 1.3 : uMode == 1 ? 1.1 : uMode == 2 ? 0.9 : uMode == 5 ? 0.6 : 0.45;
+  vec2 impulse = tangent * (2.2 + spin * 1.8 * turn);
   // The rotating couple varies along a lit stroke, seeding closed eddies.
   impulse += spin * halo * 0.14 * vec2(cos(gridPos.y * 0.09 + uTime), turn);
+  // An outward push that waxes and wanes along the contour has curl, so the
+  // projection keeps it: the rim rolls into fingers that peel off the lines.
+  // Open space has no slope, so the term is zero there and the seed noise can be skipped.
+  if (edge > 0.0) impulse += outward * edge * peel * 2.0 * (threads(gridPos, 0.08) - 0.42);
+  impulse *= 1.0 - 0.7 * core;
   impulse += pointerWeight() * clamp(uPointer.zw / uCell, -8.0, 8.0);
   float density = filtered(uOther, uv).a * DYE_RANGE;
   vec2 force = impulse * uInjectVel * uStrength;
-  force.y += uBuoyancy * density * 0.30;
-  result = velocityOut(vel(cell()) + uDt * 60.0 * force);
+  force.y += uBuoyancy * density * 0.60;
+  // Still water on the stroke centre: the renderer bends the yantra by this
+  // field, so a calm core keeps the lines crisp while their wake moves.
+  vec2 v = vel(cell()) * exp(-uDt * 7.0 * core);
+  result = velocityOut(v + uDt * 60.0 * force);
 }`;
 
 const INJECT_DYE_FS = SOURCES + `
 uniform vec3 uA, uB, uS, uP;
 void main() {
-  vec4 g; vec2 grad; float halo;
-  source(g, grad, halo);
+  vec4 g; vec2 grad; float halo, core;
+  source(g, grad, halo, core);
   float w = pointerWeight();
-  vec3 pigment = (g.r*uA + g.g*uB + g.b*uS + g.a*uP + w*uP)
-               / max(dot(g, vec4(1)) + w, 0.0001);
-  float line = energy(g), edge = min(1.0, 2.5 * length(grad));
-  float deposit = line + w;
-  if (uMode == 1) {
-    pigment = mix(pigment, mix(vec3(0.57,0.48,0.37), vec3(1.0,0.93,0.78), line), 0.68);
-    deposit *= 0.70;
-  } else if (uMode == 2) {
-    pigment = pigment * (0.42 + 0.68 * edge) + edge * 0.17;
-  } else if (uMode == 3) {
-    pigment = mix(pigment, vec3(1.55,0.31,0.055), 0.44) + line*line * vec3(0.8,0.55,0.2);
-  } else if (uMode == 4) {
-    pigment = 0.66 * pigment + 0.34 * sqrt(pigment);
-    deposit = 0.48 * deposit + 0.26 * halo;
-  } else if (uMode == 5) {
-    pigment = mix(pigment, vec3(1.0,0.64,0.18), 0.60) * (0.65 + 1.4 * edge);
-    deposit = line * (line + 0.8 * edge) + w;
+  float edge = min(1.0, 2.8 * length(grad));
+  // Dye is born on the flanks of a stroke, never on its centre, so the flow
+  // curls away from the lines into the dark space between them.
+  float rim = edge * (1.0 - 0.9 * core);
+  float deposit = 0.0;
+  vec3 pigment = vec3(0.0);
+  // Away from every stroke, its halo and the pointer nothing is deposited, so the
+  // pigment mix and the seed noise are only evaluated where dye is actually born.
+  if (rim > 0.0 || w > 0.0 || (uMode == 4 && halo > 0.0)) {
+    pigment = (g.r*uA + g.g*uB + g.b*uS + g.a*uP + w*uP)
+            / max(dot(g, vec4(1)) + w, 0.0001);
+    // Drifting seeds break the rim into separate threads instead of a sheet.
+    vec2 gridPos = uv / uCell;
+    float seed = threads(gridPos, 0.13);
+    deposit = rim * 0.6;
+    if (uMode == 1) {
+      // Wierook: pale, sparse smoke wisps.
+      float wisp = smoothstep(0.48, 0.82, seed);
+      pigment = mix(pigment, mix(vec3(0.60,0.53,0.44), vec3(0.94,0.89,0.80), wisp), 0.62);
+      deposit = rim * (0.10 + 0.90 * wisp) * 0.75;
+    } else if (uMode == 2) {
+      // Inkt-water: sharp threads that hug the contour.
+      float fine = threads(gridPos * 2.3 + 17.0, 0.13);
+      float thread = smoothstep(0.55, 0.78, seed) * (0.55 + 0.45 * fine);
+      pigment = pigment * (0.55 + 0.55 * edge) + 0.05;
+      deposit = rim * rim * (0.08 + 0.92 * thread) * 1.25;
+    } else if (uMode == 3) {
+      // Plasma: rare, thin tendrils; tinted, never driven to white.
+      float fine = threads(gridPos * 2.3 + 17.0, 0.13);
+      float arc = smoothstep(0.60, 0.80, seed) * smoothstep(0.35, 0.75, fine);
+      pigment = mix(pigment, vec3(1.0,0.36,0.14), 0.36) + arc * vec3(0.20,0.16,0.40);
+      deposit = rim * (0.05 + 0.95 * arc) * 1.1;
+    } else if (uMode == 4) {
+      // Nevel: a soft veil around the figure that also drifts over it.
+      pigment = 0.6 * pigment + 0.4 * sqrt(pigment);
+      deposit = (0.22 * halo * (1.0 - core) + 0.30 * rim) * (0.55 + 0.45 * seed);
+    } else if (uMode == 5) {
+      // Vloeibaar goud: veins along the contour, not a gold mass.
+      float vein = smoothstep(0.50, 0.74, seed);
+      pigment = mix(pigment, vec3(1.0,0.66,0.22), 0.62) * (0.70 + 0.60 * edge);
+      deposit = rim * (0.10 + 0.90 * vein);
+    }
+    deposit += w;
   }
+  float clearCore = uMode == 4 ? 0.5 : 1.0;
   vec4 dye = fetchCell(uField, cell()) * DYE_RANGE;
-  dye += uDt * 6.0 * uStrength * deposit * vec4(pigment, 1.0);
+  // A stroke centre sheds the dye that drifts across it: the lines stay
+  // readable through the flow.
+  dye *= exp(-uDt * 3.6 * clearCore * core);
+  // Self-limiting: density settles near 0.3..0.6 and can never exceed 1/0.65.
+  float headroom = clamp(1.0 - dye.a * 0.65, 0.0, 1.0);
+  dye += uDt * 2.2 * uStrength * headroom * deposit * vec4(pigment, 1.0);
   result = dyeOut(dye, 127);
 }`;
 
@@ -198,11 +268,10 @@ void main() {
             + c.y - (p.y > 0 ? vel(p-Y).y : 0.0);
   result = packSigned(vec2(div, 0), DIV);
 }`;
-const CLEAR_FS = `
-void main() {
-  result = packSigned(vec2(0.8 * scalar(uField,cell(),PRESSURE), 0), PRESSURE);
-}`;
 const PRESSURE_FS = DIRECTIONS + `
+// uCarry scales the previous pressure. The first sweep of a frame uses 0.8 to damp the
+// warm start (this replaces a separate full-grid damping pass), later sweeps use 1.
+uniform float uCarry;
 void main() {
   // NEAREST and CLAMP_TO_EDGE impose zero normal pressure gradient at walls.
   float sum = unpackSigned(textureOffset(uField,uv,-X),PRESSURE).x
@@ -210,7 +279,7 @@ void main() {
             + unpackSigned(textureOffset(uField,uv,-Y),PRESSURE).x
             + unpackSigned(textureOffset(uField,uv, Y),PRESSURE).x;
   float divergence = unpackSigned(texelFetch(uOther,cell(),0),DIV).x;
-  result = packSigned(vec2(0.25 * (sum - divergence), 0), PRESSURE);
+  result = packSigned(vec2(0.25 * (uCarry * sum - divergence), 0), PRESSURE);
 }`;
 const GRAD_SUB_FS = DIRECTIONS + `
 void main() {
@@ -223,6 +292,50 @@ const ADVECT_FS = `
 uniform float uRetention;
 uniform bool uVelocity;
 vec2 flow(vec2 pos) { return unpackSigned(filtered(uOther, pos), VEL); }
+// left and right are the two middle texels of the row, fetched by the caller.
+vec4 dyeRow(ivec4 x, int y, vec4 w, vec4 left, vec4 right) {
+  vec4 sum = w.x * texelFetch(uField, ivec2(x.x, y), 0);
+  sum += w.y * left;
+  sum += w.z * right;
+  sum += w.w * texelFetch(uField, ivec2(x.w, y), 0);
+  return sum;
+}
+vec4 dyeRowOuter(ivec4 x, int y, vec4 w) {
+  return dyeRow(x, y, w, texelFetch(uField, ivec2(x.y, y), 0), texelFetch(uField, ivec2(x.z, y), 0));
+}
+// Catmull-Rom resampling keeps filaments thin where bilinear tracing would
+// blur them a little every frame. Clamping to the four nearest texels stops
+// ringing and negative dye. Works on raw texels, so byte fields need no decode.
+vec4 sharpDye(vec2 pos) {
+  ivec2 size = textureSize(uField, 0);
+  vec2 q = pos * vec2(size) - 0.5;
+  vec2 base = floor(q);
+  ivec2 p = ivec2(base);
+  vec2 f = q - base, f2 = f * f, f3 = f2 * f;
+  vec2 w0 = -0.5*f3 + f2 - 0.5*f;
+  vec2 w1 = 1.5*f3 - 2.5*f2 + 1.0;
+  vec2 w2 = -1.5*f3 + 2.0*f2 + 0.5*f;
+  vec2 w3 = 0.5*f3 - 0.5*f2;
+  vec4 wx = vec4(w0.x, w1.x, w2.x, w3.x), wy = vec4(w0.y, w1.y, w2.y, w3.y);
+  // Clamp each axis once and reuse the exact central samples for the limiter.
+  const ivec4 offsets = ivec4(-1, 0, 1, 2);
+  ivec4 x = clamp(p.x + offsets, 0, size.x - 1);
+  ivec4 y = clamp(p.y + offsets, 0, size.y - 1);
+  vec4 a = texelFetch(uField, ivec2(x.y, y.y), 0);
+  vec4 b = texelFetch(uField, ivec2(x.z, y.y), 0);
+  vec4 c = texelFetch(uField, ivec2(x.y, y.z), 0);
+  vec4 d = texelFetch(uField, ivec2(x.z, y.z), 0);
+  vec4 lo = min(min(a, b), min(c, d));
+  vec4 hi = max(max(a, b), max(c, d));
+  // Dye is never negative, so an empty central cell clamps the result to zero whatever
+  // the outer twelve texels hold: skip them.
+  if (max(max(hi.r, hi.g), max(hi.b, hi.a)) <= 0.0) return vec4(0.0);
+  vec4 sum = wy.x * dyeRowOuter(x, y.x, wx);
+  sum += wy.y * dyeRow(x, y.y, wx, a, b);
+  sum += wy.z * dyeRow(x, y.z, wx, c, d);
+  sum += wy.w * dyeRowOuter(x, y.w, wx);
+  return clamp(sum, lo, hi);
+}
 void main() {
   vec2 back = uDt * 60.0 * uCell;
   vec2 hx = vec2(0.5*uCell.x, 0), hy = vec2(0, 0.5*uCell.y);
@@ -235,7 +348,7 @@ void main() {
     result = velocityOut(adv * uRetention);
   } else {
     vec2 v = vec2(flow(uv-hx).x, flow(uv-hy).y);
-    vec4 dye = filtered(uField, uv - back*v) * DYE_RANGE;
+    vec4 dye = sharpDye(uv - back*v) * DYE_RANGE;
     vec2 wall = min(uv, 1.0 - uv) / uCell;
     float edgeLoss = exp(-uDt * 4.0 * (1.0 - smoothstep(0.0, 4.0, min(wall.x,wall.y))));
     result = dyeOut(dye * (edgeLoss * uRetention), 0);
@@ -293,7 +406,6 @@ function program(gl, vertex, source, name) {
 // is unpackSigned(sample, 8.0) above. Both getters return borrowed textures.
 export function maakFluidSim(gl, { useFloat = true } = {}) {
   const extFloat = gl.getExtension('EXT_color_buffer_float');
-  const extLinear = gl.getExtension('OES_texture_float_linear');
   let floatFields = Boolean(useFloat && extFloat);
   const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   const vao = gl.createVertexArray();
@@ -345,14 +457,25 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     }
   }
 
+  function prepareStep() {
+    for (const cap of caps) gl.disable(cap);
+    for (let i = 0; i < 3; i++) gl.bindSampler(i, null);
+    gl.colorMask(true, true, true, true);
+    gl.bindVertexArray(vao);
+  }
+
   function target(w, h, canFilter) {
     const tex = gl.createTexture(), fbo = gl.createFramebuffer();
     try {
       if (!tex || !fbo) throw new Error('Fluid field allocation failed');
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, floatFields ? gl.RGBA16F : gl.RGBA8, w, h);
-      const filter = canFilter && (!floatFields || extLinear) ? gl.LINEAR : gl.NEAREST;
+      // Only dye and velocity need filtered vector fields. Pressure, curl and
+      // divergence use one half-float channel, or the existing RGBA8 packing.
+      const format = floatFields ? (canFilter ? gl.RGBA16F : gl.R16F) : gl.RGBA8;
+      gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
+      // RGBA16F is in WebGL2 altijd hardwarematig lineair filterbaar.
+      const filter = canFilter ? gl.LINEAR : gl.NEAREST;
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -388,7 +511,7 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     live = false;
   }
 
-  function rebuild(w, h, s) {
+  function rebuild(w, h, s, restoreState = false) {
     // Fit both grids to the display aspect and bound total work on ultrawide screens.
     const short = Math.min(w, h), long = Math.max(w, h);
     const simRatio = Math.min(bounded(256*s, 256, 192, 384)/short, Math.min(576,limit)/long, 0.5);
@@ -398,6 +521,11 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     const dw = size(w,dyeRatio), dh = size(h,dyeRatio);
     if (fields && fields.velocity.read.w === sw && fields.velocity.read.h === sh &&
         fields.dye.read.w === dw && fields.dye.read.h === dh) return;
+    if (restoreState) isolated(() => allocateFields(sw, sh, dw, dh));
+    else allocateFields(sw, sh, dw, dh);
+  }
+
+  function allocateFields(sw, sh, dw, dh) {
     const all = [];
     function make(tw, th, filter) {
       const t = target(tw, th, filter);
@@ -441,12 +569,11 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
       }
       let header = '#version 300 es\n';
       if (!floatFields) header += '#define BYTE_FIELDS\n';
-      if (floatFields && !extLinear) header += '#define MANUAL_LINEAR\n';
       const vertex = shader(gl, gl.VERTEX_SHADER, FULL_VS, 'Fluid triangle');
       try {
         const fragments = {
           injectVelocity: INJECT_VEL_FS, injectDye: INJECT_DYE_FS, curl: CURL_FS,
-          confine: VORTICITY_FS, div: DIV_FS, damp: CLEAR_FS, pressure: PRESSURE_FS,
+          confine: VORTICITY_FS, div: DIV_FS, pressure: PRESSURE_FS,
           project: GRAD_SUB_FS, advect: ADVECT_FS,
         };
         for (const [name, fragment] of Object.entries(fragments)) {
@@ -463,28 +590,37 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
 
   function resize(canvasW, canvasH) {
     if (destroyed || gl.isContextLost()) return;
-    const w = bounded(canvasW, width, 1, 1e7), h = bounded(canvasH, height, 1, 1e7);
+    const w = Math.round(bounded(canvasW, width, 1, 1e7));
+    const h = Math.round(bounded(canvasH, height, 1, 1e7));
     if (w === width && h === height) return;
-    isolated(() => rebuild(w, h, scale));
+    rebuild(w, h, scale, true);
     width = w;
     height = h;
   }
 
   function reset() {
-    if (!destroyed && !gl.isContextLost()) isolated(() => clearFields(fields));
+    if (live && !destroyed && !gl.isContextLost()) isolated(() => clearFields(fields));
   }
 
   function select(pass) {
     gl.useProgram(pass.obj);
     return pass.uniforms;
   }
+  let boundUnit, viewportW, viewportH;
   function bind(unit, texture) {
-    gl.activeTexture(gl.TEXTURE0 + unit);
+    if (unit !== boundUnit) {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      boundUnit = unit;
+    }
     gl.bindTexture(gl.TEXTURE_2D, texture);
   }
   function draw(dst) {
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dst.fbo);
-    gl.viewport(0, 0, dst.w, dst.h);
+    if (dst.w !== viewportW || dst.h !== viewportH) {
+      gl.viewport(0, 0, dst.w, dst.h);
+      viewportW = dst.w;
+      viewportH = dst.h;
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   function update(pair) {
@@ -498,97 +634,114 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     gl.uniform3f(loc, bounded(value?.[0], fallback[0], 0, 4),
       bounded(value?.[1], fallback[1], 0, 4), bounded(value?.[2], fallback[2], 0, 4));
   }
+  const amber = [0.60, 0.28, 0.08], blue = [0.16, 0.44, 0.62], gold = [0.55, 0.46, 0.28];
 
   function step(options = {}) {
     if (destroyed || gl.isContextLost()) return;
     const preset = Object.hasOwn(FLUID_PRESETS, options.presetId)
       ? FLUID_PRESETS[options.presetId] : FLUID_PRESETS.uit;
-    if (!preset.enabled) {
-      if (live) isolated(() => clearFields(fields), true);
-      else gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    // The caller owns the context on this path and rebinds its next draw state.
+    if (options.restoreState === false) {
+      if (preset.enabled || live) prepareStep();
+      if (preset.enabled) advance(options, preset);
+      else if (live) clearFields(fields);
       return;
     }
-    isolated(() => {
-      const nextScale = bounded(options.simScale, scale, 0.75, 1.5);
-      if (nextScale !== scale) {
-        rebuild(width, height, nextScale);
-        scale = nextScale;
-      }
-      const { velocity, dye, curl, div, pressure } = fields;
-      const cx = 1/velocity.read.w, cy = 1/velocity.read.h;
-      const dt = bounded(options.dt, 1/60, 0.001, 0.033);
-      const strength = bounded(options.strength, preset.strength, 0, 4);
-      const pointer = options.pointer;
-      const active = pointer?.active && Number.isFinite(pointer.x) && Number.isFinite(pointer.y);
-      const accum = options.accumTex;
-      // Keep every active sampler complete even in the pointer-only path.
-      bind(2, accum || div.tex);
-      function inject(pass) {
-        const u = select(pass);
-        gl.uniform1i(u.uHasAccum, accum ? 1 : 0);
-        gl.uniform2f(u.uCell, cx, cy);
-        gl.uniform1i(u.uMode, preset.dyeMode);
-        gl.uniform1f(u.uDt, dt);
-        gl.uniform1f(u.uStrength, strength);
-        gl.uniform1f(u.uActive, active ? 1 : 0);
-        gl.uniform4f(u.uPointer, bounded(pointer?.x, 0, 0, 1), bounded(pointer?.y, 0, 0, 1),
-          bounded(pointer?.dx, 0, -1, 1), bounded(pointer?.dy, 0, -1, 1));
-        return u;
-      }
-      let u = inject(passes.injectVelocity);
-      gl.uniform1f(u.uTime, bounded(options.time, 0, -1e8, 1e8) % (2*Math.PI*5));
-      gl.uniform1f(u.uBuoyancy, bounded(options.buoyancy, preset.buoyancy, -4, 4));
-      gl.uniform1f(u.uInjectVel, bounded(options.injectVel, preset.injectVel, 0, 4));
-      bind(1, dye.read.tex);
-      update(velocity);
-      u = inject(passes.injectDye);
-      gl.uniform1i(u.uFrame ?? null, frame);
-      color(u.uA, options.colA, [0.60, 0.28, 0.08]);
-      color(u.uB, options.colB, [0.16, 0.44, 0.62]);
-      color(u.uS, options.colS, [0.55, 0.46, 0.28]);
-      color(u.uP, options.colP ?? options.colB, [0.16, 0.44, 0.62]);
-      update(dye);
+    if (preset.enabled) isolated(() => advance(options, preset), true);
+    else if (live) isolated(() => clearFields(fields), true);
+    else gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  }
 
-      select(passes.curl);
-      bind(0, velocity.read.tex);
-      draw(curl);
-      u = select(passes.confine);
-      gl.uniform1f(u.uDt, dt);
-      gl.uniform1f(u.uVorticity, bounded(options.vorticity, preset.vorticity, 0, 100));
-      bind(1, curl.tex);
-      update(velocity);
-      select(passes.div);
-      bind(0, velocity.read.tex);
-      draw(div);
-
-      select(passes.damp);
-      update(pressure);
-      select(passes.pressure);
-      bind(1, div.tex);
-      for (let i = 0; i < 16; i++) update(pressure);
-      select(passes.project);
-      bind(1, pressure.read.tex);
-      update(velocity);
-
-      u = select(passes.advect);
-      gl.uniform1f(u.uDt, dt);
+  function advance(options, preset) {
+    const nextScale = bounded(options.simScale, scale, 0.75, 1.5);
+    if (nextScale !== scale) {
+      rebuild(width, height, nextScale);
+      scale = nextScale;
+    }
+    boundUnit = viewportW = viewportH = -1;
+    const { velocity, dye, curl, div, pressure } = fields;
+    const warmPressure = live;
+    live = true;
+    const cx = 1/velocity.read.w, cy = 1/velocity.read.h;
+    const dt = bounded(options.dt, 1/60, 0.001, 0.033);
+    const strength = bounded(options.strength, preset.strength, 0, 4);
+    const pointer = options.pointer;
+    const active = pointer?.active && Number.isFinite(pointer.x) && Number.isFinite(pointer.y);
+    const accum = options.accumTex;
+    // Keep every active sampler complete even in the pointer-only path.
+    bind(2, accum || div.tex);
+    // Both inject passes drift their seed field on this wrapped clock.
+    const time = bounded(options.time, 0, -1e8, 1e8) % (2*Math.PI*5);
+    function inject(pass) {
+      const u = select(pass);
+      gl.uniform1f(u.uTime ?? null, time);
+      gl.uniform1i(u.uHasAccum, accum ? 1 : 0);
       gl.uniform2f(u.uCell, cx, cy);
-      gl.uniform1i(u.uFrame ?? null, frame);
-      gl.uniform1i(u.uVelocity, 1);
-      gl.uniform1f(u.uRetention, Math.pow(bounded(options.velDissipation, preset.velDissipation, 0, 1), dt*60));
-      bind(1, velocity.read.tex);
-      update(velocity);
-      gl.uniform1i(u.uVelocity, 0);
-      gl.uniform1f(u.uRetention, Math.pow(bounded(options.dissipation, preset.dissipation, 0, 1), dt*60));
-      bind(1, velocity.read.tex);
-      update(dye);
-      frame = (frame + 1) & 255;
-      live = true;
-    }, true);
+      gl.uniform1i(u.uMode, preset.dyeMode);
+      gl.uniform1f(u.uDt, dt);
+      gl.uniform1f(u.uStrength, strength);
+      gl.uniform1f(u.uActive, active ? 1 : 0);
+      gl.uniform4f(u.uPointer, bounded(pointer?.x, 0, 0, 1), bounded(pointer?.y, 0, 0, 1),
+        bounded(pointer?.dx, 0, -1, 1), bounded(pointer?.dy, 0, -1, 1));
+      return u;
+    }
+    let u = inject(passes.injectVelocity);
+    gl.uniform1f(u.uBuoyancy, bounded(options.buoyancy, preset.buoyancy, -4, 4));
+    gl.uniform1f(u.uInjectVel, bounded(options.injectVel, preset.injectVel, 0, 4));
+    bind(1, dye.read.tex);
+    update(velocity);
+    u = inject(passes.injectDye);
+    gl.uniform1i(u.uFrame ?? null, frame);
+    color(u.uA, options.colA, amber);
+    color(u.uB, options.colB, blue);
+    color(u.uS, options.colS, gold);
+    color(u.uP, options.colP ?? options.colB, blue);
+    update(dye);
+
+    select(passes.curl);
+    bind(0, velocity.read.tex);
+    draw(curl);
+    u = select(passes.confine);
+    gl.uniform1f(u.uDt, dt);
+    gl.uniform1f(u.uVorticity, bounded(options.vorticity, preset.vorticity, 0, 100));
+    bind(1, curl.tex);
+    update(velocity);
+    select(passes.div);
+    bind(0, velocity.read.tex);
+    draw(div);
+
+    // Both pressure textures are already zero on the first step after a clear, so only a
+    // warm start needs the 0.8 damping, folded into the first sweep.
+    u = select(passes.pressure);
+    bind(1, div.tex);
+    const iterations = Math.round(bounded(options.pressureIterations, 16, 4, 32));
+    gl.uniform1f(u.uCarry, warmPressure ? 0.8 : 1);
+    for (let i = 0; i < iterations; i++) {
+      if (i === 1) gl.uniform1f(u.uCarry, 1);
+      update(pressure);
+    }
+    select(passes.project);
+    bind(1, pressure.read.tex);
+    update(velocity);
+
+    u = select(passes.advect);
+    gl.uniform1f(u.uDt, dt);
+    gl.uniform2f(u.uCell, cx, cy);
+    gl.uniform1i(u.uFrame ?? null, frame);
+    gl.uniform1i(u.uVelocity, 1);
+    gl.uniform1f(u.uRetention, Math.pow(bounded(options.velDissipation, preset.velDissipation, 0, 1), dt*60));
+    bind(1, velocity.read.tex);
+    update(velocity);
+    gl.uniform1i(u.uVelocity, 0);
+    gl.uniform1f(u.uRetention, Math.pow(bounded(options.dissipation, preset.dissipation, 0, 1), dt*60));
+    bind(1, velocity.read.tex);
+    update(dye);
+    frame = (frame + 1) & 255;
   }
 
   return {
     step,
+    get packed() { return !floatFields; },
     getDyeTexture: () => fields?.dye.read.tex ?? null,
     getVelocityTexture: () => fields?.velocity.read.tex ?? null,
     reset, resize, destroy,

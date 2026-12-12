@@ -8,11 +8,11 @@ const SEFIRA_IDS = ['bliksem', ...BLIKSEM_VOLGORDE];
 const PERIF_IDS = ['afwisselend', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'uit'];
 const PERIF_ROTATIE = ['itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4'];
 const PERIF_NAMEN = {
-  itjing: 'I Tjing · Q6',
+  itjing: 'I Ching · Q6',
   sriyantra: 'Sri Yantra',
   girih: 'Isfahan Girih',
   indrasnet: "Indra's Net",
-  alle4: 'Alle 4 Legendarisch',
+  alle4: 'All 4 Legendary',
   uit: 'Pure Sefirot',
 };
 const HORIZON_IDS = ['afwisselend', 'uit', 'naraka', 'vajra'];

@@ -1436,68 +1436,113 @@ function bouwSynapsen(bufA, bufB, outBuf, { maxBruggen = 260, minDist = 0.04, ma
 
 // 4D Duoprisma / Clifford-product projectie van twee yantra-contouren in C^2 = R^4:
 // P_jk = (p_j, q_k) geroteerd met isokliene Clifford-rotatie naar een nieuw 4D/8D weefsel.
+// Runs every frame, so the contour samples live in two reusable scratch arrays (zero GC):
+// one (x, y, polar angle) triple per point.
+let _duoA = new Float64Array(3 * 32);
+let _duoB = new Float64Array(3 * 32);
+
+function duoScratch(scratch, buf, targetN) {
+  const need = 3 * Math.max(0, Math.min(Math.ceil(targetN) || 0, buf.segCount + buf.cirCount));
+  return scratch.length >= need ? scratch : new Float64Array(need);
+}
+
+// Samples up to targetN contour points of buf into out, sorted by polar angle. Returns the count.
+function duoSample(buf, targetN, out) {
+  const segBuf = buf.segBuf, cirBuf = buf.cirBuf;
+  let n = 0;
+  if (buf.segCount > 0) {
+    const step = Math.max(1, Math.floor(buf.segCount / targetN));
+    for (let i = 0; i < buf.segCount && n < targetN; i += step) {
+      const o = i * 5, m = n * 3;
+      out[m] = 0.5 * (segBuf[o] + segBuf[o + 2]);
+      out[m + 1] = 0.5 * (segBuf[o + 1] + segBuf[o + 3]);
+      n++;
+    }
+  }
+  if (n < targetN && buf.cirCount > 0) {
+    const step = Math.max(1, Math.floor(buf.cirCount / Math.max(1, targetN - n)));
+    for (let i = 0; i < buf.cirCount && n < targetN; i += step) {
+      const o = i * 4, m = n * 3;
+      const ang = (i * 2.399963) % (Math.PI * 2);
+      out[m] = cirBuf[o] + Math.cos(ang) * cirBuf[o + 2];
+      out[m + 1] = cirBuf[o + 1] + Math.sin(ang) * cirBuf[o + 2];
+      n++;
+    }
+  }
+  for (let i = 0; i < n; i++) out[i * 3 + 2] = Math.atan2(out[i * 3 + 1], out[i * 3]);
+  // Stable insertion sort: the same order as a stable Array.prototype.sort on the angle.
+  for (let i = 1; i < n; i++) {
+    const x = out[i * 3], y = out[i * 3 + 1], a = out[i * 3 + 2];
+    let j = i - 1;
+    while (j >= 0 && out[j * 3 + 2] > a) {
+      out[j * 3 + 3] = out[j * 3];
+      out[j * 3 + 4] = out[j * 3 + 1];
+      out[j * 3 + 5] = out[j * 3 + 2];
+      j--;
+    }
+    out[j * 3 + 3] = x;
+    out[j * 3 + 4] = y;
+    out[j * 3 + 5] = a;
+  }
+  return n;
+}
+
 function bouwDuoprisma(bufA, bufB, outBuf, { tau = 0.78, nA = 20, nB = 16, weight = 0.16, scale = 0.92 } = {}) {
   outBuf.segCount = 0;
   outBuf.cirCount = 0;
-  const samplePts = (buf, targetN) => {
-    const pts = [];
-    if (buf.segCount > 0) {
-      const step = Math.max(1, Math.floor(buf.segCount / targetN));
-      for (let i = 0; i < buf.segCount && pts.length < targetN; i += step) {
-        const o = i * 5;
-        pts.push([0.5 * (buf.segBuf[o] + buf.segBuf[o + 2]), 0.5 * (buf.segBuf[o + 1] + buf.segBuf[o + 3])]);
-      }
-    }
-    if (pts.length < targetN && buf.cirCount > 0) {
-      const step = Math.max(1, Math.floor(buf.cirCount / Math.max(1, targetN - pts.length)));
-      for (let i = 0; i < buf.cirCount && pts.length < targetN; i += step) {
-        const o = i * 4;
-        const ang = (i * 2.399963) % (Math.PI * 2);
-        pts.push([buf.cirBuf[o] + Math.cos(ang) * buf.cirBuf[o + 2], buf.cirBuf[o + 1] + Math.sin(ang) * buf.cirBuf[o + 2]]);
-      }
-    }
-    pts.sort((a, b) => Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]));
-    return pts;
-  };
-  const A = samplePts(bufA, nA);
-  const B = samplePts(bufB, nB);
-  if (A.length < 3 || B.length < 3) return;
+  const A = _duoA = duoScratch(_duoA, bufA, nA);
+  const B = _duoB = duoScratch(_duoB, bufB, nB);
+  const countA = duoSample(bufA, nA, A);
+  const countB = duoSample(bufB, nB, B);
+  if (countA < 3 || countB < 3) return;
   const ct = Math.cos(tau), st = Math.sin(tau);
   const seg = outBuf.segBuf;
   const cir = outBuf.cirBuf;
   let sc = 0, cc = 0;
-  const proj = (p, q) => {
-    const x = (ct * p[0] + st * q[0]) * scale;
-    const y = (ct * p[1] + st * q[1]) * scale;
-    const depth = Math.hypot(ct * q[0] - st * p[0], ct * q[1] - st * p[1]);
-    return [x, y, depth];
-  };
+  // Each 4D point (p, q) projects to x, y after the Clifford rotation; its depth is the length
+  // of the part that rotates out of view.
   // Ribben langs contour A voor elke 2e laag van B, en langs B voor elke 2e laag van A
-  const strideB = Math.max(1, Math.floor(B.length / 8));
-  for (let k = 0; k < B.length; k += strideB) {
-    for (let j = 0; j < A.length && sc < MAX_SEGS; j++) {
-      const p1 = proj(A[j], B[k]);
-      const p2 = proj(A[(j + 1) % A.length], B[k]);
-      const d = 0.5 * (p1[2] + p2[2]);
+  const strideB = Math.max(1, Math.floor(countB / 8));
+  for (let k = 0; k < countB; k += strideB) {
+    const qx = B[k * 3], qy = B[k * 3 + 1];
+    for (let j = 0; j < countA && sc < MAX_SEGS; j++) {
+      const j2 = (j + 1) % countA;
+      const px = A[j * 3], py = A[j * 3 + 1];
+      const rx = A[j2 * 3], ry = A[j2 * 3 + 1];
+      const d = 0.5 * (Math.hypot(ct * qx - st * px, ct * qy - st * py)
+                     + Math.hypot(ct * qx - st * rx, ct * qy - st * ry));
       const w = weight * (0.45 + 0.55 / (1 + d * 1.4));
       const o = sc * 5;
-      seg[o] = p1[0]; seg[o + 1] = p1[1]; seg[o + 2] = p2[0]; seg[o + 3] = p2[1]; seg[o + 4] = w;
+      seg[o] = (ct * px + st * qx) * scale;
+      seg[o + 1] = (ct * py + st * qy) * scale;
+      seg[o + 2] = (ct * rx + st * qx) * scale;
+      seg[o + 3] = (ct * ry + st * qy) * scale;
+      seg[o + 4] = w;
       sc++;
     }
   }
-  const strideA = Math.max(1, Math.floor(A.length / 8));
-  for (let j = 0; j < A.length; j += strideA) {
-    for (let k = 0; k < B.length && sc < MAX_SEGS; k++) {
-      const p1 = proj(A[j], B[k]);
-      const p2 = proj(A[j], B[(k + 1) % B.length]);
-      const d = 0.5 * (p1[2] + p2[2]);
+  const strideA = Math.max(1, Math.floor(countA / 8));
+  for (let j = 0; j < countA; j += strideA) {
+    const px = A[j * 3], py = A[j * 3 + 1];
+    for (let k = 0; k < countB && sc < MAX_SEGS; k++) {
+      const k2 = (k + 1) % countB;
+      const qx = B[k * 3], qy = B[k * 3 + 1];
+      const rx = B[k2 * 3], ry = B[k2 * 3 + 1];
+      const x1 = (ct * px + st * qx) * scale;
+      const y1 = (ct * py + st * qy) * scale;
+      const d = 0.5 * (Math.hypot(ct * qx - st * px, ct * qy - st * py)
+                     + Math.hypot(ct * rx - st * px, ct * ry - st * py));
       const w = weight * (0.45 + 0.55 / (1 + d * 1.4));
       const o = sc * 5;
-      seg[o] = p1[0]; seg[o + 1] = p1[1]; seg[o + 2] = p2[0]; seg[o + 3] = p2[1]; seg[o + 4] = w;
+      seg[o] = x1;
+      seg[o + 1] = y1;
+      seg[o + 2] = (ct * px + st * rx) * scale;
+      seg[o + 3] = (ct * py + st * ry) * scale;
+      seg[o + 4] = w;
       sc++;
       if (cc < 72 && d < 0.42 && k % 2 === 0) {
         const co = cc * 4;
-        cir[co] = p1[0]; cir[co + 1] = p1[1]; cir[co + 2] = 0.007 + 0.011 * (1 - d); cir[co + 3] = w * 1.9;
+        cir[co] = x1; cir[co + 1] = y1; cir[co + 2] = 0.007 + 0.011 * (1 - d); cir[co + 3] = w * 1.9;
         cc++;
       }
     }
@@ -1609,12 +1654,12 @@ const SEFIROT = [
     nummer: 'I',
     naam: 'Keter',
     hebreeuws: 'כתר',
-    betekenis: 'De Kroon',
-    zuil: 'Middenzuil · Evenwicht',
-    wereld: 'Atzilut · Emanatie',
-    ziel: 'Yechidah · Eenheid',
-    yantraA: 15, // Dertigkroon (8D E8)
-    yantraB: 2,  // Nadering (∞D cirkelwording)
+    betekenis: 'The Crown',
+    zuil: 'Middle Pillar · Balance',
+    wereld: 'Atzilut · Emanation',
+    ziel: 'Yechidah · Oneness',
+    yantraA: 15, // Thirty Crown (8D E8)
+    yantraB: 2,  // Nearing (∞D becoming a circle)
     symOrder: 15,
     neuralSeed: 0.11,
     neuralAmt: 0.88,
@@ -1627,21 +1672,21 @@ const SEFIROT = [
       colCross: [1.0, 0.98, 0.92],
       accent: '#f7f1de',
     },
-    kernzin: 'Het stille nulpunt waar het Oneindige (Ein Sof) voor het eerst de wil tot zijn aanraakt.',
-    metafysica: 'Keter staat boven denken en vorm: zij is het grensvlak tussen Ayin (het onbenoembare Niets) en Yesh (het bestaande). Daarom heet zij de Kroon, niet het hoofd, want een kroon rust boven het denken. In de 8D E8 Dertigkroon en de oneindige veelhoekgroei van Nadering zie je precies dit geheim: maximale orde die ontstaat zonder geweld, puur door te naderen tot de volmaakte cirkel.',
-    designVerweving: 'De 30-voudige E8-kroon vormt het diamanten kroonveld terwijl Nadering vanuit het centrum continu nieuwe zijden laat ontstaan. Het SIREN-veld spiegelt 15-voudige symmetrie zonder ooit de lege kern te vullen.',
+    kernzin: 'The still zero point where the Infinite (Ein Sof) first touches the will to be.',
+    metafysica: 'Keter stands above thought and form: she is the threshold between Ayin (the unnameable Nothing) and Yesh (that which exists). That is why she is called the Crown and not the head, for a crown rests above thinking. In the 8D E8 Thirty Crown and the endless polygon growth of Nearing you see exactly this secret: the highest order arising without force, purely by drawing ever nearer to the perfect circle.',
+    designVerweving: 'The 30-fold E8 crown forms the diamond crown field while Nearing keeps unfolding new sides from the center. The SIREN field mirrors 15-fold symmetry without ever filling the empty core.',
   },
   {
     id: 'chokmah',
     nummer: 'II',
     naam: 'Chokmah',
     hebreeuws: 'חכמה',
-    betekenis: 'Wijsheid',
-    zuil: 'Rechterzuil · Genade',
-    wereld: 'Atzilut · Emanatie',
-    ziel: 'Chayah · Levend Licht',
-    yantraA: 11, // Krulval (∞D Gauss-som bliksem)
-    yantraB: 5,  // Vezelkrans (4D Hopf S3)
+    betekenis: 'Wisdom',
+    zuil: 'Right Pillar · Mercy',
+    wereld: 'Atzilut · Emanation',
+    ziel: 'Chayah · Living Light',
+    yantraA: 11, // Curlfall (∞D Gauss-sum lightning)
+    yantraB: 5,  // Fiber Wreath (4D Hopf S3)
     symOrder: 8,
     neuralSeed: 0.23,
     neuralAmt: 0.92,
@@ -1654,21 +1699,21 @@ const SEFIROT = [
       colCross: [0.92, 0.98, 1.0],
       accent: '#9bd8ff',
     },
-    kernzin: 'De ondeelbare bliksemflits van oorspronkelijk inzicht, nog voor taal of analyse begint.',
-    metafysica: 'Chokmah is het eerste punt (de letter Yod) waarin het hele toekomstige bouwwerk al als zaad aanwezig is. Zij is geen opgeslagen kennis maar de plotselinge helderheid die door het donker slaat. De oneindig-dimensionale Gauss-spiraal van Krulval en de eindeloos in elkaar vloeiende 4D Hopf-cirkels van Vezelkrans verbeelden dat ene ondeelbare inzicht dat zichzelf zonder breuk blijft uitvouwen.',
-    designVerweving: 'Krulval trekt de kwadratische bliksemlijn door de 4D Hopf-vezels heen. Op elke kruising ontsteekt het neurale veld sterrenlicht dat de hele constellatie in een fractie van een seconde verbindt.',
+    kernzin: 'The indivisible lightning flash of original insight, before language or analysis begins.',
+    metafysica: 'Chokmah is the first point (the letter Yod) in which the whole future edifice is already present as a seed. She is not stored knowledge but the sudden clarity that strikes through the dark. The infinite-dimensional Gauss spiral of Curlfall and the endlessly interflowing 4D Hopf circles of Fiber Wreath picture that single, indivisible insight unfolding itself without a break.',
+    designVerweving: 'Curlfall draws the quadratic lightning line straight through the 4D Hopf fibers. At every crossing the neural field ignites starlight that links the whole constellation in a fraction of a second.',
   },
   {
     id: 'binah',
     nummer: 'III',
     naam: 'Binah',
     hebreeuws: 'בינה',
-    betekenis: 'Begrip',
-    zuil: 'Linkerzuil · Strengheid',
-    wereld: 'Beriah · Schepping',
-    ziel: 'Neshamah · Diepe Adem',
-    yantraA: 16, // Binnengewelf (4D 600-cel kathedraal)
-    yantraB: 9,  // Vijfwortel (C2 Calabi-Yau 25 glasbladen)
+    betekenis: 'Understanding',
+    zuil: 'Left Pillar · Severity',
+    wereld: 'Beriah · Creation',
+    ziel: 'Neshamah · Deep Breath',
+    yantraA: 16, // Inner Vault (4D 600-cell cathedral)
+    yantraB: 9,  // Fiveroot (C2 Calabi-Yau, 25 glass leaves)
     symOrder: 10,
     neuralSeed: 0.37,
     neuralAmt: 0.90,
@@ -1681,21 +1726,21 @@ const SEFIROT = [
       colCross: [0.98, 0.80, 0.72],
       accent: '#e8a4b4',
     },
-    kernzin: 'Het grote ontvangende gewelf dat de bliksem van wijsheid vertraagt en tot geboorte brengt.',
-    metafysica: 'Zonder Binah vervliegt het inzicht van Chokmah onmiddellijk. Binah is de Grote Moeder (Ima) die het punt omsluit, tijd en maat schept, en er een bewoonbare wereld uit bouwt. Daarom paren we de 4D 600-cel kathedraal van Binnengewelf aan de 25 holomorfe Calabi-Yau-bladen van Vijfwortel: diepe, omsluitende architectuur waar licht ruimte en duurzaamheid krijgt.',
-    designVerweving: 'Het 600-cel gewelf draagt de doorschuivende Calabi-Yau-glasbladen in diep saturnus-indigo en karmijn. Het 4D-duoprisma weeft ribben als een gotische koepel rond het centrum.',
+    kernzin: 'The great receiving vault that slows the lightning of wisdom and brings it to birth.',
+    metafysica: 'Without Binah the insight of Chokmah would vanish at once. Binah is the Great Mother (Ima) who enfolds the point, creates time and measure, and builds a habitable world from it. That is why we pair the 4D 600-cell cathedral of Inner Vault with the 25 holomorphic Calabi-Yau leaves of Fiveroot: deep, enfolding architecture in which light is given space and permanence.',
+    designVerweving: 'The 600-cell vault carries the sliding Calabi-Yau glass leaves in deep Saturn indigo and carmine. The 4D duoprism weaves ribs around the center like a Gothic dome.',
   },
   {
     id: 'daat',
     nummer: 'Ø',
     naam: "Da'at",
     hebreeuws: 'דעת',
-    betekenis: 'De Verborgen Poort',
-    zuil: 'Middenzuil · De Afgrond',
-    wereld: 'Brug tussen Atzilut & Beriah',
-    ziel: 'Directe Aanwezigheid',
-    yantraA: 4,  // Alspiegel (H3 cirkelspiegels)
-    yantraB: 8,  // Parelsnede (Soddy 3D bolpakking)
+    betekenis: 'Knowledge, the Hidden Gate',
+    zuil: 'Middle Pillar · The Abyss',
+    wereld: 'Bridge between Atzilut & Beriah',
+    ziel: 'Direct Presence',
+    yantraA: 4,  // Allmirror (H3 circle mirrors)
+    yantraB: 8,  // Pearlslice (Soddy 3D sphere packing)
     symOrder: 6,
     neuralSeed: 0.51,
     neuralAmt: 0.96,
@@ -1708,21 +1753,21 @@ const SEFIROT = [
       colCross: [0.92, 0.96, 1.0],
       accent: '#b8a6ff',
     },
-    kernzin: 'Geen elfde bezit, maar de transparante afgrond waarin kenner en gekende samenvallen.',
-    metafysica: "Da'at verschijnt op de Levensboom als gestippelde cirkel boven de Afgrond: zij is zichtbaar zodra het ego niet langer probeert te grijpen. Waar Chokmah (flits) en Binah (vorm) elkaar in stilte herkennen, opent zich directe kennis. Alspiegel keert binnen- en buitenwereld zonder een enkele kruising om; Parelsnede laat nieuwe werelden als lichtpunten uit het niets opkomen.",
-    designVerweving: 'De hyperbolische spiegels van Alspiegel en de Soddy-bollen van Parelsnede raken elkaar uitsluitend in zuivere raakpunten, waar het neurale netwerk parelsnoeren van licht ontsteekt.',
+    kernzin: 'Not an eleventh possession, but the transparent abyss in which knower and known become one.',
+    metafysica: "Da'at appears on the Tree of Life as a dotted circle above the Abyss: she becomes visible once the ego stops trying to grasp. Where Chokmah (flash) and Binah (form) recognize each other in silence, direct knowing opens. Allmirror turns inner and outer world inside out without a single crossing; Pearlslice lets new worlds rise out of nothing as points of light.",
+    designVerweving: 'The hyperbolic mirrors of Allmirror and the Soddy spheres of Pearlslice meet only at pure points of tangency, where the neural network ignites strings of pearls made of light.',
   },
   {
     id: 'chesed',
     nummer: 'IV',
     naam: 'Chesed',
     hebreeuws: 'חסד',
-    betekenis: 'Genade & Expansie',
-    zuil: 'Rechterzuil · Genade',
-    wereld: 'Yetzirah · Vorming',
-    ziel: 'Ruach · Uitwaartse Adem',
-    yantraA: 13, // Guldendrift (H2 gulden-snede expansie)
-    yantraB: 7,  // Breukenbron (Ford-cirkels)
+    betekenis: 'Loving-kindness & Expansion',
+    zuil: 'Right Pillar · Mercy',
+    wereld: 'Yetzirah · Formation',
+    ziel: 'Ruach · Outward Breath',
+    yantraA: 13, // Golden Drift (H2 golden-ratio expansion)
+    yantraB: 7,  // Fraction Spring (Ford circles)
     symOrder: 5,
     neuralSeed: 0.64,
     neuralAmt: 0.88,
@@ -1735,21 +1780,21 @@ const SEFIROT = [
       colCross: [0.94, 0.98, 1.0],
       accent: '#78bfff',
     },
-    kernzin: 'De onvoorwaardelijke stroom die altijd meer ruimte, licht en mogelijkheid schenkt.',
-    metafysica: 'Chesed is de eerste kracht in de emotionele en scheppende wereld: pure gulheid, expansie en vertrouwen. In de hyperbolische ruimte van Guldendrift zwellen vijfhoeken op exacte gulden-snede-maat eindeloos naar buiten, terwijl uit één bronpunt in Breukenbron steeds fijnere kussende cirkels opwellen. Zonder maat zou zij alles overstromen; juist daarom ademt zij samen met Gevurah.',
-    designVerweving: 'Beide yantras leven in dezelfde hyperbolische schijf en verdichten naar de horizon in diep lapis-blauw en vloeibaar zilver, zonder elkaar ooit te verdringen.',
+    kernzin: 'The unconditional current that always grants more space, light and possibility.',
+    metafysica: 'Chesed is the first force in the emotional and creative world: pure generosity, expansion and trust. In the hyperbolic space of Golden Drift, pentagons swell endlessly outward at exact golden-ratio measure, while from a single source point in Fraction Spring ever finer kissing circles well up. Without measure she would flood everything; that is exactly why she breathes together with Gevurah.',
+    designVerweving: 'Both yantras live in the same hyperbolic disk and condense toward the horizon in deep lapis blue and liquid silver, without ever crowding each other out.',
   },
   {
     id: 'gevurah',
     nummer: 'V',
     naam: 'Gevurah',
     hebreeuws: 'גבורה',
-    betekenis: 'Kracht & Onderscheid',
-    zuil: 'Linkerzuil · Strengheid',
-    wereld: 'Yetzirah · Vorming',
-    ziel: 'Ruach · Heilig Vuur',
-    yantraA: 20, // Scheefslot (Poncelet lichtketens)
-    yantraB: 18, // Vouwvleugel (6D D6 gouden vlakken)
+    betekenis: 'Severity & Discernment',
+    zuil: 'Left Pillar · Severity',
+    wereld: 'Yetzirah · Formation',
+    ziel: 'Ruach · Holy Fire',
+    yantraA: 20, // Skewlock (Poncelet light chains)
+    yantraB: 18, // Foldwing (6D D6 golden planes)
     symOrder: 7,
     neuralSeed: 0.77,
     neuralAmt: 0.90,
@@ -1762,21 +1807,21 @@ const SEFIROT = [
       colCross: [1.0, 0.88, 0.58],
       accent: '#ff7e56',
     },
-    kernzin: 'De moedige begrenzing die het overbodige wegbrandt zodat het wezenlijke blijft staan.',
-    metafysica: 'Gevurah is het heilige neen dat elk ja betekenis geeft. Zij is tzimtzum (samentrekking), rechtvaardigheid, vormvastheid en het vuur van de smid. De vlijmscherpe Poncelet-lichtketens van Scheefslot en de 15 roterende gouden vlakken van Vouwvleugel in 6D snijden met chirurgische helderheid door het duister: niets overleeft dat niet draagt.',
-    designVerweving: 'Strakke karmijn-vermiljoen stralen snijden door gesmeed goud met een hoger lijncontrast (sharpMix), zodat elk snijpunt als een vonk uit het vuur springt.',
+    kernzin: 'The courageous boundary that burns away the superfluous so that the essential remains standing.',
+    metafysica: 'Gevurah is the holy no that gives every yes its meaning. She is tzimtzum (contraction), justice, firmness of form and the fire of the smith. The razor-sharp Poncelet light chains of Skewlock and the 15 rotating golden planes of Foldwing in 6D cut through the darkness with surgical clarity: nothing survives that does not bear weight.',
+    designVerweving: 'Taut carmine and vermilion rays cut through forged gold with heightened line contrast (sharpMix), so that every intersection leaps like a spark from the fire.',
   },
   {
     id: 'tiferet',
     nummer: 'VI',
     naam: 'Tiferet',
     hebreeuws: 'תפארת',
-    betekenis: 'Schoonheid & Hart',
-    zuil: 'Middenzuil · Evenwicht',
-    wereld: 'Yetzirah · Het Zonnehart',
-    ziel: 'Ruach · Waarheid (Emet)',
-    yantraA: 1,  // Keerwater (T4 9-puntige zonnester)
-    yantraB: 12, // Twaalfadem (8D C4 twaalfhoeken)
+    betekenis: 'Beauty & Heart',
+    zuil: 'Middle Pillar · Balance',
+    wereld: 'Yetzirah · The Solar Heart',
+    ziel: 'Ruach · Truth (Emet)',
+    yantraA: 1,  // Turnwater (T4 nine-pointed sun star)
+    yantraB: 12, // Twelvebreath (8D C4 dodecagons)
     symOrder: 9,
     neuralSeed: 0.44,
     neuralAmt: 0.92,
@@ -1789,21 +1834,21 @@ const SEFIROT = [
       colCross: [1.0, 0.95, 0.76],
       accent: '#f7d57e',
     },
-    kernzin: 'Het stralende hart van de Levensboom waar genade en strengheid in waarheid samenkomen.',
-    metafysica: 'Tiferet is met acht andere Sefirot verbonden: zij is de zon in het midden van het hele stelsel. In de Kabbala betekent schoonheid nooit uiterlijke opsmuk, maar de zuivere harmonie waarin tegengestelde krachten elkaar opheffen tot helderheid. De 180 starre gouden draden van Keerwater die een levende negenpuntige lichtster weven, versmolten met de 8D snaren van Twaalfadem, tonen die ademende balans.',
-    designVerweving: 'Warm Nalicht-zonnegoud straalt vanuit het exacte hart van de Levensboom; alle paden naar Chesed, Gevurah, Keter, Netzach, Hod en Yesod komen hier samen als één levend centrum.',
+    kernzin: 'The radiant heart of the Tree of Life, where mercy and severity meet in truth.',
+    metafysica: 'Tiferet is connected to eight other Sefirot: she is the sun at the center of the whole system. In Kabbalah, beauty never means outward adornment, but the pure harmony in which opposing forces resolve into clarity. The 180 rigid golden threads of Turnwater, weaving a living nine-pointed star of light and fused with the 8D strings of Twelvebreath, reveal that breathing balance.',
+    designVerweving: 'Warm Nalicht solar gold radiates from the exact heart of the Tree of Life; all paths to Chesed, Gevurah, Keter, Netzach, Hod and Yesod converge here as one living center.',
   },
   {
     id: 'netzach',
     nummer: 'VII',
     naam: 'Netzach',
     hebreeuws: 'נצח',
-    betekenis: 'Eeuwigheid & Cadans',
-    zuil: 'Rechterzuil · Genade',
-    wereld: 'Yetzirah · Levensritme',
-    ziel: 'Ruach · Bezield Verlangen',
-    yantraA: 22, // Zesadem (T6 Fibonacci-geodeet)
-    yantraB: 14, // Drakenroos (9D -> ∞D spiraalroos)
+    betekenis: 'Victory & Eternal Cadence',
+    zuil: 'Right Pillar · Mercy',
+    wereld: 'Yetzirah · Rhythm of Life',
+    ziel: 'Ruach · Inspired Longing',
+    yantraA: 22, // Sixbreath (T6 Fibonacci geodesic)
+    yantraB: 14, // Dragon Rose (9D -> ∞D spiral rose)
     symOrder: 6,
     neuralSeed: 0.59,
     neuralAmt: 0.92,
@@ -1816,21 +1861,21 @@ const SEFIROT = [
       colCross: [0.90, 1.0, 0.84],
       accent: '#7ce8b0',
     },
-    kernzin: 'De onvermoeibare levensstroom die door ritme, herhaling en toewijding de tijd overwint.',
-    metafysica: 'Netzach staat voor muziek, natuurwet, instinctieve veerkracht en de lange adem van scheppen. Waar een enkel moment vervliegt, maakt ritme iets blijvend. De gesloten 12D Fibonacci-geodeet (1, 2, 3, 5, 8, 13) van Zesadem en de organisch ontvouwende 9D Drakenroos dragen exact die eindeloze, nooit stilvallende groei van het levende.',
-    designVerweving: 'Smaragdgroene Fibonacci-geodeten vlechten door honinggouden 9D-rooslobben; het neurale veld volgt zesvoudige harmonischen als een zichtbaar polsslagritme.',
+    kernzin: 'The tireless current of life that overcomes time through rhythm, repetition and devotion.',
+    metafysica: 'Netzach stands for music, natural law, instinctive resilience and the long breath of creation. Where a single moment fades, rhythm makes something last. The closed 12D Fibonacci geodesic (1, 2, 3, 5, 8, 13) of Sixbreath and the organically unfolding 9D Dragon Rose carry exactly that endless, never-resting growth of all that lives.',
+    designVerweving: 'Emerald Fibonacci geodesics braid through honey-gold 9D rose lobes; the neural field follows sixfold harmonics like a visible pulse.',
   },
   {
     id: 'hod',
     nummer: 'VIII',
     naam: 'Hod',
     hebreeuws: 'הוד',
-    betekenis: 'Luister & Resonantie',
-    zuil: 'Linkerzuil · Strengheid',
-    wereld: 'Yetzirah · Taal & Maat',
-    ziel: 'Ruach · Helderheid',
-    yantraA: 10, // Einderkeer (RP2 31 grootcirkels)
-    yantraB: 24, // Kloofzang (10D spectrale eigenwaarden)
+    betekenis: 'Splendor & Resonance',
+    zuil: 'Left Pillar · Severity',
+    wereld: 'Yetzirah · Language & Measure',
+    ziel: 'Ruach · Clarity',
+    yantraA: 10, // Horizon Turn (RP2, 31 great circles)
+    yantraB: 24, // Chasmsong (10D spectral eigenvalues)
     symOrder: 10,
     neuralSeed: 0.83,
     neuralAmt: 0.86,
@@ -1843,21 +1888,21 @@ const SEFIROT = [
       colCross: [1.0, 0.92, 0.76],
       accent: '#f5b878',
     },
-    kernzin: 'De weerschijn van licht in teken, taal, wiskunde en nederige precisie.',
-    metafysica: 'Hod is het broederpaar van Netzach: waar Netzach de opwelling en muziek is, is Hod de partituur, de taal en de echo die het licht teruggeeft. In het Hebreeuws betekent Hod zowel pracht als dankbare erkenning. De projectieve grootcirkels van Einderkeer en de elkaar ontwijkende 10D spectrale tonen van Kloofzang laten zien hoe zuivere structuur resonantie mogelijk maakt.',
-    designVerweving: 'Grootcirkels snijden als heldere maatlijnen door de 10D spectrale golven van Kloofzang in warm kwikzilver en amber-oranje.',
+    kernzin: 'The reflection of light in sign, language, mathematics and humble precision.',
+    metafysica: 'Hod is the twin of Netzach: where Netzach is the upwelling and the music, Hod is the score, the language and the echo that gives the light back. In Hebrew, Hod means both splendor and grateful acknowledgment. The projective great circles of Horizon Turn and the mutually avoiding 10D spectral tones of Chasmsong show how pure structure makes resonance possible.',
+    designVerweving: 'Great circles cut like clear measure lines through the 10D spectral waves of Chasmsong, in warm quicksilver and amber orange.',
   },
   {
     id: 'yesod',
     nummer: 'IX',
     naam: 'Yesod',
     hebreeuws: 'יסוד',
-    betekenis: 'Het Fundament',
-    zuil: 'Middenzuil · Evenwicht',
-    wereld: 'Yetzirah · De Spiegel',
-    ziel: 'Nefesh · Droom & Verbinding',
-    yantraA: 21, // Splijtoog (koorden-caustiek)
-    yantraB: 23, // Spookweef (4D S3 Clifford-tori)
+    betekenis: 'The Foundation',
+    zuil: 'Middle Pillar · Balance',
+    wereld: 'Yetzirah · The Mirror',
+    ziel: 'Nefesh · Dream & Connection',
+    yantraA: 21, // Cleft Eye (chord caustic)
+    yantraB: 23, // Ghostweave (4D S3 Clifford tori)
     symOrder: 7,
     neuralSeed: 0.31,
     neuralAmt: 0.94,
@@ -1870,22 +1915,22 @@ const SEFIROT = [
       colCross: [0.94, 0.90, 1.0],
       accent: '#c5b0ff',
     },
-    kernzin: 'De verborgen brandspiegel die alle negen hogere krachten bundelt naar de wereld.',
-    metafysica: 'Yesod is het kanaal vlak boven de zichtbare werkelijkheid: verbeelding, onderbewuste patronen, herinnering en verbondenheid. Alles wat in Malkuth verschijnt, is eerst in Yesod geconcentreerd en gespiegeld. Splijtoog bundelt honderden rechte koorden tot één vloeiende lichtcaustiek; Spookweef laat twee 4D Clifford-tori door elkaar glijden zonder elkaar in vier dimensies ooit te raken.',
-    designVerweving: 'Maanlicht-violet en diep indigo bundelen zich tot een helder brandpunt in de onderste as van de Boom, als het onzichtbare fundament onder het zichtbare werk.',
+    kernzin: 'The hidden burning mirror that focuses all nine higher forces toward the world.',
+    metafysica: 'Yesod is the channel just above visible reality: imagination, subconscious patterns, memory and connectedness. Everything that appears in Malkuth is first gathered and mirrored in Yesod. Cleft Eye focuses hundreds of straight chords into one flowing caustic of light; Ghostweave lets two 4D Clifford tori glide through each other without ever touching in four dimensions.',
+    designVerweving: 'Moonlight violet and deep indigo gather into a bright focal point on the lower axis of the Tree, like the invisible foundation beneath the visible work.',
   },
   {
     id: 'malkuth',
     nummer: 'X',
     naam: 'Malkuth',
     hebreeuws: 'מלכות',
-    betekenis: 'Koninkrijk · Aarde',
-    zuil: 'Middenzuil · Belichaming',
-    wereld: 'Assiah · Handeling & Materie',
-    ziel: 'Nefesh · Belichaamde Ziel',
-    yantraA: 3,  // Zeventij (5D in Z7 kristalrooster)
-    yantraB: 6,  // Elfvoud (11D fason-ruitbetegeling)
-    yantraC: 17, // Wisselhart (4D zelf-duale 24-cel)
+    betekenis: 'Kingdom · Earth',
+    zuil: 'Middle Pillar · Embodiment',
+    wereld: 'Assiah · Action & Matter',
+    ziel: 'Nefesh · Embodied Soul',
+    yantraA: 3,  // Seventide (5D in Z7 crystal lattice)
+    yantraB: 6,  // Elevenfold (11D phason rhombus tiling)
+    yantraC: 17, // Changeheart (4D self-dual 24-cell)
     symOrder: 7,
     neuralSeed: 0.91,
     neuralAmt: 0.86,
@@ -1898,9 +1943,9 @@ const SEFIROT = [
       colCross: [0.98, 0.88, 0.64],
       accent: '#e2be78',
     },
-    kernzin: 'De voltooiing in steen, lichaam en daad: Keter is in Malkuth, en Malkuth is in Keter.',
-    metafysica: 'Malkuth is het grote geheim van de hele Levensboom. Zij heeft geen eigen licht, maar ontvangt en belichaamt alle negen boven haar in de tastbare wereld. Juist in het concrete werk, het lichaam en dit tegenwoordige uur keert de Kroon terug in zichzelf. De 7D en 11D kristalroosters van Zeventij en Elfvoud geven die aardse betegeling waarin elke fason-verschuiving de hele kosmos weerspiegelt.',
-    designVerweving: 'Aard-oker, olijfgoud en diep robijn vormen een 77-voudige moire-kristalvloer met de zelf-duale 24-cel als hoeksteen: het hoogste licht geland in tastbare vorm.',
+    kernzin: 'Completion in stone, body and deed: Keter is in Malkuth, and Malkuth is in Keter.',
+    metafysica: 'Malkuth is the great secret of the whole Tree of Life. She has no light of her own, but receives and embodies all nine above her in the tangible world. Precisely in concrete work, in the body and in this present hour, the Crown returns to itself. The 7D and 11D crystal lattices of Seventide and Elevenfold provide that earthly tiling in which every phason shift mirrors the entire cosmos.',
+    designVerweving: 'Earth ochre, olive gold and deep ruby form a 77-fold moiré crystal floor with the self-dual 24-cell as its cornerstone: the highest light, landed in tangible form.',
   },
 ];
 function vindSefira(id) {
@@ -2410,10 +2455,10 @@ function bouwIndrasNet(t, buf, opts = {}) {
   commit();
 }
 const LEGENDARISCH_LIJST = [
-  { id: 'itjing', naam: 'I Tjing · 64 Hexagrammen (Q6)', kort: '6D binaire hyperkubus & Shao Yong cirkel', build: bouwITjingQ6 },
-  { id: 'sriyantra', naam: 'Sri Yantra · Meru Chakra', kort: '9 driehoeken (43-voud) + lotussen + Bhupura', build: bouwSriYantra },
-  { id: 'girih', naam: 'Isfahan · Girih-Koepel', kort: '10/20-voudige Perzische quasi-kristalkoepel', build: bouwGirihKoepel },
-  { id: 'indrasnet', naam: "Indra's Net · Juwelen-Hologram", kort: 'Hyperbolisch spiegelnet van oneindige reflecties', build: bouwIndrasNet },
+  { id: 'itjing', naam: 'I Ching · 64 Hexagrams (Q6)', kort: '6D binary hypercube & Shao Yong circle', build: bouwITjingQ6 },
+  { id: 'sriyantra', naam: 'Sri Yantra · Meru Chakra', kort: '9 triangles (43-fold) + lotuses + Bhupura', build: bouwSriYantra },
+  { id: 'girih', naam: 'Isfahan · Girih Dome', kort: '10/20-fold Persian quasi-crystal dome', build: bouwGirihKoepel },
+  { id: 'indrasnet', naam: "Indra's Net · Jewel Hologram", kort: 'Hyperbolic mirror net of infinite reflections', build: bouwIndrasNet },
 ];
 
 return { bouwITjingQ6, bouwSriYantra, bouwGirihKoepel, bouwIndrasNet, LEGENDARISCH_LIJST };
@@ -3115,11 +3160,11 @@ const SEFIRA_IDS = ['bliksem', ...BLIKSEM_VOLGORDE];
 const PERIF_IDS = ['afwisselend', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'uit'];
 const PERIF_ROTATIE = ['itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4'];
 const PERIF_NAMEN = {
-  itjing: 'I Tjing · Q6',
+  itjing: 'I Ching · Q6',
   sriyantra: 'Sri Yantra',
   girih: 'Isfahan Girih',
   indrasnet: "Indra's Net",
-  alle4: 'Alle 4 Legendarisch',
+  alle4: 'All 4 Legendary',
   uit: 'Pure Sefirot',
 };
 const HORIZON_IDS = ['afwisselend', 'uit', 'naraka', 'vajra'];

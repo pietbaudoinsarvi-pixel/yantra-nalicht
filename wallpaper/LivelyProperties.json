@@ -2,44 +2,44 @@
   "sefira": {
     "type": "dropdown",
     "value": 0,
-    "text": "Sefira (Laag 0 Kern)",
+    "text": "Sefira (Layer 0 Core)",
     "items": [
-      "Afwisselend · Bliksemreis (alle 11 Sefirot)",
-      "I · Keter (De Kroon)",
-      "II · Chokmah (Wijsheid)",
-      "III · Binah (Begrip)",
-      "Ø · Da'at (De Poort)",
-      "IV · Chesed (Genade)",
-      "V · Gevurah (Kracht)",
-      "VI · Tiferet (Schoonheid)",
-      "VII · Netzach (Eeuwigheid)",
-      "VIII · Hod (Luister)",
-      "IX · Yesod (Fundament)",
-      "X · Malkuth (Koninkrijk)"
+      "Cycle · Lightning Journey (all 11 Sefirot)",
+      "I · Keter (The Crown)",
+      "II · Chokmah (Wisdom)",
+      "III · Binah (Understanding)",
+      "Ø · Da'at (The Gateway)",
+      "IV · Chesed (Mercy)",
+      "V · Gevurah (Strength)",
+      "VI · Tiferet (Beauty)",
+      "VII · Netzach (Eternity)",
+      "VIII · Hod (Splendor)",
+      "IX · Yesod (Foundation)",
+      "X · Malkuth (Kingdom)"
     ]
   },
   "periferie": {
     "type": "dropdown",
     "value": 0,
-    "text": "Legendarische Periferie (Laag 2)",
+    "text": "Legendary Periphery (Layer 2)",
     "items": [
-      "Afwisselend (I Tjing → Sri Yantra → Girih → Indra → Alle 4)",
-      "I Tjing · 64 Hexagrammen (Q6)",
+      "Cycle (I Ching → Sri Yantra → Girih → Indra → All 4)",
+      "I Ching · 64 Hexagrams (Q6)",
       "Sri Yantra · Meru Chakra",
-      "Isfahan · Girih-Koepel",
-      "Indra's Net · Juwelen-Hologram",
-      "Alle 4 gelaagd",
-      "Uit (alleen Sefirot + Yantras)"
+      "Isfahan · Girih Dome",
+      "Indra's Net · Jewel Hologram",
+      "All 4 layered",
+      "Off (Sefirot + Yantras only)"
     ]
   },
   "horizon": {
     "type": "dropdown",
     "value": 0,
-    "text": "Buitenste Horizon (Laag 3)",
+    "text": "Outer Horizon (Layer 3)",
     "items": [
-      "Afwisselend (Kosmos → Naraka & Tijger → Vajra Mandala)",
-      "Diepe Nacht (puur Sefirot-licht)",
-      "Naraka & Tijger (Tibetaans Thangka)",
+      "Cycle (Cosmos → Naraka & Tigress → Vajra Mandala)",
+      "Deep Night (pure Sefirot light)",
+      "Naraka & Tigress (Tibetan Thangka)",
       "Vajra Mandala (Mahakala & Yamantaka)"
     ]
   },
@@ -49,7 +49,7 @@
     "max": 60,
     "step": 2,
     "value": 16,
-    "text": "Wisseltempo per Sefira (seconden)"
+    "text": "Cycle Interval per Sefira (seconds)"
   },
   "helderheid": {
     "type": "slider",
@@ -57,7 +57,7 @@
     "max": 125,
     "step": 5,
     "value": 85,
-    "text": "Helderheid (%)"
+    "text": "Brightness (%)"
   },
   "snelheid": {
     "type": "slider",
@@ -65,7 +65,7 @@
     "max": 160,
     "step": 5,
     "value": 65,
-    "text": "Bewegingstempo (%)"
+    "text": "Motion Speed (%)"
   },
   "parallax": {
     "type": "slider",
@@ -73,11 +73,11 @@
     "max": 100,
     "step": 5,
     "value": 60,
-    "text": "Muis-parallax (%)"
+    "text": "Mouse Parallax (%)"
   },
   "toonNaam": {
     "type": "checkbox",
     "value": true,
-    "text": "Toon subtiele Sefira-naam rechtsonder"
+    "text": "Show subtle Sefira name at bottom right"
   }
 }

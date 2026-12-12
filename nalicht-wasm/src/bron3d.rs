@@ -126,12 +126,7 @@ fn line(p: &mut Projector3D, a: Point, b: Point, weight: f64) {
 }
 
 fn curve(p: &mut Projector3D, steps: usize, weight: f64, sample: impl Fn(f64) -> Point) {
-    let mut prev = sample(0.0);
-    for i in 1..=steps {
-        let next = sample(i as f64 / steps as f64);
-        line(p, prev, next, weight);
-        prev = next;
-    }
+    p.curve(steps, weight, false, sample);
 }
 
 fn mix(a: Point, b: Point, u: f64) -> Point {

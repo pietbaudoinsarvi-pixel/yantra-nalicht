@@ -1,9 +1,9 @@
-// Yantra Nalicht · 3D Tempels, ∞D Ruimtes, Vedantische Goden, Sefirot & Lichtsmidse Engine
-// Universele 4-laags architectuur:
-// - Laag 0 (Kern):       Etz Chaim Sefirot (10 Sefirot + Da'at, 22 Paden, Bliksem) of Bindu — werkt in ELKE categorie!
-// - Laag 1 (Hoofdvorm):  45 werelden (Bron, 6 3D Tempels, 3 ∞D Ruimtes, 14 Goden, 8 Lichtsmidse) + Vrije Grootheden-Menger & 24×24 Yantras
-// - Laag 2 (Periferie):  Legendarische ringen (I Tjing Q6, Sri Yantra, Girih, Indra's Net, Alle 4) & 3D Tempelplattegronden — eigen kanaal!
-// - Laag 3 (Horizon):    Tibetaanse Thangka's, Licht-wordt-Verf, Nakshatra (27 maanhuizen) & Tempelhorizon — werkt in ELKE categorie!
+// Yantra Nalicht · 3D Temples, ∞D Spaces, Vedantic Deities, Sefirot & Light Forge Engine
+// Universal 4-layer architecture:
+// - Layer 0 (Core):       Etz Chaim Sefirot (10 Sefirot + Da'at, 22 Paths, Lightning) or Bindu. Works in EVERY category.
+// - Layer 1 (Main form):  all worlds (Source, Temples, ∞D Spaces, Deities, Tibet, Flowers, Ironwork, Light Forge) + free form mixer & 24×24 yantras
+// - Layer 2 (Periphery):  legendary rings (I Ching Q6, Sri Yantra, Girih, Indra's Net, All 4) & 3D temple plans on their own channel
+// - Layer 3 (Horizon):    Tibetan thangkas, Light Becomes Paint, Nakshatra (27 lunar mansions) & Temple Horizon. Works in EVERY category.
 
 import { YANTRAS, maakBuffer, bouwYantra, bouwSynapsen, morphYantras } from './yantras-kern.js';
 import { CATEGORIEEN, VERSIES, PALETTEN, KOSMOS_PAREN, kiesKosmosPaar, vindVersie } from './versies.js';
@@ -18,6 +18,10 @@ import {
   SLOT_A, SLOT_B, SLOT_DUO, SLOT_TREE, SLOT_PERIF, SLOT_MIX_B, SLOT_MIX_OUT,
   laadRustWasmEngine,
 } from './wasm-bridge.js';
+import {
+  CLAUDE_MODELS, PROMPT_VOORBEELDEN, parseHexRgb,
+  buildCustomPalette, checkServerApiStatus, callClaudePrompt, summarizePatchChips,
+} from './prompt-schema.js';
 
 const params = new URLSearchParams(location.search);
 const ambientBridge = startAmbientBridge(params);
@@ -105,14 +109,15 @@ const METAL_PRESETS = {
 const STYLE_DEFAULTS = {
   lineStyle: 'nalicht',
   lineWidth: 1.0,
+  lineFlex: 0.0,
   lineGrain: 0.0,
   lineFlow: 0.0,
   fluidMode: 'uit',
-  fluidStrength: 0.78,
-  fluidVorticity: 26,
-  fluidDissipation: 0.985,
+  fluidStrength: 0.56,
+  fluidVorticity: 30,
+  fluidDissipation: 0.968,
   fluidBuoyancy: 0.25,
-  fluidRefract: 0.18,
+  fluidRefract: 0.10,
   metaFlow: 0.0,
   metalMode: 'uit',
   metalTexture: 'geborsteld',
@@ -134,6 +139,16 @@ const MIXER_DEFAULTS = {
   motionLaw: 'wereld',     // 'wereld' | bewegingswet-id
   fieldSource: 'wereld',   // 'wereld' | world-id
 };
+
+const DEEP_DEFAULTS = {
+  exposureMul: 1.0,        // 0.45..1.85 HDR-belichtingsfactor
+  sharpMix: null,          // null | 0..1 scherpte-override
+  neuralSeed: null,        // null | 0..1 SIREN zaad-override
+  eigenPalet: null,        // null | { achtergrond, hoofdA, hoofdB, kern, periferie, kruispunt, accent }
+};
+
+const PROMPT_KEY_STORAGE = 'yantra:claude-api-key';
+const PROMPT_MODEL_STORAGE = 'yantra:claude-model';
 
 function leesHoloInstellingen() {
   const cfg = { ...HOLO_DEFAULTS, toonLogo: !isStudio };
@@ -213,11 +228,12 @@ let fx = { ...FX_DEFAULTS };
 let style = { ...STYLE_DEFAULTS };
 let userMetalChoice = false;
 let mixer = { ...MIXER_DEFAULTS };
+let deep = { ...DEEP_DEFAULTS };
 const fluidPointer = { x: 0.5, y: 0.5, dx: 0, dy: 0, active: false };
 let actieveVersie = resolveStartVersie(gekozenPref);
 let actieveCat = actieveVersie.cat || 'bron';
 let renderedCat = '';
-let actieveTab = 'lagen';
+let actieveTab = 'prompt';
 let lockLayers = false;
 let kosmosIdx = volgendeRotatie(KOSMOS_PAREN.length, KOSMOS_ROT_KEY);
 let customA = null;
@@ -256,18 +272,19 @@ function startCamTween(target, durMs = 820) {
     requestRender();
     return;
   }
+  const base = camTween ? camTween.to : cam;
   const from = {
     yaw: cam.yaw, pitch: cam.pitch, roll: cam.roll,
     zoom: cam.zoom, persp: cam.persp,
     orbitSpeed: cam.orbitSpeed,
   };
   const to = {
-    yaw: target.yaw ?? cam.yaw,
-    pitch: target.pitch ?? cam.pitch,
-    roll: target.roll ?? cam.roll,
-    zoom: target.zoom ?? cam.zoom,
-    persp: target.persp ?? cam.persp,
-    orbitSpeed: target.orbitSpeed ?? cam.orbitSpeed,
+    yaw: target.yaw ?? base.yaw,
+    pitch: target.pitch ?? base.pitch,
+    roll: target.roll ?? base.roll,
+    zoom: target.zoom ?? base.zoom,
+    persp: target.persp ?? base.persp,
+    orbitSpeed: target.orbitSpeed ?? base.orbitSpeed,
   };
   camTween = { from, to, start: performance.now(), dur: durMs };
   requestRender();
@@ -319,7 +336,15 @@ const studioToggle = document.getElementById('studio-toggle');
 const studioPanel = document.getElementById('studio-panel');
 const studioClose = document.getElementById('studio-close');
 const studioBackdrop = document.getElementById('studio-backdrop');
-const isCompactViewport = () => window.innerWidth <= 780;
+// Viewport size cached on resize: never read window.innerWidth/innerHeight in the render loop
+// or on every pointermove (each read can force a synchronous layout).
+let viewW = window.innerWidth || 1;
+let viewH = window.innerHeight || 1;
+window.addEventListener('resize', () => {
+  viewW = window.innerWidth || 1;
+  viewH = window.innerHeight || 1;
+}, { passive: true });
+const isCompactViewport = () => viewW <= 780;
 
 const prepStroke = el => {
   if (!el || typeof el.getTotalLength !== 'function') return 0;
@@ -338,7 +363,7 @@ let wasm = null;
 try {
   renderer = maakNeuralRenderer(canvas);
 } catch (err) {
-  console.error('WebGL2 renderer init mislukt:', err);
+  console.error('WebGL2 renderer init failed:', err);
 }
 const clear2DBuf = b => { b.segCount = 0; b.cirCount = 0; };
 const bufC = maakBuffer();
@@ -361,7 +386,7 @@ function laadSchilderij() {
       const [mapRes] = await Promise.all([fetch('groeikaart.r16'), img.decode()]);
       if (!mapRes.ok) throw new Error('HTTP ' + mapRes.status);
       const raw = await mapRes.arrayBuffer();
-      if (raw.byteLength !== 1672 * 941 * 2) throw new Error('Onjuiste groeikaartlengte');
+      if (raw.byteLength !== 1672 * 941 * 2) throw new Error('Invalid growth map length');
       renderer.uploadPainting(img, new Uint16Array(raw), 1672, 941);
       paintingLoaded = true;
       requestRender();
@@ -419,19 +444,23 @@ function laadThangka(bestand) {
 // =========================================================================
 // RECEPT + OVERRIDE RESOLVER (Kern, Periferie, Horizon werken OVERAL!)
 // =========================================================================
-function resolveEffectiveLayers(v) {
-  const rec = v.recept || { kern: 'uit', periferie: 'uit', horizon: 'uit', wKern: 0.95, wHoofd: 1.0, wPerif: 0.85, wHorizon: 0.72 };
-  const kern = holo.kern === 'preset' ? rec.kern : holo.kern;
-  const periferie = holo.periferie === 'preset' ? rec.periferie : holo.periferie;
-  const horizon = holo.horizon === 'preset' ? rec.horizon : holo.horizon;
+const STANDAARD_RECEPT = Object.freeze({ kern: 'uit', periferie: 'uit', horizon: 'uit', wKern: 0.95, wHoofd: 1.0, wPerif: 0.85, wHorizon: 0.72 });
+// The render loop passes its own scratch object as `out` (zero GC per frame); every other
+// caller gets a fresh result it may keep.
+function resolveEffectiveLayers(v, out = {}) {
+  const rec = v.recept || STANDAARD_RECEPT;
+  out.kern = holo.kern === 'preset' ? rec.kern : holo.kern;
+  out.periferie = holo.periferie === 'preset' ? rec.periferie : holo.periferie;
+  out.horizon = holo.horizon === 'preset' ? rec.horizon : holo.horizon;
 
-  const wKern = (holo.wSefirot !== null ? holo.wSefirot : (rec.wKern ?? 0.95)) * layerEffGain('kern');
-  const wHoofd = (holo.wYantra !== null ? holo.wYantra : (rec.wHoofd ?? 1.0)) * layerEffGain('hoofd');
-  const wPerif = (holo.wPerif !== null ? holo.wPerif : (rec.wPerif ?? 0.85)) * layerEffGain('perif');
-  const wHorizon = (holo.wHorizon !== null ? holo.wHorizon : (rec.wHorizon ?? 0.72)) * layerEffGain('horizon');
-
-  return { kern, periferie, horizon, wKern, wHoofd, wPerif, wHorizon, rec };
+  out.wKern = (holo.wSefirot !== null ? holo.wSefirot : (rec.wKern ?? 0.95)) * layerEffGain('kern');
+  out.wHoofd = (holo.wYantra !== null ? holo.wYantra : (rec.wHoofd ?? 1.0)) * layerEffGain('hoofd');
+  out.wPerif = (holo.wPerif !== null ? holo.wPerif : (rec.wPerif ?? 0.85)) * layerEffGain('perif');
+  out.wHorizon = (holo.wHorizon !== null ? holo.wHorizon : (rec.wHorizon ?? 0.72)) * layerEffGain('horizon');
+  out.rec = rec;
+  return out;
 }
+const frameLayers = {};
 
 function bepaalHorizonBestand(horizonVal) {
   if (horizonVal === 'naraka') return 'tibet_naraka_tijger.webp';
@@ -453,6 +482,12 @@ function pasPaletToe(paletBron) {
 }
 
 function resolvePalette(v, t) {
+  // 0. Diep eigen hex-kleurenpalet uit het promptvenster heeft hoogste voorrang
+  if (deep.eigenPalet) {
+    const basePal = PALETTEN[v.palet] || PALETTEN['goud-kobalt'];
+    const custom = buildCustomPalette(deep.eigenPalet, basePal);
+    if (custom) return custom;
+  }
   // 1. Eigenschappen-menger palet-override heeft altijd voorrang!
   if (mixer.paletteSource && mixer.paletteSource !== 'wereld') {
     if (mixer.paletteSource.startsWith('sefira:')) {
@@ -524,24 +559,26 @@ function actieveSefiraOpTijd(kernId, t) {
 }
 
 const PERIF_LABELS = {
-  itjing: 'I TJING Q6',
+  itjing: 'I CHING Q6',
   sriyantra: 'SRI YANTRA',
-  girih: 'GIRIH-KOEPEL',
+  girih: 'GIRIH DOME',
   indrasnet: "INDRA'S NET",
-  alle4: 'ALLE 4 LEGENDARISCH',
+  alle4: 'ALL 4 LEGENDARY',
   'vastu-ring': 'VASTU 9×9',
-  'hoysala-ster': 'HOYSALA STER',
+  'hoysala-ster': 'HOYSALA STAR',
   'angkor-ring': 'ANGKOR WAT',
-  uit: 'GEEN PERIFERIE',
+  uit: 'NO PERIPHERY',
 };
 
 const HORIZON_LABELS = {
-  naraka: 'NARAKA & TIJGER',
+  naraka: 'NARAKA & TIGER',
   vajra: 'VAJRA MANDALA',
-  schilderij: 'LICHT WORDT VERF',
+  schilderij: 'LIGHT BECOMES PAINT',
   nakshatra: 'NAKSHATRA 27',
-  tempelhorizon: 'TEMPELHORIZON',
-  uit: 'NACHTVELD',
+  tempelhorizon: 'TEMPLE HORIZON',
+  bardo: 'BARDO THÖDOL',
+  himalaya: 'HIMALAYA · LUNGTA',
+  uit: 'NIGHT FIELD',
 };
 
 function bouwMetaTag(versie, t = 0) {
@@ -562,15 +599,15 @@ function bouwMetaTag(versie, t = 0) {
   let baseTag = versie.tag;
   if (customA && customB) {
     const ya = YANTRAS[customA - 1], yb = YANTRAS[customB - 1];
-    baseTag = `VRIJE FUSIE · ${ya.name.toUpperCase()} × ${yb.name.toUpperCase()}`;
+    baseTag = `FREE FUSION · ${ya.name.toUpperCase()} × ${yb.name.toUpperCase()}`;
   } else if (versie.id === 'hologram' || versie.id === 'sefirot') {
     const s = eff.kern !== 'uit' && eff.kern !== 'bindu' ? actieveSefiraOpTijd(eff.kern, t) : vindSefira('tiferet');
     baseTag = versie.id === 'hologram'
-      ? `HOLOGRAM · ${s.nummer} ${s.naam.toUpperCase()} · ${PERIF_LABELS[eff.periferie] || 'PERIFERIE'} · ${HORIZON_LABELS[eff.horizon] || 'HORIZON'}`
+      ? `HOLOGRAM · ${s.nummer} ${s.naam.toUpperCase()} · ${PERIF_LABELS[eff.periferie] || 'PERIPHERY'} · ${HORIZON_LABELS[eff.horizon] || 'HORIZON'}`
       : `ETZ CHAIM · ${s.nummer} ${s.naam.toUpperCase()} (${s.hebreeuws}) · ${s.betekenis.toUpperCase()}`;
   } else if (versie.id === 'kosmos24') {
     const paar = kiesKosmosPaar(kosmosIdx);
-    baseTag = `KOSMOS 24 · ${paar.naam.toUpperCase()} · #${paar.a} × #${paar.b}`;
+    baseTag = `COSMOS 24 · ${paar.naam.toUpperCase()} · #${paar.a} × #${paar.b}`;
   }
   return extras.length ? `${baseTag} · ${extras.join(' · ')}` : baseTag;
 }
@@ -639,6 +676,8 @@ function configureerVersie(versie, { reset = true, applyWorldDefaults = true } =
         style.metalAmt = 0.0;
       }
     }
+    // Reset diepe shader-overrides bij wereldwissel (prompt-patch legt nieuwe waarden er daarna weer bovenop)
+    deep = { ...DEEP_DEFAULTS };
     // Reset individuele laag-gewichten naar recept van de wereld; tenzij Vergrendel aan staat volgen ook de keuzes de nieuwe wereld
     if (!lockLayers) {
       holo.kern = 'preset';
@@ -676,7 +715,7 @@ const Z_UP_BRON = new Set(['sriyantra', 'girih']);
 
 function turntableForVersie(v) {
   if (!v) return 'y';
-  if (v.kind === 'tempel' || v.kind === 'bloem') return 'z';
+  if (v.kind === 'tempel' || v.kind === 'bloem' || v.kind === 'tibet') return 'z';
   if (v.kind === 'god' && Z_UP_GODS.has(v.geoId)) return 'z';
   if (Z_UP_BRON.has(v.id)) return 'z';
   return 'y';
@@ -690,58 +729,128 @@ function sculptModeForVersie(v) {
   return 0; // Dubbel 3D Meru-kristal met stutten
 }
 
-function bouwVormInSlot(vormId, simT, slot, baseCam, opts = {}) {
-  const { weight = 1.0, scale = 0.96, torsionRad = 0, hyperAngle = 0 } = opts;
+// Zero-GC camera scratch: wasm.setCamera reads every field synchronously and keeps no reference,
+// so one reusable object replaces the per-call `{ ...cam, turntable }` spreads in the render loop.
+const camScratch = {};
+function camWithTurntable(baseCam, turntable) {
+  Object.assign(camScratch, baseCam);
+  camScratch.turntable = turntable;
+  return camScratch;
+}
+
+// VERSIES lookup without a per-frame closure from Array.find
+const versieById = new Map(VERSIES.map(x => [x.id, x]));
+
+// Zero-GC option bags for the geometry builders in the render loop. Every builder reads its
+// options synchronously and keeps no reference, so one object per kind is refilled before each
+// call. Each helper writes every field, so nothing lingers from the previous call.
+const yantraBag = { rot: 0, scale: 1, weight: 1, append: false };
+function yOpts(rot, scale, weight, append = false) {
+  yantraBag.rot = rot;
+  yantraBag.scale = scale;
+  yantraBag.weight = weight;
+  yantraBag.append = append;
+  return yantraBag;
+}
+const liftBag = { mode: 0, reliefAmp: 0, zPlane: 0, radialInnerMask: 0, torsionRad: 0, hyperAngle: 0 };
+function liftOpts(mode, reliefAmp, torsionRad, hyperAngle) {
+  liftBag.mode = mode;
+  liftBag.reliefAmp = reliefAmp;
+  liftBag.torsionRad = torsionRad;
+  liftBag.hyperAngle = hyperAngle;
+  return liftBag;
+}
+// Shared by every wasm.bouw* builder; each one only reads the fields it knows.
+const geoBag = { peripheryMode: false, append: false, scale: 1, weight: 1, zOffset: 0, torsionRad: 0, hyperAngle: 0 };
+function geoOpts(scale, weight, torsionRad = 0, hyperAngle = 0, zOffset = 0, peripheryMode = false, append = false) {
+  geoBag.scale = scale;
+  geoBag.weight = weight;
+  geoBag.torsionRad = torsionRad;
+  geoBag.hyperAngle = hyperAngle;
+  geoBag.zOffset = zOffset;
+  geoBag.peripheryMode = peripheryMode;
+  geoBag.append = append;
+  return geoBag;
+}
+const duoBag = { tau: 0.45, nA: 16, nB: 12, weight: 0.08, scale: 0.92 };
+function duoOpts(tau, nA, nB, weight) {
+  duoBag.tau = tau;
+  duoBag.nA = nA;
+  duoBag.nB = nB;
+  duoBag.weight = weight;
+  return duoBag;
+}
+const synBag = { maxBruggen: 260, minDist: 0.04, maxDist: 0.28, weight: 0.24, twist: 0 };
+function synOpts(maxBruggen, maxDist, weight) {
+  synBag.maxBruggen = maxBruggen;
+  synBag.maxDist = maxDist;
+  synBag.weight = weight;
+  return synBag;
+}
+const echoBag = { count: 0, scaleStep: 0.618, twistRad: 0.24, fade: 0.68 };
+function echoOpts(count, scaleStep, twistRad) {
+  echoBag.count = count;
+  echoBag.scaleStep = scaleStep;
+  echoBag.twistRad = twistRad;
+  return echoBag;
+}
+
+function bouwVormInSlot(vormId, simT, slot, baseCam, scale = 0.96, weight = 1.0, torsionRad = 0, hyperAngle = 0) {
   wasm.clearSlot(slot);
 
-  // 1. Direct 24 Yantra's -> beeldhouw in Rust tot echt 3D Meru-kristal
+  // 1. One of the 24 yantras directly: sculpted in Rust into a true 3D Meru crystal
   if (vormId.startsWith('yantra-')) {
     const id = Number(vormId.slice(7));
-    wasm.setCamera({ ...baseCam, turntable: 'y' });
+    wasm.setCamera(camWithTurntable(baseCam, 'y'));
     clear2DBuf(bufTmp2D);
-    bouwYantra(id, simT * 0.85, bufTmp2D, { rot: simT * 0.04, scale, weight });
-    wasm.lift2DToSlot(bufTmp2D, slot, { mode: 0, reliefAmp: 0.56, zPlane: 0, torsionRad, hyperAngle });
+    bouwYantra(id, simT * 0.85, bufTmp2D, yOpts(simT * 0.04, scale, weight));
+    wasm.lift2DToSlot(bufTmp2D, slot, liftOpts(0, 0.56, torsionRad, hyperAngle));
     return;
   }
 
-  // 2. Zoek in VERSIES en stel de eigen 3D-as van deze vorm in (zodat mengvormen nooit op hun rug liggen!)
-  const v = VERSIES.find(x => x.id === vormId);
+  // 2. Look up in VERSIES and use this form's own 3D axis (so mixed forms never lie on their back)
+  const v = versieById.get(vormId);
   if (!v) return;
-  wasm.setCamera({ ...baseCam, turntable: turntableForVersie(v) });
+  wasm.setCamera(camWithTurntable(baseCam, turntableForVersie(v)));
 
   if (v.kind === 'tempel') {
-    wasm.bouwTempel(slot, v.geoId, simT, { scale, weight, torsionRad, hyperAngle });
+    wasm.bouwTempel(slot, v.geoId, simT, geoOpts(scale, weight, torsionRad, hyperAngle));
     return;
   }
   if (v.kind === 'dimensie') {
-    wasm.bouwDimensie(slot, v.geoId, simT, { scale, weight, torsionRad, hyperAngle });
+    wasm.bouwDimensie(slot, v.geoId, simT, geoOpts(scale, weight, torsionRad, hyperAngle));
     return;
   }
   if (v.kind === 'god') {
-    wasm.bouwGod(slot, v.geoId, simT, { scale, weight, torsionRad, hyperAngle });
+    wasm.bouwGod(slot, v.geoId, simT, geoOpts(scale, weight, torsionRad, hyperAngle));
     return;
   }
   if (v.kind === 'bloem') {
-    wasm.bouwBloem(slot, v.geoId, simT, { scale, weight, torsionRad, hyperAngle });
+    wasm.bouwBloem(slot, v.geoId, simT, geoOpts(scale, weight, torsionRad, hyperAngle));
     return;
   }
   if (v.kind === 'ijzerwerk') {
-    wasm.bouwIJzerwerk(slot, v.geoId, simT, { scale, weight, torsionRad, hyperAngle });
+    wasm.bouwIJzerwerk(slot, v.geoId, simT, geoOpts(scale, weight, torsionRad, hyperAngle));
+    return;
+  }
+  if (v.kind === 'tibet' && wasm.heeftTibet) {
+    const scratchSlot = slot === SLOT_MIX_B ? SLOT_MIX_OUT : SLOT_MIX_B;
+    wasm.bouwTibet(slot, scratchSlot, v.geoId, simT, geoOpts(scale, weight, torsionRad, hyperAngle));
     return;
   }
   if (v.id === 'itjing' || v.id === 'sriyantra' || v.id === 'girih' || v.id === 'indrasnet') {
-    wasm.bouwBron3D(slot, v.id, simT * 0.92, { peripheryMode: false, scale, weight, torsionRad, hyperAngle });
+    wasm.bouwBron3D(slot, v.id, simT * 0.92, geoOpts(scale, weight, torsionRad, hyperAngle));
     return;
   }
   if (v.id === 'sefirot') {
-    wasm.bouwSefirot3D(slot, 'tiferet', 0.0, simT * 0.9, { scale, weight, torsionRad, hyperAngle });
+    wasm.bouwSefirot3D(slot, 'tiferet', 0.0, simT * 0.9, geoOpts(scale, weight, torsionRad, hyperAngle));
     return;
   }
 
   // Overige Bron-werelden: echte 3D volumetrische sculptuur van Yantra A
   clear2DBuf(bufTmp2D);
-  bouwYantra(v.yantraA || 1, simT * 0.85, bufTmp2D, { rot: simT * 0.04, scale, weight });
-  wasm.lift2DToSlot(bufTmp2D, slot, { mode: sculptModeForVersie(v), reliefAmp: 0.56, zPlane: 0, torsionRad, hyperAngle });
+  bouwYantra(v.yantraA || 1, simT * 0.85, bufTmp2D, yOpts(simT * 0.04, scale, weight));
+  wasm.lift2DToSlot(bufTmp2D, slot, liftOpts(sculptModeForVersie(v), 0.56, torsionRad, hyperAngle));
 }
 
 function bouwLegendarischeLaag2D(soort, simT, outBuf, { peripheryMode = false, weight = 1.0 } = {}) {
@@ -764,10 +873,23 @@ function bouwLegendarischeLaag2D(soort, simT, outBuf, { peripheryMode = false, w
   }
 }
 
+// Last values written to the DOM: skip style writes when nothing changed (no style recalc per frame)
+let lastBrandOpacity = '';
+let lastTagOpacity = -1;
+function setBrandOpacity(val) {
+  if (val !== lastBrandOpacity) { lastBrandOpacity = val; brandEl.style.opacity = val; }
+}
+function setTagOpacity(num) {
+  // Compare in thousandths first, so the string is only built when the value really changes.
+  const milli = Math.round(num * 1000);
+  if (milli !== lastTagOpacity) { lastTagOpacity = milli; tagEl.style.opacity = (milli / 1000).toFixed(3); }
+}
+
 function renderLogo(t, duur) {
   if (!holo.toonLogo) {
-    brandEl.style.opacity = '0';
-    tagEl.style.opacity = String(smooth((t - 0.35) / 0.75) * 0.84);
+    // Logo off: after the fade-in has settled these writes are pure no-ops, so skip them
+    setBrandOpacity('0');
+    setTagOpacity(smooth((t - 0.35) / 0.75) * 0.84);
     return;
   }
   const eyeStart = duur * 0.44;
@@ -780,7 +902,7 @@ function renderLogo(t, duur) {
   const anandaProg = smooth((t - (eyeStart + 1.70)) / 0.48);
   const tagProg = smooth((t - (eyeStart + 1.95)) / 0.65);
 
-  brandEl.style.opacity = eyeProg > 0.001 ? '1' : '0';
+  setBrandOpacity(eyeProg > 0.001 ? '1' : '0');
   outerArc.style.strokeDashoffset = String(lenOuter * (1 - easeOutCubic(eyeProg)));
   outerArc.style.opacity = String(clamp(eyeProg * 1.4));
   innerArc.style.strokeDashoffset = String(lenInner * (1 - easeOutCubic(clamp((eyeProg - 0.12) / 0.88))));
@@ -803,13 +925,34 @@ function renderLogo(t, duur) {
   eSat.style.opacity = String(satProg);
   eChit.style.opacity = String(chitProg);
   eAnanda.style.opacity = String(anandaProg);
-  tagEl.style.opacity = String(tagProg * 0.78);
+  setTagOpacity(tagProg * 0.78);
 }
 
 // =========================================================================
 // HOOFD-RENDERLUS (1 UNIVERSELE PIPELINE VOOR ALLE 5 CATEGORIEËN & 4 LAGEN!)
 // =========================================================================
 let laatsteSefiraId = '';
+
+// Pre-allocated per-frame objects: the renderer and the WASM bridge read these synchronously
+// and never keep a reference, so reusing them removes all per-frame object churn.
+const HYPER_PLANES = ['xw', 'yw', 'zw'];
+const activeCam = {};
+const CHAN_PERIF = [0, 0, 0, 1];
+const CHAN_A = [1, 0, 0, 0];
+const CHAN_B = [0, 1, 0, 0];
+const CHAN_DUO = [0.45, 0.35, 0.55, 0];
+const CHAN_SYN = [0.25, 0.25, 0.72, 0];
+const CHAN_TREE = [0, 0, 1, 0];
+const accumOpts = { dof: 0, focusZ: 0, lineStyle: '', lineWidth: 1, lineFlex: 0, lineGrain: 0, lineFlow: 0, time: 0 };
+const drawOptsPerif = { scaleMul: 0.48, revealR: 0, sharpMix: 0.14, dofMul: 0.9 };
+const drawOptsA = { scaleMul: 0.48, revealR: 0, sharpMix: 0 };
+const drawOptsB = { scaleMul: 0.48, revealR: 0, sharpMix: 0 };
+const drawOptsDuo = { scaleMul: 0.48, revealR: 0, sharpMix: 0 };
+const drawOptsSyn = { scaleMul: 0.48, revealR: 0, sharpMix: 0.24 };
+const drawOptsTree = { scaleMul: 0.48, revealR: 0, sharpMix: 0.30, dofMul: 0.65 };
+const parallaxArr = [0, 0];
+const fluidPointerCopy = { x: 0.5, y: 0.5, dx: 0, dy: 0, active: false };
+const compOpts = {};
 
 function tekenFrame(t, dt = 0.016) {
   if (!wasm) return;
@@ -839,22 +982,25 @@ function tekenFrame(t, dt = 0.016) {
   }
 
   // Bewegingswet uit de eigenschappen-menger
-  const eff = resolveEffectiveLayers(v);
+  const eff = resolveEffectiveLayers(v, frameLayers);
   const baseSimT = t * 0.85 * holo.tempo * (math.primeClock || 1.0);
-  const motion = pasBewegingswetToe(mixer.motionLaw, baseSimT, cam);
+  const motion = pasBewegingswetToe(mixer.motionLaw, baseSimT);
   const simT = motion.tMod;
 
   // Effectieve 3D-camera voor dit frame met echte 3D muis-parallax (alle lagen draaien star mee!)
   const turntable = turntableForVersie(v);
-  const orbitYaw = (!reduced && cam.orbitSpeed > 0.001) ? t * cam.orbitSpeed * 0.42 : 0;
+  // Voor het levende Tibetaanse pantheon schommelt de baan heroïsch voor het gezicht langs
+  // (zodat personages nooit 50 seconden met hun rug naar je toe staan; vrij 360° slepen blijft werken).
+  const orbitYaw = (!reduced && cam.orbitSpeed > 0.001)
+    ? (v.kind === 'tibet' ? 0.52 * Math.sin(t * cam.orbitSpeed * 0.65) : t * cam.orbitSpeed * 0.42)
+    : 0;
   const pAmp = holo.parallax;
-  const activeCam = {
-    ...cam,
-    turntable,
-    yaw: cam.yaw + orbitYaw + motion.extraYaw + parallaxX * 0.055 * pAmp,
-    pitch: clamp(cam.pitch + motion.extraPitch + parallaxY * 0.038 * pAmp, -1.55, 1.55),
-    hyperPlane: cam.dimFlow ? (['xw', 'yw', 'zw'][Math.floor(t * 0.18) % 3]) : cam.hyperPlane,
-  };
+  // Reused per frame (zero GC): copy cam, then override the animated fields
+  Object.assign(activeCam, cam);
+  activeCam.turntable = turntable;
+  activeCam.yaw = cam.yaw + orbitYaw + motion.extraYaw + parallaxX * 0.055 * pAmp;
+  activeCam.pitch = clamp(cam.pitch + motion.extraPitch + parallaxY * 0.038 * pAmp, -1.55, 1.55);
+  activeCam.hyperPlane = cam.dimFlow ? HYPER_PLANES[Math.floor(t * 0.18) % 3] : cam.hyperPlane;
   const extraTorsionRad = (fx.torsie * Math.PI / 180) + motion.extraTorsion;
   const hyperAngle = (cam.hyperW > 0.001 ? t * cam.hyperW * 0.72 : 0) + motion.extraHyperW;
 
@@ -872,18 +1018,18 @@ function tekenFrame(t, dt = 0.016) {
   }
 
   const fieldVersie = (mixer.fieldSource && mixer.fieldSource !== 'wereld')
-    ? (VERSIES.find(x => x.id === mixer.fieldSource) || v)
+    ? (versieById.get(mixer.fieldSource) || v)
     : v;
 
   let symOrder = math.symOverride >= 3 ? math.symOverride : fieldVersie.symOrder;
-  let neuralSeed = fieldVersie.neuralSeed;
+  let neuralSeed = deep.neuralSeed !== null ? deep.neuralSeed : fieldVersie.neuralSeed;
   let neuralAmt = customNeural !== null ? customNeural : v.neuralAmt;
-  let sharpMix = v.sharpMix;
+  let sharpMix = deep.sharpMix !== null ? deep.sharpMix : v.sharpMix;
 
   if ((v.id === 'hologram' || v.id === 'sefirot') && activeSefira && mixer.fieldSource === 'wereld') {
     if (math.symOverride < 3) symOrder = activeSefira.symOrder;
-    neuralSeed = activeSefira.neuralSeed;
-    sharpMix = activeSefira.sharpMix;
+    if (deep.neuralSeed === null) neuralSeed = activeSefira.neuralSeed;
+    if (deep.sharpMix === null) sharpMix = activeSefira.sharpMix;
   }
 
   let idA = customA || v.yantraA || 1;
@@ -920,17 +1066,13 @@ function tekenFrame(t, dt = 0.016) {
   if (eff.wKern > 0.01 && eff.kern !== 'uit') {
     if (eff.kern === 'bindu') {
       wasm.setCamera(activeCam);
-      wasm.bouwBindu(SLOT_TREE, simT, { weight: eff.wKern, torsionRad: extraTorsionRad, hyperAngle });
+      wasm.bouwBindu(SLOT_TREE, simT, geoOpts(1, eff.wKern, extraTorsionRad, hyperAngle));
     } else if (activeSefira) {
       const bliksemVoortgang = holo.bliksem ? ((t * 0.46) % BLIKSEM_VOLGORDE.length) / (BLIKSEM_VOLGORDE.length - 1) : 0.0;
       // Sefirot 3D is Y-up (Keter boven, Malkuth onder); op Z-up werelden blijft hij rechtop in 3D staan!
-      wasm.setCamera({ ...activeCam, turntable: 'y' });
-      wasm.bouwSefirot3D(SLOT_TREE, activeSefira.id, bliksemVoortgang, simT * 0.9, {
-        scale: 0.92,
-        weight: 0.96 * eff.wKern * weightA,
-        torsionRad: extraTorsionRad * 0.5,
-        hyperAngle: hyperAngle * 0.5,
-      });
+      wasm.setCamera(camWithTurntable(activeCam, 'y'));
+      wasm.bouwSefirot3D(SLOT_TREE, activeSefira.id, bliksemVoortgang, simT * 0.9,
+        geoOpts(0.92, 0.96 * eff.wKern * weightA, extraTorsionRad * 0.5, hyperAngle * 0.5));
       wasm.setCamera(activeCam);
     }
   }
@@ -939,91 +1081,90 @@ function tekenFrame(t, dt = 0.016) {
   // LAAG 1 · HOOFDVORM (Alle 6 categorieën in echte volumetrische 3D Rust!)
   // =========================================================================
   const wH = eff.wHoofd;
+  let tibetBuilt = false;
+  let drawMixSlotB = false;
   if (wH > 0.01) {
     if (customA && customB) {
-      wasm.setCamera({ ...activeCam, turntable: 'y' });
+      wasm.setCamera(camWithTurntable(activeCam, 'y'));
       clear2DBuf(bufTmp2D);
-      bouwYantra(customA, simT * 0.85, bufTmp2D, { rot: simT * 0.045, scale: 0.98, weight: 0.78 * wH * weightA });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { mode: 0, reliefAmp: 0.56, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
+      bouwYantra(customA, simT * 0.85, bufTmp2D, yOpts(simT * 0.045, 0.98, 0.78 * wH * weightA));
+      wasm.lift2DToSlot(bufTmp2D, SLOT_A, liftOpts(0, 0.56, extraTorsionRad, hyperAngle));
 
       clear2DBuf(bufTmp2D);
-      bouwYantra(customB, simT * 0.82, bufTmp2D, { rot: -simT * 0.04, scale: 0.94, weight: 0.74 * wH * weightB });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { mode: 1, reliefAmp: 0.54, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
+      bouwYantra(customB, simT * 0.82, bufTmp2D, yOpts(-simT * 0.04, 0.94, 0.74 * wH * weightB));
+      wasm.lift2DToSlot(bufTmp2D, SLOT_B, liftOpts(1, 0.54, extraTorsionRad, hyperAngle));
 
-      wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, { tau: 0.45 + simT * 0.17, nA: 15, nB: 12, weight: 0.08 * wH * weightB });
-      bouwSynapsen(wasm.view(SLOT_A), wasm.view(SLOT_B), bufSyn, { maxBruggen: 90, maxDist: 0.22, weight: 0.14 * wH * weightB });
+      wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, duoOpts(0.45 + simT * 0.17, 15, 12, 0.08 * wH * weightB));
+      bouwSynapsen(wasm.view(SLOT_A), wasm.view(SLOT_B), bufSyn, synOpts(90, 0.22, 0.14 * wH * weightB));
+    } else if (v.kind === 'tibet' && wasm.heeftTibet) {
+      // Levend 3D Tibetaans-Boeddhistisch pantheon: Rust vult zowel Kanaal A (personage) als Kanaal B (rijdier/wapens/acties)!
+      wasm.setCamera(camWithTurntable(activeCam, 'z'));
+      wasm.bouwTibet(SLOT_A, SLOT_B, v.geoId, simT,
+        geoOpts(0.98, 0.98 * wH * weightA, extraTorsionRad, hyperAngle));
+      tibetBuilt = true;
+      exposure = 1.02;
     } else if (v.kind === 'tempel' || v.kind === 'dimensie' || v.kind === 'god' || v.kind === 'bloem' || v.kind === 'ijzerwerk') {
-      // Echte 3D Tempels, ∞D Ruimtes, Vedantische Goden, 4D+ Bloemen & 3D IJzerwerk — GEEN platte 2D-schijf erachter!
-      bouwVormInSlot(v.id, simT, SLOT_A, activeCam, {
-        scale: 0.98,
-        weight: 0.98 * wH * weightA,
-        torsionRad: extraTorsionRad,
-        hyperAngle,
-      });
+      // True 3D temples, ∞D spaces, Vedantic deities, 4D+ flowers & 3D ironwork. No flat 2D disc behind them.
+      bouwVormInSlot(v.id, simT, SLOT_A, activeCam, 0.98, 0.98 * wH * weightA, extraTorsionRad, hyperAngle);
       exposure = (v.kind === 'tempel' || v.kind === 'ijzerwerk') ? 1.04 : 0.98;
     } else if (v.id === 'hologram' || v.id === 'sefirot') {
       const s = activeSefira || vindSefira('tiferet');
-      wasm.setCamera({ ...activeCam, turntable: 'y' });
+      wasm.setCamera(camWithTurntable(activeCam, 'y'));
       clear2DBuf(bufTmp2D);
-      bouwYantra(s.yantraA, simT * 0.78, bufTmp2D, { rot: simT * 0.035, scale: 0.96, weight: 0.64 * wH * weightA });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { mode: 1, reliefAmp: 0.56, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
+      bouwYantra(s.yantraA, simT * 0.78, bufTmp2D, yOpts(simT * 0.035, 0.96, 0.64 * wH * weightA));
+      wasm.lift2DToSlot(bufTmp2D, SLOT_A, liftOpts(1, 0.56, extraTorsionRad, hyperAngle));
 
       clear2DBuf(bufTmp2D);
-      bouwYantra(s.yantraB, simT * 0.72, bufTmp2D, { rot: -simT * 0.03, scale: 0.90, weight: 0.54 * wH * weightB });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { mode: 0, reliefAmp: 0.52, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
+      bouwYantra(s.yantraB, simT * 0.72, bufTmp2D, yOpts(-simT * 0.03, 0.90, 0.54 * wH * weightB));
+      wasm.lift2DToSlot(bufTmp2D, SLOT_B, liftOpts(0, 0.52, extraTorsionRad, hyperAngle));
 
-      wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, { tau: 0.40 + simT * 0.14, nA: 14, nB: 10, weight: 0.065 * wH * weightB });
+      wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, duoOpts(0.40 + simT * 0.14, 14, 10, 0.065 * wH * weightB));
       exposure = 0.88;
     } else if (v.id === 'itjing' || v.id === 'sriyantra' || v.id === 'girih' || v.id === 'indrasnet') {
       // Pure 3D Rust Bron-werelden (6D Q6 hyperkubus, 3D Maha Meru, 3D Muqarnas-koepel, 3D Indra's Net bol)!
-      wasm.setCamera({ ...activeCam, turntable: turntableForVersie(v) });
-      wasm.bouwBron3D(SLOT_A, v.id, simT * 0.95, {
-        peripheryMode: false,
-        scale: 0.98,
-        weight: 0.98 * wH * weightA,
-        torsionRad: extraTorsionRad,
-        hyperAngle,
-      });
+      wasm.setCamera(camWithTurntable(activeCam, turntableForVersie(v)));
+      wasm.bouwBron3D(SLOT_A, v.id, simT * 0.95,
+        geoOpts(0.98, 0.98 * wH * weightA, extraTorsionRad, hyperAngle));
       exposure = 0.95;
     } else if (v.id === 'hypertorus') {
-      wasm.setCamera({ ...activeCam, turntable: 'y' });
+      wasm.setCamera(camWithTurntable(activeCam, 'y'));
       const seq = v.morphSeq;
       const segLen = 2.05;
       const idxFloat = (simT * 0.82) / segLen;
       const i0 = Math.floor(idxFloat) % seq.length;
       const i1 = (i0 + 1) % seq.length;
       const frac = idxFloat - Math.floor(idxFloat);
-      bouwYantra(seq[i0], simT, bufC, { rot: simT * 0.06, scale: 0.98, weight: 0.56 * wH * weightA });
-      bouwYantra(seq[i1], simT + 0.4, bufMorph, { rot: -simT * 0.05, scale: 0.98, weight: 0.56 * wH * weightA });
+      bouwYantra(seq[i0], simT, bufC, yOpts(simT * 0.06, 0.98, 0.56 * wH * weightA));
+      bouwYantra(seq[i1], simT + 0.4, bufMorph, yOpts(-simT * 0.05, 0.98, 0.56 * wH * weightA));
       morphYantras(bufC, bufMorph, smooth(clamp((frac - 0.25) / 0.55)), bufTmp2D);
-      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { mode: 2, reliefAmp: 0.56, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
+      wasm.lift2DToSlot(bufTmp2D, SLOT_A, liftOpts(2, 0.56, extraTorsionRad, hyperAngle));
 
       clear2DBuf(bufTmp2D);
-      bouwYantra(idB, simT * 0.9, bufTmp2D, { rot: -simT * 0.08, scale: 0.92, weight: 0.64 * wH * weightB });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { mode: 1, reliefAmp: 0.52, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
-      wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, { tau: 0.55 + simT * 0.22, nA: 15, nB: 12, weight: 0.07 * wH * weightB });
+      bouwYantra(idB, simT * 0.9, bufTmp2D, yOpts(-simT * 0.08, 0.92, 0.64 * wH * weightB));
+      wasm.lift2DToSlot(bufTmp2D, SLOT_B, liftOpts(1, 0.52, extraTorsionRad, hyperAngle));
+      wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, duoOpts(0.55 + simT * 0.22, 15, 12, 0.07 * wH * weightB));
       exposure = 0.84;
     } else {
       // Alle overige Bron-fusies: echte 3D volumetrische sculpturen (Riemann-sfeer, Meru-kristal, Torus of Kathedraalgewelf!)
-      wasm.setCamera({ ...activeCam, turntable: 'y' });
+      wasm.setCamera(camWithTurntable(activeCam, 'y'));
       const modeA = sculptModeForVersie(v);
       const modeB = modeA === 1 ? 0 : 1;
       clear2DBuf(bufTmp2D);
-      bouwYantra(idA, simT * 0.84, bufTmp2D, { rot: simT * 0.04, scale: 1.00, weight: 0.76 * wH * weightA });
-      wasm.lift2DToSlot(bufTmp2D, SLOT_A, { mode: modeA, reliefAmp: 0.58, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
+      bouwYantra(idA, simT * 0.84, bufTmp2D, yOpts(simT * 0.04, 1.00, 0.76 * wH * weightA));
+      wasm.lift2DToSlot(bufTmp2D, SLOT_A, liftOpts(modeA, 0.58, extraTorsionRad, hyperAngle));
 
       clear2DBuf(bufTmp2D);
       const mixC = v.yantraC ? smooth((t - 2.3) / 1.5) : 0;
-      bouwYantra(idB, simT * 0.76, bufTmp2D, { rot: -simT * 0.035, scale: 0.92, weight: (1 - mixC * 0.42) * 0.66 * wH * weightB });
+      bouwYantra(idB, simT * 0.76, bufTmp2D, yOpts(-simT * 0.035, 0.92, (1 - mixC * 0.42) * 0.66 * wH * weightB));
       if (v.yantraC && mixC > 0.02) {
-        bouwYantra(v.yantraC, simT * 0.80, bufTmp2D, { rot: simT * 0.03, scale: 0.94, weight: mixC * 0.58 * wH, append: true });
+        bouwYantra(v.yantraC, simT * 0.80, bufTmp2D, yOpts(simT * 0.03, 0.94, mixC * 0.58 * wH, true));
       }
-      wasm.lift2DToSlot(bufTmp2D, SLOT_B, { mode: modeB, reliefAmp: 0.52, zPlane: 0, torsionRad: extraTorsionRad, hyperAngle });
+      wasm.lift2DToSlot(bufTmp2D, SLOT_B, liftOpts(modeB, 0.52, extraTorsionRad, hyperAngle));
 
       if (v.id !== 'alchemie' && v.id !== 'architectuur') {
-        wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, { tau: 0.40 + simT * 0.16, nA: 15, nB: 12, weight: 0.08 * wH * weightB });
+        wasm.duoprisma4D(SLOT_A, SLOT_B, SLOT_DUO, duoOpts(0.40 + simT * 0.16, 15, 12, 0.08 * wH * weightB));
       }
-      bouwSynapsen(wasm.view(SLOT_A), wasm.view(SLOT_B), bufSyn, { maxBruggen: 92, maxDist: 0.21, weight: 0.14 * wH * weightB });
+      bouwSynapsen(wasm.view(SLOT_A), wasm.view(SLOT_B), bufSyn, synOpts(92, 0.21, 0.14 * wH * weightB));
       exposure = v.id === 'alchemie' ? 0.94 : 0.90;
     }
 
@@ -1032,25 +1173,32 @@ function tekenFrame(t, dt = 0.016) {
     // -----------------------------------------------------------------
     if (mixer.secondForm && mixer.secondForm !== 'geen' && mixer.mixWeight > 0.01) {
       const mw = mixer.mixWeight;
-      bouwVormInSlot(mixer.secondForm, simT * 0.94, SLOT_MIX_B, activeCam, {
-        scale: 0.96,
-        weight: 0.92 * wH * weightB,
-        torsionRad: -extraTorsionRad * 0.7,
-        hyperAngle,
-      });
+      bouwVormInSlot(mixer.secondForm, simT * 0.94, SLOT_MIX_B, activeCam,
+        0.96, 0.92 * wH * weightB, -extraTorsionRad * 0.7, hyperAngle);
       wasm.setCamera(activeCam);
 
       if (mixer.mixMode === 'superpositie') {
-        wasm.copySlot(SLOT_MIX_B, SLOT_B);
-        wasm.scaleSlotWeight(SLOT_B, mw);
-        bouwSynapsen(wasm.view(SLOT_A), wasm.view(SLOT_B), bufSyn, { maxBruggen: 75, maxDist: 0.22, weight: 0.14 * mw * wH });
+        if (tibetBuilt) {
+          wasm.scaleSlotWeight(SLOT_MIX_B, mw);
+          drawMixSlotB = true;
+          bouwSynapsen(wasm.view(SLOT_A), wasm.view(SLOT_MIX_B), bufSyn, synOpts(75, 0.22, 0.14 * mw * wH));
+        } else {
+          wasm.copySlot(SLOT_MIX_B, SLOT_B);
+          wasm.scaleSlotWeight(SLOT_B, mw);
+          bouwSynapsen(wasm.view(SLOT_A), wasm.view(SLOT_B), bufSyn, synOpts(75, 0.22, 0.14 * mw * wH));
+        }
       } else if (mixer.mixMode === 'morph') {
         wasm.morph3D(SLOT_A, SLOT_MIX_B, SLOT_MIX_OUT, mw);
         wasm.copySlot(SLOT_MIX_OUT, SLOT_A);
       } else if (mixer.mixMode === 'duoprisma') {
-        wasm.duoprisma4D(SLOT_A, SLOT_MIX_B, SLOT_DUO, { tau: 0.35 + simT * 0.18, nA: 18, nB: 14, weight: 0.12 * mw * wH });
-        wasm.copySlot(SLOT_MIX_B, SLOT_B);
-        wasm.scaleSlotWeight(SLOT_B, mw * 0.55);
+        wasm.duoprisma4D(SLOT_A, SLOT_MIX_B, SLOT_DUO, duoOpts(0.35 + simT * 0.18, 18, 14, 0.12 * mw * wH));
+        if (tibetBuilt) {
+          wasm.scaleSlotWeight(SLOT_MIX_B, mw * 0.55);
+          drawMixSlotB = true;
+        } else {
+          wasm.copySlot(SLOT_MIX_B, SLOT_B);
+          wasm.scaleSlotWeight(SLOT_B, mw * 0.55);
+        }
       } else if (mixer.mixMode === 'harmonie') {
         wasm.harmonieMod(SLOT_A, SLOT_MIX_B, SLOT_MIX_OUT, mw, simT);
         wasm.copySlot(SLOT_MIX_OUT, SLOT_A);
@@ -1061,9 +1209,10 @@ function tekenFrame(t, dt = 0.016) {
     if (fx.klank > 0.002) {
       wasm.chladni(SLOT_A, fx.klank, fx.toon, simT);
       wasm.chladni(SLOT_B, fx.klank * 0.7, fx.toon, simT);
+      if (drawMixSlotB) wasm.chladni(SLOT_MIX_B, fx.klank * 0.7, fx.toon, simT);
     }
     if (fx.echos > 0) {
-      wasm.fractaleEchos(SLOT_A, { count: fx.echos, scaleStep: fx.echoSchaal, twistRad: 0.24 + 0.06 * Math.sin(simT * 0.3) });
+      wasm.fractaleEchos(SLOT_A, echoOpts(fx.echos, fx.echoSchaal, 0.24 + 0.06 * Math.sin(simT * 0.3)));
     }
   }
 
@@ -1073,29 +1222,21 @@ function tekenFrame(t, dt = 0.016) {
   if (eff.wPerif > 0.01 && eff.periferie !== 'uit') {
     const pWeight = 0.72 * eff.wPerif * weightB;
     if (eff.periferie === 'vastu-ring' || eff.periferie === 'hoysala-ster' || eff.periferie === 'angkor-ring') {
-      wasm.setCamera({ ...activeCam, turntable: 'z' });
-      wasm.bouwTempelPeriferie(SLOT_PERIF, eff.periferie, simT * 0.85, {
-        scale: 1.02,
-        weight: pWeight,
-        zOffset: -0.34,
-        torsionRad: extraTorsionRad * 0.4,
-      });
+      wasm.setCamera(camWithTurntable(activeCam, 'z'));
+      wasm.bouwTempelPeriferie(SLOT_PERIF, eff.periferie, simT * 0.85,
+        geoOpts(1.02, pWeight, extraTorsionRad * 0.4, 0, -0.34));
     } else if (eff.periferie === 'itjing' || eff.periferie === 'sriyantra' || eff.periferie === 'girih' || eff.periferie === 'indrasnet') {
       const pTurntable = Z_UP_BRON.has(eff.periferie) ? 'z' : 'y';
-      wasm.setCamera({ ...activeCam, turntable: pTurntable });
-      wasm.bouwBron3D(SLOT_PERIF, eff.periferie, simT * 0.85, {
-        peripheryMode: true,
-        scale: 1.02,
-        weight: pWeight,
-        torsionRad: extraTorsionRad * 0.35,
-      });
+      wasm.setCamera(camWithTurntable(activeCam, pTurntable));
+      wasm.bouwBron3D(SLOT_PERIF, eff.periferie, simT * 0.85,
+        geoOpts(1.02, pWeight, extraTorsionRad * 0.35, 0, 0, true));
     } else if (eff.periferie === 'alle4') {
-      wasm.setCamera({ ...activeCam, turntable: 'y' });
-      wasm.bouwBron3D(SLOT_PERIF, 'itjing', simT * 0.85, { peripheryMode: true, append: false, scale: 1.04, weight: pWeight * 0.42 });
-      wasm.bouwBron3D(SLOT_PERIF, 'indrasnet', simT * 0.82, { peripheryMode: true, append: true, scale: 1.00, weight: pWeight * 0.40 });
-      wasm.setCamera({ ...activeCam, turntable: 'z' });
-      wasm.bouwBron3D(SLOT_PERIF, 'sriyantra', simT * 0.80, { peripheryMode: true, append: true, scale: 0.96, weight: pWeight * 0.38 });
-      wasm.bouwBron3D(SLOT_PERIF, 'girih', simT * 0.78, { peripheryMode: true, append: true, scale: 1.00, weight: pWeight * 0.36 });
+      wasm.setCamera(camWithTurntable(activeCam, 'y'));
+      wasm.bouwBron3D(SLOT_PERIF, 'itjing', simT * 0.85, geoOpts(1.04, pWeight * 0.42, 0, 0, 0, true, false));
+      wasm.bouwBron3D(SLOT_PERIF, 'indrasnet', simT * 0.82, geoOpts(1.00, pWeight * 0.40, 0, 0, 0, true, true));
+      wasm.setCamera(camWithTurntable(activeCam, 'z'));
+      wasm.bouwBron3D(SLOT_PERIF, 'sriyantra', simT * 0.80, geoOpts(0.96, pWeight * 0.38, 0, 0, 0, true, true));
+      wasm.bouwBron3D(SLOT_PERIF, 'girih', simT * 0.78, geoOpts(1.00, pWeight * 0.36, 0, 0, 0, true, true));
     }
     wasm.setCamera(activeCam);
   }
@@ -1126,12 +1267,18 @@ function tekenFrame(t, dt = 0.016) {
     } else if (eff.horizon === 'tempelhorizon') {
       horizonMode = 2.0;
       horizonGain = eff.wHorizon * revFast;
+    } else if (eff.horizon === 'bardo') {
+      horizonMode = 3.0;
+      horizonGain = eff.wHorizon * revFast;
+    } else if (eff.horizon === 'himalaya') {
+      horizonMode = 4.0;
+      horizonGain = eff.wHorizon * revFast;
     }
   }
 
   const hasRichBg = eff.horizon === 'naraka' || eff.horizon === 'vajra' || eff.horizon === 'schilderij';
   const restDisk = holo.toonLogo ? smooth((t - duur * 0.42) / 1.35) * (hasRichBg ? 0.62 : 0.52) : 0;
-  const restRadiusCss = Math.min(window.innerWidth, window.innerHeight) < 620 ? 156 : 216;
+  const restRadiusCss = Math.min(viewW, viewH) < 620 ? 156 : 216;
   const holdDim = 1 - (holo.toonLogo ? 0.14 : 0.02) * smooth((t - duur * 0.56) / 1.4);
 
   // =========================================================================
@@ -1139,123 +1286,122 @@ function tekenFrame(t, dt = 0.016) {
   // =========================================================================
   if (renderer) {
     renderer.setQuality(fx.kwaliteit);
-    renderer.beginAccum({
-      dof: cam.dof,
-      focusZ: cam.focusZ,
-      lineStyle: style.lineStyle,
-      lineWidth: style.lineWidth,
-      lineGrain: style.lineGrain,
-      lineFlow: style.lineFlow,
-      time: t * holo.tempo,
-    });
+    accumOpts.dof = cam.dof;
+    accumOpts.focusZ = cam.focusZ;
+    accumOpts.lineStyle = style.lineStyle;
+    accumOpts.lineWidth = style.lineWidth;
+    accumOpts.lineFlex = style.lineFlex;
+    accumOpts.lineGrain = style.lineGrain;
+    accumOpts.lineFlow = style.lineFlow;
+    accumOpts.time = t * holo.tempo;
+    renderer.beginAccum(accumOpts);
 
-    // Laag 2 · Periferie op eigen 4e kanaal A ([0, 0, 0, 1])
-    renderer.drawLayer(wasm.view(SLOT_PERIF), [0, 0, 0, 1], {
-      scaleMul: 0.48,
-      revealR: revealB * 1.25,
-      sharpMix: 0.14,
-      dofMul: 0.9,
-    });
+    // Layer 2 · Periphery on its own 4th channel A ([0, 0, 0, 1])
+    drawOptsPerif.revealR = revealB * 1.25;
+    renderer.drawLayer(wasm.view(SLOT_PERIF), CHAN_PERIF, drawOptsPerif);
 
-    // Laag 1 · Hoofdvorm A op kanaal R ([1, 0, 0, 0])
-    renderer.drawLayer(wasm.view(SLOT_A), [1, 0, 0, 0], {
-      scaleMul: 0.48,
-      revealR: revealA,
-      sharpMix,
-    });
+    // Layer 1 · Main form A on channel R ([1, 0, 0, 0])
+    drawOptsA.revealR = revealA;
+    drawOptsA.sharpMix = sharpMix;
+    renderer.drawLayer(wasm.view(SLOT_A), CHAN_A, drawOptsA);
 
-    // Laag 1 · Hoofdvorm B / Tweede Grootheid op kanaal G ([0, 1, 0, 0])
-    renderer.drawLayer(wasm.view(SLOT_B), [0, 1, 0, 0], {
-      scaleMul: 0.48,
-      revealR: revealB,
-      sharpMix,
-    });
+    // Layer 1 · Main form B / second form on channel G ([0, 1, 0, 0])
+    drawOptsB.revealR = revealB;
+    drawOptsB.sharpMix = sharpMix;
+    renderer.drawLayer(wasm.view(SLOT_B), CHAN_B, drawOptsB);
+    if (drawMixSlotB) {
+      renderer.drawLayer(wasm.view(SLOT_MIX_B), CHAN_B, drawOptsB);
+    }
 
-    // 4D Duoprisma & Synapsen (subtiele koppeling in R/G/B)
-    renderer.drawLayer(wasm.view(SLOT_DUO), [0.45, 0.35, 0.55, 0], {
-      scaleMul: 0.48,
-      revealR: Math.min(revealA, revealB),
-      sharpMix: sharpMix + 0.12,
-    });
-    renderer.drawLayer(bufSyn, [0.25, 0.25, 0.72, 0], {
-      scaleMul: 0.48,
-      revealR: Math.min(revealA, revealB),
-      sharpMix: 0.24,
-    });
+    // 4D duoprism & synapses (subtle coupling in R/G/B)
+    const revealMin = Math.min(revealA, revealB);
+    drawOptsDuo.revealR = revealMin;
+    drawOptsDuo.sharpMix = sharpMix + 0.12;
+    renderer.drawLayer(wasm.view(SLOT_DUO), CHAN_DUO, drawOptsDuo);
+    drawOptsSyn.revealR = revealMin;
+    renderer.drawLayer(bufSyn, CHAN_SYN, drawOptsSyn);
 
-    // Laag 0 · Sefirot / Bindu Kern op kanaal B ([0, 0, 1, 0], scherpste voorgrond!)
-    renderer.drawLayer(wasm.view(SLOT_TREE), [0, 0, 1, 0], {
-      scaleMul: 0.48,
-      revealR: revealA * 1.2,
-      sharpMix: 0.30,
-      dofMul: 0.65,
-    });
+    // Layer 0 · Sefirot / Bindu core on channel B ([0, 0, 1, 0], sharpest foreground)
+    drawOptsTree.revealR = revealA * 1.2;
+    renderer.drawLayer(wasm.view(SLOT_TREE), CHAN_TREE, drawOptsTree);
 
-    renderer.composite({
-      dt: paused ? 0 : dt,
-      exposure: exposure * holdDim,
-      time: t * holo.tempo,
-      symOrder,
-      neuralAmt,
-      neuralSeed,
-      paintReveal,
-      paintStrength,
-      thangkaReveal,
-      thangkaStrength,
-      thangkaEdgeFire,
-      thangkaPeriphery,
-      expectedThangkaKey,
-      horizonMode,
-      horizonGain,
-      parallax: [parallaxX * 0.022 * pAmp, parallaxY * 0.016 * pAmp],
-      restDisk,
-      restRadiusCss,
-      binduGlow,
-      masterFade: 1.0,
-      baseCol: actiefPalet.baseCol,
-      colA: actiefPalet.colA,
-      colB: actiefPalet.colB,
-      colS: actiefPalet.colS,
-      colP: actiefPalet.colP || actiefPalet.colB,
-      colCross: actiefPalet.colCross,
-      // Lichtsmidse shader-factoren
-      phosphorAmt: reduced ? Math.min(0.3, fx.nalicht) : fx.nalicht,
-      phosphorP7: fx.fosforP7,
-      bloomAmt: fx.gloed,
-      vortexAmt: fx.vortex,
-      inversionAmt: fx.inversie,
-      kaleidoFold: fx.caleidoscoop,
-      gravityLens: fx.zwaarte,
-      dispersion: fx.dispersie,
-      iridescence: fx.iridescentie,
-      cymaticAmt: fx.klank,
-      cymaticMode: fx.toon,
-      causticsAmt: fx.caustics,
-      fieldWarp: motion.fieldWarp,
-      // Lijnkarakter & WebGL2 Fluid Dynamics (Navier-Stokes)
-      lineStyle: style.lineStyle,
-      lineWidth: style.lineWidth,
-      lineGrain: style.lineGrain,
-      lineFlow: style.lineFlow,
-      fluidMode: style.fluidMode,
-      fluidStrength: style.fluidStrength,
-      fluidVorticity: style.fluidVorticity,
-      fluidDissipation: style.fluidDissipation,
-      fluidBuoyancy: style.fluidBuoyancy,
-      fluidRefract: style.fluidRefract,
-      fluidPointer: fluidPointer.active ? { ...fluidPointer } : null,
-      // PBR Anisotrope Metallic Achtergrond (gekoppeld aan geometrie & volledig spectrum)
-      metalMode: style.metalMode,
-      metalTexture: style.metalTexture,
-      metalAmt: style.metalAmt,
-      metalRough: style.metalRough,
-      metalContrast: style.metalContrast,
-      metalSpeed: style.metalSpeed,
-      metalSpan: style.metalSpan,
-      metalGeomLink: style.metalGeomLink,
-      metalScale: style.metalScale,
-      metalPhase: style.metalPhase * Math.PI / 180,
-    });
+    parallaxArr[0] = parallaxX * 0.022 * pAmp;
+    parallaxArr[1] = parallaxY * 0.016 * pAmp;
+    let pointerForFluid = null;
+    if (fluidPointer.active) {
+      fluidPointerCopy.x = fluidPointer.x;
+      fluidPointerCopy.y = fluidPointer.y;
+      fluidPointerCopy.dx = fluidPointer.dx;
+      fluidPointerCopy.dy = fluidPointer.dy;
+      fluidPointerCopy.active = true;
+      pointerForFluid = fluidPointerCopy;
+    }
+
+    const c = compOpts;
+    c.dt = paused ? 0 : dt;
+    c.exposure = exposure * holdDim * (deep.exposureMul || 1.0);
+    c.time = t * holo.tempo;
+    c.symOrder = symOrder;
+    c.neuralAmt = neuralAmt;
+    c.neuralSeed = neuralSeed;
+    c.paintReveal = paintReveal;
+    c.paintStrength = paintStrength;
+    c.thangkaReveal = thangkaReveal;
+    c.thangkaStrength = thangkaStrength;
+    c.thangkaEdgeFire = thangkaEdgeFire;
+    c.thangkaPeriphery = thangkaPeriphery;
+    c.expectedThangkaKey = expectedThangkaKey;
+    c.horizonMode = horizonMode;
+    c.horizonGain = horizonGain;
+    c.parallax = parallaxArr;
+    c.restDisk = restDisk;
+    c.restRadiusCss = restRadiusCss;
+    c.binduGlow = binduGlow;
+    c.masterFade = 1.0;
+    c.baseCol = actiefPalet.baseCol;
+    c.colA = actiefPalet.colA;
+    c.colB = actiefPalet.colB;
+    c.colS = actiefPalet.colS;
+    c.colP = actiefPalet.colP || actiefPalet.colB;
+    c.colCross = actiefPalet.colCross;
+    // Light Forge shader factors
+    c.phosphorAmt = reduced ? Math.min(0.3, fx.nalicht) : fx.nalicht;
+    c.phosphorP7 = fx.fosforP7;
+    c.bloomAmt = fx.gloed;
+    c.vortexAmt = fx.vortex;
+    c.inversionAmt = fx.inversie;
+    c.kaleidoFold = fx.caleidoscoop;
+    c.gravityLens = fx.zwaarte;
+    c.dispersion = fx.dispersie;
+    c.iridescence = fx.iridescentie;
+    c.cymaticAmt = fx.klank;
+    c.cymaticMode = fx.toon;
+    c.causticsAmt = fx.caustics;
+    c.fieldWarp = motion.fieldWarp;
+    // Line character & WebGL2 fluid dynamics (Navier-Stokes)
+    c.lineStyle = style.lineStyle;
+    c.lineWidth = style.lineWidth;
+    c.lineGrain = style.lineGrain;
+    c.lineFlow = style.lineFlow;
+    c.fluidMode = style.fluidMode;
+    c.fluidStrength = style.fluidStrength;
+    c.fluidVorticity = style.fluidVorticity;
+    c.fluidDissipation = style.fluidDissipation;
+    c.fluidBuoyancy = style.fluidBuoyancy;
+    c.fluidRefract = style.fluidRefract;
+    c.fluidPointer = pointerForFluid;
+    // PBR anisotropic metallic background (linked to geometry & full spectrum)
+    c.metalMode = style.metalMode;
+    c.metalTexture = style.metalTexture;
+    c.metalAmt = style.metalAmt;
+    c.metalRough = style.metalRough;
+    c.metalContrast = style.metalContrast;
+    c.metalSpeed = style.metalSpeed;
+    c.metalSpan = style.metalSpan;
+    c.metalGeomLink = style.metalGeomLink;
+    c.metalScale = style.metalScale;
+    c.metalPhase = style.metalPhase * Math.PI / 180;
+    renderer.composite(c);
     fluidPointer.dx *= 0.65;
     fluidPointer.dy *= 0.65;
     if (Math.hypot(fluidPointer.dx, fluidPointer.dy) < 0.0005 && !dragActive) {
@@ -1334,6 +1480,8 @@ const homeLineChips = document.querySelectorAll('#home-line-chips .style-chip');
 const homeFluidChips = document.querySelectorAll('#home-fluid-chips .fluid-chip');
 const selLineStyle = document.getElementById('sel-line-style');
 const slLineWidth = document.getElementById('sl-line-width'), valLineWidth = document.getElementById('val-line-width');
+const slLineWidthQuick = document.getElementById('sl-line-width-quick'), valLineWidthQuick = document.getElementById('val-line-width-quick');
+const slLineFlex = document.getElementById('sl-line-flex'), valLineFlex = document.getElementById('val-line-flex');
 const slLineGrain = document.getElementById('sl-line-grain'), valLineGrain = document.getElementById('val-line-grain');
 const slLineFlow = document.getElementById('sl-line-flow'), valLineFlow = document.getElementById('val-line-flow');
 const selFluidMode = document.getElementById('sel-fluid-mode');
@@ -1451,7 +1599,7 @@ function renderVersionGrid(catId) {
       if (v.id === 'kosmos24') kosmosIdx = (kosmosIdx + 1) % KOSMOS_PAREN.length;
       configureerVersie(v, { reset: true, applyWorldDefaults: true });
       paused = false;
-      btnPause.textContent = 'Pauze';
+      btnPause.textContent = 'Pause';
       setHomeMenuOpen(false);
     };
     versionListEl.appendChild(b);
@@ -1497,13 +1645,13 @@ function initStudioUI() {
     o.value = val; o.textContent = txt;
     parent.appendChild(o);
   };
-  addOpt(selSefira, 'preset', 'Volg wereld');
+  addOpt(selSefira, 'preset', 'Follow world');
   const ogSef = document.createElement('optgroup');
   ogSef.label = 'Etz Chaim · 10 Sefirot & Da\'at';
   for (const s of SEFIROT) addOpt(ogSef, s.id, `${s.nummer} · ${s.naam} (${s.hebreeuws}) · ${s.betekenis}`);
   selSefira.appendChild(ogSef);
-  addOpt(selSefira, 'bindu', 'Alleen Bindu · Centraal Lichtpunt');
-  addOpt(selSefira, 'uit', 'Uit (geen kernlaag)');
+  addOpt(selSefira, 'bindu', 'Bindu only · Central point of light');
+  addOpt(selSefira, 'uit', 'Off (no core layer)');
 
   // 4. Vul 24 Yantras dropdowns
   for (const y of YANTRAS) {
@@ -1512,14 +1660,15 @@ function initStudioUI() {
   }
 
   // 5. Vul Eigenschappen-Menger dropdowns (Tweede Grootheid, Palet, Bewegingswet, Veld)
-  addOpt(selMixForm, 'geen', 'Geen (alleen hoofdvorm)');
+  addOpt(selMixForm, 'geen', 'None (main form only)');
   const formGroups = [
-    ['Indiase Tempels & Angkor Wat 3D', VERSIES.filter(v => v.cat === 'tempels')],
-    ['Oneindige Dimensies ∞D', VERSIES.filter(v => v.cat === 'oneindig')],
-    ['Vedantische Goden 3D', VERSIES.filter(v => v.cat === 'goden')],
-    ['Hogere-Dimensionale Bloemen 4D+', VERSIES.filter(v => v.cat === 'bloemen')],
-    ['IJzerwerk · 3D Staafjes-Rasters', VERSIES.filter(v => v.cat === 'ijzerwerk')],
-    ['Legendarische Geometrieën', VERSIES.filter(v => ['itjing', 'sriyantra', 'girih', 'indrasnet'].includes(v.id))],
+    ['Indian Temples & Angkor Wat 3D', VERSIES.filter(v => v.cat === 'tempels')],
+    ['Infinite Dimensions ∞D', VERSIES.filter(v => v.cat === 'oneindig')],
+    ['Vedantic Deities 3D', VERSIES.filter(v => v.cat === 'goden')],
+    ['Tibetan Buddhism · Living Pantheon', VERSIES.filter(v => v.cat === 'tibet')],
+    ['Higher-Dimensional Flowers 4D+', VERSIES.filter(v => v.cat === 'bloemen')],
+    ['Ironwork · 3D Rod Lattices', VERSIES.filter(v => v.cat === 'ijzerwerk')],
+    ['Legendary Geometries', VERSIES.filter(v => ['itjing', 'sriyantra', 'girih', 'indrasnet'].includes(v.id))],
   ];
   for (const [label, arr] of formGroups) {
     const og = document.createElement('optgroup');
@@ -1528,29 +1677,38 @@ function initStudioUI() {
     selMixForm.appendChild(og);
   }
   const ogY = document.createElement('optgroup');
-  ogY.label = '24 Hoogdimensionale Yantras';
+  ogY.label = '24 Higher-Dimensional Yantras';
   for (const y of YANTRAS) addOpt(ogY, `yantra-${y.id}`, `${String(y.id).padStart(2, '0')}. ${y.name} (${y.dim})`);
   selMixForm.appendChild(ogY);
 
-  addOpt(selMixPalet, 'wereld', 'Volg wereld');
+  addOpt(selMixPalet, 'wereld', 'Follow world');
   const ogPalW = document.createElement('optgroup');
-  ogPalW.label = 'Werelden, Goden, Tempels & Smidse';
+  ogPalW.label = 'Worlds, Deities, Temples & Forge';
   const seenPal = new Set();
   for (const v of VERSIES) {
     if (!seenPal.has(v.palet)) {
       seenPal.add(v.palet);
-      addOpt(ogPalW, v.palet, `${v.naam} (${v.palet})`);
+      // Show only the world name: palette keys are internal (and Dutch), never user-facing
+      addOpt(ogPalW, v.palet, v.naam);
     }
+  }
+  // Palettes that no world uses can still be chosen by the prompt window and the randomizer.
+  // Give them their own entry, so the select never shows a blank value.
+  let extraPal = 0;
+  for (const key of Object.keys(PALETTEN)) {
+    if (seenPal.has(key)) continue;
+    extraPal++;
+    addOpt(ogPalW, key, key === 'goud-violet' ? 'Gold & Violet' : `Palette ${extraPal}`);
   }
   selMixPalet.appendChild(ogPalW);
   const ogPalS = document.createElement('optgroup');
-  ogPalS.label = 'Sefirot Paletten';
+  ogPalS.label = 'Sefirot Palettes';
   for (const s of SEFIROT) addOpt(ogPalS, `sefira:${s.id}`, `${s.naam} · ${s.betekenis}`);
   selMixPalet.appendChild(ogPalS);
 
   for (const m of BEWEGINGSWETTEN) addOpt(selMixMotion, m.id, `${m.naam}`);
 
-  addOpt(selMixField, 'wereld', 'Volg wereld');
+  addOpt(selMixField, 'wereld', 'Follow world');
   for (const v of VERSIES) addOpt(selMixField, v.id, `${v.naam} (sym ${v.symOrder})`);
 
   // 6. Lichtsmidse recept-chips (laden ALLEEN de factoren op de huidige wereld!)
@@ -1559,13 +1717,13 @@ function initStudioUI() {
     chip.type = 'button';
     chip.className = 'sp-pill';
     chip.textContent = v.naam.split(' · ')[0];
-    chip.title = `Leg recept '${v.naam}' op de huidige wereld`;
+    chip.title = `Apply the '${v.naam}' recipe to the current world`;
     chip.onclick = () => {
       fx = { ...FX_DEFAULTS, ...(v.fx || {}), kwaliteit: fx.kwaliteit };
       renderer?.resetHistory();
       updateStudioUI();
       requestRender();
-      saveStatus.textContent = `Lichtsmidse-recept toegepast: ${v.naam}`;
+      saveStatus.textContent = `Light Forge recipe applied: ${v.naam}`;
     };
     fxRecipeChips.appendChild(chip);
   }
@@ -1701,12 +1859,13 @@ function initStudioUI() {
   selMixForm.onchange = () => { mixer.secondForm = selMixForm.value; tagEl.textContent = bouwMetaTag(actieveVersie, elapsed); updateStudioUI(); requestRender(); };
   selMixMode.onchange = () => { mixer.mixMode = selMixMode.value; requestRender(); };
   slMixW.oninput = () => { mixer.mixWeight = parseFloat(slMixW.value); valMixW.textContent = Math.round(mixer.mixWeight * 100) + '%'; requestRender(); };
-  selMixPalet.onchange = () => { mixer.paletteSource = selMixPalet.value; actiefPalet = pasPaletToe(resolvePalette(actieveVersie, elapsed)); updateStudioUI(); requestRender(); };
+  selMixPalet.onchange = () => { deep.eigenPalet = null; mixer.paletteSource = selMixPalet.value; actiefPalet = pasPaletToe(resolvePalette(actieveVersie, elapsed)); updateStudioUI(); requestRender(); };
   selMixMotion.onchange = () => { mixer.motionLaw = selMixMotion.value; updateStudioUI(); requestRender(); };
   selMixField.onchange = () => { mixer.fieldSource = selMixField.value; updateStudioUI(); requestRender(); };
 
   document.getElementById('btn-rst-mix').onclick = () => {
     mixer = { ...MIXER_DEFAULTS };
+    deep.eigenPalet = null;
     actiefPalet = pasPaletToe(resolvePalette(actieveVersie, elapsed));
     tagEl.textContent = bouwMetaTag(actieveVersie, elapsed);
     updateStudioUI();
@@ -1719,6 +1878,7 @@ function initStudioUI() {
     const chosenB = pick(pool);
     const chosenPal = pick(Object.keys(PALETTEN));
     const chosenMot = pick(BEWEGINGSWETTEN.slice(1));
+    deep.eigenPalet = null;
     mixer.secondForm = chosenB.id;
     mixer.mixMode = pick(['superpositie', 'morph', 'duoprisma', 'harmonie']);
     mixer.mixWeight = +(0.38 + Math.random() * 0.42).toFixed(2);
@@ -1730,13 +1890,31 @@ function initStudioUI() {
     tagEl.textContent = bouwMetaTag(actieveVersie, elapsed);
     updateStudioUI();
     requestRender();
-    saveStatus.textContent = `Alchemie-Mix: ${actieveVersie.naam} × ${chosenB.naam} (${mixer.mixMode})`;
+    const MIX_MODE_LABELS = { superpositie: 'superposition', morph: 'morph', duoprisma: 'duoprism', harmonie: 'harmony' };
+    saveStatus.textContent = `Alchemy Mix: ${actieveVersie.naam} × ${chosenB.naam} (${MIX_MODE_LABELS[mixer.mixMode] || mixer.mixMode})`;
   };
 
-  // 10. Ruimte & Camera handlers
+  // 10. Ruimte & Camera handlers (respecteert frontaal aanzicht van levende Tibetaanse personages)
+  function resolveCamPreset(name) {
+    const p = CAM_PRESETS[name];
+    if (!p) return null;
+    if (actieveVersie.kind !== 'tibet') return p;
+    if (name === 'reset') {
+      return actieveVersie.camStart
+        ? { roll: 0, ...actieveVersie.camStart }
+        : { yaw: Math.PI, pitch: 1.20, roll: 0, zoom: 1.02, persp: 0.78, orbitSpeed: 0.14 };
+    }
+    if (name === 'mandala') return { yaw: Math.PI, pitch: 0.12, roll: 0, zoom: 1.0, persp: 0.18 };
+    if (name === 'kathedraal') return { yaw: Math.PI + 0.32, pitch: 1.44, roll: 0, zoom: 1.14, persp: 0.84 };
+    return {
+      ...p,
+      yaw: (p.yaw ?? 0) + Math.PI,
+      pitch: clamp(p.pitch ?? 1.20, 0.90, 1.42),
+    };
+  }
   document.querySelectorAll('[data-cam]').forEach(btn => {
     btn.onclick = () => {
-      const p = CAM_PRESETS[btn.dataset.cam];
+      const p = resolveCamPreset(btn.dataset.cam);
       if (p) startCamTween(p, 780);
     };
   });
@@ -1806,7 +1984,7 @@ function initStudioUI() {
       style.fluidDissipation = pre.dissipation;
       style.fluidBuoyancy = pre.buoyancy;
       style.fluidRefract = pre.refract;
-      style.metaFlow = 0.36;
+      style.metaFlow = 0.10;
     } else {
       style.metaFlow = 0.0;
     }
@@ -1824,6 +2002,18 @@ function initStudioUI() {
   });
   if (selLineStyle) selLineStyle.onchange = () => applyLineStylePreset(selLineStyle.value);
   if (slLineWidth) slLineWidth.oninput = () => { style.lineWidth = parseFloat(slLineWidth.value); updateFxUI(); requestRender(); };
+  if (slLineWidthQuick) slLineWidthQuick.oninput = () => { style.lineWidth = parseFloat(slLineWidthQuick.value); updateFxUI(); requestRender(); };
+  if (slLineFlex) slLineFlex.oninput = () => { style.lineFlex = parseFloat(slLineFlex.value); updateFxUI(); requestRender(); };
+  document.querySelectorAll('.sp-pill[data-line-width]').forEach(btn => {
+    btn.onclick = () => {
+      const lw = parseFloat(btn.dataset.lineWidth);
+      if (Number.isFinite(lw)) {
+        style.lineWidth = lw;
+        updateFxUI();
+        requestRender();
+      }
+    };
+  });
   if (slLineGrain) slLineGrain.oninput = () => { style.lineGrain = parseFloat(slLineGrain.value); updateFxUI(); requestRender(); };
   if (slLineFlow) slLineFlow.oninput = () => { style.lineFlow = parseFloat(slLineFlow.value); updateFxUI(); requestRender(); };
 
@@ -1875,7 +2065,7 @@ function initStudioUI() {
     renderer?.resetHistory();
     updateFxUI();
     requestRender();
-    saveStatus.textContent = 'Alle Lichtsmidse-factoren staan op nul.';
+    saveStatus.textContent = 'All Light Forge factors are set to zero.';
   };
   document.getElementById('btn-fx-surprise').onclick = () => {
     const pick = arr => arr[Math.floor(Math.random() * arr.length)];
@@ -1884,11 +2074,11 @@ function initStudioUI() {
     const smidse = pick(VERSIES.filter(v => v.cat === 'lichtsmidse'));
     fx = { ...FX_DEFAULTS, ...(smidse.fx || {}), kwaliteit: fx.kwaliteit };
     holo.periferie = pick(['itjing', 'sriyantra', 'girih', 'indrasnet', 'vastu-ring', 'hoysala-ster', 'uit']);
-    holo.horizon = pick(['nakshatra', 'tempelhorizon', 'naraka', 'vajra', 'uit']);
+    holo.horizon = pick(['nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'naraka', 'vajra', 'uit']);
     syncHorizonAssets(w);
     updateStudioUI();
     requestRender();
-    saveStatus.textContent = `Verrassing: ${w.naam} met ${smidse.naam}`;
+    saveStatus.textContent = `Surprise: ${w.naam} with ${smidse.naam}`;
   };
 
   // 12. Voetbalk knoppen
@@ -1904,14 +2094,14 @@ function initStudioUI() {
   };
   btnPause.onclick = () => {
     paused = !paused;
-    btnPause.textContent = paused ? 'Hervat' : 'Pauze';
+    btnPause.textContent = paused ? 'Resume' : 'Pause';
     if (!paused) ensureLoopRunning();
   };
   btnReplay.onclick = () => {
     elapsed = 0;
     doneSent = false;
     paused = false;
-    btnPause.textContent = 'Pauze';
+    btnPause.textContent = 'Pause';
     renderer?.resetHistory();
     ensureLoopRunning();
   };
@@ -1921,6 +2111,7 @@ function initStudioUI() {
     mixer = { ...MIXER_DEFAULTS };
     fx = { ...FX_DEFAULTS, kwaliteit: fx.kwaliteit };
     style = { ...STYLE_DEFAULTS };
+    deep = { ...DEEP_DEFAULTS };
     userMetalChoice = false;
     document.body.classList.remove('light-paper');
     layerMute.kern = layerMute.hoofd = layerMute.perif = layerMute.horizon = false;
@@ -1928,17 +2119,17 @@ function initStudioUI() {
     customA = null; customB = null; customNeural = null;
     laatsteSefiraId = '';
     configureerVersie(actieveVersie, { reset: false, applyWorldDefaults: true });
-    saveStatus.textContent = 'Alles staat weer op de standaard van deze wereld.';
+    saveStatus.textContent = 'Everything is back to this world\'s defaults.';
   };
   btnSave.onclick = () => {
     bewaarVoorkeur(actieveVersie.id);
     bewaarHoloInstellingen(holo);
-    saveStatus.textContent = `Bewaard: ${actieveVersie.naam} met jouw lagen.`;
+    saveStatus.textContent = `Saved: ${actieveVersie.naam} with your layers.`;
   };
   btnRotate.onclick = () => {
     bewaarVoorkeur('rouleer');
     bewaarHoloInstellingen(holo);
-    saveStatus.textContent = `Rouleer bewaard over alle ${VERSIES.length} werelden.`;
+    saveStatus.textContent = `Rotation saved across all ${VERSIES.length} worlds.`;
   };
   btnOrig.onclick = () => {
     bewaarVoorkeur('origineel');
@@ -1959,7 +2150,7 @@ function initStudioUI() {
     studioPanel.classList.toggle('open', studioOpen);
     studioPanel.setAttribute('aria-hidden', String(!studioOpen));
     studioToggle.setAttribute('aria-expanded', String(studioOpen));
-    studioToggle.setAttribute('aria-label', studioOpen ? 'Sluit instellingen' : 'Open instellingen');
+    studioToggle.setAttribute('aria-label', studioOpen ? 'Close settings' : 'Open settings');
     studioBackdrop?.classList.toggle('open', studioOpen);
     document.body.classList.toggle('studio-open', studioOpen);
     if (pulse) triggerHamPulse();
@@ -2031,26 +2222,33 @@ function initStudioUI() {
   });
 
   stage.addEventListener('pointermove', ev => {
-    const ux = clamp(ev.clientX / Math.max(window.innerWidth, 1), 0, 1);
-    const uy = clamp(1 - ev.clientY / Math.max(window.innerHeight, 1), 0, 1);
+    const ux = clamp(ev.clientX / viewW, 0, 1);
+    const uy = clamp(1 - ev.clientY / viewH, 0, 1);
     fluidPointer.dx = clamp((ux - fluidPointer.x) * 28, -2.5, 2.5);
     fluidPointer.dy = clamp((uy - fluidPointer.y) * 28, -2.5, 2.5);
     fluidPointer.x = ux;
     fluidPointer.y = uy;
     fluidPointer.active = Math.hypot(fluidPointer.dx, fluidPointer.dy) > 0.002 || dragActive;
 
-    if (!activePointers.has(ev.pointerId)) {
-      pointerTargetX = clamp((ev.clientX / Math.max(window.innerWidth, 1) - 0.5) * 2, -1, 1);
-      pointerTargetY = clamp((ev.clientY / Math.max(window.innerHeight, 1) - 0.5) * 2, -1, 1);
+    const tracked = activePointers.get(ev.pointerId);
+    if (!tracked) {
+      pointerTargetX = clamp((ev.clientX / viewW - 0.5) * 2, -1, 1);
+      pointerTargetY = clamp((ev.clientY / viewH - 0.5) * 2, -1, 1);
       return;
     }
-    activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    // Update in place: no new object per pointermove
+    tracked.x = ev.clientX;
+    tracked.y = ev.clientY;
     if (activePointers.size === 2 && pinchStartDist > 10) {
-      const pts = [...activePointers.values()];
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      let ax = 0, ay = 0, bx = 0, by = 0, n = 0;
+      for (const p of activePointers.values()) {
+        if (n === 0) { ax = p.x; ay = p.y; } else { bx = p.x; by = p.y; }
+        n++;
+      }
+      const dist = Math.hypot(ax - bx, ay - by);
       cam.zoom = clamp(pinchStartZoom * (dist / pinchStartDist), 0.45, 2.6);
       dragMoved = true;
-      updateSpaceUI();
+      scheduleSpaceUI();
       requestRender();
       return;
     }
@@ -2086,12 +2284,17 @@ function initStudioUI() {
     camTween = null;
     const factor = ev.deltaY > 0 ? 0.93 : 1.075;
     cam.zoom = clamp(cam.zoom * factor, 0.45, 2.6);
-    updateSpaceUI();
+    scheduleSpaceUI();
     requestRender();
   }, { passive: false });
 
   stage.addEventListener('dblclick', () => {
-    if (isStudio || studioOpen) startCamTween(CAM_PRESETS.mandala, 720);
+    if (isStudio || studioOpen) {
+      const target = actieveVersie.kind === 'tibet'
+        ? resolveCamPreset('reset')
+        : CAM_PRESETS.mandala;
+      if (target) startCamTween(target, 720);
+    }
   });
 
   stage.addEventListener('click', () => {
@@ -2123,6 +2326,694 @@ function initStudioUI() {
     }
   });
 
+  // =========================================================================
+  // 14. DIEP PROMPTVENSTER VIA CLAUDE API (alleen binnen #studio-panel)
+  // =========================================================================
+  const VALID_KERN = new Set(['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)]);
+  const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring']);
+  const VALID_HORIZON = new Set(['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya']);
+  const VALID_MIX_MODES = new Set(['superpositie', 'morph', 'duoprisma', 'harmonie']);
+  const VALID_MOTION = new Set(BEWEGINGSWETTEN.map(b => b.id));
+  const VALID_LINE_STYLES = new Set(['nalicht', 'sumi-inkt', 'blauwdruk', 'goudgravure', 'neon-laser', 'sterrenstof', 'kalligrafie']);
+  const VALID_FLUID_MODES = new Set(Object.keys(FLUID_PRESETS));
+  const VALID_METAL_MODES = new Set(Object.keys(METAL_PRESETS));
+  const VALID_METAL_TEX = new Set(['geborsteld', 'gehamerd', 'damast', 'kwik', 'oxide']);
+  const VALID_QUALITY = new Set(['zuinig', 'helder', 'maximaal']);
+  const VALID_HPLANES = new Set(['xw', 'yw', 'zw']);
+  const VALID_LAYERS = new Set(['kern', 'hoofd', 'perif', 'horizon']);
+
+  const numIn = (v, min, max) => (typeof v === 'number' && Number.isFinite(v)) ? clamp(v, min, max) : undefined;
+  const intIn = (v, min, max) => (typeof v === 'number' && Number.isFinite(v)) ? Math.round(clamp(v, min, max)) : undefined;
+
+  function captureDeepSnapshot() {
+    return {
+      versieId: actieveVersie.id,
+      customA,
+      customB,
+      customNeural,
+      holo: { ...holo },
+      cam: { ...cam },
+      math: { ...math },
+      mixer: { ...mixer },
+      fx: { ...fx },
+      style: { ...style },
+      deep: { ...deep, eigenPalet: deep.eigenPalet ? { ...deep.eigenPalet } : null },
+      userMetalChoice,
+      layerMute: { ...layerMute },
+      layerSolo,
+    };
+  }
+
+  function restoreDeepSnapshot(snap) {
+    if (!snap) return;
+    const v = vindVersie(snap.versieId);
+    actieveVersie = v;
+    actieveCat = v.cat || 'bron';
+    metrics.versie = v.id;
+    stage.dataset.versie = v.id;
+    const catObj = CATEGORIEEN.find(c => c.id === actieveCat) || CATEGORIEEN[0];
+    document.documentElement.style.setProperty('--cat-accent', catObj.accent);
+
+    customA = snap.customA;
+    customB = snap.customB;
+    customNeural = snap.customNeural;
+    holo = { ...snap.holo };
+    math = { ...snap.math };
+    mixer = { ...snap.mixer };
+    fx = { ...snap.fx };
+    style = { ...snap.style };
+    deep = { ...snap.deep, eigenPalet: snap.deep?.eigenPalet ? { ...snap.deep.eigenPalet } : null };
+    userMetalChoice = Boolean(snap.userMetalChoice);
+    Object.assign(layerMute, snap.layerMute || { kern: false, hoofd: false, perif: false, horizon: false });
+    layerSolo = snap.layerSolo ?? null;
+    laatsteSefiraId = '';
+
+    document.body.classList.toggle('light-paper', style.lineStyle === 'sumi-inkt');
+    actiefPalet = pasPaletToe(resolvePalette(actieveVersie, elapsed));
+    tagEl.textContent = bouwMetaTag(actieveVersie, elapsed);
+    syncHorizonAssets(actieveVersie);
+    renderer?.resetHistory();
+
+    cam.relief = snap.cam.relief;
+    cam.dof = snap.cam.dof;
+    cam.focusZ = snap.cam.focusZ;
+    cam.hyperW = snap.cam.hyperW;
+    cam.hyperPlane = snap.cam.hyperPlane;
+    cam.dimFlow = snap.cam.dimFlow;
+    startCamTween({
+      yaw: snap.cam.yaw,
+      pitch: snap.cam.pitch,
+      roll: snap.cam.roll,
+      zoom: snap.cam.zoom,
+      persp: snap.cam.persp,
+      orbitSpeed: snap.cam.orbitSpeed,
+    }, 620);
+
+    updateStudioUI();
+    ensureLoopRunning();
+    requestRender();
+  }
+
+  function getCompactDeepState() {
+    const r2 = n => (typeof n === 'number' ? Math.round(n * 100) / 100 : n);
+    return {
+      versie: actieveVersie.id,
+      versieNaam: actieveVersie.naam,
+      customA,
+      customB,
+      lagen: {
+        kern: holo.kern,
+        bliksem: holo.bliksem,
+        toonLogo: holo.toonLogo,
+        periferie: holo.periferie,
+        horizon: holo.horizon,
+        wSefirot: holo.wSefirot !== null ? r2(holo.wSefirot) : null,
+        wYantra: holo.wYantra !== null ? r2(holo.wYantra) : null,
+        wPerif: holo.wPerif !== null ? r2(holo.wPerif) : null,
+        wHorizon: holo.wHorizon !== null ? r2(holo.wHorizon) : null,
+        neuralAmt: customNeural !== null ? r2(customNeural) : r2(actieveVersie.neuralAmt),
+        tempo: r2(holo.tempo),
+        parallax: r2(holo.parallax),
+        mute: { ...layerMute },
+        solo: layerSolo,
+      },
+      wiskunde: {
+        symOverride: math.symOverride,
+        phi: Math.round(math.phi * 1000) / 1000,
+        curvature: r2(math.curvature),
+        dimAlpha: r2(math.dimAlpha),
+        harmonicP: math.harmonicP,
+        harmonicQ: math.harmonicQ,
+        recursion: math.recursion,
+        goldenAngle: Math.round(math.goldenAngle * 10) / 10,
+        primeClock: r2(math.primeClock),
+      },
+      menger: { ...mixer, mixWeight: r2(mixer.mixWeight) },
+      ruimte: {
+        yaw: r2(cam.yaw), pitch: r2(cam.pitch), roll: r2(cam.roll),
+        zoom: r2(cam.zoom), persp: r2(cam.persp), relief: r2(cam.relief),
+        dof: r2(cam.dof), focusZ: r2(cam.focusZ), orbitSpeed: r2(cam.orbitSpeed),
+        hyperW: r2(cam.hyperW), hyperPlane: cam.hyperPlane, dimFlow: cam.dimFlow,
+      },
+      stijl: { ...style },
+      smidse: { ...fx },
+      diep: {
+        exposureMul: r2(deep.exposureMul),
+        sharpMix: deep.sharpMix !== null ? r2(deep.sharpMix) : null,
+        neuralSeed: deep.neuralSeed !== null ? r2(deep.neuralSeed) : null,
+        eigenPalet: deep.eigenPalet ? { ...deep.eigenPalet } : null,
+      },
+    };
+  }
+
+  function applyDeepPatch(patch, { behoudVorm = false } = {}) {
+    if (!patch || typeof patch !== 'object') return [];
+
+    // 1. Optionele schone lei
+    if (patch.resetEerst) {
+      holo = { ...HOLO_DEFAULTS, toonLogo: holo.toonLogo };
+      math = { ...MATH_DEFAULTS };
+      mixer = { ...MIXER_DEFAULTS };
+      fx = { ...FX_DEFAULTS, kwaliteit: fx.kwaliteit };
+      style = { ...STYLE_DEFAULTS };
+      deep = { ...DEEP_DEFAULTS };
+      userMetalChoice = false;
+      layerMute.kern = layerMute.hoofd = layerMute.perif = layerMute.horizon = false;
+      layerSolo = null;
+      customA = null;
+      customB = null;
+      customNeural = null;
+      document.body.classList.remove('light-paper');
+    }
+
+    // 2. Optionele wereldwissel
+    if (!behoudVorm && typeof patch.versie === 'string' && patch.versie !== actieveVersie.id) {
+      const targetV = VERSIES.find(v => v.id === patch.versie);
+      if (targetV) {
+        customA = null;
+        customB = null;
+        customNeural = null;
+        laatsteSefiraId = '';
+        configureerVersie(targetV, {
+          reset: false,
+          applyWorldDefaults: patch.applyWorldDefaults !== false,
+        });
+      }
+    }
+
+    // 3. Vrije 24 Yantras onderlaag
+    if (!behoudVorm) {
+      if (patch.customA === null) customA = null;
+      else if (typeof patch.customA === 'number') customA = intIn(patch.customA, 1, 24);
+      if (patch.customB === null) customB = null;
+      else if (typeof patch.customB === 'number') customB = intIn(patch.customB, 1, 24);
+    }
+
+    // 4. Lagen (4-laags mengtafel)
+    let assetsChanged = false;
+    if (patch.lagen && typeof patch.lagen === 'object') {
+      const l = patch.lagen;
+      if (typeof l.kern === 'string' && VALID_KERN.has(l.kern)) holo.kern = l.kern;
+      if (typeof l.bliksem === 'boolean') holo.bliksem = l.bliksem;
+      if (typeof l.toonLogo === 'boolean') holo.toonLogo = l.toonLogo;
+      if (typeof l.periferie === 'string' && VALID_PERIF.has(l.periferie)) holo.periferie = l.periferie;
+      if (typeof l.horizon === 'string' && VALID_HORIZON.has(l.horizon)) {
+        holo.horizon = l.horizon;
+        assetsChanged = true;
+      }
+      if (l.wSefirot === null) holo.wSefirot = null;
+      else if (numIn(l.wSefirot, 0, 1.6) !== undefined) holo.wSefirot = numIn(l.wSefirot, 0, 1.6);
+      if (l.wYantra === null) holo.wYantra = null;
+      else if (numIn(l.wYantra, 0, 1.6) !== undefined) holo.wYantra = numIn(l.wYantra, 0, 1.6);
+      if (l.wPerif === null) holo.wPerif = null;
+      else if (numIn(l.wPerif, 0, 1.6) !== undefined) holo.wPerif = numIn(l.wPerif, 0, 1.6);
+      if (l.wHorizon === null) holo.wHorizon = null;
+      else if (numIn(l.wHorizon, 0, 1.2) !== undefined) holo.wHorizon = numIn(l.wHorizon, 0, 1.2);
+      if (l.neuralAmt === null) customNeural = null;
+      else if (numIn(l.neuralAmt, 0, 1) !== undefined) customNeural = numIn(l.neuralAmt, 0, 1);
+      if (numIn(l.tempo, 0.1, 2.5) !== undefined) holo.tempo = numIn(l.tempo, 0.1, 2.5);
+      if (numIn(l.parallax, 0, 1) !== undefined) holo.parallax = numIn(l.parallax, 0, 1);
+      if (l.mute && typeof l.mute === 'object') {
+        for (const k of VALID_LAYERS) {
+          if (typeof l.mute[k] === 'boolean') layerMute[k] = l.mute[k];
+        }
+      }
+      if (l.solo === null) layerSolo = null;
+      else if (typeof l.solo === 'string' && VALID_LAYERS.has(l.solo)) layerSolo = l.solo;
+    }
+
+    // 5. Wiskundige basiseenheden
+    if (patch.wiskunde && typeof patch.wiskunde === 'object') {
+      const w = patch.wiskunde;
+      if (typeof w.symOverride === 'number' && Number.isFinite(w.symOverride)) {
+        const sv = Math.round(w.symOverride);
+        math.symOverride = sv < 3 ? 0 : clamp(sv, 3, 32);
+      }
+      if (numIn(w.phi, 1.05, 2.75) !== undefined) math.phi = numIn(w.phi, 1.05, 2.75);
+      if (numIn(w.curvature, -1.5, 1.5) !== undefined) math.curvature = numIn(w.curvature, -1.5, 1.5);
+      if (numIn(w.dimAlpha, 0.35, 2.4) !== undefined) math.dimAlpha = numIn(w.dimAlpha, 0.35, 2.4);
+      if (intIn(w.harmonicP, 1, 13) !== undefined) math.harmonicP = intIn(w.harmonicP, 1, 13);
+      if (intIn(w.harmonicQ, 1, 17) !== undefined) math.harmonicQ = intIn(w.harmonicQ, 1, 17);
+      if (intIn(w.recursion, 1, 5) !== undefined) math.recursion = intIn(w.recursion, 1, 5);
+      if (numIn(w.goldenAngle, 110, 160) !== undefined) math.goldenAngle = numIn(w.goldenAngle, 110, 160);
+      if (numIn(w.primeClock, 0.2, 2.4) !== undefined) math.primeClock = numIn(w.primeClock, 0.2, 2.4);
+    }
+
+    // 6. Eigenschappen-menger
+    if (patch.menger && typeof patch.menger === 'object') {
+      const m = patch.menger;
+      if (typeof m.secondForm === 'string') {
+        const isYantra = /^yantra-([1-9]|1\d|2[0-4])$/.test(m.secondForm);
+        const isWorld = VERSIES.some(v => v.id === m.secondForm);
+        if (m.secondForm === 'geen' || isYantra || isWorld) mixer.secondForm = m.secondForm;
+      }
+      if (typeof m.mixMode === 'string' && VALID_MIX_MODES.has(m.mixMode)) mixer.mixMode = m.mixMode;
+      if (numIn(m.mixWeight, 0, 1) !== undefined) mixer.mixWeight = numIn(m.mixWeight, 0, 1);
+      if (typeof m.paletteSource === 'string') {
+        const isSef = m.paletteSource.startsWith('sefira:') && SEFIROT.some(s => s.id === m.paletteSource.slice(7));
+        if (m.paletteSource === 'wereld' || PALETTEN[m.paletteSource] || isSef) {
+          mixer.paletteSource = m.paletteSource;
+          if (!patch.diep?.eigenPalet) deep.eigenPalet = null;
+        }
+      }
+      if (typeof m.motionLaw === 'string' && VALID_MOTION.has(m.motionLaw)) mixer.motionLaw = m.motionLaw;
+      if (typeof m.fieldSource === 'string') {
+        if (m.fieldSource === 'wereld' || VERSIES.some(v => v.id === m.fieldSource)) mixer.fieldSource = m.fieldSource;
+      }
+    }
+
+    // 7. Ruimte & 3D/4D Camera (vloeiende tween voor hoeken/zoom/persp/baan)
+    if (patch.ruimte && typeof patch.ruimte === 'object') {
+      const r = patch.ruimte;
+      const tweenTarget = {};
+      if (typeof r.preset === 'string') {
+        const pre = resolveCamPreset(r.preset);
+        if (pre) Object.assign(tweenTarget, pre);
+      }
+      if (numIn(r.yaw, -6.28, 6.28) !== undefined) tweenTarget.yaw = numIn(r.yaw, -6.28, 6.28);
+      if (numIn(r.pitch, -1.52, 1.52) !== undefined) {
+        const rawPitch = numIn(r.pitch, -1.52, 1.52);
+        tweenTarget.pitch = actieveVersie.kind === 'tibet' ? Math.max(0.80, rawPitch) : rawPitch;
+      }
+      if (numIn(r.roll, -3.14, 3.14) !== undefined) tweenTarget.roll = numIn(r.roll, -3.14, 3.14);
+      if (numIn(r.zoom, 0.45, 2.6) !== undefined) tweenTarget.zoom = numIn(r.zoom, 0.45, 2.6);
+      if (numIn(r.persp, 0, 1) !== undefined) tweenTarget.persp = numIn(r.persp, 0, 1);
+      if (numIn(r.orbitSpeed, 0, 1) !== undefined) tweenTarget.orbitSpeed = numIn(r.orbitSpeed, 0, 1);
+
+      if (numIn(r.relief, 0, 2) !== undefined) cam.relief = numIn(r.relief, 0, 2);
+      if (numIn(r.dof, 0, 1) !== undefined) cam.dof = numIn(r.dof, 0, 1);
+      if (numIn(r.focusZ, 0, 1) !== undefined) cam.focusZ = numIn(r.focusZ, 0, 1);
+      if (numIn(r.hyperW, 0, 1) !== undefined) cam.hyperW = numIn(r.hyperW, 0, 1);
+      if (typeof r.hyperPlane === 'string' && VALID_HPLANES.has(r.hyperPlane)) cam.hyperPlane = r.hyperPlane;
+      if (typeof r.dimFlow === 'boolean') cam.dimFlow = r.dimFlow;
+
+      if (Object.keys(tweenTarget).length > 0) {
+        startCamTween(tweenTarget, 760);
+      }
+    }
+
+    // 8. Lijnkarakter, WebGL2 Fluid Dynamics & PBR Metaal (preset eerst, daarna fijne parameters erbovenop)
+    let resetHist = false;
+    if (patch.stijl && typeof patch.stijl === 'object') {
+      const s = patch.stijl;
+      if (typeof s.lineStyle === 'string' && VALID_LINE_STYLES.has(s.lineStyle)) {
+        applyLineStylePreset(s.lineStyle);
+      }
+      if (numIn(s.lineWidth, 0.15, 4.5) !== undefined) style.lineWidth = numIn(s.lineWidth, 0.15, 4.5);
+      if (numIn(s.lineFlex, 0, 1) !== undefined) style.lineFlex = numIn(s.lineFlex, 0, 1);
+      if (numIn(s.lineGrain, 0, 1) !== undefined) style.lineGrain = numIn(s.lineGrain, 0, 1);
+      if (numIn(s.lineFlow, 0, 1) !== undefined) style.lineFlow = numIn(s.lineFlow, 0, 1);
+
+      if (typeof s.fluidMode === 'string' && VALID_FLUID_MODES.has(s.fluidMode)) {
+        applyFluidPreset(s.fluidMode);
+        resetHist = true;
+      }
+      if (numIn(s.fluidStrength, 0, 1) !== undefined) style.fluidStrength = numIn(s.fluidStrength, 0, 1);
+      if (numIn(s.fluidVorticity, 0, 50) !== undefined) style.fluidVorticity = numIn(s.fluidVorticity, 0, 50);
+      if (numIn(s.fluidDissipation, 0.9, 0.996) !== undefined) style.fluidDissipation = numIn(s.fluidDissipation, 0.9, 0.996);
+      if (numIn(s.fluidBuoyancy, -1, 1) !== undefined) style.fluidBuoyancy = numIn(s.fluidBuoyancy, -1, 1);
+      if (numIn(s.fluidRefract, 0, 1) !== undefined) style.fluidRefract = numIn(s.fluidRefract, 0, 1);
+      if (numIn(s.metaFlow, 0, 1) !== undefined) style.metaFlow = numIn(s.metaFlow, 0, 1);
+
+      if (typeof s.metalMode === 'string' && VALID_METAL_MODES.has(s.metalMode)) {
+        applyMetalPreset(s.metalMode, true);
+      }
+      if (typeof s.metalTexture === 'string' && VALID_METAL_TEX.has(s.metalTexture)) {
+        style.metalTexture = s.metalTexture;
+        if (style.metalMode === 'uit' && (s.metalAmt ?? style.metalAmt) > 0.01) {
+          style.metalMode = 'smederij';
+          userMetalChoice = true;
+        }
+      }
+      if (numIn(s.metalAmt, 0, 1) !== undefined) {
+        style.metalAmt = numIn(s.metalAmt, 0, 1);
+        if (style.metalAmt > 0.01 && style.metalMode === 'uit') {
+          style.metalMode = 'smederij';
+          userMetalChoice = true;
+        }
+      }
+      if (numIn(s.metalRough, 0.06, 0.95) !== undefined) style.metalRough = numIn(s.metalRough, 0.06, 0.95);
+      if (numIn(s.metalContrast, 0.2, 2.4) !== undefined) style.metalContrast = numIn(s.metalContrast, 0.2, 2.4);
+      if (numIn(s.metalSpeed, 0, 2) !== undefined) style.metalSpeed = numIn(s.metalSpeed, 0, 2);
+      if (numIn(s.metalSpan, 0, 1) !== undefined) style.metalSpan = numIn(s.metalSpan, 0, 1);
+      if (numIn(s.metalGeomLink, 0, 1) !== undefined) style.metalGeomLink = numIn(s.metalGeomLink, 0, 1);
+      if (numIn(s.metalScale, 0.4, 3) !== undefined) style.metalScale = numIn(s.metalScale, 0.4, 3);
+      if (numIn(s.metalPhase, 0, 360) !== undefined) style.metalPhase = numIn(s.metalPhase, 0, 360);
+    }
+
+    // 9. Lichtsmidse FX
+    if (patch.smidse && typeof patch.smidse === 'object') {
+      const f = patch.smidse;
+      if (numIn(f.nalicht, 0, 1) !== undefined) {
+        fx.nalicht = numIn(f.nalicht, 0, 1);
+        if (fx.nalicht <= 0.002) resetHist = true;
+      }
+      if (typeof f.fosforP7 === 'boolean') fx.fosforP7 = f.fosforP7;
+      if (numIn(f.zwaarte, 0, 1) !== undefined) fx.zwaarte = numIn(f.zwaarte, 0, 1);
+      if (numIn(f.dispersie, 0, 1) !== undefined) fx.dispersie = numIn(f.dispersie, 0, 1);
+      if (numIn(f.iridescentie, 0, 1) !== undefined) fx.iridescentie = numIn(f.iridescentie, 0, 1);
+      if (numIn(f.caustics, 0, 1) !== undefined) fx.caustics = numIn(f.caustics, 0, 1);
+      if (numIn(f.klank, 0, 1) !== undefined) fx.klank = numIn(f.klank, 0, 1);
+      if (intIn(f.toon, 1, 12) !== undefined) fx.toon = intIn(f.toon, 1, 12);
+      if (numIn(f.inversie, 0, 1) !== undefined) fx.inversie = numIn(f.inversie, 0, 1);
+      if (typeof f.caleidoscoop === 'number' && Number.isFinite(f.caleidoscoop)) {
+        const kv = Math.round(f.caleidoscoop);
+        fx.caleidoscoop = kv < 2 ? 0 : clamp(kv, 2, 24);
+      }
+      if (numIn(f.torsie, 0, 720) !== undefined) fx.torsie = Math.round(numIn(f.torsie, 0, 720));
+      if (numIn(f.vortex, 0, 1) !== undefined) fx.vortex = numIn(f.vortex, 0, 1);
+      if (intIn(f.echos, 0, 6) !== undefined) fx.echos = intIn(f.echos, 0, 6);
+      if (numIn(f.echoSchaal, 0.4, 0.9) !== undefined) fx.echoSchaal = numIn(f.echoSchaal, 0.4, 0.9);
+      if (numIn(f.gloed, 0, 1.5) !== undefined) fx.gloed = numIn(f.gloed, 0, 1.5);
+      if (typeof f.kwaliteit === 'string' && VALID_QUALITY.has(f.kwaliteit)) {
+        fx.kwaliteit = f.kwaliteit;
+        renderer?.setQuality(fx.kwaliteit);
+      }
+    }
+
+    // 10. Diepe shader- & kleuralchemie
+    if (patch.diep && typeof patch.diep === 'object') {
+      const d = patch.diep;
+      if (numIn(d.exposureMul, 0.45, 1.85) !== undefined) deep.exposureMul = numIn(d.exposureMul, 0.45, 1.85);
+      if (d.sharpMix === null) deep.sharpMix = null;
+      else if (numIn(d.sharpMix, 0, 1) !== undefined) deep.sharpMix = numIn(d.sharpMix, 0, 1);
+      if (d.neuralSeed === null) deep.neuralSeed = null;
+      else if (numIn(d.neuralSeed, 0, 1) !== undefined) deep.neuralSeed = numIn(d.neuralSeed, 0, 1);
+      if (d.eigenPalet === null) {
+        deep.eigenPalet = null;
+      } else if (d.eigenPalet && typeof d.eigenPalet === 'object') {
+        deep.eigenPalet = { ...(deep.eigenPalet || {}), ...d.eigenPalet };
+      }
+    }
+
+    laatsteSefiraId = '';
+    if (assetsChanged) syncHorizonAssets(actieveVersie);
+    if (resetHist) renderer?.resetHistory();
+    document.body.classList.toggle('light-paper', style.lineStyle === 'sumi-inkt');
+    actiefPalet = pasPaletToe(resolvePalette(actieveVersie, elapsed));
+    tagEl.textContent = bouwMetaTag(actieveVersie, elapsed);
+    updateStudioUI();
+    ensureLoopRunning();
+    requestRender();
+
+    const effectivePatch = behoudVorm
+      ? { ...patch, versie: undefined, customA: undefined, customB: undefined }
+      : patch;
+    return summarizePatchChips(effectivePatch);
+  }
+
+  // Promptvenster DOM & interactie
+  const promptInput = document.getElementById('prompt-input');
+  const btnPromptRun = document.getElementById('btn-prompt-run');
+  const btnPromptUndo = document.getElementById('btn-prompt-undo');
+  const btnPromptNew = document.getElementById('btn-prompt-new');
+  const chkPromptKeep = document.getElementById('chk-prompt-keep');
+  const promptExamplesEl = document.getElementById('prompt-examples');
+  const promptResultEl = document.getElementById('prompt-result');
+  const promptSummaryEl = document.getElementById('prompt-summary');
+  const promptSwatchesEl = document.getElementById('prompt-swatches');
+  const promptChipsEl = document.getElementById('prompt-chips');
+  const promptErrorEl = document.getElementById('prompt-error');
+  const promptHistoryEl = document.getElementById('prompt-history');
+  const promptHistoryWrap = document.getElementById('prompt-history-wrap');
+  const promptConnPill = document.getElementById('prompt-conn-pill');
+  const promptApiDet = document.getElementById('prompt-api-det');
+  const selPromptModel = document.getElementById('sel-prompt-model');
+  const inpPromptKey = document.getElementById('inp-prompt-key');
+  const btnPromptKeyClear = document.getElementById('btn-prompt-key-clear');
+  const promptBox = document.getElementById('prompt-box');
+
+  const promptUndoStack = [];
+  const promptHistory = [];
+  let promptAbort = null;
+  let serverKeyReady = false;
+  let serverReachable = false;
+
+  const getSavedKey = () => {
+    try { return localStorage.getItem(PROMPT_KEY_STORAGE) || ''; } catch { return ''; }
+  };
+  const saveKey = val => {
+    try {
+      if (val) localStorage.setItem(PROMPT_KEY_STORAGE, val);
+      else localStorage.removeItem(PROMPT_KEY_STORAGE);
+    } catch {}
+  };
+  const getSavedModel = () => {
+    try { return localStorage.getItem(PROMPT_MODEL_STORAGE) || CLAUDE_MODELS[0].id; } catch { return CLAUDE_MODELS[0].id; }
+  };
+
+  function updatePromptConnUI() {
+    if (!promptConnPill) return;
+    const hasLocalKey = Boolean((inpPromptKey?.value || '').trim());
+    promptConnPill.classList.remove('ok', 'warn');
+    if (hasLocalKey) {
+      promptConnPill.textContent = 'Claude API · Own key';
+      promptConnPill.classList.add('ok');
+    } else if (serverKeyReady) {
+      promptConnPill.textContent = 'Claude API · Server active';
+      promptConnPill.classList.add('ok');
+    } else {
+      promptConnPill.textContent = serverReachable ? 'Claude API key needed' : 'Local · Own API key needed';
+      promptConnPill.classList.add('warn');
+    }
+  }
+
+  function updatePromptUndoUI() {
+    if (!btnPromptUndo) return;
+    btnPromptUndo.disabled = promptUndoStack.length === 0;
+    btnPromptUndo.textContent = promptUndoStack.length > 0
+      ? `↺ Undo (${promptUndoStack.length})`
+      : '↺ Undo';
+  }
+
+  function renderPromptHistory() {
+    if (!promptHistoryEl || !promptHistoryWrap) return;
+    promptHistoryWrap.hidden = promptHistory.length === 0;
+    promptHistoryEl.innerHTML = '';
+    for (let i = promptHistory.length - 1; i >= 0; i--) {
+      const item = promptHistory[i];
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pr-hist-item';
+      b.title = 'Click to fill in this prompt again';
+      b.innerHTML = `<strong>${item.prompt.replace(/</g, '&lt;')}</strong><span>${item.samenvatting.replace(/</g, '&lt;')}</span>`;
+      b.onclick = () => {
+        if (promptInput) {
+          promptInput.value = item.prompt;
+          promptInput.focus();
+        }
+      };
+      promptHistoryEl.appendChild(b);
+    }
+  }
+
+  function showPromptResult(samenvatting, chips, eigenPalet) {
+    if (!promptResultEl) return;
+    promptResultEl.hidden = false;
+    if (promptErrorEl) promptErrorEl.hidden = true;
+    if (promptSummaryEl) promptSummaryEl.textContent = samenvatting || 'Settings were updated at a deep level.';
+
+    if (promptSwatchesEl) {
+      promptSwatchesEl.innerHTML = '';
+      if (eigenPalet && typeof eigenPalet === 'object') {
+        const keys = ['achtergrond', 'hoofdA', 'hoofdB', 'kern', 'periferie', 'kruispunt'];
+        const hexes = keys
+          .map(k => eigenPalet[k])
+          .filter(h => parseHexRgb(h) !== null)
+          .map(h => '#' + h.trim().replace(/^#/, ''));
+        if (hexes.length) {
+          promptSwatchesEl.hidden = false;
+          for (const hex of hexes) {
+            const dot = document.createElement('i');
+            dot.style.background = hex;
+            dot.title = hex;
+            promptSwatchesEl.appendChild(dot);
+          }
+        } else {
+          promptSwatchesEl.hidden = true;
+        }
+      } else {
+        promptSwatchesEl.hidden = true;
+      }
+    }
+
+    if (promptChipsEl) {
+      promptChipsEl.innerHTML = '';
+      for (const ch of chips.slice(0, 14)) {
+        const el = document.createElement('span');
+        el.className = 'pr-diff-chip';
+        el.innerHTML = `<em>${ch.cat}</em> ${String(ch.txt).replace(/</g, '&lt;')}`;
+        promptChipsEl.appendChild(el);
+      }
+    }
+  }
+
+  function showPromptError(msg) {
+    if (!promptErrorEl) return;
+    promptErrorEl.hidden = false;
+    promptErrorEl.textContent = msg;
+  }
+
+  function setPromptBusy(busy) {
+    if (promptBox) promptBox.classList.toggle('busy', busy);
+    if (btnPromptRun) {
+      btnPromptRun.textContent = busy ? 'Cancel' : '✦ Apply';
+      btnPromptRun.classList.toggle('busy', busy);
+    }
+  }
+
+  async function runClaudePrompt(overrideText = null) {
+    if (promptAbort) {
+      promptAbort.abort();
+      promptAbort = null;
+      setPromptBusy(false);
+      return;
+    }
+
+    const text = (overrideText !== null ? overrideText : (promptInput?.value || '')).trim();
+    if (!text) {
+      promptInput?.focus();
+      return;
+    }
+    if (overrideText !== null && promptInput) promptInput.value = text;
+
+    if (promptErrorEl) promptErrorEl.hidden = true;
+    const behoudVorm = Boolean(chkPromptKeep?.checked);
+    const model = selPromptModel?.value || CLAUDE_MODELS[0].id;
+    const apiKey = (inpPromptKey?.value || '').trim();
+
+    promptAbort = new AbortController();
+    setPromptBusy(true);
+    saveStatus.textContent = 'Claude is translating your prompt into deep settings...';
+
+    try {
+      const res = await callClaudePrompt({
+        prompt: text,
+        currentState: getCompactDeepState(),
+        history: promptHistory,
+        model,
+        apiKey,
+        behoudVorm,
+        signal: promptAbort.signal,
+      });
+
+      const snap = captureDeepSnapshot();
+      promptUndoStack.push(snap);
+      if (promptUndoStack.length > 20) promptUndoStack.shift();
+      updatePromptUndoUI();
+
+      const chips = applyDeepPatch(res.patch, { behoudVorm });
+      const samenvatting = res.patch?.samenvatting || 'Deep settings applied.';
+      showPromptResult(samenvatting, chips, res.patch?.diep?.eigenPalet || null);
+
+      promptHistory.push({ prompt: text, samenvatting });
+      if (promptHistory.length > 10) promptHistory.shift();
+      renderPromptHistory();
+      saveStatus.textContent = `Prompt applied (${chips.length} deep ${chips.length === 1 ? 'change' : 'changes'}).`;
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        saveStatus.textContent = 'Prompt cancelled.';
+      } else {
+        showPromptError(err?.message || 'Could not process the prompt through the Claude API.');
+        if (err?.code === 'NO_API_KEY' && promptApiDet) {
+          promptApiDet.open = true;
+          inpPromptKey?.focus();
+        }
+        saveStatus.textContent = 'Claude prompt failed.';
+      }
+    } finally {
+      promptAbort = null;
+      setPromptBusy(false);
+    }
+  }
+
+  if (selPromptModel) {
+    for (const m of CLAUDE_MODELS) {
+      const o = document.createElement('option');
+      o.value = m.id;
+      o.textContent = m.label;
+      selPromptModel.appendChild(o);
+    }
+    selPromptModel.value = getSavedModel();
+    selPromptModel.onchange = () => {
+      try { localStorage.setItem(PROMPT_MODEL_STORAGE, selPromptModel.value); } catch {}
+    };
+  }
+  if (inpPromptKey) {
+    inpPromptKey.value = getSavedKey();
+    inpPromptKey.oninput = () => {
+      saveKey(inpPromptKey.value.trim());
+      updatePromptConnUI();
+    };
+  }
+  if (btnPromptKeyClear) {
+    btnPromptKeyClear.onclick = () => {
+      if (inpPromptKey) inpPromptKey.value = '';
+      saveKey('');
+      updatePromptConnUI();
+      saveStatus.textContent = 'Saved Claude API key cleared.';
+    };
+  }
+  if (promptConnPill && promptApiDet) {
+    promptConnPill.onclick = () => {
+      promptApiDet.open = !promptApiDet.open;
+      if (promptApiDet.open) inpPromptKey?.focus();
+    };
+  }
+  if (promptExamplesEl) {
+    for (const ex of PROMPT_VOORBEELDEN) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'sp-pill';
+      chip.textContent = ex.label;
+      chip.title = ex.tekst;
+      chip.onclick = ev => {
+        if (promptInput) promptInput.value = ex.tekst;
+        if (!ev.shiftKey) runClaudePrompt(ex.tekst);
+      };
+      promptExamplesEl.appendChild(chip);
+    }
+  }
+  if (btnPromptRun) btnPromptRun.onclick = () => runClaudePrompt();
+  if (btnPromptUndo) {
+    btnPromptUndo.onclick = () => {
+      const prev = promptUndoStack.pop();
+      if (!prev) return;
+      restoreDeepSnapshot(prev);
+      updatePromptUndoUI();
+      saveStatus.textContent = 'Previous settings restored.';
+    };
+  }
+  if (btnPromptNew) {
+    btnPromptNew.onclick = () => {
+      promptHistory.length = 0;
+      renderPromptHistory();
+      if (promptInput) { promptInput.value = ''; promptInput.focus(); }
+      if (promptResultEl) promptResultEl.hidden = true;
+      if (promptErrorEl) promptErrorEl.hidden = true;
+      saveStatus.textContent = 'Prompt conversation cleared. Your current image stays as it is.';
+    };
+  }
+  if (promptInput) {
+    promptInput.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter' && (!ev.shiftKey || ev.ctrlKey || ev.metaKey)) {
+        ev.preventDefault();
+        runClaudePrompt();
+      }
+    });
+  }
+
+  updatePromptUndoUI();
+  updatePromptConnUI();
+  checkServerApiStatus().then(st => {
+    serverReachable = st.reachable;
+    serverKeyReady = st.serverKeyConfigured;
+    updatePromptConnUI();
+    if (!serverKeyReady && !getSavedKey() && promptApiDet) {
+      promptApiDet.open = true;
+    }
+  });
+
   setStudioOpen(studioOpen);
 
   // Sla helper op voor externe aansturing (zoals geautomatiseerde test-harness)
@@ -2135,6 +3026,17 @@ function initStudioUI() {
     },
     setStudioOpen,
     setHomeMenuOpen,
+    applyDeepPatch: (patch, opts) => {
+      promptUndoStack.push(captureDeepSnapshot());
+      updatePromptUndoUI();
+      return applyDeepPatch(patch, opts);
+    },
+    undoPrompt: () => {
+      const prev = promptUndoStack.pop();
+      if (prev) { restoreDeepSnapshot(prev); updatePromptUndoUI(); }
+      return Boolean(prev);
+    },
+    getDeepState: getCompactDeepState,
     setTime: (sec) => {
       elapsed = sec;
       tekenFrame(elapsed, 0.016);
@@ -2209,7 +3111,7 @@ function initStudioUI() {
 
 function updateMathUI() {
   slSymN.value = String(math.symOverride);
-  valSymN.textContent = math.symOverride >= 3 ? `${math.symOverride}-voudig` : 'Wereld';
+  valSymN.textContent = math.symOverride >= 3 ? `${math.symOverride}-fold` : 'World';
   slPhi.value = String(math.phi);
   const phiTag = Math.abs(math.phi - 1.618) < 0.01 ? ' (φ)'
                : Math.abs(math.phi - 1.414) < 0.01 ? ' (√2)'
@@ -2217,9 +3119,9 @@ function updateMathUI() {
                : Math.abs(math.phi - 2.718) < 0.015 ? ' (e)' : '';
   valPhi.textContent = math.phi.toFixed(3) + phiTag;
   slCurv.value = String(math.curvature);
-  valCurv.textContent = math.curvature < -0.04 ? `${math.curvature.toFixed(2)} · Hyperbolisch H³`
-                      : math.curvature > 0.04 ? `+${math.curvature.toFixed(2)} · Sferisch S³`
-                      : '0.00 · Euclidisch';
+  valCurv.textContent = math.curvature < -0.04 ? `${math.curvature.toFixed(2)} · Hyperbolic H³`
+                      : math.curvature > 0.04 ? `+${math.curvature.toFixed(2)} · Spherical S³`
+                      : '0.00 · Euclidean';
   slAlpha.value = String(math.dimAlpha);
   valAlpha.textContent = math.dimAlpha.toFixed(2);
   slHp.value = String(math.harmonicP); valHp.textContent = String(math.harmonicP);
@@ -2243,6 +3145,22 @@ function updateSpaceUI() {
   if (btnHudOrbit) btnHudOrbit.classList.toggle('active', cam.orbitSpeed > 0.05);
 }
 
+// Coalesce slider/label sync during 120 Hz pointermove/wheel: at most ~15 DOM syncs per second,
+// with a guaranteed trailing update so the final value always lands in the UI.
+const SPACE_UI_INTERVAL_MS = 66;
+let spaceUITimer = 0;
+let lastSpaceUIAt = 0;
+function flushSpaceUI() {
+  spaceUITimer = 0;
+  lastSpaceUIAt = performance.now();
+  updateSpaceUI();
+}
+function scheduleSpaceUI() {
+  if (spaceUITimer) return;
+  const wait = Math.max(0, SPACE_UI_INTERVAL_MS - (performance.now() - lastSpaceUIAt));
+  spaceUITimer = setTimeout(flushSpaceUI, wait);
+}
+
 function updateFxUI() {
   slFxNalicht.value = String(fx.nalicht); valFxNalicht.textContent = Math.round(fx.nalicht * 100) + '%';
   chkFxP7.checked = fx.fosforP7;
@@ -2253,7 +3171,7 @@ function updateFxUI() {
   slFxKlank.value = String(fx.klank); valFxKlank.textContent = Math.round(fx.klank * 100) + '%';
   slFxToon.value = String(fx.toon); valFxToon.textContent = String(fx.toon);
   slFxInv.value = String(fx.inversie); valFxInv.textContent = Math.round(fx.inversie * 100) + '%';
-  slFxKal.value = String(fx.caleidoscoop); valFxKal.textContent = fx.caleidoscoop >= 2 ? `${fx.caleidoscoop}×` : 'Uit';
+  slFxKal.value = String(fx.caleidoscoop); valFxKal.textContent = fx.caleidoscoop >= 2 ? `${fx.caleidoscoop}×` : 'Off';
   slFxTorsie.value = String(fx.torsie); valFxTorsie.textContent = `${fx.torsie}°`;
   slFxVortex.value = String(fx.vortex); valFxVortex.textContent = Math.round(fx.vortex * 100) + '%';
   slFxEchos.value = String(fx.echos); valFxEchos.textContent = String(fx.echos);
@@ -2274,6 +3192,8 @@ function updateFxUI() {
   });
   if (selLineStyle) selLineStyle.value = style.lineStyle;
   if (slLineWidth) { slLineWidth.value = String(style.lineWidth); valLineWidth.textContent = style.lineWidth.toFixed(2) + '×'; }
+  if (slLineWidthQuick) { slLineWidthQuick.value = String(style.lineWidth); valLineWidthQuick.textContent = style.lineWidth.toFixed(2) + '×'; }
+  if (slLineFlex) { slLineFlex.value = String(style.lineFlex); valLineFlex.textContent = Math.round(style.lineFlex * 100) + '%'; }
   if (slLineGrain) { slLineGrain.value = String(style.lineGrain); valLineGrain.textContent = Math.round(style.lineGrain * 100) + '%'; }
   if (slLineFlow) { slLineFlow.value = String(style.lineFlow); valLineFlow.textContent = Math.round(style.lineFlow * 100) + '%'; }
   if (selFluidMode) selFluidMode.value = style.fluidMode;
@@ -2311,10 +3231,10 @@ function updateFxUI() {
 function updateStudioUI() {
   const eff = resolveEffectiveLayers(actieveVersie);
   const catObj = CATEGORIEEN.find(c => c.id === actieveVersie.cat) || CATEGORIEEN[0];
-  spCatKicker.textContent = `${catObj.naam.toUpperCase()} · ${VERSIES.length} WERELDEN`;
+  spCatKicker.textContent = `${catObj.naam.toUpperCase()} · ${VERSIES.length} WORLDS`;
   spWorldTitle.textContent = actieveVersie.naam;
   if (viewerTitle) viewerTitle.textContent = actieveVersie.naam;
-  const kernTxt = eff.kern === 'uit' ? 'Geen kern' : eff.kern === 'bindu' ? 'Bindu' : vindSefira(eff.kern).naam;
+  const kernTxt = eff.kern === 'uit' ? 'No core' : eff.kern === 'bindu' ? 'Bindu' : vindSefira(eff.kern).naam;
   const perifTxt = PERIF_LABELS[eff.periferie] || eff.periferie;
   const horTxt = HORIZON_LABELS[eff.horizon] || eff.horizon;
   spWorldSummary.textContent = `${kernTxt} · ${perifTxt} · ${horTxt}`;
@@ -2372,6 +3292,9 @@ function updateStudioUI() {
     selB.value = String(actieveVersie.id === 'kosmos24' ? kiesKosmosPaar(kosmosIdx).b : (actieveVersie.yantraB || 12));
   }
 
+  const deepMod = Boolean(deep.eigenPalet) || Math.abs((deep.exposureMul ?? 1) - 1) > 0.02 || deep.sharpMix !== null || deep.neuralSeed !== null;
+  document.querySelector('[data-tab="prompt"]')?.classList.toggle('modified', deepMod);
+
   updateMathUI();
   updateSpaceUI();
   updateFxUI();
@@ -2389,6 +3312,8 @@ function requestRender() {
         renderPending = false;
         stepCamTween(performance.now());
         tekenFrame(elapsed, 0.016);
+        // A camera tween started while the loop is stopped must still run to its end.
+        if (camTween) requestRender();
       });
     }
   }
@@ -2401,10 +3326,31 @@ function ensureLoopRunning() {
   raf = requestAnimationFrame(loop);
 }
 
+// Background tab: stop the RAF chain completely (zero CPU/GPU) and resume with a clean clock.
+// loopRunning stays true while suspended, so requestRender() does not queue stray frames.
+let suspendedByHidden = false;
+function suspendForHidden() {
+  if (!loopRunning || suspendedByHidden) return;
+  suspendedByHidden = true;
+  if (raf) cancelAnimationFrame(raf);
+  raf = 0;
+}
+function resumeFromHidden() {
+  if (!suspendedByHidden) return;
+  suspendedByHidden = false;
+  if (!loopRunning) return;
+  lastNow = 0; // first frame after resume gets dt = 0, so elapsed never jumps
+  raf = requestAnimationFrame(loop);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) suspendForHidden();
+  else resumeFromHidden();
+});
+
 function loop(now) {
   if (document.hidden) {
-    lastNow = now;
-    raf = requestAnimationFrame(loop);
+    // Safety net if the tab hid between frames: park the loop instead of spinning
+    suspendForHidden();
     return;
   }
   if (!lastNow) lastNow = now;
@@ -2447,6 +3393,8 @@ async function start() {
   const fixedT = params.has('t') ? parseFloat(params.get('t')) : NaN;
   if (Number.isFinite(fixedT)) {
     singleFrameMode = true;
+    // A still frame must render at full resolution whatever the frame rate was before.
+    renderer?.setAdaptive(false);
     const eff = resolveEffectiveLayers(actieveVersie);
     const th = bepaalHorizonBestand(eff.horizon);
     await Promise.all([

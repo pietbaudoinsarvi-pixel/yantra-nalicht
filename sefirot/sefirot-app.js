@@ -1,4 +1,4 @@
-// Etz Chaim — Live 60fps WebGL2 HDR Sefirot + 24 Yantras + SIREN Neurale Verweving
+// Etz Chaim: Live 60fps WebGL2 HDR Sefirot + 24 Yantras + SIREN Neurale Verweving
 
 import { YANTRAS, maakBuffer, bouwYantra, bouwDuoprisma } from '../yantras-kern.js';
 import { maakNeuralRenderer } from '../neural-renderer.js';
@@ -176,7 +176,7 @@ function selectSefira(idx) {
 
 function updateJourneyBtn() {
   btnJourney.classList.toggle('primary', lightningJourney);
-  btnJourney.textContent = lightningJourney ? 'Bliksemreis: Aan' : 'Bliksemreis';
+  btnJourney.textContent = lightningJourney ? 'Lightning Path: On' : 'Lightning Path';
 }
 
 function bindControls() {
@@ -184,13 +184,13 @@ function bindControls() {
   document.getElementById('btn-next').onclick = () => { lightningJourney = false; updateJourneyBtn(); selectSefira(currentIdx + 1); };
   btnPlay.onclick = () => {
     playing = !playing;
-    btnPlay.textContent = playing ? 'Pauze' : 'Speel';
+    btnPlay.textContent = playing ? 'Pause' : 'Play';
     btnPlay.classList.toggle('primary', playing);
   };
   btnTree.onclick = () => {
     showTreeInCanvas = !showTreeInCanvas;
     btnTree.classList.toggle('primary', showTreeInCanvas);
-    btnTree.textContent = showTreeInCanvas ? 'Boom: Aan' : 'Boom: Uit';
+    btnTree.textContent = showTreeInCanvas ? 'Tree: On' : 'Tree: Off';
   };
   btnJourney.onclick = () => {
     lightningJourney = !lightningJourney;
@@ -201,7 +201,7 @@ function bindControls() {
   function updateRestoreLabel() {
     const hidden = document.body.classList.contains('hud-hidden');
     const narrow = window.innerWidth <= 860;
-    hudRestore.textContent = hidden ? (narrow ? 'Toon UI' : 'Toon UI (H)') : (narrow ? 'Verberg UI' : 'Verberg UI (H)');
+    hudRestore.textContent = hidden ? (narrow ? 'Show UI' : 'Show UI (H)') : (narrow ? 'Hide UI' : 'Hide UI (H)');
   }
   hudRestore.onclick = () => {
     document.body.classList.toggle('hud-hidden');
@@ -219,7 +219,7 @@ function bindControls() {
   if (btnMetaToggle && metaCardEl) {
     btnMetaToggle.onclick = () => {
       const open = metaCardEl.classList.toggle('expanded');
-      btnMetaToggle.textContent = open ? 'Sluit' : 'Uitleg';
+      btnMetaToggle.textContent = open ? 'Close' : 'Details';
       btnMetaToggle.setAttribute('aria-expanded', String(open));
     };
   }

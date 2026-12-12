@@ -26,21 +26,9 @@ fn frame(n: Point) -> (Point, Point) {
     let u = unit(cross(axis, n));
     (u, cross(n, u))
 }
-fn path(n: usize, f: impl Fn(f64) -> Point) -> Vec<Point> {
-    (0..=n).map(|i| f(i as f64 / n as f64)).collect()
-}
 // Stream samples directly into the projector without allocating a path per frame.
 fn curve(p: &mut Projector3D, n: usize, closed: bool, w: f64, f: impl Fn(f64) -> Point) {
-    let first = f(0.0);
-    let mut prev = first;
-    for i in 1..n + usize::from(!closed) {
-        let next = f(i as f64 / n as f64);
-        line(p, prev, next, w);
-        prev = next
-    }
-    if closed {
-        line(p, prev, first, w)
-    }
+    p.curve(n, w, closed, f);
 }
 fn ellipsoid(p: &mut Projector3D, center: Point, radii: Point, ribs: usize, w: f64) {
     for j in 0..ribs {
@@ -100,14 +88,22 @@ struct TubeFrame {
     r: f64,
 }
 fn tube_frames(
+    frames: &mut Vec<TubeFrame>,
     steps: usize,
     curve: impl Fn(f64) -> Point,
     radius: impl Fn(f64) -> f64,
-) -> Vec<TubeFrame> {
-    let points = path(steps, curve);
-    let mut frames: Vec<TubeFrame> = Vec::with_capacity(points.len());
-    for (i, &p) in points.iter().enumerate() {
-        let tangent = unit(sub(points[(i + 1).min(steps)], points[i.saturating_sub(1)]));
+) {
+    frames.clear();
+    frames.reserve(steps + 1);
+    let mut current = curve(0.0);
+    let mut previous = current;
+    for i in 0..=steps {
+        let next = if i < steps {
+            curve((i + 1) as f64 / steps as f64)
+        } else {
+            current
+        };
+        let tangent = unit(sub(next, previous));
         let u = match frames.last() {
             None => frame(tangent).0,
             Some(prev) => {
@@ -120,22 +116,21 @@ fn tube_frames(
             }
         };
         frames.push(TubeFrame {
-            p,
+            p: current,
             u,
             v: cross(tangent, u),
             tangent,
             r: radius(i as f64 / steps as f64),
         });
+        previous = current;
+        current = next;
     }
-    frames
 }
 fn draw_tube(p: &mut Projector3D, frames: &[TubeFrame], hoops: usize) {
     for j in 0..8 {
         let (s, c) = angle(j, 8).sin_cos();
         let on_tube = |f: &TubeFrame| add(f.p, add(mul(f.u, f.r * c), mul(f.v, f.r * s)));
-        for pair in frames.windows(2) {
-            line(p, on_tube(&pair[0]), on_tube(&pair[1]), 0.48)
-        }
+        p.polyline(frames.iter().map(on_tube), 0.48, false);
     }
     for j in 0..hoops {
         let f =
@@ -308,7 +303,12 @@ fn shiva(p: &mut Projector3D, t: f64, m: MathParams) {
             let a = angle(j, 10);
             for twist in [-0.64, 0.64] {
                 body.push(Stroke {
-                    points: path(18, |s| drum(s, a + twist * (2.0 * s - 1.0))),
+                    points: (0..=18)
+                        .map(|i| {
+                            let s = i as f64 / 18.0;
+                            drum(s, a + twist * (2.0 * s - 1.0))
+                        })
+                        .collect(),
                     w: 0.60,
                     closed: false,
                 });
@@ -656,17 +656,22 @@ fn vishnu(p: &mut Projector3D, t: f64, m: MathParams) {
                 polar(0.65, a + (1.0 - sign * 0.18) * delta, sign * 0.18),
             ]
         };
-        let upper = face(1.0);
-        let lower = face(-1.0);
-        p.poly3(&upper, 0.90, false);
-        p.poly3(&lower, 0.74, false);
-        for i in [0, 1, 2, 3] {
-            line(p, upper[i], lower[i], 0.55);
+        let upper = face(1.0).map(|pt| p.project_cached(pt));
+        let lower = face(-1.0).map(|pt| p.project_cached(pt));
+        p.projected_path(&upper, 0.90);
+        p.projected_path(&lower, 0.74);
+        for i in 0..4 {
+            p.seg3_proj(&upper[i], &lower[i], 0.55);
         }
     }
+    let rim: [(f64, f64); 65] = array::from_fn(|i| (rotation + (i as f64 / 64.0) * TAU).sin_cos());
     for sign in [-1.0, 1.0] {
         for (r, z) in [(0.23, 0.22), (0.44, 0.29), (0.65, 0.18)] {
-            p.ring_xy(0.0, 0.0, sign * z, r, 0.58, 64, rotation);
+            p.polyline(
+                rim.iter().map(|&(s, c)| [c * r, s * r, sign * z]),
+                0.58,
+                false,
+            );
         }
         for j in 0..12 {
             let a = angle(j, 12) + rotation;
@@ -698,8 +703,11 @@ fn vishnu(p: &mut Projector3D, t: f64, m: MathParams) {
         ]
     });
     static SHESHA: OnceLock<Vec<TubeFrame>> = OnceLock::new();
-    let frames =
-        SHESHA.get_or_init(|| tube_frames(128, shesha_curve, |s| 0.034 * (1.0 - 0.38 * s)));
+    let frames = SHESHA.get_or_init(|| {
+        let mut frames = Vec::new();
+        tube_frames(&mut frames, 128, shesha_curve, |s| 0.034 * (1.0 - 0.38 * s));
+        frames
+    });
     draw_tube(p, frames, 12);
     let tip = frames[128].p;
     for j in 0..5 {
@@ -950,7 +958,8 @@ fn ganesha(p: &mut Projector3D, t: f64, m: MathParams) {
     thread_local! {static TRUNK:RefCell<(f64,Vec<TubeFrame>)>=const{RefCell::new((0.0,Vec::new()))};}
     let tip = TRUNK.with_borrow_mut(|(phi, frames)| {
         if *phi != m.phi {
-            *frames = tube_frames(
+            tube_frames(
+                frames,
                 96,
                 |s| {
                     let u = TAU * s;
@@ -1463,14 +1472,16 @@ fn hanuman(p: &mut Projector3D, t: f64, m: MathParams) {
         .enumerate()
     {
         let len = s.arc[s.arc.len() - 1];
+        let mut previous = p.project_cached(s.points[0]);
         for i in (4..s.points.len()).step_by(4) {
             let phase = TAU * (s.arc[i] / len - 0.25 * t * m.prime_clock + j as f64 / 18.0);
-            line(
-                p,
-                s.points[i - 4],
-                s.points[i],
+            let next = p.project_cached(s.points[i]);
+            p.seg3_proj(
+                &previous,
+                &next,
                 0.20 + 0.72 * ((1.0 + phase.cos()) / 2.0).powi(9),
             );
+            previous = next;
         }
     }
     let leap = |u: f64, v: f64| {

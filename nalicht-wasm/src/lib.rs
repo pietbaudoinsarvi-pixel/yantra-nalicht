@@ -19,10 +19,13 @@ pub mod dimensies;
 pub mod goden;
 pub mod ijzerwerk;
 pub mod tempels;
+pub mod tibet_rig;
+pub mod tibet_wisdom;
+pub mod tibet_wrathful;
 
 use std::cell::RefCell;
 
-use camera::{CamState, GeomBuf, MathParams, ProjOpts, MAX_CIRS, MAX_SEGS};
+use camera::{CamState, GeomBuf, MathParams, ProjOpts, Projector3D, MAX_CIRS, MAX_SEGS};
 
 const NUM_SLOTS: usize = 8;
 
@@ -301,6 +304,73 @@ pub extern "C" fn wasm_bouw_ijzerwerk(
     with_engine(|eng| {
         let (cam, math) = (eng.cam, eng.math);
         ijzerwerk::bouw_ijzerwerk(id, t, &mut eng.slots[idx], cam, math, make_opts(scale, weight, z_offset, torsion_rad, hyper_angle));
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_bouw_tibet(
+    slot_a: u32,
+    slot_b: u32,
+    geo_id: u32,
+    t: f64,
+    scale: f64,
+    weight: f64,
+    z_offset: f64,
+    torsion_rad: f64,
+    hyper_angle: f64,
+) {
+    let a = slot_a as usize;
+    let b = slot_b as usize;
+    if a >= NUM_SLOTS || b >= NUM_SLOTS || a == b || geo_id >= 12 {
+        return;
+    }
+    if !(t.is_finite()
+        && scale.is_finite()
+        && weight.is_finite()
+        && z_offset.is_finite()
+        && torsion_rad.is_finite()
+        && hyper_angle.is_finite())
+    {
+        return;
+    }
+    with_engine(|eng| {
+        if scale <= 0.0 || weight <= 0.0 {
+            eng.slots[a].clear();
+            eng.slots[b].clear();
+            return;
+        }
+        let mut cam = eng.cam;
+        cam.turntable_z = true;
+        let mut math = eng.math;
+        let curv = if math.curvature.is_finite() {
+            0.18 * math.curvature.clamp(-1.5, 1.5)
+        } else {
+            0.0
+        };
+        math.curvature = curv;
+        let opts = make_opts(scale, weight, z_offset, torsion_rad, hyper_angle);
+
+        if geo_id < 6 {
+            let pose = tibet_wrathful::sample(geo_id, t, math);
+            {
+                let mut p = Projector3D::new(&mut eng.slots[a], cam, math, opts);
+                tibet_wrathful::draw(&mut p, &pose, tibet_rig::Layer::A);
+            }
+            {
+                let mut p = Projector3D::new(&mut eng.slots[b], cam, math, opts);
+                tibet_wrathful::draw(&mut p, &pose, tibet_rig::Layer::B);
+            }
+        } else {
+            let pose = tibet_wisdom::sample(geo_id, t, math);
+            {
+                let mut p = Projector3D::new(&mut eng.slots[a], cam, math, opts);
+                tibet_wisdom::draw(&mut p, &pose, tibet_rig::Layer::A);
+            }
+            {
+                let mut p = Projector3D::new(&mut eng.slots[b], cam, math, opts);
+                tibet_wisdom::draw(&mut p, &pose, tibet_rig::Layer::B);
+            }
+        }
     });
 }
 
@@ -594,5 +664,55 @@ mod tests {
         creatief::pas_chladni_vorm_toe(&mut a, 0.7, 5, 2.0);
         creatief::pas_fractale_echos_toe(&mut a, 2, 0.618, 0.24, 0.68);
         assert_clean_buf(&a, "chladni_plus_echos");
+    }
+
+    #[test]
+    fn alle_12_tibet_werelden_leven_en_blijven_schoon() {
+        let cam = CamState {
+            yaw: 3.10,
+            pitch: 1.20,
+            zoom: 1.02,
+            persp: 0.78,
+            turntable_z: true,
+            ..CamState::default()
+        };
+        let math = MathParams::default();
+        wasm_set_camera(cam.yaw, cam.pitch, cam.roll, cam.zoom, cam.persp, cam.relief, 1, 0);
+        wasm_set_math(
+            math.sym_override,
+            math.phi,
+            math.curvature,
+            math.dim_alpha,
+            math.harmonic_p,
+            math.harmonic_q,
+            math.recursion,
+            math.golden_angle,
+            math.prime_clock,
+        );
+        for id in 0..12 {
+            let mut prev_sig = 0.0_f64;
+            let mut moved = false;
+            for &t in &[0.8_f64, 3.4, 6.0, 8.6, 10.4] {
+                wasm_bouw_tibet(0, 1, id, t, 0.98, 1.0, 0.0, 0.0, 0.0);
+                with_engine(|eng| {
+                    let ba = &eng.slots[0];
+                    let bb = &eng.slots[1];
+                    assert_clean_buf(ba, &format!("tibet {id} A t={t}"));
+                    assert_clean_buf(bb, &format!("tibet {id} B t={t}"));
+                    assert_eq!(ba.verloren, 0, "tibet {id} A t={t}: verloren segs {}", ba.verloren);
+                    assert_eq!(bb.verloren, 0, "tibet {id} B t={t}: verloren segs {}", bb.verloren);
+                    let sig: f64 = ba.seg[..ba.seg_count.min(40) * 5]
+                        .iter()
+                        .chain(bb.seg[..bb.seg_count.min(40) * 5].iter())
+                        .map(|&v| v as f64)
+                        .sum();
+                    if t > 1.0 && (sig - prev_sig).abs() > 1e-3 {
+                        moved = true;
+                    }
+                    prev_sig = sig;
+                });
+            }
+            assert!(moved, "tibet {id}: geen zichtbare beweging tussen fasen!");
+        }
     }
 }

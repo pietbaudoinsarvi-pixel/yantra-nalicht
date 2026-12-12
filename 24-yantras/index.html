@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="nl">
+<html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="theme-color" content="#06070a" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<title>24 Levende 2D-Yantra's | Nalicht</title>
-<meta name="description" content="24 wiskundig exacte, levende 2D heilige geometrieen in additief Nalicht-licht op 60 fps, met hoogdimensionale bewegingen van 4D tot oneindig." />
+<title>24 Living 2D Yantras | Nalicht</title>
+<meta name="description" content="24 mathematically exact living 2D sacred geometries in additive Nalicht light at 60 fps, with higher-dimensional motions from 4D to infinity." />
 <meta property="og:type" content="website" />
-<meta property="og:title" content="24 Levende 2D-Yantra's | Nalicht" />
-<meta property="og:description" content="24 wiskundig exacte 2D heilige geometrieen met hoogdimensionale bewegingen (4D tot oneindig) in realtime WebGL2 HDR Nalicht." />
+<meta property="og:title" content="24 Living 2D Yantras | Nalicht" />
+<meta property="og:description" content="24 mathematically exact 2D sacred geometries with higher-dimensional motions (4D to infinity) in real-time WebGL2 HDR Nalicht." />
 <meta property="og:image" content="/og-preview.jpg" />
 <meta name="twitter:card" content="summary_large_image" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306070a'/%3E%3Cpolygon points='32,8 54,48 10,48' fill='none' stroke='%23f5d68f' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='35' r='10' fill='none' stroke='%23daaf6c' stroke-width='2'/%3E%3C/svg%3E" />
@@ -256,58 +256,62 @@
 <aside id="sidebar">
   <div class="sb-head">
     <div>
-      <h1>24 Levende Yantra's</h1>
-      <p>Puur 2D Nalicht · 4D tot ∞D onmogelijke bewegingen op 60 fps</p>
+      <h1>24 Living Yantras</h1>
+      <p>Pure 2D Nalicht · 4D to ∞D impossible motions at 60 fps</p>
     </div>
-    <button class="sb-close" id="btn-close-mobile" type="button" aria-label="Sluit menu">✕</button>
+    <button class="sb-close" id="btn-close-mobile" type="button" aria-label="Close menu">✕</button>
   </div>
-  <nav class="sb-nav" aria-label="Galerijmodus">
+  <nav class="sb-nav" aria-label="Gallery mode">
     <a class="sb-tab" href="../">Studio</a>
-    <span class="sb-tab active">24 Yantra's</span>
+    <span class="sb-tab active">24 Yantras</span>
     <a class="sb-tab" href="../sefirot/">Sefirot</a>
   </nav>
   <div id="yantra-list"></div>
 </aside>
 
-<button id="btn-menu-mobile" type="button">☰ 24 Yantra's</button>
-<button id="hud-restore" type="button" title="Toetsen: H verberg/toon UI, F volledig scherm, Spatie pauze, pijltjes wissel">Verberg UI</button>
-<div id="drag-hint">Sleep over het doek om de complexe stuurknuppel λ direct te bewegen (dubbeltik voor automaat)</div>
+<button id="btn-menu-mobile" type="button">☰ 24 Yantras</button>
+<button id="hud-restore" type="button" title="Keys: H hide/show UI, F fullscreen, Space pause, arrows switch">Hide UI</button>
+<div id="drag-hint">Drag across the canvas to steer the complex parameter λ directly (double-click to resume auto)</div>
 
 <div id="hud-bottom">
   <div class="info-card" id="info-card">
     <div class="info-top">
-      <span class="info-title" id="info-title">1. Keerwater</span>
+      <span class="info-title" id="info-title">1. Turning Tide</span>
       <span class="info-badge" id="info-dim">T⁴ ⊂ ℝ⁸</span>
       <span class="info-badge" id="info-author">Astra &amp; Fable</span>
       <button class="info-toggle" id="btn-info-toggle" type="button" aria-expanded="false">Info</button>
     </div>
     <div class="info-desc" id="info-desc"></div>
     <div class="info-meta">
-      <span id="meta-prims">Primitieven: ...</span>
+      <span id="meta-prims">Primitives: ...</span>
       <span id="meta-fps">FPS: ...</span>
       <span id="meta-time">t = 0.00 s</span>
     </div>
   </div>
   <div class="controls" id="controls-bar">
     <div class="ctrl-main">
-      <button class="btn" id="btn-prev" type="button" title="Vorige (←)" aria-label="Vorige yantra">←</button>
-      <button class="btn primary" id="btn-play" type="button" title="Pauze / Speel (Spatie)">Pauze</button>
-      <button class="btn" id="btn-next" type="button" title="Volgende (→)" aria-label="Volgende yantra">→</button>
-      <button class="btn" id="btn-extra-toggle" type="button" aria-expanded="false">Opties</button>
+      <button class="btn" id="btn-prev" type="button" title="Previous (←)" aria-label="Previous yantra">←</button>
+      <button class="btn primary" id="btn-play" type="button" title="Pause / Play (Space)">Pause</button>
+      <button class="btn" id="btn-next" type="button" title="Next (→)" aria-label="Next yantra">→</button>
+      <button class="btn" id="btn-extra-toggle" type="button" aria-expanded="false">Options</button>
     </div>
     <div class="ctrl-extra">
       <div class="slider-grp">
-        <label><span>Snelheid</span><span id="val-speed">1.0×</span></label>
+        <label><span>Speed</span><span id="val-speed">1.0×</span></label>
         <input id="sl-speed" type="range" min="-2" max="3" step="0.05" value="1" />
       </div>
       <div class="slider-grp">
-        <label><span>Belichting</span><span id="val-exp">1.0×</span></label>
+        <label><span>Exposure</span><span id="val-exp">1.0×</span></label>
         <input id="sl-exp" type="range" min="0.4" max="2.4" step="0.05" value="1.0" />
       </div>
+      <div class="slider-grp">
+        <label><span>Thickness</span><span id="val-lw">1.0×</span></label>
+        <input id="sl-lw" type="range" min="0.25" max="3.5" step="0.05" value="1.0" />
+      </div>
       <button class="btn" id="btn-reset" type="button" title="Reset t = 0 (R)">Reset</button>
-      <button class="btn" id="btn-snap" type="button" title="Sla 2D Nalicht PNG op (S)">PNG</button>
-      <button class="btn" id="btn-share" type="button" title="Kopieer directe link naar deze yantra">Deel</button>
-      <button class="btn" id="btn-fs" type="button" title="Volledig scherm (F)">Volledig</button>
+      <button class="btn" id="btn-snap" type="button" title="Save 2D Nalicht PNG (S)">PNG</button>
+      <button class="btn" id="btn-share" type="button" title="Copy direct link to this yantra">Share</button>
+      <button class="btn" id="btn-fs" type="button" title="Fullscreen (F)">Fullscreen</button>
     </div>
   </div>
 </div>
@@ -808,8 +812,8 @@
   // =========================================================================
   const YANTRAS = [
     {
-      id: 1, name: 'Keerwater', dim: 'T⁴ ⊂ ℝ⁸', author: 'Astra & Fable', group: 'Oer-vier',
-      desc: '180 kaarsrechte, starre draden van exact gelijke lengte. Vier irrationele fasen op een 4-torus in ℝ⁸ laten de gebogen negenpuntige lichtster splitsen en vloeien terwijl geen enkele draad ooit buigt.',
+      id: 1, name: 'Turning Tide', dim: 'T⁴ ⊂ ℝ⁸', author: 'Astra & Fable', group: 'Prime Four',
+      desc: '180 ruler-straight, rigid threads of identical length. Four irrational phases on a 4-torus in ℝ⁸ split and flow the curved nine-pointed light star without a single thread ever bending.',
       build(t) {
         const b = Math.pow(Math.sin(PI * t / 20), 2);
         const u3 = 0.20 * Math.sqrt(2) * t;
@@ -847,8 +851,8 @@
       }
     },
     {
-      id: 2, name: 'Nadering', dim: 'Continuüm ∞D', author: 'Fable & Astra', group: 'Oer-vier',
-      desc: 'Het aantal zijden wordt een reëel getal via de analytische Gamma-wet P(x+1) = cos(π/x)·P(x). Niets draait: elke veelhoek groeit een nieuwe hoek op de gouden draad en zakt naar binnen rond de onaangeraakte Kepler-Bouwkamp-pupil.',
+      id: 2, name: 'Approach', dim: 'Continuum ∞D', author: 'Fable & Astra', group: 'Prime Four',
+      desc: 'The side count becomes a real number through the analytic Gamma law P(x+1) = cos(π/x)·P(x). Nothing rotates: every polygon sprouts a new corner on the golden thread and sinks inward around the untouched Kepler-Bouwkamp pupil.',
       build(t) {
         const sc = 0.94;
         const tau = ((t / 8) % 1 + 1) % 1;
@@ -892,8 +896,8 @@
       }
     },
     {
-      id: 3, name: 'Zeventij', dim: '5D in ℤ⁷', author: 'Fable & Astra', group: 'Oer-vier',
-      desc: '2D-snede door het 7D-rooster ℤ⁷ met een 5-dimensionale fasongolf door de interne ruimte. Het enige 7-voudige midden opent tot een zevenhoek terwijl lijnen elkaar inhalen en elke 16 seconden exact in één punt terugkeren.',
+      id: 3, name: 'Sevenfold Tide', dim: '5D in ℤ⁷', author: 'Fable & Astra', group: 'Prime Four',
+      desc: 'A 2D slice through the 7D lattice ℤ⁷ driven by a 5-dimensional phason wave through internal space. The unique 7-fold center opens into a heptagon while lines overtake each other and reconverge at one point every 16 seconds.',
       build(t) {
         const d = 0.92 / 12;
         const bound = 0.92;
@@ -937,8 +941,8 @@
       }
     },
     {
-      id: 4, name: 'Alspiegel', dim: 'ℍ³ Loxodroom', author: 'Fable & Astra', group: 'Oer-vier',
-      desc: 'Acht kussende cirkelspiegels onder een hyperbolische schroefstroom I_c∘I_a in ℍ³. Een spiegel zwelt tot rechte lijn terwijl de hele buitenwereld met nul kruisingen door een horizonpunt naar de overzijde stroomt.',
+      id: 4, name: 'All-Mirror', dim: 'ℍ³ Loxodrome', author: 'Fable & Astra', group: 'Prime Four',
+      desc: 'Eight kissing circular mirrors under a hyperbolic screw flow I_c∘I_a in ℍ³. One mirror swells into a straight line while the entire outer cosmos streams through a horizon point to the opposite side with zero crossings.',
       build(t) {
         // Two opposite non-kissing mirrors: (-2, 0) and (+2, 0) in unit a=1 coords
         // D = 4, r_a = r_c = 1 => xi- = -sqrt(3), xi+ = +sqrt(3), kappa = 2*acosh(7)
@@ -1036,8 +1040,8 @@
       }
     },
     {
-      id: 5, name: 'Vezelkrans', dim: '4D Hopf S³', author: 'Claude Fable', group: 'Fables 10',
-      desc: '192 exacte Hopf-vezels op S³ ⊂ ℂ² als zuivere cirkels onder complexe perspectief. Een isokliene 4D-rotatie zonder as keert alle zes kransen vloeiend binnenstebuiten.',
+      id: 5, name: 'Fiber Wreath', dim: '4D Hopf S³', author: 'Claude Fable', group: "Fable's 10",
+      desc: '192 exact Hopf fibers on S³ ⊂ ℂ² rendered as pure circles under complex perspective. An axis-free isoclinic 4D rotation turns all six wreaths smoothly inside out.',
       build(t) {
         const beta = TAU * t / 24;
         const chi = TAU * t / (24 * PHI * PHI);
@@ -1069,8 +1073,8 @@
       }
     },
     {
-      id: 6, name: 'Elfvoud', dim: '11D Fason', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Duale ruitbetegeling van een 2D-snede door ℤ¹¹, bewegend door vier 8D-fasonvlakken tegelijk. Niets draait: overal klappen zeshoeken van drie ruiten lokaal en polyritmisch om.',
+      id: 6, name: 'Elevenfold', dim: '11D Phason', author: 'Claude Fable', group: "Fable's 10",
+      desc: 'Dual rhombic tiling of a 2D slice through ℤ¹¹, gliding across four 8D phason planes at once. Nothing turns: everywhere hexagons of three rhombi flip locally in polyrhythmic waves.',
       build(t) {
         const rho = 3.0;
         const om = [0.20, 0.23, 0.17, 0.26], ph = [0.3, 1.1, 2.0, 4.0];
@@ -1123,8 +1127,8 @@
       }
     },
     {
-      id: 7, name: 'Breukenbron', dim: 'PSL(2,ℤ)', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Alle Ford-cirkels van breuken p/q op de Poincaré-schijf onder een continue modulaire scheefstroom. Uit één punt onderaan wellen kussende cirkels op en elke breuk wordt vloeiend zijn buur.',
+      id: 7, name: 'Fraction Well', dim: 'PSL(2,ℤ)', author: 'Claude Fable', group: "Fable's 10",
+      desc: 'All Ford circles of rational fractions p/q on the Poincare disk under a continuous modular shear flow. Kissing circles well up from one point below as every fraction smoothly becomes its neighbor.',
       build(t) {
         const tau = ((t / 12) % 1 + 1) % 1;
         const lim = 1100;
@@ -1150,8 +1154,8 @@
       }
     },
     {
-      id: 8, name: 'Parelsnede', dim: 'ℝ⁴˒¹ / ℍ³', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Een 2D-snede door de gehele 3D-bolpakking van Soddy die door de hyperbolische ruimte ℍ³ glijdt. Parels ontstaan uit het niets als lichtpunt, groeien, kussen hun buren en verdwijnen weer zonder overlap.',
+      id: 8, name: 'Pearl Cut', dim: 'ℝ⁴˒¹ / ℍ³', author: 'Claude Fable', group: "Fable's 10",
+      desc: 'A 2D cross-section through the entire 3D Soddy sphere packing gliding through hyperbolic space ℍ³. Pearls emerge from nothing as sparks of light, swell, kiss their neighbors, and vanish without ever overlapping.',
       build(t) {
         const sp = getSoddySpheres();
         const ax = 0.11 * t, ay = 0.11 * PHI * t;
@@ -1180,8 +1184,8 @@
       }
     },
     {
-      id: 9, name: 'Vijfwortel', dim: 'ℂ² Calabi-Yau', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'De complexe Fermat-kwintiek z₁⁵ + z₂⁵ = 1 in 25 holomorfe bladen in ℝ⁴. Onder U(2)-fasedraaiing schuiven alle 25 haakse glasbladen door elkaar zonder te scheuren en wisselen elke 14 seconden exact van plaats.',
+      id: 9, name: 'Fifth Root', dim: 'ℂ² Calabi-Yau', author: 'Claude Fable', group: "Fable's 10",
+      desc: 'The complex Fermat quintic z₁⁵ + z₂⁵ = 1 across 25 holomorphic sheets in ℝ⁴. Under U(2) phase rotation, all 25 orthogonal glass sheets glide through one another untorn and trade places every 14 seconds.',
       build(t) {
         const delta = (TAU / 5) * t / 14;
         const chi = PI * 0.25 + 0.3 * Math.sin(TAU * t / 45);
@@ -1231,8 +1235,8 @@
       }
     },
     {
-      id: 10, name: 'Einderkeer', dim: 'ℝP² Projectief', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'De 31 grootcirkels van de icosaëder als rechte lijnen in het projectieve vlak ℝP². Lijnen zwaaien over de oneindige horizon weg en keren aan de tegenoverliggende zijde omgekeerd terug terwijl alle 5- en 3-sterren exact sluiten.',
+      id: 10, name: 'Horizon Turn', dim: 'ℝP² Projective', author: 'Claude Fable', group: "Fable's 10",
+      desc: 'The 31 great circles of the icosahedron as straight lines in the projective plane ℝP². Lines sweep past the infinite horizon and return inverted from the opposite side while every 5- and 3-star closes exactly.',
       build(t) {
         const beta = PI * t / 30;
         const sb = Math.sin(beta), cb = Math.cos(beta);
@@ -1247,8 +1251,8 @@
       }
     },
     {
-      id: 11, name: 'Krulval', dim: '∞D Torus', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Een kwadratische Gauss-som als keten van 2.048 segmenten: elk segment draait met snelheid (k+½)², een rechte lijn op een oneindig-dimensionale torus. Eén rechte straal rolt op tot een waterval van Euler-tempels.',
+      id: 11, name: 'Curl Cascade', dim: '∞D Torus', author: 'Claude Fable', group: "Fable's 10",
+      desc: 'A quadratic Gauss sum drawn as a chain of 2,048 segments, each rotating at speed (k+½)², tracing a straight line on an infinite-dimensional torus. One straight ray coils into a cascade of Euler temples.',
       build(t) {
         const N = 1024;
         const tOff = t + 14.0;
@@ -1274,8 +1278,8 @@
       }
     },
     {
-      id: 12, name: 'Twaalfadem', dim: '8D ℂ⁴', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'De 8-dimensionale veralgemeende kruispolytoop β₄¹²: vier twaalfhoeken in vier loodrechte vlakken met 864 snaren. De ringen ademen irrationeel door elkaar met exact behoud van Σ|A_j|² = 1.',
+      id: 12, name: 'Twelve-Breath', dim: '8D ℂ⁴', author: 'Claude Fable', group: "Fable's 10",
+      desc: 'The 8-dimensional generalized cross-polytope β₄¹²: four dodecagons in four orthogonal planes joined by 864 chords. The rings breathe irrationally through one another while strictly conserving Σ|A_j|² = 1.',
       build(t) {
         const s25 = Math.sqrt(0.4);
         const a0 = [0.8, 0.5, 0.3, Math.sqrt(0.02)];
@@ -1315,8 +1319,8 @@
       }
     },
     {
-      id: 13, name: 'Guldendrift', dim: 'ℍ² {5,4}', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Hyperbolische betegeling van rechthoekige vijfhoeken met exacte gulden-snede-ribbe cosh ℓ = φ. Vijfhoeken zwellen eindeloos uit het linker randpunt, passeren het midden en lossen rechts op in oneindige fijnte.',
+      id: 13, name: 'Golden Drift', dim: 'ℍ² {5,4}', author: 'Claude Fable', group: "Fable's 10",
+      desc: 'Hyperbolic tiling of right-angled pentagons with exact golden-ratio edge length cosh ℓ = φ. Pentagons swell endlessly from the left boundary point, cross the center, and dissolve into infinite fineness on the right.',
       build(t) {
         const geods = getGuldenGeodesics();
         const ell = Math.acosh(PHI);
@@ -1360,8 +1364,8 @@
       }
     },
     {
-      id: 14, name: 'Drakenroos', dim: '9D → ∞D', author: 'Claude Fable', group: 'Fables 10',
-      desc: 'Schaduw van de 9-dimensionale hyperkubus onder e_k ↦ λ^k (2.304 ribben). Eén complex getal λ vouwt dezelfde 18-voudige roos zonder scheur om tot een tweelingdraak of een rechthoekig raster. Sleep zelf over het doek!',
+      id: 14, name: 'Dragon Rose', dim: '9D → ∞D', author: 'Claude Fable', group: "Fable's 10",
+      desc: 'Shadow of the 9-dimensional hypercube under e_k ↦ λ^k (2,304 edges). One complex number λ folds the same 18-fold rose seamlessly into a twin dragon or a rectangular grid. Drag across the canvas yourself!',
       interactive: true,
       build(t) {
         let lr, li, rho;
@@ -1405,8 +1409,8 @@
       }
     },
     {
-      id: 15, name: 'Dertigkroon', dim: '8D E₈', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Het 8-dimensionale E₈ Gosset-wortelsysteem (240 wortels, 840 kanten). Op t = 0 exact het 30-voudige Coxetervlak; daarna kantelt het orthogonale kijkvlak door alle vier eigen-vlakken van ℝ⁸ tegelijk.',
+      id: 15, name: 'Thirty-Crown', dim: '8D E₈', author: 'Codex Astra', group: "Astra's 10",
+      desc: 'The 8-dimensional E₈ Gosset root system (240 roots, 840 edges). At t = 0 it forms the exact 30-fold Coxeter plane; then the orthogonal viewing plane tilts across all four eigenplanes of ℝ⁸ simultaneously.',
       build(t) {
         const { zTable, edges } = getE8();
         const u = [uClock(1, t), uClock(2, t), uClock(3, t), uClock(4, t)];
@@ -1432,8 +1436,8 @@
       }
     },
     {
-      id: 16, name: 'Binnengewelf', dim: '4D H₄', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'De 4-dimensionale 600-cel (120 eenheidsquaternionen, 720 kanten) onder dubbele linker- en rechter-isokliene SO(4)-rotatie. De hele kathedraal vouwt zich continu binnenstebuiten zonder ooit te vervormen in 4D.',
+      id: 16, name: 'Inner Vault', dim: '4D H₄', author: 'Codex Astra', group: "Astra's 10",
+      desc: 'The 4-dimensional 600-cell (120 unit quaternions, 720 edges) under double left-and-right isoclinic SO(4) rotation. The entire cathedral turns continuously inside out without ever distorting in 4D.',
       build(t) {
         const { verts, edges } = getH4();
         const s2 = 1 / SQRT2;
@@ -1451,8 +1455,8 @@
       }
     },
     {
-      id: 17, name: 'Wisselhart', dim: '4D F₄', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'De zelf-duale 4D 24-cel (helder) met zijn exacte duaal (zacht) en 96 driehoeksstralen. Elke 10 seconden voert linksvermenigvuldiging met (1+i)/√2 een exacte plaatswisseling uit tussen beide.',
+      id: 17, name: 'Twin Heart', dim: '4D F₄', author: 'Codex Astra', group: "Astra's 10",
+      desc: 'The self-dual 4D 24-cell (bright) with its exact dual (soft) and 96 triangular rays. Every 10 seconds, left multiplication by (1+i)/√2 performs an exact swap between the two.',
       build(t) {
         const { A, B, edgesA, edgesB, rays } = getF4();
         const ql = qExp(1, 0, 0, PI * t / 40);
@@ -1474,8 +1478,8 @@
       }
     },
     {
-      id: 18, name: 'Vouwvleugel', dim: '6D D₆', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Vijftien open gouden vierkanten in de 15 coördinaatvlakken van ℝ⁶ onder drie gelijktijdige onafhankelijke vlakrotaties. Een ruit vouwt bijna tot één streep dicht terwijl zijn vier hoeken in 6D op vaste afstand blijven.',
+      id: 18, name: 'Fold Wing', dim: '6D D₆', author: 'Codex Astra', group: "Astra's 10",
+      desc: 'Fifteen open golden squares in the 15 coordinate planes of ℝ⁶ under three simultaneous independent plane rotations. A rhombus folds nearly to a single stroke while its four corners keep fixed 6D distances.',
       build(t) {
         const ang = [uClock(1, t) + 0.2, uClock(2, t) + 0.7, uClock(3, t) + 1.1];
         const ca = ang.map(Math.cos), sa = ang.map(Math.sin);
@@ -1502,8 +1506,8 @@
       }
     },
     {
-      id: 19, name: 'Twaalfslag', dim: '24D SO(24)', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'De 48 hoekpunten van de 24-dimensionale orthoplex in twaalf onderling loodrechte roterende vlakken. Twaalf irrationele priemklokken laten heldere lichtknopen elkaar langs een ongetekende cirkel inhalen.',
+      id: 19, name: 'Twelve-Beat', dim: '24D SO(24)', author: 'Codex Astra', group: "Astra's 10",
+      desc: 'The 48 vertices of the 24-dimensional orthoplex across twelve mutually orthogonal rotating planes. Twelve irrational prime clocks send bright light nodes overtaking one another along an undrawn circle.',
       build(t) {
         const vx = new Float64Array(48), vy = new Float64Array(48);
         for (let j = 0; j < 12; j++) {
@@ -1527,8 +1531,8 @@
       }
     },
     {
-      id: 20, name: 'Scheefslot', dim: 'Poncelet T⁴', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: '24 zevenpuntige Poncelet-lichtketens tussen een ongetekende cirkel en een excentrische binnen-ellips. Een 4-fasige golf laat alle stralen rond het ooglid glijden terwijl elke keten na exact zeven sprongen sluit.',
+      id: 20, name: 'Skew Lock', dim: 'Poncelet T⁴', author: 'Codex Astra', group: "Astra's 10",
+      desc: '24 seven-pointed Poncelet light chains between an undrawn circle and an eccentric inner ellipse. A 4-phase wave glides every ray around the eyelid while each chain closes after exactly seven bounces.',
       build(t) {
         const a = 0.53, s1a2 = Math.sqrt(1 - a * a);
         const u1 = uClock(1, t), u2 = uClock(2, t), u3 = uClock(3, t), u4 = uClock(4, t);
@@ -1549,8 +1553,8 @@
       }
     },
     {
-      id: 21, name: 'Splijtoog', dim: 'Topologie T⁴', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: '360 rechte koorden P(θ) → P(k(t)·θ) waarvan de orde continu door 2, 3, 4, 5, 6, 7 en terug glijdt. Zonder dat één draad breekt splijten nieuwe gouden lichtbladen vloeiend uit het midden.',
+      id: 21, name: 'Split Eye', dim: 'Topology T⁴', author: 'Codex Astra', group: "Astra's 10",
+      desc: '360 straight chords P(θ) → P(k(t)·θ) whose order glides continuously through 2, 3, 4, 5, 6, 7 and back. Without a single thread breaking, new golden light petals split smoothly from the center.',
       build(t) {
         const k = 4.5 - 2.5 * Math.cos(0.30 * (t + 5.0));
         const cu = [Math.cos(uClock(1, t)), Math.cos(uClock(2, t)), Math.cos(uClock(3, t)), Math.cos(uClock(4, t))];
@@ -1566,8 +1570,8 @@
       }
     },
     {
-      id: 22, name: 'Zesadem', dim: 'T⁶ in 12D', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Een gesloten Fibonacci-geodeet (1,2,3,5,8,13) op de vlakke 6-torus in ℝ¹² met zes onvergelijkbare tijdklokken en een fijn koordenweefsel. De lijn blijft altijd gesloten terwijl de lussen eeuwig van plaats wisselen.',
+      id: 22, name: 'Six-Breath', dim: 'T⁶ in 12D', author: 'Codex Astra', group: "Astra's 10",
+      desc: 'A closed Fibonacci geodesic (1, 2, 3, 5, 8, 13) on the flat 6-torus in ℝ¹² with six incommensurate clocks and a fine chord weave. The curve stays closed forever as its loops endlessly exchange places.',
       build(t) {
         const m = [1, 2, 3, 5, 8, 13];
         const a = [9/30, 7/30, 5/30, 4/30, 3/30, 2/30];
@@ -1595,8 +1599,8 @@
       }
     },
     {
-      id: 23, name: 'Spookweef', dim: '4D S³ Tori', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Twee families gouden hoepels op twee gescheiden Clifford-tori in S³ (η = π/7 en η = π/3). In 4D raken ze elkaar nooit aan; in 2D glijden de bundels als twee spookgolven dwars door elkaar.',
+      id: 23, name: 'Ghost Weave', dim: '4D S³ Tori', author: 'Codex Astra', group: "Astra's 10",
+      desc: 'Two families of golden hoops on two disjoint Clifford tori in S³ (η = π/7 and η = π/3). In 4D they never touch; in 2D the bundles glide straight through each other like two ghost waves.',
       build(t) {
         const s2 = 1 / SQRT2;
         const ql = qExp(s2, 0, s2, uClock(2, t));
@@ -1622,8 +1626,8 @@
       }
     },
     {
-      id: 24, name: 'Kloofzang', dim: '10D Spectraal', author: 'Codex Astra', group: 'Astra\'s 10',
-      desc: 'Vier gekoppelde eigenwaarden van een 10-dimensionale reële symmetrische 4×4-matrix over vijf koppelsterkten. Waar twee tonen elkaar bijna kruisen, wijken de gouden nerven uit elkaar met een fijne waaier.',
+      id: 24, name: 'Gap Song', dim: '10D Spectral', author: 'Codex Astra', group: "Astra's 10",
+      desc: 'Four coupled eigenvalues of a 10-dimensional real symmetric 4×4 matrix across five coupling strengths. Wherever two tones nearly cross, the golden veins veer apart into a delicate fan.',
       build(t) {
         const m = [2, 3, 5, 7];
         const gs = [0, 0.25, 0.5, 0.75, 1.0];
@@ -1665,7 +1669,7 @@
   const canvas = document.getElementById('glcanvas');
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
   if (!gl) {
-    document.body.innerHTML = '<div style="padding:40px;color:#f5d68f">WebGL2 wordt niet ondersteund door deze browser.</div>';
+    document.body.innerHTML = '<div style="padding:40px;color:#f5d68f">WebGL2 is not supported by this browser.</div>';
     return;
   }
   const extFloat = gl.getExtension('EXT_color_buffer_float');
@@ -1848,7 +1852,7 @@
 
   const emptyVAO = gl.createVertexArray();
 
-  // HDR FBO met veilige fallback naar RGBA8 voor mobiele GPU's zonder float-FBO ondersteuning
+  // HDR FBO with safe RGBA8 fallback for mobile GPUs without float-FBO support
   let fbo = null, accumTex = null, fboW = 0, fboH = 0;
   function ensureFBO(w, h) {
     if (fbo && fboW === w && fboH === h) return;
@@ -1911,6 +1915,7 @@
   let playing = true;
   let speed = 1.0;
   let exposure = 1.0;
+  let lineThickness = 1.0;
 
   const listEl = document.getElementById('yantra-list');
   const titleEl = document.getElementById('info-title');
@@ -1983,7 +1988,7 @@
     return { cx, cyTop, cyGl: cssH - cyTop, rad };
   }
 
-  // Pointer drag voor #14 Drakenroos + horizontale swipe op mobiel voor wisselen van yantra
+  // Pointer drag for #14 Dragon Rose + horizontal mobile swipe to switch yantras
   let dragging = false;
   let swipeStart = null;
   let lastTapTime = 0;
@@ -2033,7 +2038,7 @@
   const playBtn = document.getElementById('btn-play');
   function togglePlay() {
     playing = !playing;
-    playBtn.textContent = playing ? 'Pauze' : 'Speel';
+    playBtn.textContent = playing ? 'Pause' : 'Play';
   }
   playBtn.onclick = togglePlay;
   document.getElementById('btn-prev').onclick = () => selectYantra(currentIdx - 1);
@@ -2047,11 +2052,15 @@
     exposure = parseFloat(e.target.value);
     document.getElementById('val-exp').textContent = exposure.toFixed(2) + '×';
   };
+  document.getElementById('sl-lw').oninput = e => {
+    lineThickness = parseFloat(e.target.value);
+    document.getElementById('val-lw').textContent = lineThickness.toFixed(2) + '×';
+  };
   const restoreBtn = document.getElementById('hud-restore');
   function updateRestoreLabel() {
     const hidden = document.body.classList.contains('hud-hidden');
     const narrow = window.innerWidth <= 780;
-    restoreBtn.textContent = hidden ? (narrow ? 'Toon UI' : 'Toon UI (H)') : (narrow ? 'Verberg UI' : 'Verberg UI (H)');
+    restoreBtn.textContent = hidden ? (narrow ? 'Show UI' : 'Show UI (H)') : (narrow ? 'Hide UI' : 'Hide UI (H)');
   }
   function toggleHud() {
     document.body.classList.toggle('hud-hidden');
@@ -2066,7 +2075,7 @@
 
   infoToggleBtn.onclick = () => {
     const open = infoCardEl.classList.toggle('expanded');
-    infoToggleBtn.textContent = open ? 'Sluit' : 'Info';
+    infoToggleBtn.textContent = open ? 'Close' : 'Info';
     infoToggleBtn.setAttribute('aria-expanded', String(open));
   };
   extraToggleBtn.onclick = () => {
@@ -2097,8 +2106,8 @@
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(() => {
-        shareBtn.textContent = 'Gekopieerd';
-        setTimeout(() => { shareBtn.textContent = 'Deel'; }, 1400);
+        shareBtn.textContent = 'Copied';
+        setTimeout(() => { shareBtn.textContent = 'Share'; }, 1400);
       }).catch(() => {});
     }
   };
@@ -2155,9 +2164,10 @@
     const cx = layout.cx * dpr;
     const cy = layout.cyGl * dpr;
     const scale = layout.rad * dpr;
-    const s1 = 0.72 * dpr;
-    const s2 = 2.85 * dpr;
-    const pad = 11.5 * dpr;
+    const haloMul = lineThickness > 1.2 ? Math.pow(lineThickness, 0.78) * Math.pow(1.2, 0.22) : lineThickness;
+    const s1 = 0.72 * dpr * lineThickness;
+    const s2 = 2.85 * dpr * haloMul;
+    const pad = 11.5 * dpr * Math.max(lineThickness, haloMul);
     const inv2S1 = 1 / (2 * s1 * s1);
     const inv2S2 = 1 / (2 * s2 * s2);
     const hdrScale = useFloat ? 1.0 : 0.05;
@@ -2174,7 +2184,7 @@
       gl.useProgram(segProg);
       gl.bindVertexArray(segVAO);
       gl.bindBuffer(gl.ARRAY_BUFFER, segInstVBO);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, segBuf.subarray(0, segCount * 5));
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, segBuf, 0, segCount * 5);
       gl.uniform2f(uSeg.res, w, h);
       gl.uniform2f(uSeg.center, cx, cy);
       gl.uniform1f(uSeg.scale, scale);
@@ -2190,7 +2200,7 @@
       gl.useProgram(cirProg);
       gl.bindVertexArray(cirVAO);
       gl.bindBuffer(gl.ARRAY_BUFFER, cirInstVBO);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, cirBuf.subarray(0, cirCount * 4));
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, cirBuf, 0, cirCount * 4);
       gl.uniform2f(uCir.res, w, h);
       gl.uniform2f(uCir.center, cx, cy);
       gl.uniform1f(uCir.scale, scale);
@@ -2221,7 +2231,7 @@
     if (now - lastFpsTick > 350) {
       const fps = fpsAccum > 0 ? Math.round(fpsFrames / fpsAccum) : 60;
       fpsEl.textContent = `FPS: ${fps} (${useFloat ? 'HDR16F' : '8-bit'})`;
-      primEl.textContent = `Primitieven: ${segCount > 0 ? segCount + ' seg' : ''}${segCount > 0 && cirCount > 0 ? ' + ' : ''}${cirCount > 0 ? cirCount + ' cir' : ''}`;
+      primEl.textContent = `Primitives: ${segCount > 0 ? segCount + ' seg' : ''}${segCount > 0 && cirCount > 0 ? ' + ' : ''}${cirCount > 0 ? cirCount + ' cir' : ''}`;
       fpsFrames = 0; fpsAccum = 0; lastFpsTick = now;
     }
     timeEl.textContent = `t = ${simTime.toFixed(2)} s`;

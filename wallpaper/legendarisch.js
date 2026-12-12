@@ -418,8 +418,8 @@ export function bouwIndrasNet(t, buf, opts = {}) {
 }
 
 export const LEGENDARISCH_LIJST = [
-  { id: 'itjing', naam: 'I Tjing · 64 Hexagrammen (Q6)', kort: '6D binaire hyperkubus & Shao Yong cirkel', build: bouwITjingQ6 },
-  { id: 'sriyantra', naam: 'Sri Yantra · Meru Chakra', kort: '9 driehoeken (43-voud) + lotussen + Bhupura', build: bouwSriYantra },
-  { id: 'girih', naam: 'Isfahan · Girih-Koepel', kort: '10/20-voudige Perzische quasi-kristalkoepel', build: bouwGirihKoepel },
-  { id: 'indrasnet', naam: "Indra's Net · Juwelen-Hologram", kort: 'Hyperbolisch spiegelnet van oneindige reflecties', build: bouwIndrasNet },
+  { id: 'itjing', naam: 'I Ching · 64 Hexagrams (Q6)', kort: '6D binary hypercube & Shao Yong circle', build: bouwITjingQ6 },
+  { id: 'sriyantra', naam: 'Sri Yantra · Meru Chakra', kort: '9 triangles (43-fold) + lotuses + Bhupura', build: bouwSriYantra },
+  { id: 'girih', naam: 'Isfahan · Girih Dome', kort: '10/20-fold Persian quasi-crystal dome', build: bouwGirihKoepel },
+  { id: 'indrasnet', naam: "Indra's Net · Jewel Hologram", kort: 'Hyperbolic mirror net of infinite reflections', build: bouwIndrasNet },
 ];
