@@ -90,13 +90,14 @@ function drawSacredGeoBorder(ctx, cx, cy, rx, ry, t, weight, isBhairavi) {
   }
 
   // 7-chakra harmonic gold beads flanking both sides
+  const scBead = clamp(Math.min(rx, ry) / 115, 0.9, 2.2);
   for (let c = 0; c < 7; c++) {
     const f = (c / 6) * 2 - 1;
     const by = cy + f * ry * 0.78;
     const bxOff = rx * Math.sqrt(Math.max(0.08, 1 - f * f * 0.68)) * 1.05;
     const pulse = 0.5 + 0.5 * Math.sin(t * 1.6 - c * 0.85);
     for (let side = -1; side <= 1; side += 2) {
-      drawSparkle(ctx, cx + side * bxOff, by, 2.6 + pulse * 2.4, `rgba(${mainCol},0.9)`, (0.38 + 0.45 * pulse) * weight);
+      drawSparkle(ctx, cx + side * bxOff, by, (2.8 + pulse * 2.6) * scBead, `rgba(${mainCol},0.92)`, (0.40 + 0.48 * pulse) * weight);
     }
   }
   ctx.restore();
@@ -133,12 +134,13 @@ function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, flowers,
   }
 
   // Luminous jewel-toned nocturnal flowers blooming gracefully around the lower & flanking perimeter
+  const scFl = clamp(Math.min(w, h) / 280, 0.9, 2.3);
   for (let i = 0; i < flowers.length; i++) {
     const fl = flowers[i];
-    const sway = Math.sin(t * 0.85 + fl.phase) * 2.6;
+    const sway = Math.sin(t * 0.85 + fl.phase) * 2.6 * scFl;
     const fx = fl.x * w + sway;
     const fy = fl.y * h;
-    const bloom = (0.78 + 0.22 * Math.sin(t * 1.1 + fl.phase)) * fl.r;
+    const bloom = (0.78 + 0.22 * Math.sin(t * 1.1 + fl.phase)) * fl.r * scFl;
 
     // Soft backlit botanical glow
     const halo = ctx.createRadialGradient(fx, fy, 0.5, fx, fy, bloom * 3.1);
@@ -322,8 +324,8 @@ export function initShrineAuras(homeMenuEl) {
 
     const cx = w * 0.5;
     const cy = h * 0.5;
-    const rx = w * 0.405;
-    const ry = h * 0.415;
+    const rx = w * 0.435;
+    const ry = h * 0.435;
 
     // Continuous smooth morphing across Sacred Geometry, Sparkling Flowers, Hexapole Sparks, and Chromatic Ribbons
     const cycle = t * 0.24 + phaseOffset;
