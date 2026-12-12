@@ -36,6 +36,7 @@ import {
 } from './linga-geometrie.js';
 import { resolveStutiForContext, getStutiCycleEntry, STUTI_CYCLE_LENGTH } from './bhairavi-stuti.js';
 import { initShrineAuras } from './shrine-aura.js';
+import { createLivingGarden } from './living-garden.js';
 
 const params = new URLSearchParams(location.search);
 const ambientBridge = startAmbientBridge(params);
@@ -415,6 +416,8 @@ let pinchStartDist = 0, pinchStartZoom = 1;
 // DOM-elementen
 const stage = document.getElementById('opstart');
 const canvas = document.getElementById('glcanvas');
+const floraStageCanvas = document.getElementById('flora-stage-canvas');
+const livingGarden = createLivingGarden(floraStageCanvas);
 const brandEl = document.querySelector('.brand');
 const eyeSvg = document.querySelector('.logo-eye');
 const outerArc = eyeSvg.querySelector('.eye-outer');
@@ -2047,6 +2050,11 @@ function tekenFrame(t, dt = 0.016) {
     c.metalScale = style.metalScale;
     c.metalPhase = style.metalPhase * Math.PI / 180;
     renderer.composite(c);
+    const floraLiveAmt = clamp(
+      Math.max(fx.sterrenbloem || 0, eff.horizon === 'sterrentuin' ? eff.wHorizon : 0, style.lineStyle === 'sterrentuin' ? 0.85 : 0),
+      0, 1
+    );
+    livingGarden.render(t * holo.tempo, paused ? 0 : dt, floraLiveAmt, viewW, viewH, parallaxX, parallaxY);
     fluidPointer.dx *= 0.65;
     fluidPointer.dy *= 0.65;
     if (Math.hypot(fluidPointer.dx, fluidPointer.dy) < 0.0005 && !dragActive) {
@@ -3397,6 +3405,7 @@ function initStudioUI() {
     fluidPointer.x = ux;
     fluidPointer.y = uy;
     fluidPointer.active = Math.hypot(fluidPointer.dx, fluidPointer.dy) > 0.002 || dragActive;
+    livingGarden.setPointer(ux, 1 - uy, fluidPointer.dx * 0.12, -fluidPointer.dy * 0.12, fluidPointer.active);
 
     const tracked = activePointers.get(ev.pointerId);
     if (!tracked) {
