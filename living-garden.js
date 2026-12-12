@@ -170,15 +170,15 @@ function bezierDeriv1(p0, p1, p2, p3, t) {
   return 3 * mt * mt * (p1 - p0) + 6 * mt * t * (p2 - p1) + 3 * t * t * (p3 - p2);
 }
 
-// Ambient rolling night wind field at normalized x (0..1) and time t.
-function sampleWind(nx, t, storyT) {
-  // Act V (33..45s) brings a lush sweeping wind symphony across the whole garden.
-  const gustAct = Math.sin(smoothstep(33, 39, storyT) * Math.PI * 0.5) * (1 - smoothstep(41, 46, storyT));
-  const gustBoost = 1.0 + 1.15 * gustAct;
-  const w1 = Math.sin(t * 0.92 - nx * 4.2) * 0.55;
-  const w2 = Math.sin(t * 1.68 + nx * 7.8) * 0.28;
-  const w3 = Math.sin(t * 0.44 - nx * 1.9 + 1.2) * 0.34;
-  return (w1 + w2 + w3) * gustBoost;
+// Localized gusty night air: never rocks a whole bouquet together like a ship.
+// Keeps the earth-rooted meadow calm while brief localized air eddies ripple across upper stems.
+function sampleWind(nx, t, storyT, phaseSeed = 0) {
+  // Brief localized gust envelope during Act V (34..43s), plus subtle irregular air eddies.
+  const gustAct = Math.sin(smoothstep(34, 38.5, storyT) * Math.PI * 0.5) * (1 - smoothstep(40, 44.5, storyT));
+  const eddy = Math.sin(t * 0.62 - nx * 7.5 + phaseSeed * 1.3) * 0.35
+             + Math.sin(t * 1.48 + nx * 13.4 + phaseSeed * 2.7) * 0.22;
+  const gust = Math.sin(t * 0.85 - nx * 4.6) * 0.55 * gustAct;
+  return eddy * 0.45 + gust;
 }
 
 export function createLivingGarden(canvas) {
@@ -448,6 +448,23 @@ export function createLivingGarden(canvas) {
     pulseFreq: 1.4 + rnd() * 2.6,
     warm: rnd() < 0.72,
   }));
+
+  // 4-Tier High-Dynamic-Range Quantum Flashes anchored right onto living blooms, leaves, and garlands!
+  // Tiers: 0 = faint tiny whisper, 1 = crisp white needle pinpoint, 2 = vivid amber/gold orb, 3 = huge blazing white supernova!
+  const petalFlashes = Array.from({ length: 84 }, (_, idx) => {
+    const tierRoll = rnd();
+    const tier = tierRoll < 0.34 ? 0 : (tierRoll < 0.66 ? 1 : (tierRoll < 0.90 ? 2 : 3));
+    return {
+      stemIdx: Math.floor(rnd() * stems.length),
+      offX: (rnd() - 0.5) * 0.85,
+      offY: (rnd() - 0.5) * 0.85,
+      tier,
+      seed: idx * 37.13 + rnd() * 100.0,
+      cadence: tier === 3 ? (2.2 + rnd() * 3.4) : (tier === 2 ? (5.0 + rnd() * 6.5) : (8.5 + rnd() * 9.5)),
+      phase: rnd() * 40.0,
+      whiteBias: tier === 3 ? 0.82 : (tier === 1 ? 0.78 : rnd()),
+    };
+  });
 
   // Dynamic burst particles (bird stardust trail, song rings, garland petal burst, pointer pollen)
   const sparks = [];
@@ -780,13 +797,16 @@ export function createLivingGarden(canvas) {
     ctx.clearRect(0, 0, W, H);
 
     // -----------------------------------------------------------------------
-    // 1. UPDATE EVERY INDEPENDENT STEM'S SPRING PHYSICS + TIP COORDINATES
+    // 1. UPDATE EVERY INDEPENDENT STEM'S GROUNDED SPRING PHYSICS (ROOTS FIXED IN SOIL!)
     // -----------------------------------------------------------------------
     for (let i = 0; i < stems.length; i++) {
       const s = stems[i];
-      const wind = sampleWind(s.rootX, t, storyT);
-      const selfWave = Math.sin(t * s.freq + s.phase) * 0.095 + Math.sin(t * s.freq * 1.7 + s.phase * 1.9) * 0.04;
-      let targetBend = (wind * 0.24 + selfWave) * s.flex;
+      // Each plant has its OWN independent rhythm & localized eddy so bouquets NEVER rock together like a ship!
+      const localWind = sampleWind(s.rootX, t, storyT, s.phase);
+      const selfWave = Math.sin(t * s.freq + s.phase) * 0.088
+                     + Math.sin(t * s.freq * 1.93 + s.phase * 2.3) * 0.042
+                     + Math.cos(t * s.freq * 0.47 + s.phase * 0.7) * 0.036;
+      let targetBend = (localWind * 0.14 + selfWave) * s.flex;
 
       // Nearby flowers turn & lean softly toward the singing bird during Act III!
       if (birdState.singing) {
@@ -821,14 +841,12 @@ export function createLivingGarden(canvas) {
       s.dipVel += accD * dt;
       s.dip += s.dipVel * dt;
 
+      // Roots stay 100% FIRMLY PLANTED IN THE EARTH (zero floating parallax boat-rocking!).
       const ang = s.baseAngle + s.bend;
       const effLen = s.len * (1.0 - clamp(s.dip, -0.08, 0.18));
-      const parScale = s.layer === 0 ? 0.008 : s.layer === 1 ? 0.015 : 0.024;
-      const rx = s.rootX + parX * parScale;
-      const ry = s.rootY + parY * parScale * 0.5;
       const aspectRatio = H / Math.max(W, 1);
-      s.tipX = rx + Math.sin(ang) * effLen * aspectRatio * 1.15;
-      s.tipY = ry - Math.cos(ang) * effLen + s.dip * 0.26;
+      s.tipX = s.rootX + Math.sin(ang) * effLen * aspectRatio * 1.08;
+      s.tipY = s.rootY - Math.cos(ang) * effLen + s.dip * 0.26;
       s.tipAngle = ang;
     }
 
@@ -943,18 +961,18 @@ export function createLivingGarden(canvas) {
     for (let i = 0; i < stems.length; i++) {
       const s = stems[i];
       const depthAlpha = (s.layer === 0 ? 0.72 : s.layer === 1 ? 0.90 : 1.0) * intensity;
-      const parScale = s.layer === 0 ? 0.008 : s.layer === 1 ? 0.015 : 0.024;
-      const x0 = (s.rootX + parX * parScale) * W;
-      const y0 = (s.rootY + parY * parScale * 0.5) * H;
+      // Roots stay firmly anchored in the earth (zero vertical/horizontal ship drift!).
+      const x0 = s.rootX * W;
+      const y0 = s.rootY * H;
       const x3 = s.tipX * W;
       const y3 = s.tipY * H;
       const lenPx = Math.hypot(x3 - x0, y3 - y0);
 
-      // Articulated S-curve Bezier control points (rooted vertical at base, arching gracefully to tip!)
-      const c1x = x0 + Math.sin(s.baseAngle * 0.35 + s.bend * 0.25) * lenPx * 0.36;
-      const c1y = y0 - lenPx * 0.38;
-      const c2x = x3 - Math.sin(s.tipAngle * 1.12) * lenPx * 0.34;
-      const c2y = y3 + Math.cos(s.tipAngle * 1.12) * lenPx * 0.34;
+      // Grounded Bezier stem: rises straight and firmly planted out of the soil, flexing gracefully in its upper half!
+      const c1x = x0 + Math.sin(s.baseAngle * 0.22) * lenPx * 0.34;
+      const c1y = y0 - lenPx * 0.44;
+      const c2x = x3 - Math.sin(s.tipAngle * 1.16) * lenPx * 0.32;
+      const c2y = y3 + Math.cos(s.tipAngle * 1.16) * lenPx * 0.32;
 
       // Draw tapered painterly stem (unless it's a low fern spray anchored straight at the root)
       if (!s.isFern) {
@@ -1143,10 +1161,109 @@ export function createLivingGarden(canvas) {
     }
 
     // -----------------------------------------------------------------------
-    // 8. WARM AMBER & CYAN FIREFLIES + BIRD STARDUST SPARKS
+    // 8. HIGH-DYNAMIC-RANGE 4-TIER PETAL FLASHES + FIREFLIES + BIRD STARDUST
+    //    Dramatic dynamic range: faint whispers, razor-white pinpoints, warm amber orbs,
+    //    and sudden large blinding pure-white / solar-gold supernova star bursts!
     // -----------------------------------------------------------------------
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+
+    for (let i = 0; i < petalFlashes.length; i++) {
+      const fl = petalFlashes[i];
+      const s = stems[fl.stemIdx];
+      if (!s) continue;
+      const beat = t * fl.cadence + fl.phase;
+      const bTick = Math.floor(beat);
+      const bFrac = beat - bTick;
+      // Fast deterministic hash per flash beat so bursts appear & vanish unpredictably across the flowers
+      let h = Math.imul((bTick * 374761393 + Math.floor(fl.seed) * 668265263) | 0, 1274126177);
+      h = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+      const thresh = fl.tier === 3 ? 0.84 : (fl.tier === 2 ? 0.66 : (fl.tier === 1 ? 0.52 : 0.42));
+      if (h < thresh) continue;
+
+      const norm = (h - thresh) / (1 - thresh);
+      // Fast attack, crisp natural shimmer decay (never flat steady dots!)
+      const env = smoothstep(0.0, 0.14, bFrac) * (1.0 - smoothstep(0.24, 1.0, bFrac));
+      const dyn = env * (0.20 + 0.80 * Math.pow(norm, 1.6)) * intensity;
+      if (dyn <= 0.02) continue;
+
+      // Ride right on the live moving blossom tip / curling petals!
+      const jitterX = (Math.sin(bTick * 12.7 + fl.seed) * 0.5) * s.size * unit * 0.72;
+      const jitterY = (Math.cos(bTick * 19.3 + fl.seed) * 0.5) * s.size * unit * 0.72;
+      const fx = s.tipX * W + fl.offX * s.size * unit * 0.55 + jitterX;
+      const fy = s.tipY * H + fl.offY * s.size * unit * 0.55 + jitterY;
+
+      if (fl.tier === 0) {
+        // Tier 0: Delicate faint whisper glint (small & soft)
+        const r = 1.4 + norm * 1.4;
+        const g = ctx.createRadialGradient(fx, fy, 0.1, fx, fy, r * 2.2);
+        g.addColorStop(0, `rgba(255,246,220,${clamp(dyn * 0.42, 0, 1)})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(fx, fy, r * 2.2, 0, TAU);
+        ctx.fill();
+      } else if (fl.tier === 1) {
+        // Tier 1: Tiny razor-sharp pure diamond-white pinpoint
+        const r = 1.0 + norm * 1.5;
+        ctx.fillStyle = `rgba(255,255,255,${clamp(dyn * 1.05, 0, 1)})`;
+        ctx.beginPath();
+        ctx.arc(fx, fy, r, 0, TAU);
+        ctx.fill();
+        const g = ctx.createRadialGradient(fx, fy, 0.2, fx, fy, r * 3.8);
+        g.addColorStop(0, `rgba(255,254,248,${clamp(dyn * 0.85, 0, 1)})`);
+        g.addColorStop(0.45, `rgba(210,238,255,${clamp(dyn * 0.35, 0, 1)})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(fx, fy, r * 3.8, 0, TAU);
+        ctx.fill();
+      } else if (fl.tier === 2) {
+        // Tier 2: Vivid flickering tangerine-gold / amber orb
+        const r = 2.2 + norm * 3.2;
+        const g = ctx.createRadialGradient(fx, fy, 0.2, fx, fy, r * 4.2);
+        g.addColorStop(0, `rgba(255,252,238,${clamp(dyn * 1.1, 0, 1)})`);
+        g.addColorStop(0.28, `rgba(255,194,76,${clamp(dyn * 0.88, 0, 1)})`);
+        g.addColorStop(0.62, `rgba(255,112,24,${clamp(dyn * 0.42, 0, 1)})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(fx, fy, r * 4.2, 0, TAU);
+        ctx.fill();
+      } else {
+        // Tier 3: HUGE BLAZING PURE-WHITE & SOLAR-GOLD SUPERNOVA BURST with crisp 4-point star flare!
+        const r = 4.2 + norm * 5.2;
+        const haloR = r * 5.2;
+        const g = ctx.createRadialGradient(fx, fy, 0.5, fx, fy, haloR);
+        g.addColorStop(0, `rgba(255,255,255,${clamp(dyn * 1.25, 0, 1)})`);
+        g.addColorStop(0.22, `rgba(255,250,232,${clamp(dyn * 0.95, 0, 1)})`);
+        g.addColorStop(0.50, fl.whiteBias > 0.5
+          ? `rgba(186,232,255,${clamp(dyn * 0.48, 0, 1)})`
+          : `rgba(255,186,68,${clamp(dyn * 0.52, 0, 1)})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(fx, fy, haloR, 0, TAU);
+        ctx.fill();
+
+        // Crisp 4-point diamond star cross on supernova peak
+        const ray = r * (3.4 + norm * 2.4);
+        ctx.strokeStyle = `rgba(255,255,255,${clamp(dyn * 0.92, 0, 1)})`;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(fx - ray, fy); ctx.lineTo(fx + ray, fy);
+        ctx.moveTo(fx, fy - ray); ctx.lineTo(fx, fy + ray);
+        ctx.stroke();
+        const diag = ray * 0.46;
+        ctx.strokeStyle = `rgba(255,244,210,${clamp(dyn * 0.58, 0, 1)})`;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(fx - diag, fy - diag); ctx.lineTo(fx + diag, fy + diag);
+        ctx.moveTo(fx + diag, fy - diag); ctx.lineTo(fx - diag, fy + diag);
+        ctx.stroke();
+      }
+    }
+
     for (let i = 0; i < fireflies.length; i++) {
       const ff = fireflies[i];
       ff.x += (ff.speedX + Math.sin(t * 0.9 + ff.phase) * 0.012) * dt;

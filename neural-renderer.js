@@ -621,69 +621,118 @@ float dewPoints(vec2 pixel, float spacing, float rarity, float t) {
 }
 
 vec3 starlightRain(vec2 px, float t) {
-  // Exact @JenPanepinto midnight sky: dense 1px vertical midnight-teal/indigo rain-grain striations
-  // punctuated by crisp round warm-amber, flame-gold & ivory-white quantum star-orbs blinking at ~13.5 fps.
+  // High-dynamic-range @JenPanepinto midnight sky:
+  // 1) fine vertical rain threads with intermittent bright white/gold catch-glints,
+  // 2) huge dynamic contrast across 4 flash tiers: faint micro-dust whispers, crisp tiny white pinpoints,
+  //    warm flickering amber/tangerine orbs, and sudden blazing large white-hot supernova star bursts!
   float qTick = floor(t * 13.5);
+  float qFrac = fract(t * 13.5);
   vec3 acc = vec3(0.0);
 
-  // Layer 1: dense ultra-fine vertical midnight-indigo & teal rain striations across the whole sky.
+  // Layer 1: ultra-fine vertical midnight-teal/indigo rain striations with occasional ignited white-gold beads.
   {
     const float sp = 3.2;
     float col = floor(px.x / sp);
     float h = paperHash(vec2(col, 8.0));
     float x = abs(fract(px.x / sp) - (0.20 + 0.60 * h)) * sp;
-    if (x < 0.72) {
-      float pitch = 44.0 + 112.0 * h;
-      float lane = (px.y + t * (7.0 + 13.0 * h)) / pitch + paperHash(vec2(col, 60.0));
+    if (x < 0.78) {
+      float pitch = 44.0 + 116.0 * h;
+      float lane = (px.y + t * (9.0 + 18.0 * h)) / pitch + paperHash(vec2(col, 60.0));
       float y = (fract(lane) - 0.10) * pitch;
-      float len = 18.0 + h * 54.0;
+      float len = 18.0 + h * 58.0;
       if (y > -1.0 && y < len) {
         float seed = paperHash(vec2(col, floor(lane)));
-        float flick = 0.52 + 0.48 * paperHash(vec2(col + seed * 31.0, qTick * 0.73));
+        float flick = paperHash(vec2(col + seed * 31.0, qTick * 0.73));
+        float ignite = pow(flick, 3.2);
         float trail = smoothstep(0.0, 2.5, y) * (1.0 - smoothstep(4.0, len, y));
-        float hair = trail * (1.0 - smoothstep(0.06, 0.54, x));
-        vec3 curtainCol = mix(vec3(0.045, 0.095, 0.16), vec3(0.14, 0.21, 0.30), h);
-        acc += smoothstep(0.28, 0.85, seed) * flick * curtainCol * hair * 0.52;
+        float hair = trail * (1.0 - smoothstep(0.05, 0.54, x));
+        vec3 curtainCol = mix(vec3(0.04, 0.09, 0.16), vec3(0.16, 0.24, 0.34), h);
+        // Occasional short rain thread ignites bright ivory-white / gold!
+        curtainCol = mix(curtainCol, vec3(0.95, 0.92, 0.84), smoothstep(0.68, 0.96, ignite) * 0.85);
+        acc += smoothstep(0.24, 0.86, seed) * (0.22 + 1.35 * ignite) * curtainCol * hair * 0.56;
       }
     }
   }
 
-  // Layer 2: crisp round warm-amber, tangerine-gold & diamond-white quantum star-orbs (13.5 fps staccato sparkle!).
+  // Layer 2: Abundant tiny razor-sharp pure-white & dim-whisper needle pinpoints (huge faint-to-crisp range).
   {
-    const float sp = 18.0;
+    const float sp = 8.5;
+    vec2 grid = px / sp;
+    vec2 cell = floor(grid);
+    float life = paperHash(cell + vec2(qTick * 0.67, 131.0));
+    if (life > 0.76) {
+      float norm = (life - 0.76) / 0.24;
+      // Exponential curve: most are delicate faint whispers, a select few snap razor-bright pure white!
+      float power = 0.14 + 1.65 * pow(norm, 2.6);
+      vec2 pos = 0.14 + 0.72 * vec2(paperHash(cell + vec2(qTick * 0.13, 17.0)), paperHash(cell + vec2(53.0, qTick * 0.29)));
+      float d = length(fract(grid) - pos) * sp;
+      float rad = 0.38 + 0.82 * pow(paperHash(cell + 19.0), 1.8);
+      float dotGlow = 1.0 - smoothstep(rad * 0.12, rad, d);
+      float tintPick = paperHash(cell + vec2(qTick * 0.31, 7.0));
+      vec3 c = tintPick < 0.52
+        ? vec3(1.0, 0.99, 0.97)     // crisp pure diamond-white pinpoint
+        : (tintPick < 0.82 ? vec3(1.0, 0.84, 0.42) : vec3(0.76, 0.92, 1.0));
+      acc += power * c * dotGlow * 1.05;
+    }
+  }
+
+  // Layer 3: Medium flickering tangerine-amber, flame-gold & pure-white orbs (wild intensity & size variation).
+  {
+    const float sp = 22.0;
     vec2 grid = px / sp;
     vec2 cell = floor(grid);
     float life = paperHash(cell + vec2(qTick * 0.41, qTick * 0.83));
-    if (life > 0.76) {
-      float intensity = smoothstep(0.76, 0.99, life);
-      vec2 pos = 0.16 + 0.68 * vec2(
+    if (life > 0.72) {
+      float norm = (life - 0.72) / 0.28;
+      float sizeSeed = paperHash(cell + vec2(qTick * 0.17, 91.0));
+      // Dynamic size from tiny 0.55px embers up to bold 2.9px radiant orbs!
+      float rad = 0.55 + 2.35 * pow(sizeSeed, 2.1);
+      float power = 0.18 + 1.95 * pow(norm, 2.0);
+      vec2 pos = 0.14 + 0.72 * vec2(
         paperHash(cell + vec2(qTick * 0.29, 13.0)),
         paperHash(cell + vec2(47.0, qTick * 0.53))
       );
       float d = length(fract(grid) - pos) * sp;
-      float rad = 0.72 + 1.45 * paperHash(cell + 91.0);
-      float core = 1.0 - smoothstep(rad * 0.18, rad * 0.95, d);
-      float halo = exp(-d * d / (rad * rad * 2.8));
+      float core = 1.0 - smoothstep(rad * 0.14, rad * 0.92, d);
+      float halo = exp(-d * d / (rad * rad * 3.2));
       float huePick = paperHash(cell + vec2(qTick * 0.19, 71.0));
-      vec3 orbCol = huePick < 0.45
-        ? vec3(1.0, 0.56, 0.10)   // blazing warm flame-amber
-        : (huePick < 0.80 ? vec3(1.0, 0.82, 0.34) : vec3(0.86, 0.94, 1.0));
-      acc += intensity * (vec3(1.0, 0.97, 0.88) * core * 1.10 + orbCol * halo * 0.72);
+      vec3 orbCol = huePick < 0.36
+        ? vec3(1.0, 0.50, 0.08)     // deep blazing tangerine-amber
+        : (huePick < 0.68 ? vec3(1.0, 0.82, 0.34)
+        : (huePick < 0.90 ? vec3(1.0, 0.99, 0.96) : vec3(0.72, 0.92, 1.0))); // pure incandescent white & ice-cyan
+      acc += power * (vec3(1.0, 0.99, 0.95) * core * 1.25 + orbCol * halo * 0.88);
     }
   }
 
-  // Layer 3: micro pinpoint stardust glittering rapidly between the larger amber orbs.
+  // Layer 4: Rare, dramatic, large blinding pure-white & solar-gold SUPERNOVA BURSTS (fast pop + crisp star cross!).
   {
-    const float sp = 9.5;
+    const float sp = 68.0;
     vec2 grid = px / sp;
     vec2 cell = floor(grid);
-    float life = paperHash(cell + vec2(qTick * 0.67, 131.0));
-    if (life > 0.84) {
-      vec2 pos = 0.20 + 0.60 * vec2(paperHash(cell + 17.0), paperHash(cell + 53.0));
-      float d = length(fract(grid) - pos) * sp;
-      float dotGlow = 1.0 - smoothstep(0.12, 0.95, d);
-      vec3 c = mix(vec3(1.0, 0.78, 0.36), vec3(0.92, 0.96, 1.0), paperHash(cell + 7.0));
-      acc += smoothstep(0.84, 0.99, life) * c * dotGlow * 0.88;
+    float burstTick = floor(t * 9.5);
+    float burstFrac = fract(t * 9.5);
+    float life = paperHash(cell + vec2(burstTick * 0.59, burstTick * 1.13));
+    if (life > 0.90) {
+      float norm = (life - 0.90) / 0.10;
+      // Sharp fast attack, luminous crisp decay within each beat
+      float env = smoothstep(0.0, 0.12, burstFrac) * (1.0 - smoothstep(0.28, 1.0, burstFrac));
+      vec2 pos = 0.18 + 0.64 * vec2(
+        paperHash(cell + vec2(burstTick * 0.37, 29.0)),
+        paperHash(cell + vec2(83.0, burstTick * 0.43))
+      );
+      vec2 dv = (fract(grid) - pos) * sp;
+      float d = length(dv);
+      float rad = 2.0 + 3.4 * paperHash(cell + vec2(burstTick * 0.23, 199.0));
+      float core = 1.0 - smoothstep(rad * 0.12, rad * 0.88, d);
+      float halo = exp(-d * d / (rad * rad * 4.4));
+      // Subtle crisp optical 4-point diffraction spikes on the largest white bursts
+      float spikeH = exp(-abs(dv.y) * 0.95) * exp(-abs(dv.x) / (rad * 3.8));
+      float spikeV = exp(-abs(dv.x) * 0.95) * exp(-abs(dv.y) / (rad * 3.8));
+      float crossFlare = (spikeH + spikeV) * 0.62;
+      float isWhite = step(0.42, paperHash(cell + vec2(burstTick * 0.71, 311.0)));
+      vec3 haloCol = mix(vec3(1.0, 0.72, 0.24), vec3(0.92, 0.97, 1.0), isWhite);
+      float amp = (0.85 + 1.85 * norm) * (0.35 + 0.85 * env);
+      acc += amp * (vec3(1.0, 1.0, 0.99) * (core * 1.85 + crossFlare) + haloCol * halo * 1.15);
     }
   }
   return acc;

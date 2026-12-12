@@ -217,7 +217,7 @@ function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, sparkles
   }
   ctx.restore();
 
-  // 12-frame hand-crafted sequential wildflower animation with living breeze sway & blooming breath.
+  // 12-frame hand-crafted sequential wildflower animation firmly rooted in the earth (no ship-rocking!).
   if (bloomsReady && bloomsAtlas) {
     const animTick = Math.max(0, Math.floor(t * 7.8));
     updateQuantumBloomBuffer(inst, animTick);
@@ -225,15 +225,12 @@ function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, sparkles
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
       const phase = isBhairavi ? 2.1 : 0.0;
-      const swayAng = 0.042 * Math.sin(t * 1.18 + phase);
-      const swayX = w * 0.022 * Math.sin(t * 1.18 + phase);
-      const breathe = 1.02 + 0.032 * Math.sin(t * 1.65 + phase);
-      const drawW = w * 1.12 * breathe;
-      const drawH = drawW * (9 / 16);
+      const breatheY = 1.0 + 0.016 * Math.sin(t * 1.45 + phase);
+      const drawW = w * 1.12;
+      const drawH = drawW * (9 / 16) * breatheY;
       ctx.globalAlpha = clamp(0.94 * weight, 0, 0.98);
-      ctx.translate(cx + swayX, h * 0.99);
+      ctx.translate(cx, h * 0.99);
       if (isBhairavi) ctx.scale(-1, 1);
-      ctx.rotate(swayAng);
       ctx.drawImage(inst.qCanvas, -drawW * 0.5, -drawH * 0.92, drawW, drawH);
       ctx.restore();
     }
@@ -264,29 +261,39 @@ function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, sparkles
     ctx.stroke();
   }
 
-  // Exact @JenPanepinto crisp round warm-amber, flame-orange & diamond-white star-orbs
-  // teleporting and blinking asynchronously on the 13-fps quantum clock around the blooms and outer sky.
+  // High-dynamic-range @JenPanepinto star flashes: from faint whispers and crisp white pinpoints
+  // to sudden intense large white-hot / golden supernova star bursts around the blooms and sky!
   const scSp = clamp(Math.min(w, h) / 300, 0.85, 1.8);
   const seedOff = isBhairavi ? 500 : 100;
   for (let i = 0; i < sparkles.length; i++) {
     const sp = sparkles[i];
     const alive = qHash(seedOff + i * 17, qTick);
-    if (alive < 0.58) continue;
-    const intensity = clamp((alive - 0.58) / 0.42, 0, 1) * weight * sp.gain;
+    if (alive < 0.54) continue;
+    const norm = (alive - 0.54) / 0.46;
+    const burstRoll = qHash(seedOff + i * 41, qTick);
+    const isSupernova = burstRoll > 0.90;
+    const isWhisper = burstRoll < 0.34;
+    const dynGain = isSupernova ? 1.85 : (isWhisper ? 0.32 : (0.55 + 0.85 * Math.pow(norm, 1.8)));
+    const intensity = clamp(dynGain * weight * sp.gain, 0, 1.35);
     const jx = (qHash(seedOff + i * 23, qTick) - 0.5) * 0.055;
     const jy = (qHash(seedOff + i * 37, qTick) - 0.5) * 0.055;
     const sx = (isBhairavi ? 1 - (sp.x + jx) : (sp.x + jx)) * w;
     const sy = (sp.y + jy) * h;
-    const rad = sp.r * (0.65 + 0.75 * intensity) * scSp;
-    // Warm amber/gold firefly halo + crisp bright core
-    const g = ctx.createRadialGradient(sx, sy, 0.1, sx, sy, rad * 2.6);
-    g.addColorStop(0, `rgba(255,250,232,${clamp(intensity * 0.98, 0, 1)})`);
-    g.addColorStop(0.38, `${sp.halo}${clamp(intensity * 0.72, 0, 1)})`);
+    const rad = sp.r * (isSupernova ? 2.15 : (isWhisper ? 0.52 : (0.65 + 0.95 * norm))) * scSp;
+    const haloR = rad * (isSupernova ? 3.8 : 2.5);
+    const g = ctx.createRadialGradient(sx, sy, 0.1, sx, sy, haloR);
+    g.addColorStop(0, `rgba(255,255,255,${clamp(intensity, 0, 1)})`);
+    g.addColorStop(0.32, isSupernova
+      ? `rgba(255,248,225,${clamp(intensity * 0.86, 0, 1)})`
+      : `${sp.halo}${clamp(intensity * 0.72, 0, 1)})`);
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(sx, sy, rad * 2.6, 0, TAU);
+    ctx.arc(sx, sy, haloR, 0, TAU);
     ctx.fill();
+    if (isSupernova) {
+      drawSparkle(ctx, sx, sy, rad * 3.0, 'rgba(255,254,244,0.96)', clamp(intensity * 0.92, 0, 1));
+    }
   }
   ctx.restore();
 }
