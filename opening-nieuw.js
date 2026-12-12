@@ -460,6 +460,28 @@ function laadSchilderij() {
   return paintingPromise;
 }
 
+let floraLoaded = false;
+let floraPromise = null;
+function laadFloraGarden() {
+  if (!renderer || floraLoaded) return Promise.resolve(floraLoaded);
+  if (floraPromise) return floraPromise;
+  floraPromise = (async () => {
+    try {
+      const img = new Image();
+      img.src = 'assets/flora-garden.webp';
+      await img.decode();
+      renderer.uploadFlora(img);
+      floraLoaded = true;
+      requestRender();
+      return true;
+    } catch {
+      floraPromise = null;
+      return false;
+    }
+  })();
+  return floraPromise;
+}
+
 const thangkaCache = new Map();
 const thangkaPending = new Map();
 let gewensteThangka = null;
@@ -690,6 +712,9 @@ function syncHorizonAssets(v) {
   if (thangkaBestand) laadThangka(thangkaBestand);
   else gewensteThangka = null;
   if (eff.horizon === 'schilderij') laadSchilderij();
+  if (eff.horizon === 'sterrentuin' || fx.sterrenbloem > 0.001 || style.lineStyle === 'sterrentuin') {
+    laadFloraGarden();
+  }
 }
 
 function floraDefaultFor(versie) {
@@ -4365,6 +4390,8 @@ async function start() {
     await Promise.all([
       eff.horizon === 'schilderij' ? laadSchilderij() : Promise.resolve(),
       th ? laadThangka(th) : Promise.resolve(),
+      (eff.horizon === 'sterrentuin' || fx.sterrenbloem > 0.001 || style.lineStyle === 'sterrentuin')
+        ? laadFloraGarden() : Promise.resolve(),
     ]);
     elapsed = fixedT;
     tekenFrame(elapsed, 0.016);
@@ -4385,6 +4412,8 @@ async function start() {
   }
 
   ensureLoopRunning();
+  // Warm up the hyper-real nocturnal botanical texture in the background so Sparkling Flowers appear instantaneously on any world.
+  laadFloraGarden();
 }
 
 // A restored WebGL context comes back empty: every program, texture and framebuffer is gone.

@@ -226,17 +226,24 @@ html.ingebed #meta-tag { display: block; }
   width: 94%;
   height: 94%;
   object-fit: cover;
-  object-position: center 46%;
+  object-position: center 48%;
   border-radius: 50%;
   /* Seamless multi-stop elliptical feather dissolves every rectangular edge into the night ground */
-  -webkit-mask-image: radial-gradient(ellipse 46% 47% at 50% 48%, #000 38%, rgba(0,0,0,.88) 54%, rgba(0,0,0,.38) 72%, rgba(0,0,0,.08) 87%, transparent 99%);
-  mask-image: radial-gradient(ellipse 46% 47% at 50% 48%, #000 38%, rgba(0,0,0,.88) 54%, rgba(0,0,0,.38) 72%, rgba(0,0,0,.08) 87%, transparent 99%);
-  filter: contrast(1.06) saturate(1.10) brightness(.97);
+  -webkit-mask-image: radial-gradient(ellipse 46% 47% at 50% 48%, #000 42%, rgba(0,0,0,.92) 58%, rgba(0,0,0,.44) 74%, rgba(0,0,0,.10) 88%, transparent 99%);
+  mask-image: radial-gradient(ellipse 46% 47% at 50% 48%, #000 42%, rgba(0,0,0,.92) 58%, rgba(0,0,0,.44) 74%, rgba(0,0,0,.10) 88%, transparent 99%);
+  filter: contrast(1.06) saturate(1.10) brightness(1.0);
   transition: transform .55s cubic-bezier(.22,1,.36,1), filter .4s ease;
+}
+.hm-shrine-dhyana .hm-shrine-photo {
+  object-position: center 56%;
+  filter: contrast(1.12) saturate(1.16) brightness(1.42);
 }
 .hm-shrine:hover .hm-shrine-photo {
   transform: scale(1.04);
-  filter: contrast(1.1) saturate(1.16) brightness(1.04);
+  filter: contrast(1.1) saturate(1.16) brightness(1.06);
+}
+.hm-shrine-dhyana:hover .hm-shrine-photo {
+  filter: contrast(1.14) saturate(1.20) brightness(1.48);
 }
 .shrine-aura-canvas {
   position: absolute;
@@ -247,14 +254,20 @@ html.ingebed #meta-tag { display: block; }
   pointer-events: none;
 }
 .hm-shrine-name {
+  position: relative;
+  z-index: 4;
   font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(13.5px, 1.1vw, 17px);
+  text-shadow: 0 2px 14px rgba(2,3,8,0.96), 0 0 22px rgba(2,3,8,0.90);
   letter-spacing: .18em;
   text-transform: uppercase;
   color: rgba(248, 224, 170, .94);
   text-shadow: 0 2px 14px rgba(0, 0, 0, .9);
 }
 .hm-shrine-sub {
+  position: relative;
+  z-index: 4;
+  text-shadow: 0 1px 10px rgba(2,3,8,0.95);
   font-size: clamp(10px, .75vw, 12px);
   letter-spacing: .06em;
   color: rgba(196, 186, 168, .78);
@@ -262,6 +275,9 @@ html.ingebed #meta-tag { display: block; }
   max-width: 260px;
 }
 .hm-shrine-tribute {
+  position: relative;
+  z-index: 4;
+  text-shadow: 0 1px 10px rgba(2,3,8,0.95);
   margin-top: 6px;
   padding-top: 7px;
   border-top: 1px solid rgba(245, 214, 143, .18);
@@ -370,7 +386,10 @@ body.light-paper #stuti-whisper .sw-meaning { color: rgba(34, 28, 20, .74); }
   .hm-shrine-bhairavi { grid-area: right; position: static; padding-top: 4px; }
   .hm-inner { grid-area: main; padding: 0; }
   .hm-shrine-art { height: auto; min-height: 0; aspect-ratio: 3 / 4; max-width: 240px; }
-  .hm-shrine-tribute { display: none; }
+  .hm-shrine-tribute {
+  position: relative;
+  z-index: 4;
+  text-shadow: 0 1px 10px rgba(2,3,8,0.95); display: none; }
 }
 
 /* ============================================================

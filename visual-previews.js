@@ -1289,7 +1289,60 @@ function starlightRain(ctx, rnd, threads = 80, maxY = H * 0.8) {
   ctx.restore();
 }
 
+let floraPreviewImg = null;
+let floraPreviewReady = false;
+function ensureFloraPreviewImg() {
+  if (floraPreviewReady || floraPreviewImg || typeof Image === 'undefined') return;
+  floraPreviewImg = new Image();
+  floraPreviewImg.decoding = 'async';
+  floraPreviewImg.onload = () => {
+    floraPreviewReady = true;
+    for (const key of [...urlCache.keys()]) {
+      if (key.includes('|sterrentuin|') || key.includes('|flora|') || key.includes('|sterrentuin-hof|')) {
+        urlCache.delete(key);
+      }
+    }
+    if (typeof document !== 'undefined') {
+      const els = document.querySelectorAll(
+        '[data-preview-id="sterrentuin"], [data-preview-id="flora"], [data-preview-id="sterrentuin-hof"]'
+      );
+      const sc = defaultScale();
+      for (const el of els) {
+        if (el.getAttribute('data-preview-applied')) {
+          try { applyThumb(el, sc, true); } catch {}
+        }
+      }
+    }
+  };
+  floraPreviewImg.src = 'assets/flora-garden.webp';
+}
+
 function nightFlora(ctx, rnd, groundY = H, count = 11, scale = 1) {
+  ensureFloraPreviewImg();
+  if (floraPreviewReady && floraPreviewImg) {
+    ctx.save();
+    const drawH = H * clamp(0.96 * scale, 0.85, 1.18);
+    const drawY = groundY - drawH;
+    // Soft midnight ground darkening so photorealistic petals pop with rich chiaroscuro.
+    const shade = ctx.createLinearGradient(0, groundY - drawH * 0.52, 0, groundY);
+    shade.addColorStop(0, 'rgba(2,4,10,0)');
+    shade.addColorStop(1, 'rgba(2,4,10,0.62)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, groundY - drawH * 0.52, W, drawH * 0.52);
+    ctx.globalCompositeOperation = 'screen';
+    ctx.drawImage(floraPreviewImg, 0, drawY, W, drawH);
+    // Crisp microscopic diamond & gold dew glints on the real nocturnal petals.
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 42; i++) {
+      const x = rnd() * W;
+      const y = groundY - (0.04 + rnd() * 0.44) * drawH;
+      const r = 0.45 + rnd() * 0.95;
+      glowDot(ctx, x, y, r * 2.2, 'rgba(255,244,205,0.95)', 'rgba(255,210,125,0)');
+      if (rnd() > 0.72) sparkle(ctx, x, y, 1.4 + rnd() * 1.8, 'rgba(255,248,225,0.92)', 0.32);
+    }
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   const jewel = {

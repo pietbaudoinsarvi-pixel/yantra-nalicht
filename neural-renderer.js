@@ -21,7 +21,7 @@ const DEFAULT_COLOR_CROSS = new Float32Array([0.95, 0.86, 0.62]);
 const ZERO_PARALLAX = new Float32Array(2);
 const BLOOM_GAINS = [1.0, 0.0, 0.20, 0.36, 1.75, 0.60, 0.42, 0.72, 0.28, 0.48, 0.34, 0.74];
 const FLUID_SCENE_MODES = [0, 1, 1, 1, 1, 2, 3, 4, 5, 6];
-const COMPOSITE_TEXTURE_UNITS = [0, 1, 2, 3, 5, 6, 7];
+const COMPOSITE_TEXTURE_UNITS = [0, 1, 2, 3, 4, 5, 6, 7];
 // Render-scale steps of the frame-time governor (tier 'helder' only, never below 1 CSS pixel).
 const GOVERNOR_SCALES = [1, 0.85, 0.72, 0.61];
 const EMPTY_OPTIONS = {};
@@ -499,6 +499,8 @@ uniform highp usampler2D uMap;
 uniform sampler2D uThangka;
 uniform sampler2D uThangkaEdge;   // Sobel edges of uThangka, baked once on upload
 uniform bool uThangkaBaked;
+uniform sampler2D uFloraTex;      // Hyper-real nocturnal macro botanicals
+uniform bool uHasFloraTex;
 uniform highp sampler2D uFluidDye;
 uniform highp sampler2D uFluidVel;
 uniform int uFluidMode;        // Off, standard, liquid gold, hexapool, chroma, Jalaseema, Kumkum Ember
@@ -599,43 +601,76 @@ float dewPoints(vec2 pixel, float spacing, float rarity, float t) {
 }
 
 vec3 starlightRain(vec2 px, float t) {
-  float col = floor(px.x / 5.4);
-  float h = paperHash(vec2(col, 8.0));
-  float x = abs(fract(px.x / 5.4) - (0.27 + 0.46 * h)) * 5.4;
-  if (x >= 1.45) return vec3(0.0);
-  float pitch = 46.0 + 104.0 * h;
-  float lane = (px.y + t * (11.0 + 15.0 * h)) / pitch + paperHash(vec2(col, 60.0));
-  float y = (fract(lane) - 0.16) * pitch;
-  if (y < -2.0 || y > 8.0 + h * 27.0) return vec3(0.0);
-  float eventSeed = paperHash(vec2(col, floor(lane)));
-  float alive = smoothstep(0.46, 0.86, eventSeed);
-  float trail = smoothstep(-0.2, 1.5, y) * (1.0 - smoothstep(2.0, 8.0 + h * 27.0, y));
-  float filament = trail * (1.0 - smoothstep(0.14, 0.71, x));
-  float pearl = 1.0 - smoothstep(0.10, 1.45, length(vec2(x, y * 0.9)));
-  vec3 indigo = mix(vec3(0.032, 0.017, 0.12), vec3(0.065, 0.10, 0.23), h);
-  vec3 gold = mix(vec3(0.52, 0.27, 0.14), vec3(0.93, 0.78, 0.50), h);
-  return alive * (indigo * filament * 0.48 + gold * pearl * 0.60);
+  vec3 acc = vec3(0.0);
+  // Layer 1: ultra-fine vertical silk-silver and indigo starlight hairlines across the midnight sky.
+  {
+    const float sp = 4.1;
+    float col = floor(px.x / sp);
+    float h = paperHash(vec2(col, 8.0));
+    float x = abs(fract(px.x / sp) - (0.22 + 0.56 * h)) * sp;
+    if (x < 0.92) {
+      float pitch = 52.0 + 128.0 * h;
+      float lane = (px.y + t * (9.0 + 16.0 * h)) / pitch + paperHash(vec2(col, 60.0));
+      float y = (fract(lane) - 0.12) * pitch;
+      float len = 14.0 + h * 42.0;
+      if (y > -1.8 && y < len) {
+        float seed = paperHash(vec2(col, floor(lane)));
+        float alive = smoothstep(0.42, 0.88, seed);
+        float tw = 0.55 + 0.45 * sin(t * (1.8 + 2.8 * seed) + seed * 73.0);
+        float trail = smoothstep(-0.15, 1.4, y) * (1.0 - smoothstep(2.5, len, y));
+        float hair = trail * (1.0 - smoothstep(0.08, 0.56, x));
+        float bead = 1.0 - smoothstep(0.08, 0.92, length(vec2(x, y * 0.82)));
+        vec3 threadCol = mix(vec3(0.11, 0.14, 0.30), vec3(0.32, 0.28, 0.24), h);
+        vec3 pearlCol = mix(vec3(0.76, 0.82, 1.0), vec3(1.0, 0.87, 0.62), seed);
+        acc += alive * tw * (threadCol * hair * 0.46 + pearlCol * bead * 0.62);
+      }
+    }
+  }
+  // Layer 2: delicate descending champagne-gold gossamer droplets.
+  {
+    const float sp = 9.3;
+    float col = floor(px.x / sp);
+    float h = paperHash(vec2(col, 41.0));
+    float x = abs(fract(px.x / sp) - (0.25 + 0.50 * h)) * sp;
+    if (x < 1.15) {
+      float pitch = 78.0 + 148.0 * h;
+      float lane = (px.y + t * (14.0 + 19.0 * h)) / pitch + paperHash(vec2(col, 97.0));
+      float y = (fract(lane) - 0.15) * pitch;
+      float len = 18.0 + h * 48.0;
+      if (y > -2.0 && y < len) {
+        float seed = paperHash(vec2(col, floor(lane) + 33.0));
+        float alive = smoothstep(0.54, 0.92, seed);
+        float trail = smoothstep(-0.2, 1.6, y) * (1.0 - smoothstep(2.4, len, y));
+        float hair = trail * (1.0 - smoothstep(0.08, 0.60, x));
+        float pearl = 1.0 - smoothstep(0.10, 1.15, length(vec2(x, y * 0.85)));
+        vec3 goldThread = mix(vec3(0.36, 0.23, 0.12), vec3(0.66, 0.50, 0.28), h);
+        vec3 goldTip = mix(vec3(0.95, 0.74, 0.44), vec3(1.0, 0.94, 0.78), seed);
+        acc += alive * (goldThread * hair * 0.34 + goldTip * pearl * 0.74);
+      }
+    }
+  }
+  return acc;
 }
 
 vec4 floraSpark(vec2 px, float t) {
-  const float spacing = 23.0;
+  const float spacing = 19.0;
   vec2 grid = px / spacing;
   vec2 cell = floor(grid);
   float h = paperHash(cell + 129.0);
-  if (h < 0.42) return vec4(0.0);
-  vec2 center = 0.26 + 0.48 * vec2(paperHash(cell + 31.0), paperHash(cell + 49.0));
+  if (h < 0.46) return vec4(0.0);
+  vec2 center = 0.22 + 0.56 * vec2(paperHash(cell + 31.0), paperHash(cell + 49.0));
   vec2 d = abs(fract(grid) - center) * spacing;
-  float reach = 2.25 + 2.10 * h;
+  float reach = 1.85 + 2.35 * h;
   float tip = max(d.x, d.y);
   if (tip >= reach) return vec4(0.0);
-  float wave = 0.5 + 0.5 * cos(t * (1.2 + 2.9 * h) + h * 81.0);
-  float pulse = 0.12 + 0.88 * wave * wave * wave;
-  float ray = (1.0 - smoothstep(reach * 0.22, reach, tip))
-            * (1.0 - smoothstep(0.10, 0.83, min(d.x, d.y)));
-  float core = 1.0 - smoothstep(0.12, 1.05, length(d));
-  vec3 prism = mix(vec3(1.0, 0.42, 0.26), vec3(0.22, 0.72, 1.0), h);
-  prism = mix(prism, vec3(0.66, 0.32, 1.0), smoothstep(0.12, 0.52, d.y - d.x));
-  return pulse * vec4(prism * ray * 0.34 + vec3(1.0, 0.89, 0.65) * core * 0.66, core);
+  float wave = 0.5 + 0.5 * cos(t * (1.4 + 3.4 * h) + h * 89.0);
+  float pulse = 0.08 + 0.92 * pow(wave, 4.0);
+  float ray = (1.0 - smoothstep(reach * 0.18, reach, tip))
+            * (1.0 - smoothstep(0.06, 0.58, min(d.x, d.y)));
+  float core = 1.0 - smoothstep(0.08, 0.82, length(d));
+  vec3 prism = mix(vec3(1.0, 0.78, 0.46), vec3(0.68, 0.86, 1.0), h);
+  prism = mix(prism, vec3(1.0, 0.62, 0.78), smoothstep(0.18, 0.62, d.y - d.x) * 0.45);
+  return pulse * vec4(prism * ray * 0.42 + vec3(1.0, 0.96, 0.84) * core * 0.88, core);
 }
 
 float rasterBlock() {
@@ -1586,6 +1621,108 @@ vec3 gardenBlossoms(vec2 px, float t) {
   return garden;
 }
 
+// Hyper-real nocturnal macro-botanical garden with two parallax wind-swaying depth planes,
+// live subsurface yantra rim-lighting, and microscopic petal-hugging diamond dew sparkles.
+vec4 hyperFlora(vec2 uv, vec2 px, float t, vec3 lightCol) {
+  if (!uHasFloraTex) {
+    vec3 fb = gardenBlossoms(px, t);
+    return vec4(fb, clamp(luma(fb) * 2.8, 0.0, 1.0));
+  }
+  if (uv.y >= 0.74) return vec4(0.0);
+
+  // Seamless ultrawide extension via GL_MIRRORED_REPEAT on X while keeping botanical scale natural.
+  float aspect = uRes.x / max(uRes.y, 1.0);
+  float uScale = clamp(aspect / (16.0 / 9.0), 0.72, 2.45);
+  float baseU = (uv.x - 0.5) * uScale + 0.5;
+  float hNorm = clamp(uv.y / 0.62, 0.0, 1.0);
+  float swayW = pow(hNorm, 1.40);
+
+  // Foreground hero wind sway (roots stay planted, delicate ruffled blossoms sway gently).
+  float swayX = (0.0046 * sin(t * 0.72 + baseU * 7.4 + uv.y * 4.1)
+               + 0.0021 * sin(t * 1.45 - baseU * 13.8)) * swayW;
+  float swayY = 0.0024 * cos(t * 0.61 + baseU * 5.8) * swayW;
+  vec2 parF = uParallax * vec2(0.048, -0.022) * swayW;
+
+  vec2 uvFront = vec2(baseU + swayX + parF.x, clamp(1.0 - uv.y + swayY + parF.y, 0.002, 0.998));
+  vec3 frontSrgb = texture(uFloraTex, uvFront).rgb;
+  float frontPeak = max(frontSrgb.r, max(frontSrgb.g, frontSrgb.b));
+  float frontMask = smoothstep(0.024, 0.092, frontPeak);
+
+  // Secondary moonlight-bathed background botanical plane for genuine 3D chiaroscuro depth.
+  float backSwayX = 0.0030 * sin(t * 0.48 + baseU * 5.2 + 1.9) * swayW;
+  vec2 parB = uParallax * vec2(0.022, -0.010) * swayW;
+  vec2 uvBack = vec2(baseU * 1.08 + 0.37 + backSwayX + parB.x,
+                     clamp(1.0 - uv.y * 0.89 + parB.y, 0.002, 0.998));
+  vec3 backSrgb = texture(uFloraTex, uvBack).rgb;
+  float backPeak = max(backSrgb.r, max(backSrgb.g, backSrgb.b));
+  float backMask = smoothstep(0.032, 0.115, backPeak);
+
+  vec3 frontLin = pow(max(frontSrgb, vec3(0.0)), vec3(2.35)) * frontMask * 1.16;
+  vec3 backLin = pow(max(backSrgb, vec3(0.0)), vec3(2.35)) * backMask * vec3(0.20, 0.28, 0.48) * 0.34;
+
+  // Screen-space derivative finds razor-sharp ruffled petal rims & veins for zero extra texture reads.
+  float petalEdge = clamp(length(fwidth(frontSrgb)) * 7.8, 0.0, 1.0) * frontMask;
+  float petalLuma = luma(frontLin);
+
+  // Living Quantum Field around the flowers: free mipmap lookups isolate the exact luminous
+  // bio-photonic envelope immediately surrounding every real petal, spire, and stem without milky haze.
+  vec3 auraNear = textureLod(uFloraTex, uvFront, 2.5).rgb;
+  vec3 auraMid  = textureLod(uFloraTex, uvFront, 4.0).rgb;
+  float auraDensity = clamp(luma(auraNear) * 2.4 + luma(auraMid) * 1.1, 0.0, 1.0);
+  // Crisp hollow Kirlian shell peaking right outside each blossom silhouette while keeping deep blacks intact.
+  float quantumShell = clamp(auraDensity * 1.25 - frontMask * 1.05, 0.0, 1.0);
+  float quantumOuter = smoothstep(0.05, 0.45, luma(auraMid)) * (1.0 - frontMask * 0.92);
+  // Subtle organic blooming wave: different wildflower clusters swell with living biophotonic coherence.
+  float bloomWave = 0.72 + 0.28 * sin(t * 0.58 + baseU * 8.4 - uv.y * 5.2)
+                  * (0.75 + 0.25 * cos(t * 0.93 - baseU * 15.0));
+  // Razor-fine harmonic standing-wave interference ripples hugging the contours of every blossom.
+  float qPhase = auraDensity * 32.0 - t * 2.25 + 1.8 * sin(baseU * 14.0 + uv.y * 9.0 - t * 0.45);
+  float qWave = pow(0.5 + 0.5 * sin(qPhase), 7.0);
+  vec3 qSpectrum = mix(
+    mix(vec3(0.22, 0.58, 1.0), vec3(1.0, 0.74, 0.38), 0.5 + 0.5 * sin(baseU * 11.0 - t * 0.35)),
+    vec3(0.74, 0.36, 1.0),
+    0.34 * (0.5 + 0.5 * cos(uv.y * 16.0 + t * 0.52))
+  );
+  // Crisp jewel-toned quantum-field standing-wave filaments (zero milky gray veil!).
+  vec3 quantumField = qSpectrum * (0.045 + 0.48 * qWave) * quantumShell * bloomWave * 0.62
+                    + qSpectrum * (0.015 + 0.14 * qWave) * quantumOuter * bloomWave;
+
+  // Live backlighting from the glowing yantra / Linga sanctuary above the meadow.
+  float centerGlow = exp(-pow((uv.x - 0.5) * 1.75, 2.0)) * smoothstep(0.02, 0.42, uv.y);
+  vec3 rimCol = mix(vec3(1.0, 0.85, 0.60), lightCol, 0.50);
+  // Dutch Golden Age chiaroscuro: deep velvet emerald shadows, vivid backlit coral/crimson/sapphire petals.
+  vec3 petals = frontLin * (0.94 + 0.32 * centerGlow + 0.18 * bloomWave * smoothstep(0.08, 0.45, petalLuma))
+              + mix(rimCol, qSpectrum, 0.30) * petalEdge * (0.14 + 0.30 * centerGlow) * bloomWave;
+  // Subtle midnight obsidian-emerald ground anchor.
+  float rootMist = exp(-uv.y * 8.0) * (0.45 + 0.55 * paperNoise(px * 0.012));
+  vec3 composite = backLin * (1.0 - frontMask * 0.90) + petals + quantumField
+                 + vec3(0.002, 0.007, 0.014) * rootMist * max(frontMask, backMask);
+
+  // Crisp, pinpoint quantum-field biophotons & petal-hugging diamond dew sparkles:
+  // individual glittering jewels on the ruffled petals and shimmering in the quantum aura around them.
+  vec2 swayPx = px + vec2(swayX, -swayY) * min(uRes.x, uRes.y) * 0.45;
+  float microDew = dewPoints(swayPx, 6.4, 0.75, t * 1.18);
+  float heroDew = dewPoints(swayPx + vec2(37.0, 19.0), 13.6, 0.84, t * 1.55);
+  float fieldQuanta = dewPoints(px + vec2(sin(t * 0.35 + uv.y * 8.0) * 4.0, -t * 4.5), 8.6, 0.77, t * 1.38);
+  float backDew = dewPoints(px + vec2(11.0, 73.0), 11.0, 0.84, t * 0.92);
+  float anchor = frontMask * (0.18 + 1.50 * petalEdge + 1.15 * smoothstep(0.06, 0.42, petalLuma));
+  float auraAnchor = (quantumShell * 1.55 + quantumOuter * 0.80) * bloomWave;
+  vec3 dewCol = vec3(1.0, 0.96, 0.84) * microDew * anchor * 0.92
+              + mix(vec3(1.0, 0.85, 0.54), vec3(0.74, 0.90, 1.0), paperHash(floor(swayPx / 13.6)))
+                * heroDew * (anchor + auraAnchor * 0.65) * 1.28
+              + mix(vec3(1.0, 0.92, 0.72), qSpectrum * 1.38, 0.50) * fieldQuanta * auraAnchor * 1.22
+              + vec3(0.62, 0.76, 1.0) * backDew * backMask * (1.0 - frontMask * 0.75) * 0.42;
+
+  // Delicate quantum star-pollen motes rising organically from the blooming canopy.
+  float canopyBand = smoothstep(0.04, 0.28, uv.y) * (1.0 - smoothstep(0.42, 0.72, uv.y));
+  vec2 driftPx = px + vec2(sin(t * 0.42 + uv.y * 9.0) * 6.0, -t * 7.5);
+  float motes = dewPoints(driftPx, 15.2, 0.87, t * 1.25) * canopyBand;
+  dewCol += mix(vec3(1.0, 0.88, 0.62), qSpectrum * 1.25, 0.32) * motes * 0.62;
+
+  float alpha = clamp(max(frontMask, backMask * 0.58), 0.0, 1.0);
+  return vec4(composite + dewCol, alpha);
+}
+
 vec3 evalHexapoolHorizon() {
   vec2 span = uRes / uPixelRatio;
   vec2 px = gl_FragCoord.xy / uPixelRatio;
@@ -2078,7 +2215,10 @@ void main() {
 
   vec2 screenPx = gl_FragCoord.xy / uPixelRatio;
   vec3 rain = nativeRain ? starlightRain(screenPx, uTime) : vec3(0.0);
-  vec3 garden = vec3(0.0);
+  vec4 garden = vec4(0.0);
+  vec3 floraLight = mix(uColA * 0.72 + uColB * 0.42 + uColCross * 0.22,
+                        vec3(1.0, 0.52, 0.28), clamp(uBhairaviAmt * 0.65, 0.0, 0.65));
+  floraLight = mix(floraLight, vec3(0.96, 0.78, 0.48), clamp(uDhyanaAmt * 0.55, 0.0, 0.55));
   // Procedural horizons.
   if (horizonActive) {
     bool paper = uLineStyle == 1;
@@ -2096,13 +2236,20 @@ void main() {
       float behind = mix(1.0, 0.22, smoothstep(0.08, 0.9, strokeEnergy));
       horizon *= periph * behind * min(uHorizonGain, 1.25);
     } else if (uHorizonMode < 5.5) {
-      garden = gardenBlossoms(screenPx, uTime);
-      float haze = exp(-2.2 * vUv.y) * (0.42 + 0.58 * paperNoise(screenPx * 0.014));
-      horizon = garden + vec3(0.001, 0.0014, 0.004) + vec3(0.003, 0.012, 0.017) * haze
-              + rain * (0.68 + 0.32 * vUv.y)
-              + vec3(0.80, 0.58, 0.29) * dewPoints(screenPx, 10.1, 0.86, uTime) * 0.38;
-      if (paper) horizon = luma(horizon) * vec3(0.47, 0.69, 0.92);
-      horizon *= uHorizonGain * mix(0.32, 1.0, fluidMask);
+      garden = hyperFlora(vUv, screenPx, uTime, floraLight);
+      float haze = exp(-2.4 * vUv.y) * (0.42 + 0.58 * paperNoise(screenPx * 0.014));
+      vec3 nightSky = vec3(0.0012, 0.0018, 0.0055) + vec3(0.003, 0.010, 0.020) * haze
+                    + rain * (0.66 + 0.34 * vUv.y)
+                    + vec3(0.92, 0.80, 0.54) * dewPoints(screenPx, 11.2, 0.88, uTime) * 0.42 * smoothstep(0.12, 0.65, vUv.y);
+      float gain = uHorizonGain * mix(0.36, 1.0, fluidMask);
+      if (paper) {
+        horizon = luma(garden.rgb + nightSky) * vec3(0.47, 0.69, 0.92) * gain;
+      } else {
+        float occ = garden.a * clamp(gain, 0.0, 1.0) * (1.0 - smoothstep(0.06, 0.52, strokeEnergy) * 0.78);
+        lin *= 1.0 - occ * 0.72;
+        bareGain *= 1.0 - occ * 0.45;
+        horizon = (nightSky * (1.0 - garden.a * 0.80) + garden.rgb) * gain;
+      }
     } else if (uHorizonMode < 6.5) {
       horizon = evalHexapoolHorizon() * uHorizonGain * fluidMask;
     } else {
@@ -2227,25 +2374,37 @@ void main() {
   }
 
   if (uFloraAmt > 0.001) {
-    if (maskEnergy < 0.28) {
-      float frameRadius = length((vUv - 0.5) * uRes / min(uRes.x, uRes.y));
-      float periphery = mix(0.18, 1.0, smoothstep(0.20, 0.47, frameRadius));
-      float amount = uFloraAmt * periphery * (1.0 - smoothstep(0.015, 0.28, maskEnergy));
-      vec3 flowers = gardenHorizon ? garden * (1.0 - clamp(uHorizonGain, 0.0, 1.0))
-                                   : gardenBlossoms(screenPx, uTime);
-      vec3 showers = nativeRain ? rain * 0.27 : starlightRain(screenPx, uTime) * 0.70;
-      vec4 glint = floraSpark(screenPx, uTime);
-      if (uLineStyle == 1) {
-        float stain = amount * min(luma(flowers + showers) * 0.92, 0.24);
-        float leaf = amount * min(max(glint.r, max(glint.g, glint.b)), 0.55);
-        float glintCore = amount * glint.a * 0.70;
-        lin = mix(lin, vec3(0.32, 0.23, 0.14), stain);
-        lin = mix(lin, vec3(0.90, 0.73, 0.45), leaf);
-        lin = mix(lin, vec3(1.0, 0.985, 0.92), glintCore);
-        bareGain *= (1.0 - stain) * (1.0 - leaf) * (1.0 - glintCore);
-      } else {
-        lin += (flowers + showers + glint.rgb * 0.66) * amount;
-      }
+    float strokeQuiet = 1.0 - smoothstep(0.02, 0.42, maskEnergy);
+    float amount = uFloraAmt * mix(0.22, 1.0, strokeQuiet);
+    vec4 floraSample = gardenHorizon ? garden : hyperFlora(vUv, screenPx, uTime, floraLight);
+    float horizonRemain = gardenHorizon ? (1.0 - clamp(uHorizonGain, 0.0, 1.0)) : 1.0;
+    vec3 flowers = floraSample.rgb * horizonRemain;
+    float flowerAlpha = floraSample.a * horizonRemain;
+    float frameRadius = length((vUv - 0.5) * uRes / min(uRes.x, uRes.y));
+    float skyPeriphery = mix(0.22, 1.0, smoothstep(0.18, 0.46, frameRadius));
+    vec3 showers = (nativeRain ? rain * 0.25 : starlightRain(screenPx, uTime) * 0.72) * skyPeriphery;
+    vec4 glint = floraSpark(screenPx, uTime);
+    // Concentrate optical diamond diffraction crosses right on the real botanicals & upper starlight sky.
+    float glintMask = max(floraSample.a * 1.15, skyPeriphery * 0.42);
+    glint *= glintMask;
+    if (uLineStyle == 1) {
+      float flowerMix = clamp(flowerAlpha * amount * 0.58, 0.0, 0.65);
+      vec3 botanicalPigment = mix(vec3(0.18, 0.14, 0.13), pow(max(flowers, vec3(0.0)), vec3(0.55)), 0.72);
+      lin = mix(lin, botanicalPigment, flowerMix);
+      float stain = amount * min(luma(showers) * 0.85, 0.20);
+      float leaf = amount * min(max(glint.r, max(glint.g, glint.b)), 0.52);
+      float glintCore = amount * glint.a * 0.72;
+      lin = mix(lin, vec3(0.30, 0.22, 0.14), stain);
+      lin = mix(lin, vec3(0.92, 0.76, 0.48), leaf);
+      lin = mix(lin, vec3(1.0, 0.985, 0.92), glintCore);
+      bareGain *= (1.0 - flowerMix) * (1.0 - stain) * (1.0 - leaf) * (1.0 - glintCore);
+    } else {
+      // Physical chiaroscuro occlusion preserves deep emerald leaves & velvet petals over bright horizons,
+      // while central bright yantra lines stay luminous and crisp.
+      float occ = clamp(flowerAlpha * uFloraAmt * mix(0.20, 0.86, strokeQuiet), 0.0, 0.86);
+      lin = lin * (1.0 - occ * 0.82) + flowers * clamp(uFloraAmt * mix(0.45, 1.0, strokeQuiet), 0.0, 1.25)
+          + (showers + glint.rgb * 0.68) * amount;
+      bareGain *= 1.0 - occ * 0.58;
     }
   }
 
@@ -2559,12 +2718,17 @@ export function maakNeuralRenderer(canvas) {
   const mapTex = makeDummyTex(true);
   const thangkaTex = makeDummyTex(false);
   const thangkaEdgeTex = makeDummyTex(false);
+  const floraTex = makeDummyTex(false);
+  gl.bindTexture(gl.TEXTURE_2D, floraTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const thangkaEdgeFbo = gl.createFramebuffer();
 
   let paintAspect = 16 / 9;
   let paintReady = false;
   let thangkaAspect = 16 / 9;
   let thangkaReady = false;
+  let floraReady = false;
   let thangkaKey = '';
   let thangkaW = 0, thangkaH = 0;
   let thangkaEdgeDirty = false;
@@ -2600,6 +2764,22 @@ export function maakNeuralRenderer(canvas) {
     thangkaH = img.naturalHeight || img.height || 0;
     thangkaEdgeDirty = true;
     thangkaBaked = false;
+  }
+
+  function uploadFlora(img) {
+    if (!img || floraReady) return;
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, floraTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    floraReady = true;
   }
 
   // Expects blending off and emptyVAO bound; leaves framebuffer, viewport and program to the caller.
@@ -2784,6 +2964,7 @@ export function maakNeuralRenderer(canvas) {
   const uCir = getU(cirProg, strokeUniforms);
   const uScene = getU(sceneProg, [
     'uAccum', 'uPaint', 'uMap', 'uThangka', 'uThangkaEdge', 'uThangkaBaked',
+    'uFloraTex', 'uHasFloraTex',
     'uRes', 'uPaintCover', 'uThangkaCover', 'uExposure', 'uInvHdr', 'uTime',
     'uSymOrder', 'uNeuralAmt', 'uNeuralSeed', 'uPaintReveal', 'uPaintStrength',
     'uThangkaReveal', 'uThangkaStrength', 'uThangkaEdgeFire', 'uThangkaPeriphery',
@@ -3137,6 +3318,11 @@ export function maakNeuralRenderer(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, thangkaTex);
     gl.uniform1i(uScene.uThangka, 3);
 
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, floraTex);
+    gl.uniform1i(uScene.uFloraTex, 4);
+    gl.uniform1i(uScene.uHasFloraTex, floraReady ? 1 : 0);
+
     gl.activeTexture(gl.TEXTURE7);
     gl.bindTexture(gl.TEXTURE_2D, thangkaEdgeTex);
     gl.uniform1i(uScene.uThangkaEdge, 7);
@@ -3381,6 +3567,7 @@ export function maakNeuralRenderer(canvas) {
     gl.deleteTexture(mapTex);
     gl.deleteTexture(thangkaTex);
     gl.deleteTexture(thangkaEdgeTex);
+    gl.deleteTexture(floraTex);
     gl.deleteFramebuffer(thangkaEdgeFbo);
     gl.deleteBuffer(segQuadVBO);
     gl.deleteBuffer(cirQuadVBO);
@@ -3408,6 +3595,7 @@ export function maakNeuralRenderer(canvas) {
     get useFloat() { return useFloat; },
     get thangkaKey() { return thangkaKey; },
     get thangkaReady() { return thangkaReady; },
+    get floraReady() { return floraReady; },
     get paintReady() { return paintReady; },
     setQuality,
     setAdaptive,
@@ -3419,6 +3607,7 @@ export function maakNeuralRenderer(canvas) {
     render: composite,
     uploadPainting,
     uploadThangka,
+    uploadFlora,
     destroy,
   };
 }

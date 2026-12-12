@@ -5,6 +5,26 @@
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
+// Shared hyper-real nocturnal wildflower emergence (natural asymmetrical bloomings, never a wreath).
+let bloomsImg = null;
+let bloomsReady = false;
+const bloomsListeners = new Set();
+function ensureBloomsImage(onReady) {
+  if (bloomsReady) return bloomsImg;
+  if (onReady) bloomsListeners.add(onReady);
+  if (!bloomsImg && typeof Image !== 'undefined') {
+    bloomsImg = new Image();
+    bloomsImg.decoding = 'async';
+    bloomsImg.onload = () => {
+      bloomsReady = true;
+      for (const fn of bloomsListeners) fn();
+      bloomsListeners.clear();
+    };
+    bloomsImg.src = 'assets/flora-blooms.webp';
+  }
+  return bloomsImg;
+}
+
 function seeded(seed) {
   let s = (seed >>> 0) || 1;
   return () => {
@@ -103,73 +123,126 @@ function drawSacredGeoBorder(ctx, cx, cy, rx, ry, t, weight, isBhairavi) {
   ctx.restore();
 }
 
-function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, flowers, rain, isBhairavi) {
+function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, sparkles, rain, isBhairavi) {
   if (weight <= 0.01) return;
   ctx.save();
+
+  // Organic living quantum-field shimmer radiating softly from the wild botanical emergences.
+  const qAnchorX = isBhairavi ? w * 0.80 : w * 0.20;
+  const qAnchorY = h * 0.78;
+  const qOffX = isBhairavi ? w * 0.14 : w * 0.86;
+  const qOffY = h * 0.88;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const qHalo = ctx.createRadialGradient(qAnchorX, qAnchorY, 4, qAnchorX, qAnchorY, Math.max(w, h) * 0.44);
+  const qHueA = isBhairavi ? '255,148,118' : '116,174,255';
+  const qHueB = isBhairavi ? '255,204,116' : '242,196,128';
+  qHalo.addColorStop(0, `rgba(${qHueB},${0.18 * weight})`);
+  qHalo.addColorStop(0.42, `rgba(${qHueA},${0.11 * weight})`);
+  qHalo.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = qHalo;
+  ctx.fillRect(0, 0, w, h);
+
+  // Coherent quantum standing-wave interference ripples expanding gently around the blooming clusters.
+  const waveCount = 5;
+  for (let i = 0; i < waveCount; i++) {
+    const phase = ((((t * 0.22 + i / waveCount + (isBhairavi ? 0.37 : 0)) % 1) + 1) % 1);
+    const radX = Math.max(1, w * (0.14 + phase * 0.40));
+    const radY = Math.max(1, h * (0.12 + phase * 0.36));
+    const fade = Math.sin(phase * Math.PI) * (1 - phase * 0.45);
+    ctx.strokeStyle = i % 2 === 0
+      ? `rgba(${qHueA},${0.22 * fade * weight})`
+      : `rgba(${qHueB},${0.20 * fade * weight})`;
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    const segs = 40;
+    for (let s = 0; s <= segs; s++) {
+      const a = (s / segs) * TAU;
+      const harmonic = 1 + 0.045 * Math.sin(a * 5 + t * 1.4 + i) + 0.025 * Math.cos(a * 8 - t * 1.1);
+      const px = qAnchorX + Math.cos(a) * radX * harmonic;
+      const py = qAnchorY + Math.sin(a) * radY * harmonic;
+      if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  // Delicate secondary quantum ripple around the smaller opposite corner offshoot.
+  for (let i = 0; i < 2; i++) {
+    const phase = ((((t * 0.19 + i * 0.5 + 0.2) % 1) + 1) % 1);
+    const fade = Math.sin(phase * Math.PI);
+    ctx.strokeStyle = `rgba(${qHueB},${0.16 * fade * weight})`;
+    ctx.lineWidth = 0.65;
+    ctx.beginPath();
+    ctx.ellipse(qOffX, qOffY, Math.max(1, w * (0.08 + phase * 0.18)), Math.max(1, h * (0.06 + phase * 0.14)), 0, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Hyper-real natural nocturnal wildflower emergences rising organically from the shadows (never a wreath).
+  if (bloomsReady && bloomsImg) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const breathe = 1.01 + 0.022 * Math.sin(t * 0.48 + (isBhairavi ? 2.1 : 0));
+    const swayX = Math.sin(t * 0.58 + (isBhairavi ? 1.7 : 0)) * (w * 0.007);
+    const swayY = Math.cos(t * 0.44 + (isBhairavi ? 0.9 : 0)) * (h * 0.004);
+    const scaleBoost = isBhairavi ? 1.03 : 1.00;
+    const drawW = w * 1.02 * scaleBoost * breathe;
+    const drawH = h * 0.94 * scaleBoost * breathe;
+    ctx.globalAlpha = clamp(0.90 * weight, 0, 0.96);
+    ctx.translate(cx + swayX, cy - h * 0.015 + swayY);
+    if (isBhairavi) ctx.scale(-1, 1);
+    ctx.drawImage(bloomsImg, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+    ctx.restore();
+  }
+
   ctx.globalCompositeOperation = 'lighter';
 
-  // Descending golden starlight rain threads along the outer veil
+  // Ultra-fine vertical silk-silver and champagne-gold starlight rain threads along the outer cosmos.
   for (let i = 0; i < rain.length; i++) {
     const r = rain[i];
     const x = r.x * w;
-    const y = ((r.y + t * r.speed) % 1.15 - 0.08) * h;
-    const dx = (x - cx) / (rx * 0.92);
-    const dy = (y - cy) / (ry * 0.92);
-    const edgeMask = clamp((Math.hypot(dx, dy) - 0.62) / 0.55, 0, 1);
+    const y = ((r.y + t * r.speed) % 1.16 - 0.08) * h;
+    const dx = (x - cx) / (rx * 0.90);
+    const dy = (y - cy) / (ry * 0.90);
+    const edgeMask = clamp((Math.hypot(dx, dy) - 0.54) / 0.48, 0, 1);
     if (edgeMask <= 0.04) continue;
     const len = r.len * h;
     const grad = ctx.createLinearGradient(x, y - len, x, y);
-    grad.addColorStop(0, 'rgba(255,222,155,0)');
-    grad.addColorStop(1, `rgba(255,232,175,${0.52 * edgeMask * weight})`);
+    grad.addColorStop(0, 'rgba(205,222,255,0)');
+    grad.addColorStop(0.7, `rgba(218,228,255,${0.26 * edgeMask * weight})`);
+    grad.addColorStop(1, `rgba(255,238,188,${0.64 * edgeMask * weight})`);
     ctx.strokeStyle = grad;
     ctx.lineWidth = r.w;
     ctx.beginPath();
     ctx.moveTo(x, y - len);
     ctx.lineTo(x, y);
     ctx.stroke();
-    if (r.spark > 0.55) {
-      const tw = 0.4 + 0.6 * Math.pow(0.5 + 0.5 * Math.sin(t * r.twSpeed + r.phase), 3);
-      drawSparkle(ctx, x, y, 2.4 + tw * 3.0, '#ffe8b8', tw * edgeMask * weight * 0.85);
+    if (r.spark > 0.52) {
+      const tw = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(t * r.twSpeed + r.phase), 4);
+      drawSparkle(ctx, x, y, 1.5 + tw * 2.4, '#fff2d2', tw * edgeMask * weight * 0.92);
     }
   }
 
-  // Luminous jewel-toned nocturnal flowers blooming gracefully around the lower & flanking perimeter
-  const scFl = clamp(Math.min(w, h) / 280, 0.9, 2.3);
-  for (let i = 0; i < flowers.length; i++) {
-    const fl = flowers[i];
-    const sway = Math.sin(t * 0.85 + fl.phase) * 2.6 * scFl;
-    const fx = fl.x * w + sway;
-    const fy = fl.y * h;
-    const bloom = (0.78 + 0.22 * Math.sin(t * 1.1 + fl.phase)) * fl.r * scFl;
-
-    // Soft backlit botanical glow
-    const halo = ctx.createRadialGradient(fx, fy, 0.5, fx, fy, bloom * 3.1);
-    halo.addColorStop(0, `rgba(${fl.col},${0.42 * weight})`);
-    halo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(fx, fy, bloom * 3.1, 0, TAU);
-    ctx.fill();
-
-    // 5 or 6 translucent glowing petals
-    const nPetals = fl.petals;
-    for (let p = 0; p < nPetals; p++) {
-      const a = (p / nPetals) * TAU + fl.rot + sway * 0.02;
-      const px = fx + Math.cos(a) * bloom * 0.68;
-      const py = fy + Math.sin(a) * bloom * 0.68;
-      ctx.fillStyle = `rgba(${fl.col},${0.56 * weight})`;
+  // Quantum probability cloud of microscopic biophoton & diamond dew sparkles hovering around the wild blooms.
+  const scSp = clamp(Math.min(w, h) / 300, 0.85, 1.9);
+  for (let i = 0; i < sparkles.length; i++) {
+    const sp = sparkles[i];
+    const sway = Math.sin(t * 0.58 + sp.phase * 0.35 + (isBhairavi ? 1.7 : 0)) * (w * 0.008);
+    const driftY = Math.cos(t * 0.46 + sp.phase) * (h * 0.007);
+    const sx = (isBhairavi ? 1 - sp.x : sp.x) * w + sway;
+    const sy = sp.y * h + driftY;
+    const tw = Math.pow(0.5 + 0.5 * Math.sin(t * sp.twSpeed + sp.phase), 5);
+    const alpha = (0.14 + 0.86 * tw) * weight * sp.gain;
+    if (alpha <= 0.04) continue;
+    const radius = (sp.r * (0.55 + tw * 1.15)) * scSp;
+    if (sp.isCross) {
+      drawSparkle(ctx, sx, sy, radius, sp.col, alpha);
+    } else {
+      ctx.fillStyle = sp.col;
+      ctx.globalAlpha = clamp(alpha, 0, 1);
       ctx.beginPath();
-      ctx.ellipse(px, py, bloom * 0.56, bloom * 0.28, a, 0, TAU);
+      ctx.arc(sx, sy, Math.max(0.55, radius * 0.34), 0, TAU);
       ctx.fill();
     }
-    // Golden pollen heart + asynchronous prismatic twinkle
-    const tw = Math.pow(0.5 + 0.5 * Math.sin(t * (2.6 + fl.tw) + fl.phase * 2.1), 4);
-    drawSparkle(
-      ctx, fx, fy,
-      bloom * (0.55 + tw * 1.15),
-      isBhairavi ? '#ffd878' : '#fff0c8',
-      (0.35 + 0.65 * tw) * weight,
-    );
   }
   ctx.restore();
 }
@@ -234,59 +307,81 @@ function drawMorphingVisualsBorder(ctx, cx, cy, rx, ry, t, hexW, chromaW, isBhai
 
 function buildParticles(seed, isBhairavi) {
   const rnd = seeded(seed);
-  const jewelCols = isBhairavi
-    ? ['255,96,120', '255,184,76', '236,64,118', '255,142,102', '196,110,255']
-    : ['255,168,142', '104,148,255', '255,212,126', '214,122,235', '92,216,174'];
+  const glintCols = isBhairavi
+    ? ['#fff4d8', '#ffd278', '#ffe4b8', '#b8d6ff', '#ffb8d0', '#ffffff']
+    : ['#fff6de', '#ffe0a2', '#b8dcff', '#d6c2ff', '#ffd6c2', '#ffffff'];
 
-  // Place flowers gracefully along the bottom arc and flanking edges (outside the central Linga)
-  const flowers = [];
-  const fCount = 15;
-  for (let i = 0; i < fCount; i++) {
-    const edgeSlot = i / (fCount - 1);
-    const angle = Math.PI * 0.08 + edgeSlot * Math.PI * 0.84; // bottom & flanks horseshoe
-    const dist = 0.37 + rnd() * 0.11;
-    const x = 0.5 + Math.cos(angle) * dist * 1.06 + (rnd() - 0.5) * 0.05;
-    const y = 0.54 + Math.sin(angle) * dist * 0.92 + (rnd() - 0.5) * 0.04;
-    flowers.push({
-      x: clamp(x, 0.08, 0.92),
-      y: clamp(y, 0.16, 0.92),
-      r: 3.4 + rnd() * 4.4,
-      petals: rnd() > 0.45 ? 5 : 6,
-      rot: rnd() * TAU,
-      col: jewelCols[i % jewelCols.length],
+  // Distribute microscopic quantum-field biophotons organically around the natural wildflower emergences
+  // matching assets/flora-blooms.webp: tall spire rising up the left flank, lush lower-left peony/tulip cluster,
+  // and delicate natural offshoot low on the right corner.
+  const sparkles = [];
+  // 1) Tall delphinium spire & rising left-flank quantum aura (28 quanta)
+  for (let i = 0; i < 28; i++) {
+    const tRise = rnd();
+    const x = 0.02 + rnd() * (0.28 + tRise * 0.12);
+    const y = 0.24 + tRise * 0.72;
+    const isCross = rnd() > 0.60;
+    sparkles.push({
+      x: clamp(x, 0.02, 0.48),
+      y: clamp(y, 0.22, 0.97),
+      r: isCross ? (1.8 + rnd() * 2.8) : (1.1 + rnd() * 2.0),
+      col: glintCols[i % glintCols.length],
       phase: rnd() * TAU,
-      tw: rnd() * 2.2,
+      twSpeed: 1.8 + rnd() * 3.5,
+      gain: 0.65 + rnd() * 0.35,
+      isCross,
     });
   }
-  // Add a few delicate upper-arch star blossoms
-  for (let i = 0; i < 6; i++) {
-    const angle = -Math.PI * 0.14 - (i / 5) * Math.PI * 0.72;
-    flowers.push({
-      x: clamp(0.5 + Math.cos(angle) * (0.41 + rnd() * 0.06), 0.10, 0.90),
-      y: clamp(0.46 + Math.sin(angle) * (0.40 + rnd() * 0.05), 0.08, 0.50),
-      r: 2.5 + rnd() * 2.8,
-      petals: 5,
-      rot: rnd() * TAU,
-      col: jewelCols[(i + 2) % jewelCols.length],
+  // 2) Lush lower-left peony, tulip & anemone blooming core + outer quantum halo (28 quanta)
+  for (let i = 0; i < 28; i++) {
+    const a = rnd() * TAU;
+    const dist = Math.sqrt(rnd());
+    const x = 0.22 + Math.cos(a) * dist * 0.28;
+    const y = 0.80 + Math.sin(a) * dist * 0.20;
+    const isCross = rnd() > 0.56;
+    sparkles.push({
+      x: clamp(x, 0.02, 0.58),
+      y: clamp(y, 0.54, 0.98),
+      r: isCross ? (2.0 + rnd() * 3.1) : (1.2 + rnd() * 2.2),
+      col: glintCols[(i + 2) % glintCols.length],
       phase: rnd() * TAU,
-      tw: 1.0 + rnd() * 2.5,
+      twSpeed: 2.0 + rnd() * 3.6,
+      gain: 0.70 + rnd() * 0.30,
+      isCross,
+    });
+  }
+  // 3) Smaller natural lower-right offshoot emergence & its biophotonic aura (16 quanta)
+  for (let i = 0; i < 16; i++) {
+    const x = 0.66 + rnd() * 0.32;
+    const y = 0.72 + rnd() * 0.26;
+    const isCross = rnd() > 0.64;
+    sparkles.push({
+      x: clamp(x, 0.64, 0.98),
+      y: clamp(y, 0.70, 0.98),
+      r: isCross ? (1.7 + rnd() * 2.4) : (1.0 + rnd() * 1.9),
+      col: glintCols[(i + 4) % glintCols.length],
+      phase: rnd() * TAU,
+      twSpeed: 1.9 + rnd() * 3.2,
+      gain: 0.62 + rnd() * 0.38,
+      isCross,
     });
   }
 
+  // Delicate hairline vertical starlight rain filaments.
   const rain = [];
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 34; i++) {
     rain.push({
-      x: 0.05 + rnd() * 0.90,
+      x: 0.03 + rnd() * 0.94,
       y: rnd(),
-      len: 0.06 + rnd() * 0.12,
-      speed: 0.04 + rnd() * 0.06,
-      w: 0.5 + rnd() * 0.65,
+      len: 0.07 + rnd() * 0.14,
+      speed: 0.032 + rnd() * 0.055,
+      w: 0.38 + rnd() * 0.38,
       spark: rnd(),
-      twSpeed: 2.2 + rnd() * 2.6,
+      twSpeed: 2.4 + rnd() * 3.2,
       phase: rnd() * TAU,
     });
   }
-  return { flowers, rain };
+  return { sparkles, rain };
 }
 
 export function initShrineAuras(homeMenuEl) {
@@ -329,13 +424,13 @@ export function initShrineAuras(homeMenuEl) {
 
     // Continuous smooth morphing across Sacred Geometry, Sparkling Flowers, Hexapole Sparks, and Chromatic Ribbons
     const cycle = t * 0.24 + phaseOffset;
-    const geoW = 0.58 + 0.42 * Math.sin(cycle);
-    const floraW = 0.62 + 0.38 * Math.sin(cycle + 1.55);
+    const geoW = 0.56 + 0.44 * Math.sin(cycle);
+    const floraW = 0.72 + 0.28 * Math.sin(cycle + 1.55);
     const hexW = Math.max(0, Math.sin(cycle + 3.10)) * 0.72;
     const chromaW = Math.max(0, Math.sin(cycle + 4.65)) * 0.78;
 
     drawSacredGeoBorder(ctx, cx, cy, rx, ry, t, geoW, isBhairavi);
-    drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, floraW, data.flowers, data.rain, isBhairavi);
+    drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, floraW, data.sparkles, data.rain, isBhairavi);
     drawMorphingVisualsBorder(ctx, cx, cy, rx, ry, t, hexW, chromaW, isBhairavi);
   }
 
@@ -395,12 +490,20 @@ export function initShrineAuras(homeMenuEl) {
   };
   window.addEventListener('resize', onResize);
 
+  const onBloomsReady = () => {
+    if (!destroyed && !homeMenuEl.classList.contains('hidden')) {
+      for (const inst of instances) renderOne(inst, (performance.now() - startMs) * 0.001);
+    }
+  };
+  ensureBloomsImage(onBloomsReady);
+
   start();
   return {
     start,
     stop,
     destroy() {
       destroyed = true;
+      bloomsListeners.delete(onBloomsReady);
       stop();
       if (resizeRaf) cancelAnimationFrame(resizeRaf);
       resizeRaf = 0;
