@@ -1337,12 +1337,28 @@ void main() {
   metalDelta *= 1.0 - geomLin;
   vec3 metal = vec3(0.0);
   if (uFluidMode == 2 && dye.a > 0.002) metal = goldReflection(vUv, dye.a * 1.85);
-  float fluidMask = mix(1.0, 0.04, smoothstep(0.03, 0.45, strokeEnergy));
+  // Extract analog marbled/Suminagashi iso-contour ridges from the fluid wake so trails
+  // read as crisp geometric filigree echoing the center rather than amorphous fog.
+  float fluidFiligree = 0.0;
+  if (uFluidMode != 0 && dye.a > 0.008) {
+    vec2 dPx = 1.0 / vec2(textureSize(uFluidDye, 0));
+    float dL = fluidDye(vUv - vec2(dPx.x, 0.0)).a;
+    float dR = fluidDye(vUv + vec2(dPx.x, 0.0)).a;
+    float dB = fluidDye(vUv - vec2(0.0, dPx.y)).a;
+    float dT = fluidDye(vUv + vec2(0.0, dPx.y)).a;
+    float dGrad = length(vec2(dR - dL, dT - dB));
+    // Two harmonic Suminagashi iso-contour frequencies trace crisp analog lines inside the fluid.
+    float iso1 = pow(0.5 + 0.5 * cos(dye.a * 28.0 - uTime * 0.65), 7.0);
+    float iso2 = pow(0.5 + 0.5 * cos(dye.a * 56.0 + uTime * 0.45), 9.0) * 0.55;
+    float isoMask = smoothstep(0.03, 0.18, dye.a);
+    fluidFiligree = clamp(dGrad * 3.6 + (iso1 + iso2) * isoMask * 0.85, 0.0, 1.55);
+  }
+  float fluidMask = mix(1.0, 0.03, smoothstep(0.015, 0.28, strokeEnergy));
   if (uLineStyle != 0) {
     vec2 materialPx = backgroundUv * uRes / uPixelRatio;
     vec3 inkOpticalDepth = min(
-      vec3(1.24, 1.15, 1.05) * (dye.a * 1.15 + luma(dye.rgb) * 0.72) * uFluidStrength * fluidMask,
-      vec3(0.90)
+      vec3(1.24, 1.15, 1.05) * (dye.a * 0.48 + luma(dye.rgb) * 0.34 + fluidFiligree * 0.72) * uFluidStrength * fluidMask,
+      vec3(0.92)
     );
     // Op washi laten goudreflecties plaatselijk meer papierkleur door.
     inkOpticalDepth *= 1.0 - clamp(metal * 0.52, 0.0, 0.65);
@@ -1376,10 +1392,12 @@ void main() {
   }
 
   if (uFluidMode != 0 && uLineStyle != 1) {
-    // Yantra altijd op de voorgrond: fijne vloeistofslierten krullen rondom en achter de lijnen.
-    vec3 atmosphere = (1.0 - exp(-max(dye.rgb, vec3(0.0)) * 1.45)) * 0.52;
+    // Keep the yantra crisp on top while geometric analog filigree & Suminagashi ripples echo around it.
+    vec3 atmosphere = (1.0 - exp(-max(dye.rgb, vec3(0.0)) * 1.10)) * 0.16;
+    vec3 filigreeTint = mix(dye.rgb * 1.65 + uColB * 0.20, uColCross, 0.38);
+    atmosphere += filigreeTint * fluidFiligree * 0.54;
     if (uFluidMode == 2 && dye.a > 0.002) {
-      atmosphere = atmosphere * 0.45 + metal * 0.42;
+      atmosphere = atmosphere * 0.55 + metal * (0.18 + 0.48 * fluidFiligree);
     }
     vec2 glowUv = clamp(sampleUv + refraction * 0.28 * sqrt(uLineWidth), 0.001, 0.999);
     vec4 bentLight = texture(uAccum, glowUv) * uInvHdr * uExposure * inBounds;
@@ -1387,9 +1405,9 @@ void main() {
     float refracted = smoothstep(0.0, 0.020, length(refraction));
     float strengthBoost = clamp(uFluidStrength * 1.25, 0.0, 1.15);
     lin += (atmosphere + glow * refracted * 0.24) * strengthBoost * fluidMask;
-    // Zachte lichtverrijking langs de lijnrand waar stroming de geometrie raakt
-    float kiss = smoothstep(0.04, 0.42, dye.a) * smoothstep(0.05, 0.55, strokeEnergy) * uFluidStrength;
-    lin += geomLin * kiss * 0.14;
+    // Subtle luminous edge kiss where fluid wakes deflect along geometry contours.
+    float kiss = smoothstep(0.03, 0.38, dye.a + fluidFiligree * 0.25) * smoothstep(0.05, 0.55, strokeEnergy) * uFluidStrength;
+    lin += geomLin * kiss * 0.16;
   }
 
   // Laag 3 · Licht-wordt-Verf (Piet's schilderij + 16-bit groeikaart)
@@ -2269,6 +2287,8 @@ export function maakNeuralRenderer(canvas) {
       try {
         fluidOptions.dt = dt;
         fluidOptions.time = lines.time;
+        fluidOptions.symOrder = opts.symOrder ?? 8;
+        fluidOptions.aspect = w / Math.max(h, 1);
         fluidOptions.accumTex = accumTgt.tex;
         fluidOptions.colA = colA;
         fluidOptions.colB = colB;

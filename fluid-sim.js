@@ -97,7 +97,7 @@ uniform sampler2D uAccum;
 uniform bool uHasAccum;
 uniform int uMode;
 uniform vec4 uPointer;
-uniform float uActive, uStrength, uTime;
+uniform float uActive, uStrength, uTime, uSymOrder, uAspect;
 vec4 geometry(vec2 pos) {
   // The host can supply an unclipped HDR accumulator or a dim UNORM one.
   vec4 g = texture(uAccum, clamp(pos, 0.0, 1.0));
@@ -156,28 +156,61 @@ void main() {
   source(g, grad, halo, core);
   float slope = length(grad);
   float edge = min(1.0, 2.8 * slope);
-  vec2 tangent = vec2(-grad.y, grad.x);
-  // Energy rises towards a stroke, so -grad points out into the open space.
+  // Energy rises towards a stroke, so -grad points out into open space.
   vec2 outward = -grad / max(slope, 0.0001);
+  vec2 tangent = vec2(-outward.y, outward.x);
   vec2 gridPos = uv / uCell;
-  float turn = sin(dot(gridPos, vec2(0.054, 0.039)) + uTime * 0.8);
-  float spin = uMode == 3 ? 2.2 : uMode == 1 ? 1.6 : uMode == 4 ? 0.8 : 1.0;
-  float peel = uMode == 3 ? 1.3 : uMode == 1 ? 1.1 : uMode == 2 ? 0.9 : uMode == 5 ? 0.6 : 0.45;
-  vec2 impulse = tangent * (2.2 + spin * 1.8 * turn);
-  // The rotating couple varies along a lit stroke, seeding closed eddies.
-  impulse += spin * halo * 0.14 * vec2(cos(gridPos.y * 0.09 + uTime), turn);
-  // An outward push that waxes and wanes along the contour has curl, so the
-  // projection keeps it: the rim rolls into fingers that peel off the lines.
-  // Open space has no slope, so the term is zero there and the seed noise can be skipped.
-  if (edge > 0.0) impulse += outward * edge * peel * 2.0 * (threads(gridPos, 0.08) - 0.42);
-  impulse *= 1.0 - 0.7 * core;
-  impulse += pointerWeight() * clamp(uPointer.zw / uCell, -8.0, 8.0);
+  vec2 pc = vec2((uv.x - 0.5) * uAspect, uv.y - 0.5);
+  float rad = length(pc);
+  float theta = atan(pc.y, pc.x);
+  vec2 radDir = rad > 0.0001 ? pc / rad : vec2(1.0, 0.0);
+  vec2 angDir = vec2(-radDir.y, radDir.x);
+
+  // Symmetry-locked harmonic field matching the active world's N-fold order.
+  float sym = max(uSymOrder, 3.0);
+  float symWave = sin(sym * theta + uTime * 0.6);
+  float radWave = cos(rad * (16.0 + 0.7 * sym) - uTime * 1.0);
+  float harmonic = symWave * radWave;
+  float spin = uMode == 3 ? 2.1 : uMode == 1 ? 1.5 : uMode == 4 ? 0.85 : 1.1;
+  float peel = uMode == 3 ? 1.35 : uMode == 1 ? 1.1 : uMode == 2 ? 0.95 : uMode == 5 ? 0.75 : 0.55;
+
+  // Existing flow reacts physically to geometry: deflects off strokes and slips along tangents.
+  vec2 v = vel(cell());
   float density = filtered(uOther, uv).a * DYE_RANGE;
+  float wall = clamp(edge * 0.92 + halo * 0.62, 0.0, 1.0);
+  if (wall > 0.02 && slope > 0.001) {
+    float vn = dot(v, outward);
+    float vt = dot(v, tangent);
+    // Incoming flow hitting a yantra line bounces outward and channels strongly along the line tangent.
+    if (vn < 0.0) {
+      v -= outward * vn * (1.55 * wall);
+      float slipSign = vt >= 0.0 ? 1.0 : -1.0;
+      v += tangent * slipSign * abs(vn) * (0.72 * wall);
+    }
+    // Karman-style rhythmic vortex shedding where flow shears past stroke flanks and tips.
+    v += outward * (vt * symWave * 0.30 * edge) * uDt * 60.0;
+    // Gentle boundary-layer guide keeps currents tracing the contour of the geometry.
+    v += tangent * (0.18 * symWave * edge) * uDt * 60.0;
+  }
+
+  // Tangential slip + symmetry-modulated outward ripple peeled off every lit stroke.
+  vec2 impulse = tangent * slope * (3.1 + spin * 2.2 * harmonic);
+  if (edge > 0.0) {
+    float filament = 0.68 * harmonic + 0.32 * (threads(gridPos, 0.085) - 0.46);
+    impulse += outward * edge * peel * 2.25 * filament;
+  }
+  // Open-space Faraday/Chladni acoustic currents organize drifting dye into N-fold geometric channels.
+  float ringEnv = smoothstep(0.05, 0.16, rad) * (1.0 - smoothstep(0.50, 0.78, rad));
+  vec2 chlaDir = radDir * (sin(sym * theta - uTime * 0.45) * sin(rad * 22.0 - uTime * 0.9))
+               + angDir * (cos(sym * theta + uTime * 0.45) * cos(rad * 16.0 - uTime * 0.65));
+  impulse += chlaDir * (0.20 + 0.42 * density) * ringEnv * (1.0 - core);
+  impulse *= 1.0 - 0.75 * core;
+  impulse += pointerWeight() * clamp(uPointer.zw / uCell, -8.0, 8.0);
+
   vec2 force = impulse * uInjectVel * uStrength;
-  force.y += uBuoyancy * density * 0.60;
-  // Still water on the stroke centre: the renderer bends the yantra by this
-  // field, so a calm core keeps the lines crisp while their wake moves.
-  vec2 v = vel(cell()) * exp(-uDt * 7.0 * core);
+  force.y += uBuoyancy * density * 0.52;
+  // Calm core on stroke centres keeps the primary yantra crisp while its wake dances.
+  v *= exp(-uDt * 7.0 * core);
   result = velocityOut(v + uDt * 60.0 * force);
 }`;
 
@@ -191,54 +224,83 @@ void main() {
   // Dye is born on the flanks of a stroke, never on its centre, so the flow
   // curls away from the lines into the dark space between them.
   float rim = edge * (1.0 - 0.9 * core);
+  vec2 pc = vec2((uv.x - 0.5) * uAspect, uv.y - 0.5);
+  float rad = length(pc);
+  float theta = atan(pc.y, pc.x);
+  float sym = max(uSymOrder, 3.0);
+  float symHarm = 0.5 + 0.5 * cos(sym * theta - uTime * 0.4);
+
+  vec4 dye = fetchCell(uField, cell()) * DYE_RANGE;
+  vec2 vLocal = unpackSigned(filtered(uOther, uv), VEL);
+  float speed = length(vLocal);
+
+  // Geometric analog echoes: where fluid wakes flow outward from the center, imprint two
+  // fluid-warped, concentric harmonic echoes of the actual central geometry (uAccum).
+  vec4 echoG = vec4(0.0);
+  float echoAmt = 0.0;
+  float wake = smoothstep(0.012, 0.20, dye.a + speed * 0.30) * smoothstep(0.06, 0.20, rad) * (1.0 - core);
+  if (uHasAccum && wake > 0.01) {
+    vec2 rel = uv - 0.5;
+    vec2 flowBend = vLocal * uCell * 5.2;
+    float s1 = 0.78 + 0.04 * sin(uTime * 0.4);
+    float s2 = 0.58 + 0.03 * cos(uTime * 0.4);
+    vec2 uv1 = 0.5 + rel * s1 - flowBend;
+    vec2 uv2 = 0.5 + rel * s2 - flowBend * 1.45;
+    float e1 = 0.0;
+    float e2 = 0.0;
+    if (uv1.x > 0.02 && uv1.x < 0.98 && uv1.y > 0.02 && uv1.y < 0.98) {
+      vec4 g1 = geometry(uv1);
+      e1 = smoothstep(0.10, 0.48, energy(g1));
+      echoG += g1 * e1;
+    }
+    if (uv2.x > 0.02 && uv2.x < 0.98 && uv2.y > 0.02 && uv2.y < 0.98) {
+      vec4 g2 = geometry(uv2);
+      e2 = smoothstep(0.12, 0.52, energy(g2)) * 0.72;
+      echoG += g2 * e2;
+    }
+    float nodal = 0.42 + 0.58 * pow(0.5 + 0.5 * cos(rad * 26.0 - uTime * 1.2 + sym * theta * 0.5), 2.0);
+    echoAmt = clamp(e1 + e2, 0.0, 1.15) * wake * nodal * 0.62;
+  }
+
   float deposit = 0.0;
   vec3 pigment = vec3(0.0);
-  // Away from every stroke, its halo and the pointer nothing is deposited, so the
-  // pigment mix and the seed noise are only evaluated where dye is actually born.
-  if (rim > 0.0 || w > 0.0 || (uMode == 4 && halo > 0.0)) {
-    pigment = (g.r*uA + g.g*uB + g.b*uS + g.a*uP + w*uP)
-            / max(dot(g, vec4(1)) + w, 0.0001);
-    // Drifting seeds break the rim into separate threads instead of a sheet.
+  if (rim > 0.0 || echoAmt > 0.0 || w > 0.0 || (uMode == 4 && halo > 0.0)) {
+    vec4 srcG = g + echoG * 1.35;
+    pigment = (srcG.r*uA + srcG.g*uB + srcG.b*uS + srcG.a*uP + w*uP)
+            / max(dot(srcG, vec4(1)) + w, 0.0001);
     vec2 gridPos = uv / uCell;
-    float seed = threads(gridPos, 0.13);
-    deposit = rim * 0.6;
+    // Blend geometric N-fold angular ribs with fine organic threads so trails look analog & structured.
+    float seed = mix(threads(gridPos, 0.13), symHarm, 0.46);
+    deposit = rim * 0.62;
     if (uMode == 1) {
-      // Wierook: pale, sparse smoke wisps.
-      float wisp = smoothstep(0.48, 0.82, seed);
-      pigment = mix(pigment, mix(vec3(0.60,0.53,0.44), vec3(0.94,0.89,0.80), wisp), 0.62);
-      deposit = rim * (0.10 + 0.90 * wisp) * 0.75;
+      float wisp = smoothstep(0.44, 0.80, seed);
+      pigment = mix(pigment, mix(vec3(0.62,0.55,0.46), vec3(0.95,0.90,0.82), wisp), 0.56);
+      deposit = rim * (0.12 + 0.88 * wisp) * 0.78;
     } else if (uMode == 2) {
-      // Inkt-water: sharp threads that hug the contour.
-      float fine = threads(gridPos * 2.3 + 17.0, 0.13);
-      float thread = smoothstep(0.55, 0.78, seed) * (0.55 + 0.45 * fine);
-      pigment = pigment * (0.55 + 0.55 * edge) + 0.05;
-      deposit = rim * rim * (0.08 + 0.92 * thread) * 1.25;
+      float fine = threads(gridPos * 2.2 + 17.0, 0.13);
+      float thread = smoothstep(0.50, 0.76, seed) * (0.55 + 0.45 * fine);
+      pigment = pigment * (0.58 + 0.55 * edge) + 0.05;
+      deposit = rim * rim * (0.10 + 0.90 * thread) * 1.28;
     } else if (uMode == 3) {
-      // Plasma: rare, thin tendrils; tinted, never driven to white.
-      float fine = threads(gridPos * 2.3 + 17.0, 0.13);
-      float arc = smoothstep(0.60, 0.80, seed) * smoothstep(0.35, 0.75, fine);
-      pigment = mix(pigment, vec3(1.0,0.36,0.14), 0.36) + arc * vec3(0.20,0.16,0.40);
-      deposit = rim * (0.05 + 0.95 * arc) * 1.1;
+      float fine = threads(gridPos * 2.2 + 17.0, 0.13);
+      float arc = smoothstep(0.54, 0.78, seed) * smoothstep(0.32, 0.74, fine);
+      pigment = mix(pigment, vec3(1.0,0.38,0.16), 0.34) + arc * vec3(0.20,0.16,0.42);
+      deposit = rim * (0.08 + 0.92 * arc) * 1.12;
     } else if (uMode == 4) {
-      // Nevel: a soft veil around the figure that also drifts over it.
-      pigment = 0.6 * pigment + 0.4 * sqrt(pigment);
-      deposit = (0.22 * halo * (1.0 - core) + 0.30 * rim) * (0.55 + 0.45 * seed);
+      pigment = 0.62 * pigment + 0.38 * sqrt(pigment);
+      deposit = (0.20 * halo * (1.0 - core) + 0.32 * rim) * (0.55 + 0.45 * seed);
     } else if (uMode == 5) {
-      // Vloeibaar goud: veins along the contour, not a gold mass.
-      float vein = smoothstep(0.50, 0.74, seed);
-      pigment = mix(pigment, vec3(1.0,0.66,0.22), 0.62) * (0.70 + 0.60 * edge);
-      deposit = rim * (0.10 + 0.90 * vein);
+      float vein = smoothstep(0.46, 0.74, seed);
+      pigment = mix(pigment, vec3(1.0,0.68,0.24), 0.58) * (0.72 + 0.58 * edge);
+      deposit = rim * (0.12 + 0.88 * vein);
     }
-    deposit += w;
+    deposit += echoAmt + w;
   }
   float clearCore = uMode == 4 ? 0.5 : 1.0;
-  vec4 dye = fetchCell(uField, cell()) * DYE_RANGE;
-  // A stroke centre sheds the dye that drifts across it: the lines stay
-  // readable through the flow.
-  dye *= exp(-uDt * 3.6 * clearCore * core);
-  // Self-limiting: density settles near 0.3..0.6 and can never exceed 1/0.65.
-  float headroom = clamp(1.0 - dye.a * 0.65, 0.0, 1.0);
-  dye += uDt * 2.2 * uStrength * headroom * deposit * vec4(pigment, 1.0);
+  // A stroke centre sheds the dye that drifts across it: the lines stay readable through the flow.
+  dye *= exp(-uDt * 3.8 * clearCore * core);
+  float headroom = clamp(1.0 - dye.a * 0.68, 0.0, 1.0);
+  dye += uDt * 2.25 * uStrength * headroom * deposit * vec4(pigment, 1.0);
   result = dyeOut(dye, 127);
 }`;
 
@@ -291,6 +353,7 @@ void main() {
 const ADVECT_FS = `
 uniform float uRetention;
 uniform bool uVelocity;
+uniform float uSymOrder, uAspect, uTime;
 vec2 flow(vec2 pos) { return unpackSigned(filtered(uOther, pos), VEL); }
 // left and right are the two middle texels of the row, fetched by the caller.
 vec4 dyeRow(ivec4 x, int y, vec4 w, vec4 left, vec4 right) {
@@ -351,7 +414,15 @@ void main() {
     vec4 dye = sharpDye(uv - back*v) * DYE_RANGE;
     vec2 wall = min(uv, 1.0 - uv) / uCell;
     float edgeLoss = exp(-uDt * 4.0 * (1.0 - smoothstep(0.0, 4.0, min(wall.x,wall.y))));
-    result = dyeOut(dye * (edgeLoss * uRetention), 0);
+    // Subtle Faraday/Chladni nodal retention lets drifting dye crystallize into
+    // lingering geometric analog rings matching the central yantra's symmetry.
+    vec2 pc = vec2((uv.x - 0.5) * uAspect, uv.y - 0.5);
+    float rad = length(pc);
+    float theta = atan(pc.y, pc.x);
+    float sym = max(uSymOrder, 3.0);
+    float nodal = cos(sym * theta + rad * 18.0 - uTime * 0.8) * cos(rad * 15.0 + uTime * 0.4);
+    float nodalRet = clamp(uRetention + nodal * 0.0085 * uDt * 60.0, 0.85, 0.9965);
+    result = dyeOut(dye * (edgeLoss * nodalRet), 0);
   }
 }`;
 
@@ -672,9 +743,13 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     bind(2, accum || div.tex);
     // Both inject passes drift their seed field on this wrapped clock.
     const time = bounded(options.time, 0, -1e8, 1e8) % (2*Math.PI*5);
+    const symOrder = bounded(options.symOrder, 8, 2, 32);
+    const aspect = bounded(options.aspect, width / Math.max(height, 1), 0.25, 4);
     function inject(pass) {
       const u = select(pass);
       gl.uniform1f(u.uTime ?? null, time);
+      gl.uniform1f(u.uSymOrder ?? null, symOrder);
+      gl.uniform1f(u.uAspect ?? null, aspect);
       gl.uniform1i(u.uHasAccum, accum ? 1 : 0);
       gl.uniform2f(u.uCell, cx, cy);
       gl.uniform1i(u.uMode, preset.dyeMode);
@@ -696,6 +771,7 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     color(u.uB, options.colB, blue);
     color(u.uS, options.colS, gold);
     color(u.uP, options.colP ?? options.colB, blue);
+    bind(1, velocity.read.tex);
     update(dye);
 
     select(passes.curl);
@@ -727,6 +803,9 @@ export function maakFluidSim(gl, { useFloat = true } = {}) {
     u = select(passes.advect);
     gl.uniform1f(u.uDt, dt);
     gl.uniform2f(u.uCell, cx, cy);
+    gl.uniform1f(u.uSymOrder ?? null, symOrder);
+    gl.uniform1f(u.uAspect ?? null, aspect);
+    gl.uniform1f(u.uTime ?? null, time);
     gl.uniform1i(u.uFrame ?? null, frame);
     gl.uniform1i(u.uVelocity, 1);
     gl.uniform1f(u.uRetention, Math.pow(bounded(options.velDissipation, preset.velDissipation, 0, 1), dt*60));
