@@ -1314,7 +1314,7 @@ function ensureFloraPreviewImg() {
       }
     }
   };
-  floraPreviewImg.src = 'assets/flora-garden.webp';
+  floraPreviewImg.src = 'assets/flora-quantum-atlas.webp';
 }
 
 function nightFlora(ctx, rnd, groundY = H, count = 11, scale = 1) {
@@ -1330,15 +1330,17 @@ function nightFlora(ctx, rnd, groundY = H, count = 11, scale = 1) {
     ctx.fillStyle = shade;
     ctx.fillRect(0, groundY - drawH * 0.52, W, drawH * 0.52);
     ctx.globalCompositeOperation = 'screen';
-    ctx.drawImage(floraPreviewImg, 0, drawY, W, drawH);
-    // Crisp microscopic diamond & gold dew glints on the real nocturnal petals.
+    const tileW = (floraPreviewImg.naturalWidth || 1920) * 0.5;
+    const tileH = (floraPreviewImg.naturalHeight || 1080) * 0.5;
+    ctx.drawImage(floraPreviewImg, 0, 0, tileW, tileH, 0, drawY, W, drawH);
+    // Crisp warm-amber, flame-gold & ivory @JenPanepinto quantum star-orbs on the real nocturnal petals.
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 42; i++) {
       const x = rnd() * W;
       const y = groundY - (0.04 + rnd() * 0.44) * drawH;
       const r = 0.45 + rnd() * 0.95;
-      glowDot(ctx, x, y, r * 2.2, 'rgba(255,244,205,0.95)', 'rgba(255,210,125,0)');
-      if (rnd() > 0.72) sparkle(ctx, x, y, 1.4 + rnd() * 1.8, 'rgba(255,248,225,0.92)', 0.32);
+      const halo = i % 3 === 0 ? 'rgba(255,152,28,0.92)' : 'rgba(255,228,145,0.95)';
+      glowDot(ctx, x, y, r * 2.3, halo, 'rgba(255,140,20,0)');
     }
     ctx.restore();
     return;
@@ -4424,7 +4426,7 @@ export function drawRecipePreview(ctx, w = W, h = H, id = 'default') {
 
 function defaultScale() {
   const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-  return clamp(Math.ceil(dpr), 1, 3);
+  return clamp(Math.min(dpr, 1.5), 1, 1.5);
 }
 
 export function renderPreviewToCanvas(canvas, group, id, { scale = defaultScale(), keepSize = false } = {}) {

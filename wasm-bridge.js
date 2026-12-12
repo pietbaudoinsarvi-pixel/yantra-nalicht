@@ -11,7 +11,7 @@ export const MATH_DEFAULTS = {
   dimAlpha: 1.0,
   harmonicP: 3,
   harmonicQ: 5,
-  recursion: 3,
+  recursion: 1,
   goldenAngle: GOLDEN_ANGLE_DEG,
   primeClock: 1.0,
 };

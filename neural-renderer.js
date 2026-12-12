@@ -45,7 +45,7 @@ function bounded(value, fallback, min, max) {
 
 function lineSettings(opts, defaults, lines) {
   lines.style = opts.lineStyle == null ? defaults.style : (LINE_STYLE_ID.get(opts.lineStyle) ?? 0);
-  lines.width = bounded(opts.lineWidth, defaults.width, 0.15, 4.5);
+  lines.width = bounded(opts.lineWidth, defaults.width, 0.15, 7.5);
   lines.flex = bounded(opts.lineFlex, defaults.flex, 0, 1);
   lines.grain = bounded(opts.lineGrain, defaults.grain, 0, 1);
   lines.flow = bounded(opts.lineFlow, defaults.flow, 0, 1);
@@ -601,76 +601,98 @@ float dewPoints(vec2 pixel, float spacing, float rarity, float t) {
 }
 
 vec3 starlightRain(vec2 px, float t) {
+  // Exact @JenPanepinto midnight sky: dense 1px vertical midnight-teal/indigo rain-grain striations
+  // punctuated by crisp round warm-amber, flame-gold & ivory-white quantum star-orbs blinking at ~13.5 fps.
+  float qTick = floor(t * 13.5);
   vec3 acc = vec3(0.0);
-  // Layer 1: ultra-fine vertical silk-silver and indigo starlight hairlines across the midnight sky.
+
+  // Layer 1: dense ultra-fine vertical midnight-indigo & teal rain striations across the whole sky.
   {
-    const float sp = 4.1;
+    const float sp = 3.2;
     float col = floor(px.x / sp);
     float h = paperHash(vec2(col, 8.0));
-    float x = abs(fract(px.x / sp) - (0.22 + 0.56 * h)) * sp;
-    if (x < 0.92) {
-      float pitch = 52.0 + 128.0 * h;
-      float lane = (px.y + t * (9.0 + 16.0 * h)) / pitch + paperHash(vec2(col, 60.0));
-      float y = (fract(lane) - 0.12) * pitch;
-      float len = 14.0 + h * 42.0;
-      if (y > -1.8 && y < len) {
+    float x = abs(fract(px.x / sp) - (0.20 + 0.60 * h)) * sp;
+    if (x < 0.72) {
+      float pitch = 44.0 + 112.0 * h;
+      float lane = (px.y + t * (7.0 + 13.0 * h)) / pitch + paperHash(vec2(col, 60.0));
+      float y = (fract(lane) - 0.10) * pitch;
+      float len = 18.0 + h * 54.0;
+      if (y > -1.0 && y < len) {
         float seed = paperHash(vec2(col, floor(lane)));
-        float alive = smoothstep(0.42, 0.88, seed);
-        float tw = 0.55 + 0.45 * sin(t * (1.8 + 2.8 * seed) + seed * 73.0);
-        float trail = smoothstep(-0.15, 1.4, y) * (1.0 - smoothstep(2.5, len, y));
-        float hair = trail * (1.0 - smoothstep(0.08, 0.56, x));
-        float bead = 1.0 - smoothstep(0.08, 0.92, length(vec2(x, y * 0.82)));
-        vec3 threadCol = mix(vec3(0.11, 0.14, 0.30), vec3(0.32, 0.28, 0.24), h);
-        vec3 pearlCol = mix(vec3(0.76, 0.82, 1.0), vec3(1.0, 0.87, 0.62), seed);
-        acc += alive * tw * (threadCol * hair * 0.46 + pearlCol * bead * 0.62);
+        float flick = 0.52 + 0.48 * paperHash(vec2(col + seed * 31.0, qTick * 0.73));
+        float trail = smoothstep(0.0, 2.5, y) * (1.0 - smoothstep(4.0, len, y));
+        float hair = trail * (1.0 - smoothstep(0.06, 0.54, x));
+        vec3 curtainCol = mix(vec3(0.045, 0.095, 0.16), vec3(0.14, 0.21, 0.30), h);
+        acc += smoothstep(0.28, 0.85, seed) * flick * curtainCol * hair * 0.52;
       }
     }
   }
-  // Layer 2: delicate descending champagne-gold gossamer droplets.
+
+  // Layer 2: crisp round warm-amber, tangerine-gold & diamond-white quantum star-orbs (13.5 fps staccato sparkle!).
   {
-    const float sp = 9.3;
-    float col = floor(px.x / sp);
-    float h = paperHash(vec2(col, 41.0));
-    float x = abs(fract(px.x / sp) - (0.25 + 0.50 * h)) * sp;
-    if (x < 1.15) {
-      float pitch = 78.0 + 148.0 * h;
-      float lane = (px.y + t * (14.0 + 19.0 * h)) / pitch + paperHash(vec2(col, 97.0));
-      float y = (fract(lane) - 0.15) * pitch;
-      float len = 18.0 + h * 48.0;
-      if (y > -2.0 && y < len) {
-        float seed = paperHash(vec2(col, floor(lane) + 33.0));
-        float alive = smoothstep(0.54, 0.92, seed);
-        float trail = smoothstep(-0.2, 1.6, y) * (1.0 - smoothstep(2.4, len, y));
-        float hair = trail * (1.0 - smoothstep(0.08, 0.60, x));
-        float pearl = 1.0 - smoothstep(0.10, 1.15, length(vec2(x, y * 0.85)));
-        vec3 goldThread = mix(vec3(0.36, 0.23, 0.12), vec3(0.66, 0.50, 0.28), h);
-        vec3 goldTip = mix(vec3(0.95, 0.74, 0.44), vec3(1.0, 0.94, 0.78), seed);
-        acc += alive * (goldThread * hair * 0.34 + goldTip * pearl * 0.74);
-      }
+    const float sp = 18.0;
+    vec2 grid = px / sp;
+    vec2 cell = floor(grid);
+    float life = paperHash(cell + vec2(qTick * 0.41, qTick * 0.83));
+    if (life > 0.76) {
+      float intensity = smoothstep(0.76, 0.99, life);
+      vec2 pos = 0.16 + 0.68 * vec2(
+        paperHash(cell + vec2(qTick * 0.29, 13.0)),
+        paperHash(cell + vec2(47.0, qTick * 0.53))
+      );
+      float d = length(fract(grid) - pos) * sp;
+      float rad = 0.72 + 1.45 * paperHash(cell + 91.0);
+      float core = 1.0 - smoothstep(rad * 0.18, rad * 0.95, d);
+      float halo = exp(-d * d / (rad * rad * 2.8));
+      float huePick = paperHash(cell + vec2(qTick * 0.19, 71.0));
+      vec3 orbCol = huePick < 0.45
+        ? vec3(1.0, 0.56, 0.10)   // blazing warm flame-amber
+        : (huePick < 0.80 ? vec3(1.0, 0.82, 0.34) : vec3(0.86, 0.94, 1.0));
+      acc += intensity * (vec3(1.0, 0.97, 0.88) * core * 1.10 + orbCol * halo * 0.72);
+    }
+  }
+
+  // Layer 3: micro pinpoint stardust glittering rapidly between the larger amber orbs.
+  {
+    const float sp = 9.5;
+    vec2 grid = px / sp;
+    vec2 cell = floor(grid);
+    float life = paperHash(cell + vec2(qTick * 0.67, 131.0));
+    if (life > 0.84) {
+      vec2 pos = 0.20 + 0.60 * vec2(paperHash(cell + 17.0), paperHash(cell + 53.0));
+      float d = length(fract(grid) - pos) * sp;
+      float dotGlow = 1.0 - smoothstep(0.12, 0.95, d);
+      vec3 c = mix(vec3(1.0, 0.78, 0.36), vec3(0.92, 0.96, 1.0), paperHash(cell + 7.0));
+      acc += smoothstep(0.84, 0.99, life) * c * dotGlow * 0.88;
     }
   }
   return acc;
 }
 
 vec4 floraSpark(vec2 px, float t) {
-  const float spacing = 19.0;
+  // 13.5-fps crisp quantum firefly glints & micro amber-diamond star points.
+  float qTick = floor(t * 13.5);
+  const float spacing = 22.0;
   vec2 grid = px / spacing;
   vec2 cell = floor(grid);
-  float h = paperHash(cell + 129.0);
-  if (h < 0.46) return vec4(0.0);
-  vec2 center = 0.22 + 0.56 * vec2(paperHash(cell + 31.0), paperHash(cell + 49.0));
-  vec2 d = abs(fract(grid) - center) * spacing;
-  float reach = 1.85 + 2.35 * h;
-  float tip = max(d.x, d.y);
-  if (tip >= reach) return vec4(0.0);
-  float wave = 0.5 + 0.5 * cos(t * (1.4 + 3.4 * h) + h * 89.0);
-  float pulse = 0.08 + 0.92 * pow(wave, 4.0);
-  float ray = (1.0 - smoothstep(reach * 0.18, reach, tip))
-            * (1.0 - smoothstep(0.06, 0.58, min(d.x, d.y)));
-  float core = 1.0 - smoothstep(0.08, 0.82, length(d));
-  vec3 prism = mix(vec3(1.0, 0.78, 0.46), vec3(0.68, 0.86, 1.0), h);
-  prism = mix(prism, vec3(1.0, 0.62, 0.78), smoothstep(0.18, 0.62, d.y - d.x) * 0.45);
-  return pulse * vec4(prism * ray * 0.42 + vec3(1.0, 0.96, 0.84) * core * 0.88, core);
+  float life = paperHash(cell + vec2(qTick * 0.37, 129.0));
+  if (life < 0.74) return vec4(0.0);
+  float pulse = smoothstep(0.74, 0.99, life);
+  vec2 center = 0.20 + 0.60 * vec2(
+    paperHash(cell + vec2(31.0, qTick * 0.17)),
+    paperHash(cell + vec2(qTick * 0.23, 49.0))
+  );
+  vec2 d = (fract(grid) - center) * spacing;
+  float dist = length(d);
+  float rad = 1.05 + 1.55 * paperHash(cell + 19.0);
+  if (dist >= rad * 2.6) return vec4(0.0);
+  float core = 1.0 - smoothstep(rad * 0.16, rad * 0.88, dist);
+  float halo = exp(-dist * dist / (rad * rad * 2.4));
+  float huePick = paperHash(cell + vec2(qTick * 0.13, 61.0));
+  vec3 tint = huePick < 0.55
+    ? vec3(1.0, 0.62, 0.14)
+    : mix(vec3(1.0, 0.86, 0.44), vec3(0.74, 0.90, 1.0), (huePick - 0.55) * 2.2);
+  return pulse * vec4(vec3(1.0, 0.96, 0.84) * core * 0.98 + tint * halo * 0.64, core);
 }
 
 float rasterBlock() {
@@ -1621,106 +1643,147 @@ vec3 gardenBlossoms(vec2 px, float t) {
   return garden;
 }
 
-// Hyper-real nocturnal macro-botanical garden with two parallax wind-swaying depth planes,
-// live subsurface yantra rim-lighting, and microscopic petal-hugging diamond dew sparkles.
+// Seamless mirrored UV wrap for extending the 16:9 quantum meadow across 21:9 / 32:9 ultrawide displays.
+float floraMirrorU(float u) {
+  float m = mod(abs(u), 2.0);
+  return m > 1.0 ? 2.0 - m : m;
+}
+
+// Map normalized local UV [0..1] into one of the four 2x2 quantum-superposition tiles inside uFloraTex.
+vec2 floraAtlasUv(vec2 localUv, int stateIdx) {
+  vec2 c = clamp(localUv, vec2(0.004), vec2(0.996));
+  vec2 tile = vec2(float(stateIdx & 1), float((stateIdx >> 1) & 1));
+  return (tile + c) * 0.5;
+}
+
+// Exact @JenPanepinto 13.5-fps quantum-superposition nocturnal wildflower meadow:
+// zero-seam textureGrad sampling across 4 real photographic quantum states collapsing at 13.5 fps,
+// with opalescent mother-of-pearl petal iridescence, Kirlian quantum-field ripples,
+// and crisp amber-gold firefly biophotons, locked at 60 fps.
 vec4 hyperFlora(vec2 uv, vec2 px, float t, vec3 lightCol) {
   if (!uHasFloraTex) {
     vec3 fb = gardenBlossoms(px, t);
     return vec4(fb, clamp(luma(fb) * 2.8, 0.0, 1.0));
   }
-  if (uv.y >= 0.74) return vec4(0.0);
+  if (uv.y >= 0.70) return vec4(0.0);
 
-  // Seamless ultrawide extension via GL_MIRRORED_REPEAT on X while keeping botanical scale natural.
+  // Exact ~13.5 fps quantum-superposition collapse cadence matching ref1_jenpanepinto_1.mp4.
+  float qTick = floor(t * 13.5);
+
   float aspect = uRes.x / max(uRes.y, 1.0);
-  float uScale = clamp(aspect / (16.0 / 9.0), 0.72, 2.45);
-  float baseU = (uv.x - 0.5) * uScale + 0.5;
-  float hNorm = clamp(uv.y / 0.62, 0.0, 1.0);
-  float swayW = pow(hNorm, 1.40);
+  float uScale = clamp(aspect / (16.0 / 9.0), 0.74, 2.45);
+  float rawU = (uv.x - 0.5) * uScale + 0.5;
+  float hNorm = clamp(uv.y / 0.56, 0.0, 1.0);
+  float swayW = pow(hNorm, 1.35);
 
-  // Foreground hero wind sway (roots stay planted, delicate ruffled blossoms sway gently).
-  float swayX = (0.0046 * sin(t * 0.72 + baseU * 7.4 + uv.y * 4.1)
-               + 0.0021 * sin(t * 1.45 - baseU * 13.8)) * swayW;
-  float swayY = 0.0024 * cos(t * 0.61 + baseU * 5.8) * swayW;
-  vec2 parF = uParallax * vec2(0.048, -0.022) * swayW;
+  // Zero-loop smooth regional quantum state selection: global tick + organic broad spatial wave so
+  // different regions of the meadow collapse asynchronously with ZERO hard polygon seams slicing a flower.
+  int stateA = int(floor(paperHash(vec2(qTick * 0.37, 13.0)) * 4.0)) & 3;
+  int stateB = (stateA + 1 + (int(floor(paperHash(vec2(qTick * 0.71, 47.0)) * 3.0)) & 3)) & 3;
+  float regionWave = paperNoise(vec2(rawU * 2.6 + sin(qTick * 0.9) * 1.4, uv.y * 2.2 + cos(qTick * 0.7) * 1.1));
+  float stateBlend = smoothstep(0.32, 0.68, regionWave);
 
-  vec2 uvFront = vec2(baseU + swayX + parF.x, clamp(1.0 - uv.y + swayY + parF.y, 0.002, 0.998));
-  vec3 frontSrgb = texture(uFloraTex, uvFront).rgb;
+  // Subtle living breeze + staccato 13.5-fps quantum micro-shimmer on petal silhouettes.
+  float swayX = (0.0032 * sin(t * 0.68 + rawU * 6.8 + uv.y * 3.8)) * swayW;
+  vec2 qJitter = (vec2(paperHash(vec2(qTick * 0.61, 5.0)), paperHash(vec2(qTick * 0.89, 23.0))) - 0.5)
+               * vec2(0.0022, 0.0018) * (0.25 + 0.75 * swayW);
+  vec2 parF = uParallax * vec2(0.045, -0.020) * swayW;
+
+  vec2 localFront = vec2(floraMirrorU(rawU + swayX + qJitter.x + parF.x),
+                         clamp(1.0 - uv.y + qJitter.y + parF.y, 0.004, 0.996));
+  // Explicit continuous gradients prevent any mipmap seam across mirror wrap or quadrant switches.
+  vec2 gradX = dFdx(vec2(rawU, 1.0 - uv.y)) * 0.5;
+  vec2 gradY = dFdy(vec2(rawU, 1.0 - uv.y)) * 0.5;
+
+  vec2 uvA = floraAtlasUv(localFront, stateA);
+  vec2 uvB = floraAtlasUv(localFront, stateB);
+  vec3 srgbA = textureGrad(uFloraTex, uvA, gradX, gradY).rgb;
+  vec3 srgbB = stateBlend > 0.001 ? textureGrad(uFloraTex, uvB, gradX, gradY).rgb : srgbA;
+  vec3 frontSrgb = mix(srgbA, srgbB, stateBlend);
   float frontPeak = max(frontSrgb.r, max(frontSrgb.g, frontSrgb.b));
-  float frontMask = smoothstep(0.024, 0.092, frontPeak);
+  float frontMask = smoothstep(0.022, 0.088, frontPeak);
 
-  // Secondary moonlight-bathed background botanical plane for genuine 3D chiaroscuro depth.
-  float backSwayX = 0.0030 * sin(t * 0.48 + baseU * 5.2 + 1.9) * swayW;
-  vec2 parB = uParallax * vec2(0.022, -0.010) * swayW;
-  vec2 uvBack = vec2(baseU * 1.08 + 0.37 + backSwayX + parB.x,
-                     clamp(1.0 - uv.y * 0.89 + parB.y, 0.002, 0.998));
-  vec3 backSrgb = texture(uFloraTex, uvBack).rgb;
+  // Secondary moonlight-bathed undergrowth plane independently collapsing behind the hero blooms.
+  int stateBack = (stateA + 2) & 3;
+  vec2 localBack = vec2(floraMirrorU(rawU * 1.09 + 0.37 + parF.x * 0.5),
+                        clamp(1.0 - uv.y * 0.88 + parF.y * 0.5, 0.004, 0.996));
+  vec3 backSrgb = textureGrad(uFloraTex, floraAtlasUv(localBack, stateBack), gradX, gradY).rgb;
   float backPeak = max(backSrgb.r, max(backSrgb.g, backSrgb.b));
-  float backMask = smoothstep(0.032, 0.115, backPeak);
+  float backMask = smoothstep(0.030, 0.110, backPeak);
 
-  vec3 frontLin = pow(max(frontSrgb, vec3(0.0)), vec3(2.35)) * frontMask * 1.16;
-  vec3 backLin = pow(max(backSrgb, vec3(0.0)), vec3(2.35)) * backMask * vec3(0.20, 0.28, 0.48) * 0.34;
+  // Deep Dutch-Master chiaroscuro decode: rich obsidian shadows, electric jewel petals.
+  vec3 frontLin = pow(max(frontSrgb, vec3(0.0)), vec3(2.26)) * frontMask * 1.22;
+  vec3 backLin = pow(max(backSrgb, vec3(0.0)), vec3(2.26)) * backMask * vec3(0.18, 0.28, 0.52) * 0.34;
 
-  // Screen-space derivative finds razor-sharp ruffled petal rims & veins for zero extra texture reads.
-  float petalEdge = clamp(length(fwidth(frontSrgb)) * 7.8, 0.0, 1.0) * frontMask;
+  // Screen-space derivative isolates ruffled petal folds & micro-bloom contours for opalescent shimmer.
+  float petalEdge = clamp(length(fwidth(frontSrgb)) * 7.6, 0.0, 1.0) * frontMask;
   float petalLuma = luma(frontLin);
 
-  // Living Quantum Field around the flowers: free mipmap lookups isolate the exact luminous
-  // bio-photonic envelope immediately surrounding every real petal, spire, and stem without milky haze.
-  vec3 auraNear = textureLod(uFloraTex, uvFront, 2.5).rgb;
-  vec3 auraMid  = textureLod(uFloraTex, uvFront, 4.0).rgb;
-  float auraDensity = clamp(luma(auraNear) * 2.4 + luma(auraMid) * 1.1, 0.0, 1.0);
-  // Crisp hollow Kirlian shell peaking right outside each blossom silhouette while keeping deep blacks intact.
-  float quantumShell = clamp(auraDensity * 1.25 - frontMask * 1.05, 0.0, 1.0);
-  float quantumOuter = smoothstep(0.05, 0.45, luma(auraMid)) * (1.0 - frontMask * 0.92);
-  // Subtle organic blooming wave: different wildflower clusters swell with living biophotonic coherence.
-  float bloomWave = 0.72 + 0.28 * sin(t * 0.58 + baseU * 8.4 - uv.y * 5.2)
-                  * (0.75 + 0.25 * cos(t * 0.93 - baseU * 15.0));
-  // Razor-fine harmonic standing-wave interference ripples hugging the contours of every blossom.
-  float qPhase = auraDensity * 32.0 - t * 2.25 + 1.8 * sin(baseU * 14.0 + uv.y * 9.0 - t * 0.45);
-  float qWave = pow(0.5 + 0.5 * sin(qPhase), 7.0);
-  vec3 qSpectrum = mix(
-    mix(vec3(0.22, 0.58, 1.0), vec3(1.0, 0.74, 0.38), 0.5 + 0.5 * sin(baseU * 11.0 - t * 0.35)),
-    vec3(0.74, 0.36, 1.0),
-    0.34 * (0.5 + 0.5 * cos(uv.y * 16.0 + t * 0.52))
-  );
-  // Crisp jewel-toned quantum-field standing-wave filaments (zero milky gray veil!).
-  vec3 quantumField = qSpectrum * (0.045 + 0.48 * qWave) * quantumShell * bloomWave * 0.62
-                    + qSpectrum * (0.015 + 0.14 * qWave) * quantumOuter * bloomWave;
+  // 13.5-fps opalescent mother-of-pearl iridescence glinting across petal folds (cyan, coral, gold, lavender).
+  float opalSeed = paperHash(floor(px / 18.0) + vec2(qTick * 0.43, qTick * 0.79));
+  vec3 opalTint = 0.5 + 0.5 * cos(TAU * (opalSeed + vec3(0.0, 0.33, 0.67)));
+  float opalGate = smoothstep(0.30, 0.86, opalSeed) * frontMask * (0.28 + 0.72 * smoothstep(0.05, 0.38, petalLuma));
+  vec3 opalescence = opalTint * (petalEdge * 0.26 + petalLuma * 0.16) * opalGate;
+
+  // Free mipmap quantum-field halo strictly around each blossom contour.
+  vec3 auraNear = textureLod(uFloraTex, uvA, 2.1).rgb;
+  float auraDensity = clamp(luma(auraNear) * 2.5, 0.0, 1.0);
+  float quantumShell = clamp(auraDensity * 1.25 - frontMask * 1.02, 0.0, 1.0);
+  float qWave = pow(0.5 + 0.5 * sin(auraDensity * 28.0 - t * 2.4 + regionWave * TAU), 6.0);
+  vec3 qFieldCol = mix(vec3(0.24, 0.64, 1.0), vec3(1.0, 0.72, 0.26), stateBlend);
+  vec3 quantumField = qFieldCol * (0.04 + 0.44 * qWave) * quantumShell * 0.55;
 
   // Live backlighting from the glowing yantra / Linga sanctuary above the meadow.
   float centerGlow = exp(-pow((uv.x - 0.5) * 1.75, 2.0)) * smoothstep(0.02, 0.42, uv.y);
-  vec3 rimCol = mix(vec3(1.0, 0.85, 0.60), lightCol, 0.50);
-  // Dutch Golden Age chiaroscuro: deep velvet emerald shadows, vivid backlit coral/crimson/sapphire petals.
-  vec3 petals = frontLin * (0.94 + 0.32 * centerGlow + 0.18 * bloomWave * smoothstep(0.08, 0.45, petalLuma))
-              + mix(rimCol, qSpectrum, 0.30) * petalEdge * (0.14 + 0.30 * centerGlow) * bloomWave;
-  // Subtle midnight obsidian-emerald ground anchor.
-  float rootMist = exp(-uv.y * 8.0) * (0.45 + 0.55 * paperNoise(px * 0.012));
-  vec3 composite = backLin * (1.0 - frontMask * 0.90) + petals + quantumField
-                 + vec3(0.002, 0.007, 0.014) * rootMist * max(frontMask, backMask);
+  vec3 rimCol = mix(vec3(1.0, 0.84, 0.52), lightCol, 0.48);
+  vec3 petals = frontLin * (0.94 + 0.32 * centerGlow) + opalescence
+              + rimCol * petalEdge * (0.14 + 0.26 * centerGlow);
 
-  // Crisp, pinpoint quantum-field biophotons & petal-hugging diamond dew sparkles:
-  // individual glittering jewels on the ruffled petals and shimmering in the quantum aura around them.
-  vec2 swayPx = px + vec2(swayX, -swayY) * min(uRes.x, uRes.y) * 0.45;
-  float microDew = dewPoints(swayPx, 6.4, 0.75, t * 1.18);
-  float heroDew = dewPoints(swayPx + vec2(37.0, 19.0), 13.6, 0.84, t * 1.55);
-  float fieldQuanta = dewPoints(px + vec2(sin(t * 0.35 + uv.y * 8.0) * 4.0, -t * 4.5), 8.6, 0.77, t * 1.38);
-  float backDew = dewPoints(px + vec2(11.0, 73.0), 11.0, 0.84, t * 0.92);
-  float anchor = frontMask * (0.18 + 1.50 * petalEdge + 1.15 * smoothstep(0.06, 0.42, petalLuma));
-  float auraAnchor = (quantumShell * 1.55 + quantumOuter * 0.80) * bloomWave;
-  vec3 dewCol = vec3(1.0, 0.96, 0.84) * microDew * anchor * 0.92
-              + mix(vec3(1.0, 0.85, 0.54), vec3(0.74, 0.90, 1.0), paperHash(floor(swayPx / 13.6)))
-                * heroDew * (anchor + auraAnchor * 0.65) * 1.28
-              + mix(vec3(1.0, 0.92, 0.72), qSpectrum * 1.38, 0.50) * fieldQuanta * auraAnchor * 1.22
-              + vec3(0.62, 0.76, 1.0) * backDew * backMask * (1.0 - frontMask * 0.75) * 0.42;
+  vec3 composite = backLin * (1.0 - frontMask * 0.90) + petals + quantumField;
 
-  // Delicate quantum star-pollen motes rising organically from the blooming canopy.
-  float canopyBand = smoothstep(0.04, 0.28, uv.y) * (1.0 - smoothstep(0.42, 0.72, uv.y));
-  vec2 driftPx = px + vec2(sin(t * 0.42 + uv.y * 9.0) * 6.0, -t * 7.5);
-  float motes = dewPoints(driftPx, 15.2, 0.87, t * 1.25) * canopyBand;
-  dewCol += mix(vec3(1.0, 0.88, 0.62), qSpectrum * 1.25, 0.32) * motes * 0.62;
+  // Exact @JenPanepinto crisp round warm-amber, flame-gold & ivory quantum star-orbs
+  // blinking asynchronously at 13.5 fps ON the petals and in the quantum field immediately around them.
+  vec3 orbs = vec3(0.0);
+  {
+    const float sp = 14.0;
+    vec2 g = px / sp;
+    vec2 c = floor(g);
+    float life = paperHash(c + vec2(qTick * 0.53, qTick * 0.97));
+    float anchor = max(frontMask * (0.35 + 1.35 * petalEdge + 0.95 * smoothstep(0.06, 0.42, petalLuma)),
+                       quantumShell * 1.55);
+    if (life > 0.72 && anchor > 0.04) {
+      vec2 pos = 0.18 + 0.64 * vec2(
+        paperHash(c + vec2(qTick * 0.23, 11.0)),
+        paperHash(c + vec2(37.0, qTick * 0.31))
+      );
+      float d = length(fract(g) - pos) * sp;
+      float rad = 0.72 + 1.30 * paperHash(c + 83.0);
+      float core = 1.0 - smoothstep(rad * 0.18, rad * 0.90, d);
+      float halo = exp(-d * d / (rad * rad * 2.5));
+      float pick = paperHash(c + vec2(qTick * 0.17, 59.0));
+      vec3 oCol = pick < 0.48 ? vec3(1.0, 0.56, 0.12)
+                : (pick < 0.82 ? vec3(1.0, 0.84, 0.36) : vec3(0.78, 0.92, 1.0));
+      orbs += smoothstep(0.72, 0.99, life) * clamp(anchor, 0.0, 1.35)
+            * (vec3(1.0, 0.97, 0.88) * core * 1.08 + oCol * halo * 0.72);
+    }
+  }
+  // Secondary micro pinpoint glitter on ruffled petals at 13.5 fps.
+  {
+    const float sp = 7.2;
+    vec2 g = px / sp;
+    vec2 c = floor(g);
+    float life = paperHash(c + vec2(qTick * 0.79, 211.0));
+    if (life > 0.82 && frontMask > 0.05) {
+      vec2 pos = 0.20 + 0.60 * vec2(paperHash(c + 5.0), paperHash(c + 43.0));
+      float d = length(fract(g) - pos) * sp;
+      float dotG = 1.0 - smoothstep(0.10, 0.82, d);
+      orbs += smoothstep(0.82, 0.99, life) * frontMask * (0.35 + 1.15 * petalEdge)
+            * mix(vec3(1.0, 0.86, 0.48), vec3(1.0, 0.97, 0.90), paperHash(c + 17.0)) * dotG * 0.86;
+    }
+  }
 
-  float alpha = clamp(max(frontMask, backMask * 0.58), 0.0, 1.0);
-  return vec4(composite + dewCol, alpha);
+  float alpha = clamp(max(frontMask, backMask * 0.56), 0.0, 1.0);
+  return vec4(composite + orbs, alpha);
 }
 
 vec3 evalHexapoolHorizon() {
@@ -1996,7 +2059,15 @@ void main() {
   if (uFluidMode != 0) {
     if (uFluidRefract > 0.0) {
       vec2 uvPerShortEdge = min(uRes.x, uRes.y) / uRes;
-      refraction = clamp(fluidVelocity(vUv) * uFluidRefract * 0.045, -0.14, 0.14) * uvPerShortEdge;
+      // Smooth 5-tap laminar fluid velocity kernel so fluid currents gracefully bend & ripple
+      // the geometry lines into coherent liquid-light curves instead of shattering them into static.
+      vec2 dUv = vec2(0.011, 0.011) * uvPerShortEdge;
+      vec2 vel = fluidVelocity(vUv) * 0.36
+               + (fluidVelocity(clamp(vUv + vec2(dUv.x, 0.0), 0.001, 0.999))
+                + fluidVelocity(clamp(vUv - vec2(dUv.x, 0.0), 0.001, 0.999))
+                + fluidVelocity(clamp(vUv + vec2(0.0, dUv.y), 0.001, 0.999))
+                + fluidVelocity(clamp(vUv - vec2(0.0, dUv.y), 0.001, 0.999))) * 0.16;
+      refraction = clamp(vel * uFluidRefract * 0.048, -0.12, 0.12) * uvPerShortEdge;
       backgroundUv = clamp(vUv + refraction, 0.0, 1.0);
       backgroundP = (backgroundUv - 0.5) * aspect * 2.0;
       backgroundR = length(backgroundP);
@@ -2008,9 +2079,10 @@ void main() {
     dye = fluidDye(rasterUv);
   }
 
-  // Fluid refracts the background and gently bends the core strokes in the legacy modes.
+  // Fluid physically bends and warps the geometry lines across ALL fluid modes.
   float lensRing = 0.0;
-  vec2 geomP = uFluidMode == 1 || uFluidMode == 2 ? mix(p, backgroundP, 0.14) : p;
+  float geomWarpMix = uFluidMode != 0 ? clamp(0.42 + 0.48 * min(uFluidRefract, 1.25), 0.0, 0.95) : 0.0;
+  vec2 geomP = mix(p, backgroundP, geomWarpMix);
   vec2 q = warpCoord(geomP, lensRing);
   vec2 sampleUv = (q / (aspect * 2.0)) + 0.5;
   float inBounds = step(0.0, sampleUv.x) * step(sampleUv.x, 1.0) * step(0.0, sampleUv.y) * step(sampleUv.y, 1.0);
@@ -2103,10 +2175,12 @@ void main() {
     vec3 cP = 1.0 - exp(-uColP * (EP * (0.85 + 0.35 * modGain)));
     vec3 cX = 1.0 - exp(-uColCross * (crossFire + isoEnergy + cymaticEnergy));
 
-    // Combine linear radiance with HDR headroom for bloom.
+    // Combine linear radiance with crisp incandescent line clarity & HDR headroom for bloom.
     vec3 screenMix = 1.0 - (1.0 - cA) * (1.0 - cB) * (1.0 - cS) * (1.0 - cP) * (1.0 - cX);
     float hotCore = max(0.0, (crossFire + ES * 0.50 + EA * 0.14 + EB * 0.14 + cymaticEnergy) - 1.25);
-    geomLin = screenMix + uColCross * hotCore * 0.24;
+    float clarityGain = 1.0 + clamp((uLineWidth - 1.0) * 0.08, 0.0, 0.36);
+    float spine = smoothstep(0.32, 1.65, sumE + ES) * 0.18 * clamp(uExposure, 0.8, 2.2);
+    geomLin = (screenMix + uColCross * (hotCore * 0.22 + spine)) * clarityGain;
 
     // Thin-film iridescence and prism dispersion.
     if (uDispersion > 0.001) {
@@ -2720,7 +2794,7 @@ export function maakNeuralRenderer(canvas) {
   const thangkaEdgeTex = makeDummyTex(false);
   const floraTex = makeDummyTex(false);
   gl.bindTexture(gl.TEXTURE_2D, floraTex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const thangkaEdgeFbo = gl.createFramebuffer();
 
@@ -2774,7 +2848,7 @@ export function maakNeuralRenderer(canvas) {
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, floraTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);

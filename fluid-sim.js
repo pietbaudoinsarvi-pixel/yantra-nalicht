@@ -2,15 +2,15 @@
 export const FLUID_PRESETS = {
   uit:              { enabled: false, strength: 0,    vorticity: 0,  dissipation: 0.96,  velDissipation: 0.97,  buoyancy: 0.0,   refract: 0.0,  injectVel: 0.0,  dyeMode: 0 },
   // Thin, short-lived dye on a lively flow: the yantra stays the subject.
-  wierook:          { enabled: true,  strength: 0.56, vorticity: 34, dissipation: 0.974, velDissipation: 0.982, buoyancy: 0.55,  refract: 0.08, injectVel: 0.48, dyeMode: 1 },
-  'inkt-water':     { enabled: true,  strength: 0.60, vorticity: 28, dissipation: 0.976, velDissipation: 0.986, buoyancy: -0.06, refract: 0.14, injectVel: 0.42, dyeMode: 2 },
-  plasma:           { enabled: true,  strength: 0.52, vorticity: 46, dissipation: 0.958, velDissipation: 0.970, buoyancy: 0.10,  refract: 0.16, injectVel: 0.80, dyeMode: 3 },
-  nevel:            { enabled: true,  strength: 0.48, vorticity: 22, dissipation: 0.978, velDissipation: 0.988, buoyancy: 0.04,  refract: 0.06, injectVel: 0.30, dyeMode: 4 },
-  'vloeibaar-goud': { enabled: true,  strength: 0.64, vorticity: 30, dissipation: 0.970, velDissipation: 0.980, buoyancy: -0.10, refract: 0.22, injectVel: 0.54, dyeMode: 5 },
-  hexapool:         { enabled: true,  strength: 0.78, vorticity: 16, dissipation: 0.943, velDissipation: 0.968, buoyancy: 0,     refract: 0.06, injectVel: 0.76, dyeMode: 6 },
-  'chroma-sfeer':   { enabled: true,  strength: 0.75, vorticity: 25, dissipation: 0.970, velDissipation: 0.976, buoyancy: 0,     refract: 0.09, injectVel: 0.65, dyeMode: 7 },
-  'dhyanalinga':    { enabled: true,  strength: 0.62, vorticity:  9, dissipation: 0.981, velDissipation: 0.980, buoyancy: 0,     refract: 0.12, injectVel: 0.26, dyeMode: 8 },
-  'linga-bhairavi': { enabled: true,  strength: 0.76, vorticity: 35, dissipation: 0.960, velDissipation: 0.976, buoyancy: 0.94,  refract: 0.07, injectVel: 0.62, dyeMode: 9 },
+  wierook:          { enabled: true,  strength: 0.56, vorticity: 34, dissipation: 0.974, velDissipation: 0.982, buoyancy: 0.55,  refract: 0.55, injectVel: 0.56, dyeMode: 1 },
+  'inkt-water':     { enabled: true,  strength: 0.60, vorticity: 28, dissipation: 0.976, velDissipation: 0.986, buoyancy: -0.06, refract: 0.78, injectVel: 0.52, dyeMode: 2 },
+  plasma:           { enabled: true,  strength: 0.52, vorticity: 46, dissipation: 0.958, velDissipation: 0.970, buoyancy: 0.10,  refract: 0.92, injectVel: 0.86, dyeMode: 3 },
+  nevel:            { enabled: true,  strength: 0.48, vorticity: 22, dissipation: 0.978, velDissipation: 0.988, buoyancy: 0.04,  refract: 0.48, injectVel: 0.38, dyeMode: 4 },
+  'vloeibaar-goud': { enabled: true,  strength: 0.64, vorticity: 30, dissipation: 0.970, velDissipation: 0.980, buoyancy: -0.10, refract: 0.85, injectVel: 0.60, dyeMode: 5 },
+  hexapool:         { enabled: true,  strength: 0.78, vorticity: 16, dissipation: 0.943, velDissipation: 0.968, buoyancy: 0,     refract: 0.50, injectVel: 0.76, dyeMode: 6 },
+  'chroma-sfeer':   { enabled: true,  strength: 0.75, vorticity: 25, dissipation: 0.970, velDissipation: 0.976, buoyancy: 0,     refract: 0.68, injectVel: 0.68, dyeMode: 7 },
+  'dhyanalinga':    { enabled: true,  strength: 0.62, vorticity:  9, dissipation: 0.981, velDissipation: 0.980, buoyancy: 0,     refract: 0.58, injectVel: 0.34, dyeMode: 8 },
+  'linga-bhairavi': { enabled: true,  strength: 0.76, vorticity: 35, dissipation: 0.960, velDissipation: 0.976, buoyancy: 0.94,  refract: 0.72, injectVel: 0.66, dyeMode: 9 },
 };
 
 // Shared by the injection and display passes. Positions are in short-edge units.

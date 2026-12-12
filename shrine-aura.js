@@ -5,24 +5,74 @@
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
-// Shared hyper-real nocturnal wildflower emergence (natural asymmetrical bloomings, never a wreath).
-let bloomsImg = null;
+// Shared 4-state Quantum-Superposition organic wildflower atlas (2x2 grid, never a wreath).
+let bloomsAtlas = null;
 let bloomsReady = false;
 const bloomsListeners = new Set();
-function ensureBloomsImage(onReady) {
-  if (bloomsReady) return bloomsImg;
+function ensureBloomsAtlas(onReady) {
+  if (bloomsReady) return bloomsAtlas;
   if (onReady) bloomsListeners.add(onReady);
-  if (!bloomsImg && typeof Image !== 'undefined') {
-    bloomsImg = new Image();
-    bloomsImg.decoding = 'async';
-    bloomsImg.onload = () => {
+  if (!bloomsAtlas && typeof Image !== 'undefined') {
+    bloomsAtlas = new Image();
+    bloomsAtlas.decoding = 'async';
+    bloomsAtlas.onload = () => {
       bloomsReady = true;
       for (const fn of bloomsListeners) fn();
       bloomsListeners.clear();
     };
-    bloomsImg.src = 'assets/flora-blooms.webp';
+    bloomsAtlas.src = 'assets/flora-blooms-atlas.webp';
   }
-  return bloomsImg;
+  return bloomsAtlas;
+}
+
+// Fast deterministic integer hash for 13-fps asynchronous quantum state collapse.
+function qHash(a, b) {
+  let x = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0;
+  x = Math.imul(x ^ (x >>> 13), 1274126177) | 0;
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+}
+
+// Natural organic flower cluster coordinates (normalized to atlas cell) for independent per-flower quantum collapse.
+const BLOOM_CLUSTERS = [
+  { x: 0.14, y: 0.44, rx: 0.16, ry: 0.24 }, // Tall delphinium spire
+  { x: 0.13, y: 0.74, rx: 0.15, ry: 0.12 }, // Hero ruffled peony
+  { x: 0.34, y: 0.78, rx: 0.14, ry: 0.11 }, // Flame parrot tulip
+  { x: 0.24, y: 0.88, rx: 0.16, ry: 0.11 }, // Deep ruby double tulip & anemones
+  { x: 0.84, y: 0.88, rx: 0.20, ry: 0.16 }, // Natural lower-right offshoot cluster
+];
+
+function updateQuantumBloomBuffer(inst, qTick) {
+  if (!bloomsReady || !bloomsAtlas || inst.lastQTick === qTick) return;
+  inst.lastQTick = qTick;
+  const bw = 360, bh = 480;
+  if (!inst.qCanvas) {
+    inst.qCanvas = document.createElement('canvas');
+    inst.qCanvas.width = bw;
+    inst.qCanvas.height = bh;
+    inst.qCtx = inst.qCanvas.getContext('2d');
+  }
+  const qctx = inst.qCtx;
+  const cw = (bloomsAtlas.naturalWidth || 1080) * 0.5;
+  const ch = (bloomsAtlas.naturalHeight || 1440) * 0.5;
+  const seedBase = inst.isBhairavi ? 73 : 19;
+
+  // Base quantum state for the undergrowth & stems.
+  const baseState = Math.floor(qHash(seedBase, qTick) * 4) & 3;
+  qctx.clearRect(0, 0, bw, bh);
+  qctx.drawImage(bloomsAtlas, (baseState & 1) * cw, (baseState >> 1) * ch, cw, ch, 0, 0, bw, bh);
+
+  // Each natural flower cluster independently collapses into its own real photographic quantum state at 13 fps.
+  for (let k = 0; k < BLOOM_CLUSTERS.length; k++) {
+    const cl = BLOOM_CLUSTERS[k];
+    const st = Math.floor(qHash(seedBase + (k + 1) * 31, qTick) * 4) & 3;
+    if (st === baseState) continue;
+    qctx.save();
+    qctx.beginPath();
+    qctx.ellipse(cl.x * bw, cl.y * bh, cl.rx * bw, cl.ry * bh, 0, 0, TAU);
+    qctx.clip();
+    qctx.drawImage(bloomsAtlas, (st & 1) * cw, (st >> 1) * ch, cw, ch, 0, 0, bw, bh);
+    qctx.restore();
+  }
 }
 
 function seeded(seed) {
@@ -123,8 +173,10 @@ function drawSacredGeoBorder(ctx, cx, cy, rx, ry, t, weight, isBhairavi) {
   ctx.restore();
 }
 
-function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, sparkles, rain, isBhairavi) {
+function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, sparkles, rain, isBhairavi, inst) {
   if (weight <= 0.01) return;
+  // Exact @JenPanepinto ~13 fps staccato quantum-superposition cadence.
+  const qTick = Math.max(0, Math.floor(t * 13.0));
   ctx.save();
 
   // Organic living quantum-field shimmer radiating softly from the wild botanical emergences.
@@ -134,28 +186,28 @@ function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, sparkles
   const qOffY = h * 0.88;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const qHalo = ctx.createRadialGradient(qAnchorX, qAnchorY, 4, qAnchorX, qAnchorY, Math.max(w, h) * 0.44);
+  const qHalo = ctx.createRadialGradient(qAnchorX, qAnchorY, 4, qAnchorX, qAnchorY, Math.max(w, h) * 0.42);
   const qHueA = isBhairavi ? '255,148,118' : '116,174,255';
   const qHueB = isBhairavi ? '255,204,116' : '242,196,128';
-  qHalo.addColorStop(0, `rgba(${qHueB},${0.18 * weight})`);
-  qHalo.addColorStop(0.42, `rgba(${qHueA},${0.11 * weight})`);
+  qHalo.addColorStop(0, `rgba(${qHueB},${0.16 * weight})`);
+  qHalo.addColorStop(0.42, `rgba(${qHueA},${0.09 * weight})`);
   qHalo.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = qHalo;
   ctx.fillRect(0, 0, w, h);
 
   // Coherent quantum standing-wave interference ripples expanding gently around the blooming clusters.
-  const waveCount = 5;
+  const waveCount = 4;
   for (let i = 0; i < waveCount; i++) {
     const phase = ((((t * 0.22 + i / waveCount + (isBhairavi ? 0.37 : 0)) % 1) + 1) % 1);
-    const radX = Math.max(1, w * (0.14 + phase * 0.40));
-    const radY = Math.max(1, h * (0.12 + phase * 0.36));
+    const radX = Math.max(1, w * (0.14 + phase * 0.38));
+    const radY = Math.max(1, h * (0.12 + phase * 0.34));
     const fade = Math.sin(phase * Math.PI) * (1 - phase * 0.45);
     ctx.strokeStyle = i % 2 === 0
-      ? `rgba(${qHueA},${0.22 * fade * weight})`
-      : `rgba(${qHueB},${0.20 * fade * weight})`;
-    ctx.lineWidth = 0.75;
+      ? `rgba(${qHueA},${0.20 * fade * weight})`
+      : `rgba(${qHueB},${0.18 * fade * weight})`;
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
-    const segs = 40;
+    const segs = 36;
     for (let s = 0; s <= segs; s++) {
       const a = (s / segs) * TAU;
       const harmonic = 1 + 0.045 * Math.sin(a * 5 + t * 1.4 + i) + 0.025 * Math.cos(a * 8 - t * 1.1);
@@ -165,84 +217,76 @@ function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, sparkles
     }
     ctx.stroke();
   }
-  // Delicate secondary quantum ripple around the smaller opposite corner offshoot.
-  for (let i = 0; i < 2; i++) {
-    const phase = ((((t * 0.19 + i * 0.5 + 0.2) % 1) + 1) % 1);
-    const fade = Math.sin(phase * Math.PI);
-    ctx.strokeStyle = `rgba(${qHueB},${0.16 * fade * weight})`;
-    ctx.lineWidth = 0.65;
-    ctx.beginPath();
-    ctx.ellipse(qOffX, qOffY, Math.max(1, w * (0.08 + phase * 0.18)), Math.max(1, h * (0.06 + phase * 0.14)), 0, 0, TAU);
-    ctx.stroke();
-  }
   ctx.restore();
 
-  // Hyper-real natural nocturnal wildflower emergences rising organically from the shadows (never a wreath).
-  if (bloomsReady && bloomsImg) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    const breathe = 1.01 + 0.022 * Math.sin(t * 0.48 + (isBhairavi ? 2.1 : 0));
-    const swayX = Math.sin(t * 0.58 + (isBhairavi ? 1.7 : 0)) * (w * 0.007);
-    const swayY = Math.cos(t * 0.44 + (isBhairavi ? 0.9 : 0)) * (h * 0.004);
-    const scaleBoost = isBhairavi ? 1.03 : 1.00;
-    const drawW = w * 1.02 * scaleBoost * breathe;
-    const drawH = h * 0.94 * scaleBoost * breathe;
-    ctx.globalAlpha = clamp(0.90 * weight, 0, 0.96);
-    ctx.translate(cx + swayX, cy - h * 0.015 + swayY);
-    if (isBhairavi) ctx.scale(-1, 1);
-    ctx.drawImage(bloomsImg, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
-    ctx.restore();
+  // 4-state Quantum-Superposition organic wildflower emergences collapsing per flower cluster at 13 fps.
+  if (bloomsReady && bloomsAtlas) {
+    updateQuantumBloomBuffer(inst, qTick);
+    if (inst.qCanvas) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const breathe = 1.005 + 0.015 * Math.sin(t * 0.48 + (isBhairavi ? 2.1 : 0));
+      const microJitterX = (qHash(11, qTick) - 0.5) * 1.1;
+      const microJitterY = (qHash(29, qTick) - 0.5) * 0.9;
+      const scaleBoost = isBhairavi ? 1.03 : 1.00;
+      const drawW = w * 1.02 * scaleBoost * breathe;
+      const drawH = h * 0.94 * scaleBoost * breathe;
+      ctx.globalAlpha = clamp(0.92 * weight, 0, 0.97);
+      ctx.translate(cx + microJitterX, cy - h * 0.015 + microJitterY);
+      if (isBhairavi) ctx.scale(-1, 1);
+      ctx.drawImage(inst.qCanvas, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+      ctx.restore();
+    }
   }
 
   ctx.globalCompositeOperation = 'lighter';
 
-  // Ultra-fine vertical silk-silver and champagne-gold starlight rain threads along the outer cosmos.
+  // Exact @JenPanepinto fine vertical midnight-teal & indigo rain-grain striations across the outer veil.
   for (let i = 0; i < rain.length; i++) {
     const r = rain[i];
     const x = r.x * w;
     const y = ((r.y + t * r.speed) % 1.16 - 0.08) * h;
     const dx = (x - cx) / (rx * 0.90);
     const dy = (y - cy) / (ry * 0.90);
-    const edgeMask = clamp((Math.hypot(dx, dy) - 0.54) / 0.48, 0, 1);
+    const edgeMask = clamp((Math.hypot(dx, dy) - 0.52) / 0.46, 0, 1);
     if (edgeMask <= 0.04) continue;
     const len = r.len * h;
+    const flick = 0.45 + 0.55 * qHash(i * 13 + 7, qTick);
     const grad = ctx.createLinearGradient(x, y - len, x, y);
-    grad.addColorStop(0, 'rgba(205,222,255,0)');
-    grad.addColorStop(0.7, `rgba(218,228,255,${0.26 * edgeMask * weight})`);
-    grad.addColorStop(1, `rgba(255,238,188,${0.64 * edgeMask * weight})`);
+    grad.addColorStop(0, 'rgba(60,110,165,0)');
+    grad.addColorStop(0.65, `rgba(110,155,215,${0.26 * edgeMask * weight * flick})`);
+    grad.addColorStop(1, `rgba(255,204,116,${0.48 * edgeMask * weight * flick})`);
     ctx.strokeStyle = grad;
     ctx.lineWidth = r.w;
     ctx.beginPath();
     ctx.moveTo(x, y - len);
     ctx.lineTo(x, y);
     ctx.stroke();
-    if (r.spark > 0.52) {
-      const tw = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(t * r.twSpeed + r.phase), 4);
-      drawSparkle(ctx, x, y, 1.5 + tw * 2.4, '#fff2d2', tw * edgeMask * weight * 0.92);
-    }
   }
 
-  // Quantum probability cloud of microscopic biophoton & diamond dew sparkles hovering around the wild blooms.
-  const scSp = clamp(Math.min(w, h) / 300, 0.85, 1.9);
+  // Exact @JenPanepinto crisp round warm-amber, flame-orange & diamond-white star-orbs
+  // teleporting and blinking asynchronously on the 13-fps quantum clock around the blooms and outer sky.
+  const scSp = clamp(Math.min(w, h) / 300, 0.85, 1.8);
+  const seedOff = isBhairavi ? 500 : 100;
   for (let i = 0; i < sparkles.length; i++) {
     const sp = sparkles[i];
-    const sway = Math.sin(t * 0.58 + sp.phase * 0.35 + (isBhairavi ? 1.7 : 0)) * (w * 0.008);
-    const driftY = Math.cos(t * 0.46 + sp.phase) * (h * 0.007);
-    const sx = (isBhairavi ? 1 - sp.x : sp.x) * w + sway;
-    const sy = sp.y * h + driftY;
-    const tw = Math.pow(0.5 + 0.5 * Math.sin(t * sp.twSpeed + sp.phase), 5);
-    const alpha = (0.14 + 0.86 * tw) * weight * sp.gain;
-    if (alpha <= 0.04) continue;
-    const radius = (sp.r * (0.55 + tw * 1.15)) * scSp;
-    if (sp.isCross) {
-      drawSparkle(ctx, sx, sy, radius, sp.col, alpha);
-    } else {
-      ctx.fillStyle = sp.col;
-      ctx.globalAlpha = clamp(alpha, 0, 1);
-      ctx.beginPath();
-      ctx.arc(sx, sy, Math.max(0.55, radius * 0.34), 0, TAU);
-      ctx.fill();
-    }
+    const alive = qHash(seedOff + i * 17, qTick);
+    if (alive < 0.58) continue;
+    const intensity = clamp((alive - 0.58) / 0.42, 0, 1) * weight * sp.gain;
+    const jx = (qHash(seedOff + i * 23, qTick) - 0.5) * 0.055;
+    const jy = (qHash(seedOff + i * 37, qTick) - 0.5) * 0.055;
+    const sx = (isBhairavi ? 1 - (sp.x + jx) : (sp.x + jx)) * w;
+    const sy = (sp.y + jy) * h;
+    const rad = sp.r * (0.65 + 0.75 * intensity) * scSp;
+    // Warm amber/gold firefly halo + crisp bright core
+    const g = ctx.createRadialGradient(sx, sy, 0.1, sx, sy, rad * 2.6);
+    g.addColorStop(0, `rgba(255,250,232,${clamp(intensity * 0.98, 0, 1)})`);
+    g.addColorStop(0.38, `${sp.halo}${clamp(intensity * 0.72, 0, 1)})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(sx, sy, rad * 2.6, 0, TAU);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -307,78 +351,53 @@ function drawMorphingVisualsBorder(ctx, cx, cy, rx, ry, t, hexW, chromaW, isBhai
 
 function buildParticles(seed, isBhairavi) {
   const rnd = seeded(seed);
-  const glintCols = isBhairavi
-    ? ['#fff4d8', '#ffd278', '#ffe4b8', '#b8d6ff', '#ffb8d0', '#ffffff']
-    : ['#fff6de', '#ffe0a2', '#b8dcff', '#d6c2ff', '#ffd6c2', '#ffffff'];
+  const halos = isBhairavi
+    ? ['rgba(255,156,36,', 'rgba(255,212,102,', 'rgba(255,122,74,', 'rgba(182,216,255,']
+    : ['rgba(255,168,48,', 'rgba(255,218,118,', 'rgba(154,206,255,', 'rgba(255,138,76,'];
 
-  // Distribute microscopic quantum-field biophotons organically around the natural wildflower emergences
-  // matching assets/flora-blooms.webp: tall spire rising up the left flank, lush lower-left peony/tulip cluster,
-  // and delicate natural offshoot low on the right corner.
+  // Exact @JenPanepinto quantum star-orb cloud: warm amber, tangerine-gold, and ivory biophoton orbs
+  // clustered naturally around the wildflower emergences and outer midnight sky.
   const sparkles = [];
-  // 1) Tall delphinium spire & rising left-flank quantum aura (28 quanta)
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 36; i++) {
     const tRise = rnd();
-    const x = 0.02 + rnd() * (0.28 + tRise * 0.12);
-    const y = 0.24 + tRise * 0.72;
-    const isCross = rnd() > 0.60;
     sparkles.push({
-      x: clamp(x, 0.02, 0.48),
-      y: clamp(y, 0.22, 0.97),
-      r: isCross ? (1.8 + rnd() * 2.8) : (1.1 + rnd() * 2.0),
-      col: glintCols[i % glintCols.length],
-      phase: rnd() * TAU,
-      twSpeed: 1.8 + rnd() * 3.5,
-      gain: 0.65 + rnd() * 0.35,
-      isCross,
+      x: clamp(0.02 + rnd() * (0.34 + tRise * 0.14), 0.02, 0.52),
+      y: clamp(0.14 + tRise * 0.82, 0.06, 0.96),
+      r: 0.95 + rnd() * 1.85,
+      halo: halos[i % halos.length],
+      gain: 0.68 + rnd() * 0.32,
     });
   }
-  // 2) Lush lower-left peony, tulip & anemone blooming core + outer quantum halo (28 quanta)
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 34; i++) {
     const a = rnd() * TAU;
     const dist = Math.sqrt(rnd());
-    const x = 0.22 + Math.cos(a) * dist * 0.28;
-    const y = 0.80 + Math.sin(a) * dist * 0.20;
-    const isCross = rnd() > 0.56;
     sparkles.push({
-      x: clamp(x, 0.02, 0.58),
-      y: clamp(y, 0.54, 0.98),
-      r: isCross ? (2.0 + rnd() * 3.1) : (1.2 + rnd() * 2.2),
-      col: glintCols[(i + 2) % glintCols.length],
-      phase: rnd() * TAU,
-      twSpeed: 2.0 + rnd() * 3.6,
-      gain: 0.70 + rnd() * 0.30,
-      isCross,
+      x: clamp(0.24 + Math.cos(a) * dist * 0.30, 0.02, 0.62),
+      y: clamp(0.80 + Math.sin(a) * dist * 0.20, 0.50, 0.97),
+      r: 1.0 + rnd() * 2.0,
+      halo: halos[(i + 1) % halos.length],
+      gain: 0.72 + rnd() * 0.28,
     });
   }
-  // 3) Smaller natural lower-right offshoot emergence & its biophotonic aura (16 quanta)
-  for (let i = 0; i < 16; i++) {
-    const x = 0.66 + rnd() * 0.32;
-    const y = 0.72 + rnd() * 0.26;
-    const isCross = rnd() > 0.64;
+  for (let i = 0; i < 24; i++) {
     sparkles.push({
-      x: clamp(x, 0.64, 0.98),
-      y: clamp(y, 0.70, 0.98),
-      r: isCross ? (1.7 + rnd() * 2.4) : (1.0 + rnd() * 1.9),
-      col: glintCols[(i + 4) % glintCols.length],
-      phase: rnd() * TAU,
-      twSpeed: 1.9 + rnd() * 3.2,
+      x: clamp(0.62 + rnd() * 0.36, 0.60, 0.98),
+      y: clamp(0.08 + rnd() * 0.88, 0.06, 0.96),
+      r: 0.9 + rnd() * 1.7,
+      halo: halos[(i + 2) % halos.length],
       gain: 0.62 + rnd() * 0.38,
-      isCross,
     });
   }
 
-  // Delicate hairline vertical starlight rain filaments.
+  // Dense fine vertical rain-grain striations matching macro_strip_sky.png.
   const rain = [];
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0; i < 46; i++) {
     rain.push({
-      x: 0.03 + rnd() * 0.94,
+      x: 0.02 + rnd() * 0.96,
       y: rnd(),
-      len: 0.07 + rnd() * 0.14,
-      speed: 0.032 + rnd() * 0.055,
-      w: 0.38 + rnd() * 0.38,
-      spark: rnd(),
-      twSpeed: 2.4 + rnd() * 3.2,
-      phase: rnd() * TAU,
+      len: 0.09 + rnd() * 0.18,
+      speed: 0.025 + rnd() * 0.048,
+      w: 0.35 + rnd() * 0.42,
     });
   }
   return { sparkles, rain };
@@ -394,7 +413,7 @@ export function initShrineAuras(homeMenuEl) {
     const isBhairavi = canvas.dataset.shrine === 'linga-bhairavi';
     const ctx = canvas.getContext('2d');
     const data = buildParticles(isBhairavi ? 7741 : 3319, isBhairavi);
-    return { canvas, ctx, isBhairavi, phaseOffset: idx * 3.14, data, w: 0, h: 0 };
+    return { canvas, ctx, isBhairavi, phaseOffset: idx * 3.14, data, w: 0, h: 0, qCanvas: null, qCtx: null, lastQTick: -1 };
   });
 
   function resizeOne(inst) {
@@ -430,7 +449,7 @@ export function initShrineAuras(homeMenuEl) {
     const chromaW = Math.max(0, Math.sin(cycle + 4.65)) * 0.78;
 
     drawSacredGeoBorder(ctx, cx, cy, rx, ry, t, geoW, isBhairavi);
-    drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, floraW, data.sparkles, data.rain, isBhairavi);
+    drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, floraW, data.sparkles, data.rain, isBhairavi, inst);
     drawMorphingVisualsBorder(ctx, cx, cy, rx, ry, t, hexW, chromaW, isBhairavi);
   }
 
@@ -492,10 +511,13 @@ export function initShrineAuras(homeMenuEl) {
 
   const onBloomsReady = () => {
     if (!destroyed && !homeMenuEl.classList.contains('hidden')) {
-      for (const inst of instances) renderOne(inst, (performance.now() - startMs) * 0.001);
+      for (const inst of instances) {
+        inst.lastQTick = -1;
+        renderOne(inst, (performance.now() - startMs) * 0.001);
+      }
     }
   };
-  ensureBloomsImage(onBloomsReady);
+  ensureBloomsAtlas(onBloomsReady);
 
   start();
   return {

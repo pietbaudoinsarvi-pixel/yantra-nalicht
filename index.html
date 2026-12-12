@@ -11,6 +11,16 @@
 <meta property="og:title" content="Yantra Nalicht: 3D Temples, Deities, Tibetan Pantheon &amp; Light Forge Studio" />
 <meta property="og:description" content="Explore 74 three-dimensional sacred forms in your browser: Dhyanalinga, Linga Bhairavi, temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds, sparkling flora, Nada Shesha sound and a prompt-driven Light Forge." />
 <meta property="og:image" content="/og-preview.jpg" />
+<link rel="preload" href="nalicht_engine.wasm" as="fetch" crossorigin>
+<link rel="preload" href="assets/dhyanalinga-portrait.webp" as="image" type="image/webp" fetchpriority="high">
+<link rel="preload" href="assets/linga-bhairavi-portrait.webp" as="image" type="image/webp" fetchpriority="high">
+<link rel="modulepreload" href="opening-nieuw.js">
+<link rel="modulepreload" href="neural-renderer.js">
+<link rel="modulepreload" href="visual-previews.js">
+<link rel="modulepreload" href="versies.js">
+<link rel="modulepreload" href="yantras-kern.js">
+<link rel="modulepreload" href="wasm-bridge.js">
+<link rel="modulepreload" href="shrine-aura.js">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306070a'/%3E%3Cpolygon points='32,8 54,48 10,48' fill='none' stroke='%23f5d68f' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='35' r='10' fill='none' stroke='%23daaf6c' stroke-width='2'/%3E%3C/svg%3E" />
 <style>
 @font-face{font-family:Bodoni;font-style:normal;font-weight:400;font-display:block;src:url(data:font/woff2;base64,AAEAAAAQAQAABAAAR0RFRgARAAcAAAEwAAAAFkdQT1Mk6CwCAAADSAAAAH5HU1VCuPy46gAAAcwAAAAoT1MvMu5jkrQAAALoAAAAYFNUQVRW8kHwAAACiAAAAF5jbWFwAUQBHgAAAiwAAABcZ2FzcAAAABAAAAEUAAAACGdseWagTrYKAAAGbAAAAxRoZWFkJk6ZwgAAAfQAAAA2aGhlYRKlBQAAAAGoAAAAJGhtdHglNAI2AAABSAAAACBsb2NhBNwEcwAAARwAAAASbWF4cAAYAS0AAAFoAAAAIG5hbWU8z2bnAAADyAAAAqJwb3N0/58AMgAAAYgAAAAgcHJlcGgGjIUAAAEMAAAAB7gB/4WwBI0AAAEAAf//AA8AAAChANEBBwEcAUEBZQGKAYoAAAABAAAADAAAAAAAAAACAAEAAQAGAAEAAASwANUFrAA+BNUAPgMGAD4GCwA+BUMAPgW7ACsB9AAAAAEAAAAIAJQABwCXAAUAAQAAAAAAAAAAAAAAAAADAAEAAwAAAAAAAP+cADIAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAIyvzgAAALe/6i/JwLNgABAAAAAAAAAAAAAAAAAAAACAABAAAACgAmACYAAkRGTFQAEmxhdG4ADgAAAAAABAAAAAD//wAAAAAAAQAAAAIBSAujZydfDzz1AAMH0AAAAADbxxCOAAAAAOGXPWX+ov2NCzYILwAAAAYAAgAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQASAAAAA4ACAACAAYAIABFAEkATgBUAFn//wAAACAARABJAE4AVABZ////5/+9/7r/tv+x/60AAQAAAAAAAAAAAAAAAAAAAAEAAQAIAAMAAAAUAAMAAAAsAAJvcHN6AQQAAHdnaHQBAwABaXRhbAETAAIAJgAWAAYAAwACAAIBFAAAAAAAAQAAAAMAAQACAQUBkAAAArwAAAABAAAAAAEMAAsAAAAAAAQEgwGQAAUAAAUUBLAAAACWBRQEsAAAArwAMgIoAAAAAAAAAAAAAAAAoAAA71AAoEsAAAAAAAAAAGl0KiAAwAAgAFkIyvzgAAAIygMgIAAAkwAAAAADmAXcAAAAIAADAAEAAAAKAC4APAACREZMVAAabGF0bgAOAAQAAAAA//8AAQAAAAQAAAAA//8AAAABa2VybgAIAAAAAQAAAAEABAACAAgAAQAIAAIAIgAEAAAALAAsAAMAAwAAABQAAAAAAAAAFAAAAAoAFAACAAEAAwAGAAAAAQAFAAIAAQACAAAAAAAOAK4AAwABBAkAAAC8ATgAAwABBAkAAQAWASIAAwABBAkAAgAOARQAAwABBAkAAwA4ANwAAwABBAkABAAmALYAAwABBAkABQAaAJwAAwABBAkABgAkAHgAAwABBAkADgA2AEIAAwABBAkBAwAMADYAAwABBAkBBAAYAB4AAwABBAkBBQAOARQAAwABBAkBDAAIABYAAwABBAkBEwAMAAoAAwABBAkBFAAKAAAAUgBvAG0AYQBuAEkAdABhAGwAaQBjADEAMQBwAHQATwBwAHQAaQBjAGEAbAAgAHMAaQB6AGUAVwBlAGkAZwBoAHQAaAB0AHQAcABzADoALwAvAHMAYwByAGkAcAB0AHMALgBzAGkAbAAuAG8AcgBnAC8ATwBGAEwAQgBvAGQAbwBuAGkATQBvAGQAYQAtAFIAZQBnAHUAbABhAHIAVgBlAHIAcwBpAG8AbgAgADIALgAwADAANQBCAG8AZABvAG4AaQAgAE0AbwBkAGEAIABSAGUAZwB1AGwAYQByADIALgAwADAANQA7AGkAdAAqADsAQgBvAGQAbwBuAGkATQBvAGQAYQAtAFIAZQBnAHUAbABhAHIAUgBlAGcAdQBsAGEAcgBCAG8AZABvAG4AaQAgAE0AbwBkAGEAQwBvAHAAeQByAGkAZwBoAHQAIAAyADAAMgAwACAAVABoAGUAIABCAG8AZABvAG4AaQAgAE0AbwBkAGEAIABQAHIAbwBqAGUAYwB0ACAAQQB1AHQAaABvAHIAcwAgACgAaAB0AHQAcABzADoALwAvAGcAaQB0AGgAdQBiAC4AYwBvAG0ALwBpAG4AZABlAHMAdAByAHUAYwB0AGkAYgBsAGUALQB0AHkAcABlAC8AQgBvAGQAbwBuAGkAKQAAAAMA1QAAA9sF3AADAAcAawAAMxEhESUhESEBIjU0Nz4CNw4CBwYGBwYnJjc2Nz4CNy4CJyYnJjc2FxYWFx4CFy4CJyY1NDMyFRQHDgIHPgI3NjY3NhcWBwYHDgIHHgIXFhcWBwYnJiYnLgInHgIXFhUU1QMG/SICtv1KAVw4AQYODAImJiEeBAkFOh0dPAYMJC8zKCgzLyQMBjwdHToFCQQeISYmAgwOBgE4OQEFDwwDJyYhHgUIBDsdHDsKCSMvMygoMy8jCQo7HBw8BAgFHiEmJwMMDwUBBdz6JCcFjvwGRQ0IJi40LRglIxgEBQMiMTEiBQUPCg8UFQ8LDgUFIjEwIgIFBBckJBkuMy4mBw1FRQ0HJi4zLhkkJBcEBQIhLzEiBwMOCw8VFA8KDwMHIjExIgMFBBgjJRgtNC4mCA1FAAACAD4AAAU+BdwADwAcAAABMgQSFRQCBgQjITUzESM1ATMyPgI1NC4CIyMCbt8BQq9owP74oP3QtLQBc72KvHIyOHW6g70F3MX+rNWg/u/McScFjif6S3bK/4iI/8p2AAACAD4AAAR9BdwAFQAjAAAzNTMRIzUhESM0JiYjIREhMjY2NTMRATQmJiMjNTMyNjY1MxE+tLQEKyc9i3X+rAE/iZxBJ/5xM1o5p6c5WjMnJwWOJ/5ma6hg+nJkuH/+PgItQ1gsJyhUQ/5TAAABAD4AAALIBdwACwAAMzUzESM1IRUjETMVPtzcAorw8CcFjicn+nInAAACAD7/7AXOBdwACQAUAAABETMVITUzESM1IRUjESMBMwERIzUBNOz+Hs3NBZDTNvxS5gLW5wXc+ksnJwWOJyf6NwXw+1kEgCcAAAEAPgAABQYF3AAXAAAhNTMRIyIOAhUjESERIzQuAiMjETMVAWfcyFhtOhYoBMgnFjttWMjcJwWOOWuYXwHC/j5fmGs5+nInAAEAKwAABYUF3AAUAAAhNTMRASM1IRUjAQEjNSEVIwERMxUB2LT+OJkCRM8BkwGM0gGYmP5dyScCqgLkJyf9awKVJyf9Sf0pJwA=)}
@@ -252,6 +262,7 @@ html.ingebed #meta-tag { display: block; }
   height: 112%;
   z-index: 2;
   pointer-events: none;
+  mix-blend-mode: screen;
 }
 .hm-shrine-name {
   position: relative;
@@ -425,6 +436,7 @@ body.light-paper #stuti-whisper .sw-meaning { color: rgba(34, 28, 20, .74); }
   #studio-panel { width: 468px; top: calc(max(22px, env(safe-area-inset-top)) + 58px); right: max(24px, env(safe-area-inset-right)); }
   #btn-open-menu { top: max(22px, env(safe-area-inset-top)); left: max(24px, env(safe-area-inset-left)); }
   #btn-sound-quick { top: max(22px, env(safe-area-inset-top)); }
+  #btn-warp-quick { top: max(22px, env(safe-area-inset-top)); }
   #studio-toggle { top: max(18px, env(safe-area-inset-top)); right: max(24px, env(safe-area-inset-right)); }
   #stuti-whisper { max-width: min(760px, calc(100vw - 80px)); font-size: 12.5px; padding: 7px 18px; }
 }
@@ -529,6 +541,7 @@ body.light-paper #stuti-whisper .sw-meaning { color: rgba(34, 28, 20, .74); }
 /* Corner controls hidden behind the open menu drop their blur layer after they have faded out. */
 #home-menu:not(.hidden) ~ #btn-open-menu,
 #home-menu:not(.hidden) ~ #btn-sound-quick,
+#home-menu:not(.hidden) ~ #btn-warp-quick,
 #home-menu:not(.hidden) ~ #viewer-dock {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -1814,6 +1827,49 @@ input[type="range"]::-moz-range-thumb {
 }
 html.ingebed #btn-sound-quick { display: none; }
 
+/* Continuous Geometry Warp pill next to Sound (viewer only) */
+#btn-warp-quick {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  left: calc(max(18px, env(safe-area-inset-left)) + 216px);
+  z-index: 30;
+  height: 40px;
+  padding: 0 14px 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 99px;
+  background: rgba(8, 10, 16, .62);
+  border: 1px solid rgba(245, 214, 143, .26);
+  color: rgba(240, 234, 224, .92);
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .42);
+  opacity: .78;
+}
+#btn-warp-quick svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+#btn-warp-quick .wq-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(240, 234, 224, .26);
+  transition: background .2s, box-shadow .2s;
+}
+#btn-warp-quick:hover { opacity: 1; border-color: rgba(245, 214, 143, .6); color: #f5d68f; }
+#btn-warp-quick:active { transform: scale(.95); }
+#btn-warp-quick:focus-visible { outline: 2px solid rgba(245, 214, 143, .8); outline-offset: 3px; }
+#btn-warp-quick.warping { opacity: .94; color: #f5d68f; border-color: rgba(245, 214, 143, .52); }
+#btn-warp-quick.warping .wq-dot {
+  background: #8ae8ff;
+  box-shadow: 0 0 8px rgba(138, 232, 255, .95);
+  animation: nadaPulse 1.8s ease-in-out infinite;
+}
+html.ingebed #btn-warp-quick { display: none; }
+
 /* Forge: small clear button next to the fluid section */
 #btn-fluid-clear { flex: 1; }
 
@@ -1822,6 +1878,7 @@ html.ingebed #btn-sound-quick { display: none; }
    ============================================================ */
 body.light-paper #btn-open-menu,
 body.light-paper #btn-sound-quick,
+body.light-paper #btn-warp-quick,
 body.light-paper #viewer-dock {
   background: rgba(250, 245, 234, .82);
   border-color: rgba(30, 26, 20, .22);
@@ -1829,10 +1886,14 @@ body.light-paper #viewer-dock {
   box-shadow: 0 6px 20px rgba(60, 48, 30, .16);
 }
 body.light-paper #btn-open-menu:hover,
-body.light-paper #btn-sound-quick:hover { color: #000; border-color: rgba(30, 26, 20, .5); }
-body.light-paper #btn-sound-quick .sq-dot { background: rgba(30, 26, 20, .28); }
-body.light-paper #btn-sound-quick.playing { color: #7a2a1a; border-color: rgba(122, 42, 26, .45); }
-body.light-paper #btn-sound-quick.playing .sq-dot { background: #b0281a; box-shadow: 0 0 6px rgba(176, 40, 26, .6); }
+body.light-paper #btn-sound-quick:hover,
+body.light-paper #btn-warp-quick:hover { color: #000; border-color: rgba(30, 26, 20, .5); }
+body.light-paper #btn-sound-quick .sq-dot,
+body.light-paper #btn-warp-quick .wq-dot { background: rgba(30, 26, 20, .28); }
+body.light-paper #btn-sound-quick.playing,
+body.light-paper #btn-warp-quick.warping { color: #7a2a1a; border-color: rgba(122, 42, 26, .45); }
+body.light-paper #btn-sound-quick.playing .sq-dot,
+body.light-paper #btn-warp-quick.warping .wq-dot { background: #b0281a; box-shadow: 0 0 6px rgba(176, 40, 26, .6); }
 body.light-paper .vd-step { color: #2a241c; }
 body.light-paper .vd-step:hover { background: rgba(30, 26, 20, .07); border-color: rgba(30, 26, 20, .22); }
 body.light-paper #viewer-title { color: #1c1915; }
@@ -2147,8 +2208,10 @@ body.light-paper #yantra-tip .yt-body { color: rgba(30, 26, 20, .86); }
 body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(34, 28, 20, .14); }
 
 @media (max-width: 420px) {
-  #btn-sound-quick .sq-label { display: none; }
-  #btn-sound-quick { padding: 0 12px; gap: 6px; }
+  #btn-sound-quick .sq-label,
+  #btn-warp-quick .wq-label { display: none; }
+  #btn-sound-quick { padding: 0 12px; gap: 6px; left: calc(max(14px, env(safe-area-inset-left)) + 52px); }
+  #btn-warp-quick { padding: 0 12px; gap: 6px; left: calc(max(14px, env(safe-area-inset-left)) + 106px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2212,7 +2275,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
   <div class="hm-shell">
     <button id="btn-shrine-dhyana" class="hm-shrine hm-shrine-dhyana" type="button" title="Enter Dhyanalinga · Seven-Chakra Stillness">
       <span class="hm-shrine-art">
-        <img class="hm-shrine-photo" src="assets/dhyanalinga-portrait.jpg" alt="Dhyanalinga black granite ellipsoid with seven copper rings and seven-coiled Avudaiyar inside the terracotta brick dome" loading="eager" decoding="async" draggable="false">
+        <img class="hm-shrine-photo" src="assets/dhyanalinga-portrait.webp" alt="Dhyanalinga black granite ellipsoid with seven copper rings and seven-coiled Avudaiyar inside the terracotta brick dome" loading="eager" fetchpriority="high" decoding="async" draggable="false">
         <canvas class="shrine-aura-canvas" data-shrine="dhyanalinga" aria-hidden="true"></canvas>
       </span>
       <span class="hm-shrine-name">Dhyanalinga</span>
@@ -2328,7 +2391,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
 
     <button id="btn-shrine-bhairavi" class="hm-shrine hm-shrine-bhairavi" type="button" title="Enter Linga Bhairavi · Three-Eyed Devi Fire">
       <span class="hm-shrine-art">
-        <img class="hm-shrine-photo" src="assets/linga-bhairavi-portrait.jpg" alt="Red kumkum Linga Bhairavi Devi with three golden eyes, golden nose ring, jasmine garland and brass oil lamps" loading="eager" decoding="async" draggable="false">
+        <img class="hm-shrine-photo" src="assets/linga-bhairavi-portrait.webp" alt="Red kumkum Linga Bhairavi Devi with three golden eyes, golden nose ring, jasmine garland and brass oil lamps" loading="eager" fetchpriority="high" decoding="async" draggable="false">
         <canvas class="shrine-aura-canvas" data-shrine="linga-bhairavi" aria-hidden="true"></canvas>
       </span>
       <span class="hm-shrine-name">Linga Bhairavi</span>
@@ -2364,6 +2427,12 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
   <span class="sq-dot" aria-hidden="true"></span>
   <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 5.2h2.2L7.4 2.6v8.8L4.2 8.8H2z"/><path d="M9.4 4.6c.9.7.9 4.1 0 4.8"/><path d="M11.1 3.1c1.9 1.6 1.9 6.2 0 7.8"/></svg>
   <span class="sq-label">Sound</span>
+</button>
+
+<button id="btn-warp-quick" class="vw-chrome warping" type="button" aria-pressed="true" title="Continuous Geometry Warp: smoothly morph every 3D form into the next">
+  <span class="wq-dot" aria-hidden="true"></span>
+  <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M1.8 7c0-2.6 2-4.6 4.4-4.6 2.8 0 3.2 4.6 5.8 4.6 0 2.6-2 4.6-4.4 4.6-2.8 0-3.2-4.6-5.8-4.6z"/></svg>
+  <span class="wq-label">Warp</span>
 </button>
 
 <button id="stuti-whisper" class="vw-chrome" type="button" hidden title="Linga Bhairavi Stuti resonance: click to step through the 33 sacred names">
@@ -2621,10 +2690,29 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <span class="sp-lrow"><span>Time &amp; Tempo</span><span id="val-tempo">1.0×</span></span>
           <input id="sl-tempo" type="range" min="0.1" max="2.5" step="0.05" value="1.0">
         </label>
-        <label>
-          <span class="sp-lrow"><span>Line Thickness</span><span id="val-line-width-quick">1.00×</span></span>
-          <input id="sl-line-width-quick" type="range" min="0.15" max="4.5" step="0.05" value="1.0">
-        </label>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Line Thickness</span><span id="val-line-width-quick">1.35×</span></span>
+            <input id="sl-line-width-quick" type="range" min="0.15" max="7.5" step="0.05" value="1.35">
+          </label>
+          <label>
+            <span class="sp-lrow"><span>Line Clarity</span><span id="val-line-clarity-quick">1.28×</span></span>
+            <input id="sl-line-clarity-quick" type="range" min="0.6" max="2.8" step="0.05" value="1.28">
+          </label>
+        </div>
+        <label class="sp-chk" style="margin-top:6px"><input id="chk-auto-warp" type="checkbox" checked> Continuous Geometry Warp (morph forms endlessly)</label>
+        <div class="sp-grid2">
+          <label>
+            <span class="sp-lrow"><span>Warp Speed</span><span id="val-warp-speed">1.00×</span></span>
+            <input id="sl-warp-speed" type="range" min="0.25" max="3.0" step="0.05" value="1.0">
+          </label>
+          <label>Warp Path
+            <select id="sel-warp-scope">
+              <option value="all" selected>All 74 Geometries</option>
+              <option value="category">Current Category</option>
+            </select>
+          </label>
+        </div>
       </div>
     </div>
 
@@ -2669,8 +2757,8 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           </label>
         </div>
         <label>
-          <span class="sp-lrow"><span>Fractal Recursion Depth (k)</span><span id="val-rec">3</span></span>
-          <input id="sl-rec" type="range" min="1" max="5" step="1" value="3">
+          <span class="sp-lrow"><span>Fractal Recursion Depth (k)</span><span id="val-rec">1 (Base)</span></span>
+          <input id="sl-rec" type="range" min="1" max="6" step="1" value="1">
         </label>
         <label>
           <span class="sp-lrow"><span>Golden Angle · Phyllotaxis (ψ)</span><span id="val-ga">137.5°</span></span>
@@ -2807,16 +2895,21 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           </select>
         </label>
         <label>
-          <span class="sp-lrow"><span>Line Thickness</span><span id="val-line-width">1.00×</span></span>
-          <input id="sl-line-width" type="range" min="0.15" max="4.5" step="0.05" value="1.0">
+          <span class="sp-lrow"><span>Line Thickness</span><span id="val-line-width">1.35×</span></span>
+          <input id="sl-line-width" type="range" min="0.15" max="7.5" step="0.05" value="1.35">
         </label>
         <div class="sp-row">
-          <button class="sp-pill" data-line-width="0.30" type="button">Hairline</button>
-          <button class="sp-pill" data-line-width="0.65" type="button">Fine</button>
-          <button class="sp-pill" data-line-width="1.00" type="button">Normal</button>
-          <button class="sp-pill" data-line-width="1.80" type="button">Bold</button>
-          <button class="sp-pill" data-line-width="3.00" type="button">Ribbon</button>
+          <button class="sp-pill" data-line-width="0.35" type="button">Hairline</button>
+          <button class="sp-pill" data-line-width="0.80" type="button">Fine</button>
+          <button class="sp-pill" data-line-width="1.35" type="button">Clear</button>
+          <button class="sp-pill" data-line-width="2.40" type="button">Bold</button>
+          <button class="sp-pill" data-line-width="4.20" type="button">Radiant</button>
+          <button class="sp-pill" data-line-width="6.50" type="button">Monumental</button>
         </div>
+        <label>
+          <span class="sp-lrow"><span>Line Clarity &amp; Luminosity</span><span id="val-line-clarity">1.28×</span></span>
+          <input id="sl-line-clarity" type="range" min="0.6" max="2.8" step="0.05" value="1.28">
+        </label>
         <label>
           <span class="sp-lrow"><span>Thickness Flex (Taper &amp; Breath)</span><span id="val-line-flex">0%</span></span>
           <input id="sl-line-flex" type="range" min="0" max="1" step="0.02" value="0">
@@ -2876,8 +2969,8 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
             <input id="sl-meta-flow" type="range" min="0" max="1" step="0.02" value="0">
           </label>
           <label>
-            <span class="sp-lrow"><span>Refraction</span><span id="val-fluid-refr">18%</span></span>
-            <input id="sl-fluid-refr" type="range" min="0" max="1" step="0.02" value="0.18">
+            <span class="sp-lrow"><span>Fluid Line Warp</span><span id="val-fluid-refr">65%</span></span>
+            <input id="sl-fluid-refr" type="range" min="0" max="2.5" step="0.05" value="0.65">
           </label>
         </div>
         <div class="sp-row">

@@ -139,7 +139,8 @@ const FLOW_LINE_STYLES = new Set(['sterrentuin', 'hexapool', 'chroma-sfeer']);
 
 const STYLE_DEFAULTS = {
   lineStyle: 'nalicht',
-  lineWidth: 1.0,
+  lineWidth: 1.35,
+  lineClarity: 1.28,
   lineFlex: 0.0,
   lineGrain: 0.0,
   lineFlow: 0.0,
@@ -148,7 +149,7 @@ const STYLE_DEFAULTS = {
   fluidVorticity: 30,
   fluidDissipation: 0.968,
   fluidBuoyancy: 0.25,
-  fluidRefract: 0.10,
+  fluidRefract: 0.65,
   metaFlow: 0.0,
   metalMode: 'uit',
   metalTexture: 'geborsteld',
@@ -279,6 +280,38 @@ let nada = null;
 try { nada = createNadaAudio(); } catch (err) { console.warn('Nada Shesha audio unavailable:', err); nada = null; }
 let mixer = { ...MIXER_DEFAULTS };
 let deep = { ...DEEP_DEFAULTS };
+// Continuous Geometry Warp: smoothly morphs every 3D form into the next via Rust WASM morph3D.
+const autoWarp = {
+  active: !reduced && !params.has('t'),
+  speed: 1.0,
+  scope: 'all',      // 'all' | 'category'
+  phase: 0,
+  holdSec: 2.8,
+  morphSec: 8.2,
+  nextVersie: null,
+  lastTitle: '',
+};
+const warpColBase = new Float32Array(3);
+const warpColA = new Float32Array(3);
+const warpColB = new Float32Array(3);
+const warpColS = new Float32Array(3);
+const warpColP = new Float32Array(3);
+const warpColCross = new Float32Array(3);
+function lerpRgb3(out, a, b, f) {
+  const ia = 1 - f;
+  out[0] = a[0] * ia + b[0] * f;
+  out[1] = a[1] * ia + b[1] * f;
+  out[2] = a[2] * ia + b[2] * f;
+  return out;
+}
+function pickNextWarpVersie(curr) {
+  const pool = (autoWarp.scope === 'category'
+    ? VERSIES.filter(x => x.cat === curr.cat && x.id !== 'origineel')
+    : VERSIES.filter(x => x.id !== 'origineel'));
+  if (pool.length <= 1) return curr;
+  const idx = pool.findIndex(x => x.id === curr.id);
+  return pool[(idx + 1 + pool.length) % pool.length];
+}
 const fluidPointer = { x: 0.5, y: 0.5, dx: 0, dy: 0, active: false };
 let actieveVersie = resolveStartVersie(gekozenPref);
 let actieveCat = actieveVersie.cat || 'bron';
@@ -420,11 +453,19 @@ const lenIris = prepStroke(irisRing);
 
 // WebGL2 Renderer + Rust WebAssembly 3D/4D/∞D Engine + 2D hulpbuffers (zero GC per frame)
 let renderer = null;
+let rendererAttempted = false;
 let wasm = null;
-try {
-  renderer = maakNeuralRenderer(canvas);
-} catch (err) {
-  console.error('WebGL2 renderer init failed:', err);
+function ensureRenderer() {
+  if (renderer || rendererAttempted) return renderer;
+  rendererAttempted = true;
+  try {
+    renderer = maakNeuralRenderer(canvas);
+    if (floraImageCache) renderer.uploadFlora(floraImageCache);
+    if (actieveVersie && wasm) configureerVersie(actieveVersie, { reset: true, applyWorldDefaults: false });
+  } catch (err) {
+    console.error('WebGL2 renderer init failed:', err);
+  }
+  return renderer;
 }
 const clear2DBuf = b => { b.segCount = 0; b.cirCount = 0; };
 const bufC = maakBuffer();
@@ -462,17 +503,27 @@ function laadSchilderij() {
 
 let floraLoaded = false;
 let floraPromise = null;
+let floraImageCache = null;
 function laadFloraGarden() {
-  if (!renderer || floraLoaded) return Promise.resolve(floraLoaded);
+  if (floraLoaded && (!renderer || renderer.floraReady)) return Promise.resolve(true);
+  if (floraImageCache && renderer) {
+    renderer.uploadFlora(floraImageCache);
+    floraLoaded = true;
+    requestRender();
+    return Promise.resolve(true);
+  }
   if (floraPromise) return floraPromise;
   floraPromise = (async () => {
     try {
       const img = new Image();
-      img.src = 'assets/flora-garden.webp';
+      img.src = 'assets/flora-quantum-atlas.webp';
       await img.decode();
-      renderer.uploadFlora(img);
-      floraLoaded = true;
-      requestRender();
+      floraImageCache = img;
+      if (renderer) {
+        renderer.uploadFlora(img);
+        floraLoaded = true;
+        requestRender();
+      }
       return true;
     } catch {
       floraPromise = null;
@@ -734,7 +785,7 @@ function applyLineStylePreset(styleId, { fromUser = false } = {}) {
   }
   document.body.classList.toggle('light-paper', style.lineStyle === 'sumi-inkt');
   // Every drawing style gets a fitting starting character (the user can always adjust it freely afterwards)
-  if (style.lineStyle === 'nalicht') { style.lineWidth = 1.0; style.lineGrain = 0.0; }
+  if (style.lineStyle === 'nalicht') { style.lineWidth = Math.max(style.lineWidth, 1.35); style.lineGrain = 0.0; }
   else if (style.lineStyle === 'sumi-inkt') { style.lineWidth = 1.35; style.lineGrain = 0.42; }
   else if (style.lineStyle === 'blauwdruk') { style.lineWidth = 0.92; style.lineGrain = 0.08; }
   else if (style.lineStyle === 'goudgravure') { style.lineWidth = 1.15; style.lineGrain = 0.36; }
@@ -883,6 +934,9 @@ function configureerVersie(versie, { reset = true, applyWorldDefaults = true } =
   if (versie.id !== actieveVersie.id) manualStutiStep = -1;
   actieveVersie = versie;
   actieveCat = versie.cat || 'bron';
+  autoWarp.phase = 0;
+  autoWarp.nextVersie = null;
+  autoWarp.lastTitle = versie.naam || '';
   metrics.versie = versie.id;
   stage.dataset.versie = versie.id;
 
@@ -1350,6 +1404,8 @@ function tekenFrame(t, dt = 0.016) {
   clearLingaBuf(bufLingaA);
   clearLingaBuf(bufLingaB);
   clearLingaBuf(bufLingaPerif);
+  let warpFactor = 0;
+  let warpNextPalet = null;
 
   // Resolve the active Linga Bhairavi Stuti resonance (drives chakra ring pulse & whispered invocation)
   const audioTelPre = nada !== null ? nada.getTelemetry() : null;
@@ -1535,14 +1591,104 @@ function tekenFrame(t, dt = 0.016) {
       }
     }
 
+    // -----------------------------------------------------------------
+    // CONTINUOUS GEOMETRY WARP: seamlessly morph current 3D form into the next!
+    // -----------------------------------------------------------------
+    const warpCanRun = autoWarp.active && !singleFrameMode && !paused
+      && (!mixer.secondForm || mixer.secondForm === 'geen');
+    if (warpCanRun) {
+      if (!autoWarp.nextVersie || autoWarp.nextVersie.id === v.id) {
+        autoWarp.nextVersie = pickNextWarpVersie(v);
+      }
+      const nextV = autoWarp.nextVersie;
+      if (nextV && nextV.id !== v.id) {
+        autoWarp.phase += dt * autoWarp.speed;
+        const totalCycle = autoWarp.holdSec + autoWarp.morphSec;
+        if (autoWarp.phase > autoWarp.holdSec) {
+          const linF = clamp((autoWarp.phase - autoWarp.holdSec) / autoWarp.morphSec, 0, 1);
+          warpFactor = 0.5 - 0.5 * Math.cos(Math.PI * linF);
+          const isCurrLinga = v.vorm === 'dhyanalinga' || v.vorm === 'linga-bhairavi' || v.vorm === 'dhyana-bhairavi-sangam';
+          const isNextLinga = nextV.vorm === 'dhyanalinga' || nextV.vorm === 'linga-bhairavi' || nextV.vorm === 'dhyana-bhairavi-sangam';
+          if (isNextLinga) {
+            const lOptsN = {
+              scale: 0.98, weight: 0.98 * wH * weightA * warpFactor,
+              torsionRad: extraTorsionRad, hyperAngle, curvature: math.curvature, stutiChakra: activeStutiChakra,
+            };
+            if (nextV.vorm === 'dhyanalinga') bouwDhyanalinga3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOptsN, pronunciation: 0.92 });
+            else if (nextV.vorm === 'linga-bhairavi') bouwLingaBhairavi3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOptsN, pronunciation: 0.95 });
+            else {
+              bouwDhyanalinga3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOptsN, pronunciation: 0.72, weight: lOptsN.weight * 0.88 });
+              bouwLingaBhairavi3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOptsN, pronunciation: 0.72, weight: lOptsN.weight * 0.90 });
+            }
+            wasm.scaleSlotWeight(SLOT_A, Math.max(0.02, 1 - warpFactor));
+          } else {
+            bouwVormInSlot(nextV.id, simT * 0.96, SLOT_MIX_B, activeCam,
+              0.98, 0.98 * wH * weightA, extraTorsionRad * 0.85, hyperAngle);
+            wasm.setCamera(activeCam);
+            if (isCurrLinga) {
+              // Cross-dissolve smoothly from 3D Linga geometry into the incoming WASM 3D geometry.
+              wasm.copySlot(SLOT_MIX_B, SLOT_A);
+              wasm.scaleSlotWeight(SLOT_A, warpFactor);
+              for (let i = 4; i < bufLingaA.segCount * 5; i += 5) bufLingaA.segBuf[i] *= (1 - warpFactor);
+              for (let i = 4; i < bufLingaB.segCount * 5; i += 5) bufLingaB.segBuf[i] *= (1 - warpFactor);
+              for (let i = 3; i < bufLingaA.cirCount * 4; i += 4) bufLingaA.cirBuf[i] *= (1 - warpFactor);
+              for (let i = 3; i < bufLingaB.cirCount * 4; i += 4) bufLingaB.cirBuf[i] *= (1 - warpFactor);
+            } else {
+              wasm.morph3D(SLOT_A, SLOT_MIX_B, SLOT_MIX_OUT, warpFactor);
+              wasm.copySlot(SLOT_MIX_OUT, SLOT_A);
+            }
+          }
+          warpNextPalet = resolvePalette(nextV, t);
+          if (math.symOverride < 3) {
+            symOrder = symOrder * (1 - warpFactor) + nextV.symOrder * warpFactor;
+          }
+          const morphLabel = `${v.naam}  ⟶  ${nextV.naam}`;
+          if (viewerTitle && autoWarp.lastTitle !== morphLabel) {
+            autoWarp.lastTitle = morphLabel;
+            viewerTitle.textContent = morphLabel;
+          }
+        } else if (viewerTitle && autoWarp.lastTitle !== v.naam) {
+          autoWarp.lastTitle = v.naam;
+          viewerTitle.textContent = v.naam;
+        }
+        if (autoWarp.phase >= totalCycle) {
+          autoWarp.phase = 0;
+          actieveVersie = nextV;
+          actieveCat = nextV.cat || actieveCat;
+          autoWarp.nextVersie = pickNextWarpVersie(nextV);
+          actiefPalet = pasPaletToe(resolvePalette(nextV, t));
+          syncHorizonAssets(nextV);
+          if (viewerTitle) {
+            autoWarp.lastTitle = nextV.naam;
+            viewerTitle.textContent = nextV.naam;
+          }
+          if (spWorldTitle) spWorldTitle.textContent = nextV.naam;
+          if (spWorldSummary) spWorldSummary.textContent = nextV.tekst;
+          syncNadaContext();
+        }
+      }
+    }
+
     // Geometrische Lichtsmidse-bewerkingen op Hoofdvorm (Klankkristal Chladni + Fractale Echo's in Rust!)
     if (fx.klank > 0.002) {
       wasm.chladni(SLOT_A, fx.klank, fx.toon, simT);
       wasm.chladni(SLOT_B, fx.klank * 0.7, fx.toon, simT);
       if (drawMixSlotB) wasm.chladni(SLOT_MIX_B, fx.klank * 0.7, fx.toon, simT);
     }
-    if (fx.echos > 0) {
-      wasm.fractaleEchos(SLOT_A, echoOpts(fx.echos, fx.echoSchaal, 0.24 + 0.06 * Math.sin(simT * 0.3)));
+    // Universal Fractal Recursion Depth (k = 1..6) + Light Forge Fractal Echoes in Rust WASM!
+    // k = 1 renders the pure base form; k = 2..6 nests (k - 1) self-similar golden-ratio (1/phi)
+    // rotated fractal generations directly inside EVERY 3D world.
+    const recLevels = Math.max(0, (math.recursion || 1) - 1);
+    const totalEchos = Math.min(6, Math.max(fx.echos || 0, recLevels));
+    if (totalEchos > 0) {
+      const phiScale = recLevels > (fx.echos || 0)
+        ? clamp(1.0 / (math.phi || 1.618), 0.38, 0.86)
+        : fx.echoSchaal;
+      const gaTwist = ((math.goldenAngle || 137.5) * Math.PI / 180) * 0.22 + 0.08 * Math.sin(simT * 0.32);
+      wasm.fractaleEchos(SLOT_A, echoOpts(totalEchos, phiScale, gaTwist));
+      if (recLevels >= 3 && wasm.view(SLOT_B).segCount > 0) {
+        wasm.fractaleEchos(SLOT_B, echoOpts(Math.min(3, recLevels - 1), phiScale, -gaTwist * 0.85));
+      }
     }
     // Universal Linga geometry pronunciation: weave Dhyanalinga & Linga Bhairavi progressively into ANY world
     if (v.vorm !== 'dhyanalinga' && v.vorm !== 'linga-bhairavi' && v.vorm !== 'dhyana-bhairavi-sangam') {
@@ -1719,7 +1865,7 @@ function tekenFrame(t, dt = 0.016) {
 
     const c = compOpts;
     c.dt = paused ? 0 : dt;
-    c.exposure = exposure * holdDim * (deep.exposureMul || 1.0);
+    c.exposure = clamp(exposure * holdDim * (deep.exposureMul || 1.0) * (style.lineClarity || 1.28), 0.35, 3.8);
     c.time = t * holo.tempo;
     c.symOrder = symOrder;
     c.neuralAmt = neuralAmt;
@@ -1738,12 +1884,21 @@ function tekenFrame(t, dt = 0.016) {
     c.restRadiusCss = restRadiusCss;
     c.binduGlow = audioOn ? binduGlow + audioTel.pulse * audioTel.coupling * 0.35 : binduGlow;
     c.masterFade = 1.0;
-    c.baseCol = actiefPalet.baseCol;
-    c.colA = actiefPalet.colA;
-    c.colB = actiefPalet.colB;
-    c.colS = actiefPalet.colS;
-    c.colP = actiefPalet.colP || actiefPalet.colB;
-    c.colCross = actiefPalet.colCross;
+    if (warpNextPalet && warpFactor > 0.001) {
+      c.baseCol = lerpRgb3(warpColBase, actiefPalet.baseCol, warpNextPalet.baseCol, warpFactor);
+      c.colA = lerpRgb3(warpColA, actiefPalet.colA, warpNextPalet.colA, warpFactor);
+      c.colB = lerpRgb3(warpColB, actiefPalet.colB, warpNextPalet.colB, warpFactor);
+      c.colS = lerpRgb3(warpColS, actiefPalet.colS, warpNextPalet.colS, warpFactor);
+      c.colP = lerpRgb3(warpColP, actiefPalet.colP || actiefPalet.colB, warpNextPalet.colP || warpNextPalet.colB, warpFactor);
+      c.colCross = lerpRgb3(warpColCross, actiefPalet.colCross, warpNextPalet.colCross, warpFactor);
+    } else {
+      c.baseCol = actiefPalet.baseCol;
+      c.colA = actiefPalet.colA;
+      c.colB = actiefPalet.colB;
+      c.colS = actiefPalet.colS;
+      c.colP = actiefPalet.colP || actiefPalet.colB;
+      c.colCross = actiefPalet.colCross;
+    }
     // Light Forge shader factors
     c.phosphorAmt = reduced ? Math.min(0.3, fx.nalicht) : fx.nalicht;
     c.phosphorP7 = fx.fosforP7;
@@ -1865,6 +2020,12 @@ const homeFluidChips = document.querySelectorAll('#home-fluid-chips .fluid-chip'
 const selLineStyle = document.getElementById('sel-line-style');
 const slLineWidth = document.getElementById('sl-line-width'), valLineWidth = document.getElementById('val-line-width');
 const slLineWidthQuick = document.getElementById('sl-line-width-quick'), valLineWidthQuick = document.getElementById('val-line-width-quick');
+const slLineClarity = document.getElementById('sl-line-clarity'), valLineClarity = document.getElementById('val-line-clarity');
+const slLineClarityQuick = document.getElementById('sl-line-clarity-quick'), valLineClarityQuick = document.getElementById('val-line-clarity-quick');
+const btnWarpQuick = document.getElementById('btn-warp-quick');
+const chkAutoWarp = document.getElementById('chk-auto-warp');
+const slWarpSpeed = document.getElementById('sl-warp-speed'), valWarpSpeed = document.getElementById('val-warp-speed');
+const selWarpScope = document.getElementById('sel-warp-scope');
 const slLineFlex = document.getElementById('sl-line-flex'), valLineFlex = document.getElementById('val-line-flex');
 const slLineGrain = document.getElementById('sl-line-grain'), valLineGrain = document.getElementById('val-line-grain');
 const slLineFlow = document.getElementById('sl-line-flow'), valLineFlow = document.getElementById('val-line-flow');
@@ -2222,17 +2383,23 @@ function setHomeMenuOpen(open) {
   if (!open) {
     hasOpenedForm = true;
     if (btnHomeResume) btnHomeResume.hidden = false;
+    ensureRenderer();
+    metrics.mode = renderer && wasm ? 'rust-wasm+webgl2' : 'fallback';
+    resumeFromHidden();
+    ensureLoopRunning();
+    requestRender();
   } else {
     if (btnHomeResume) btnHomeResume.hidden = !hasOpenedForm;
+    suspendForHidden();
     paintHomePreviews();
   }
 }
 
-// The Main Menu preview cards paint right away (in small idle-time slices), then each row
-// scrolls its active card into view.
+// The Main Menu preview cards paint progressively in 5ms slices (visible cards first via IntersectionObserver)
+// so opening or reloading the menu never blocks the main thread.
 function paintHomePreviews() {
   if (!homeMenuEl || homeMenuEl.classList.contains('hidden')) return;
-  populatePreviewThumbs(homeMenuEl, { sync: true });
+  populatePreviewThumbs(homeMenuEl, { lazy: true, budgetMs: 5 });
   requestAnimationFrame(() => {
     homeMenuEl.querySelectorAll('.hss-chips').forEach(row => {
       revealSwatch(row, row.querySelector('.vp-card.active'));
@@ -2787,6 +2954,44 @@ function initStudioUI() {
   buildSwatchStrip(spLineGrid, LINE_STYLE_META, 'lineStyle', id => applyLineStylePreset(id, { fromUser: true }));
   if (slLineWidth) slLineWidth.oninput = () => { style.lineWidth = parseFloat(slLineWidth.value); updateFxUI(); requestRender(); };
   if (slLineWidthQuick) slLineWidthQuick.oninput = () => { style.lineWidth = parseFloat(slLineWidthQuick.value); updateFxUI(); requestRender(); };
+  if (slLineClarity) slLineClarity.oninput = () => { style.lineClarity = parseFloat(slLineClarity.value); updateFxUI(); requestRender(); };
+  if (slLineClarityQuick) slLineClarityQuick.oninput = () => { style.lineClarity = parseFloat(slLineClarityQuick.value); updateFxUI(); requestRender(); };
+  const syncWarpUI = () => {
+    if (btnWarpQuick) {
+      btnWarpQuick.classList.toggle('warping', autoWarp.active);
+      btnWarpQuick.setAttribute('aria-pressed', autoWarp.active ? 'true' : 'false');
+    }
+    if (chkAutoWarp) chkAutoWarp.checked = autoWarp.active;
+    if (slWarpSpeed) { slWarpSpeed.value = String(autoWarp.speed); valWarpSpeed.textContent = autoWarp.speed.toFixed(2) + '×'; }
+    if (selWarpScope) selWarpScope.value = autoWarp.scope;
+  };
+  if (btnWarpQuick) {
+    btnWarpQuick.onclick = () => {
+      autoWarp.active = !autoWarp.active;
+      if (!autoWarp.active && viewerTitle) {
+        autoWarp.phase = 0;
+        autoWarp.lastTitle = actieveVersie.naam;
+        viewerTitle.textContent = actieveVersie.naam;
+      }
+      syncWarpUI();
+      requestRender();
+    };
+  }
+  if (chkAutoWarp) {
+    chkAutoWarp.onchange = () => {
+      autoWarp.active = chkAutoWarp.checked;
+      if (!autoWarp.active && viewerTitle) {
+        autoWarp.phase = 0;
+        autoWarp.lastTitle = actieveVersie.naam;
+        viewerTitle.textContent = actieveVersie.naam;
+      }
+      syncWarpUI();
+      requestRender();
+    };
+  }
+  if (slWarpSpeed) slWarpSpeed.oninput = () => { autoWarp.speed = parseFloat(slWarpSpeed.value); syncWarpUI(); };
+  if (selWarpScope) selWarpScope.onchange = () => { autoWarp.scope = selWarpScope.value; autoWarp.nextVersie = pickNextWarpVersie(actieveVersie); syncWarpUI(); };
+  syncWarpUI();
   if (slLineFlex) slLineFlex.oninput = () => { style.lineFlex = parseFloat(slLineFlex.value); updateFxUI(); requestRender(); };
   document.querySelectorAll('.sp-pill[data-line-width]').forEach(btn => {
     btn.onclick = () => {
@@ -3480,7 +3685,7 @@ function initStudioUI() {
       if (numIn(w.dimAlpha, 0.35, 2.4) !== undefined) math.dimAlpha = numIn(w.dimAlpha, 0.35, 2.4);
       if (intIn(w.harmonicP, 1, 13) !== undefined) math.harmonicP = intIn(w.harmonicP, 1, 13);
       if (intIn(w.harmonicQ, 1, 17) !== undefined) math.harmonicQ = intIn(w.harmonicQ, 1, 17);
-      if (intIn(w.recursion, 1, 5) !== undefined) math.recursion = intIn(w.recursion, 1, 5);
+      if (intIn(w.recursion, 1, 6) !== undefined) math.recursion = intIn(w.recursion, 1, 6);
       if (numIn(w.goldenAngle, 110, 160) !== undefined) math.goldenAngle = numIn(w.goldenAngle, 110, 160);
       if (numIn(w.primeClock, 0.2, 2.4) !== undefined) math.primeClock = numIn(w.primeClock, 0.2, 2.4);
     }
@@ -4082,7 +4287,8 @@ function updateMathUI() {
   valAlpha.textContent = math.dimAlpha.toFixed(2);
   slHp.value = String(math.harmonicP); valHp.textContent = String(math.harmonicP);
   slHq.value = String(math.harmonicQ); valHq.textContent = String(math.harmonicQ);
-  slRec.value = String(math.recursion); valRec.textContent = String(math.recursion);
+  slRec.value = String(math.recursion);
+  valRec.textContent = math.recursion <= 1 ? '1 (Base)' : `${math.recursion} (${math.recursion - 1} nested)`;
   slGa.value = String(math.goldenAngle); valGa.textContent = math.goldenAngle.toFixed(1) + '°';
   slPclock.value = String(math.primeClock); valPclock.textContent = math.primeClock.toFixed(2) + '×';
   syncNadaContext();
@@ -4173,6 +4379,8 @@ function updateFxUI() {
   if (selLineStyle) selLineStyle.value = style.lineStyle;
   if (slLineWidth) { slLineWidth.value = String(style.lineWidth); valLineWidth.textContent = style.lineWidth.toFixed(2) + '×'; }
   if (slLineWidthQuick) { slLineWidthQuick.value = String(style.lineWidth); valLineWidthQuick.textContent = style.lineWidth.toFixed(2) + '×'; }
+  if (slLineClarity) { slLineClarity.value = String(style.lineClarity); valLineClarity.textContent = style.lineClarity.toFixed(2) + '×'; }
+  if (slLineClarityQuick) { slLineClarityQuick.value = String(style.lineClarity); valLineClarityQuick.textContent = style.lineClarity.toFixed(2) + '×'; }
   if (slLineFlex) { slLineFlex.value = String(style.lineFlex); valLineFlex.textContent = Math.round(style.lineFlex * 100) + '%'; }
   if (slLineGrain) { slLineGrain.value = String(style.lineGrain); valLineGrain.textContent = Math.round(style.lineGrain * 100) + '%'; }
   if (slLineFlow) { slLineFlow.value = String(style.lineFlow); valLineFlow.textContent = Math.round(style.lineFlow * 100) + '%'; }
@@ -4332,8 +4540,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function loop(now) {
-  if (document.hidden) {
-    // Safety net if the tab hid between frames: park the loop instead of spinning
+  if (document.hidden || (homeMenuEl && !homeMenuEl.classList.contains('hidden'))) {
+    // Pause background WebGL2 while the fullscreen Main Menu or another tab covers the canvas.
     suspendForHidden();
     return;
   }
@@ -4368,20 +4576,27 @@ function loop(now) {
 }
 
 async function start() {
+  // Start streaming & compiling Rust WebAssembly immediately in parallel with UI initialization.
+  const wasmPromise = laadRustWasmEngine('nalicht_engine.wasm');
   initStudioUI();
   initRichTooltips();
   shrineAuras = initShrineAuras(homeMenuEl);
-  // Visual previews: the Main Menu cards paint right away (when the menu is showing), the drawer
-  // swatches paint lazily as soon as they scroll into view.
+  // Visual previews: visible Main Menu cards paint in 5ms non-blocking chunks; drawer cards paint lazily.
   paintHomePreviews();
-  populatePreviewThumbs(studioPanel, { lazy: true, budgetMs: 8 });
-  wasm = await laadRustWasmEngine('nalicht_engine.wasm');
-  metrics.mode = renderer && wasm ? 'rust-wasm+webgl2' : 'fallback';
-  configureerVersie(actieveVersie, { reset: true, applyWorldDefaults: true });
-  try { await document.fonts.load('400 32px Bodoni'); } catch {}
+  populatePreviewThumbs(studioPanel, { lazy: true, budgetMs: 6 });
 
   const fixedT = params.has('t') ? parseFloat(params.get('t')) : NaN;
+  const menuShowing = !!(homeMenuEl && !homeMenuEl.classList.contains('hidden'));
+  if (!menuShowing || Number.isFinite(fixedT)) {
+    ensureRenderer();
+  }
+
+  wasm = await wasmPromise;
+  metrics.mode = renderer && wasm ? 'rust-wasm+webgl2' : 'fallback';
+  configureerVersie(actieveVersie, { reset: true, applyWorldDefaults: true });
+
   if (Number.isFinite(fixedT)) {
+    try { await document.fonts.load('400 32px Bodoni'); } catch {}
     singleFrameMode = true;
     // A still frame must render at full resolution whatever the frame rate was before.
     renderer?.setAdaptive(false);
@@ -4401,6 +4616,7 @@ async function start() {
   }
 
   if (reduced && !isStudio) {
+    ensureRenderer();
     elapsed = actieveVersie.duur * 0.82;
     tekenFrame(elapsed, 0.016);
     window.__TAURI_INTERNALS__.invoke('opening_beeld').catch(() => {});
@@ -4411,9 +4627,20 @@ async function start() {
     return;
   }
 
-  ensureLoopRunning();
-  // Warm up the hyper-real nocturnal botanical texture in the background so Sparkling Flowers appear instantaneously on any world.
-  laadFloraGarden();
+  if (!menuShowing) {
+    ensureLoopRunning();
+    laadFloraGarden();
+  } else {
+    // Warm up the WebGL2 renderer + quantum flora atlas gently after the Main Menu is already interactive.
+    const warmup = () => {
+      if (!homeMenuEl || homeMenuEl.classList.contains('hidden')) return;
+      ensureRenderer();
+      metrics.mode = renderer && wasm ? 'rust-wasm+webgl2' : 'fallback';
+      laadFloraGarden();
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(warmup, { timeout: 900 });
+    else setTimeout(warmup, 320);
+  }
 }
 
 // A restored WebGL context comes back empty: every program, texture and framebuffer is gone.
