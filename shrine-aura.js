@@ -84,21 +84,16 @@ function seeded(seed) {
 function drawSparkle(ctx, x, y, r, color, alpha) {
   if (alpha <= 0.02 || r <= 0.3) return;
   ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = clamp(alpha, 0, 1);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(0.7, r * 0.16);
+  const rad = r * 1.45;
+  const g = ctx.createRadialGradient(x, y, 0.1, x, y, rad);
+  g.addColorStop(0, '#fffaf0');
+  g.addColorStop(0.36, color);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.moveTo(x - r, y); ctx.lineTo(x + r, y);
-  ctx.moveTo(x, y - r); ctx.lineTo(x, y + r);
-  ctx.stroke();
-  const d = r * 0.42;
-  ctx.beginPath();
-  ctx.moveTo(x - d, y - d); ctx.lineTo(x + d, y + d);
-  ctx.moveTo(x + d, y - d); ctx.lineTo(x - d, y + d);
-  ctx.stroke();
-  ctx.fillStyle = '#fff9eb';
-  ctx.beginPath();
-  ctx.arc(x, y, Math.max(0.6, r * 0.19), 0, TAU);
+  ctx.arc(x, y, rad, 0, TAU);
   ctx.fill();
   ctx.restore();
 }
