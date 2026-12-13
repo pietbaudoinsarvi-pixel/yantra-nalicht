@@ -314,6 +314,7 @@ const HORIZON_MODE_MAP = {
   nakshatra: 1.0, tempelhorizon: 2.0, bardo: 3.0, himalaya: 4.0,
   sterrentuin: 5.0, hexapool: 6.0, dhyanalinga: 7.0, 'linga-bhairavi': 8.0,
   'cobalt-trance': 9.0, 'cathedral-glass': 10.0,
+  'stained-tunnel': 11.0, 'plasma-vortex': 12.0, 'kaleido-wormhole': 13.0,
 };
 const bgMorph = {
   initialized: false,
@@ -751,6 +752,9 @@ const HORIZON_LABELS = {
   hexapool: 'HEXAPOLE TELEMETRY',
   'cobalt-trance': 'COBALT TRANCE MANDALA',
   'cathedral-glass': 'BIOLUMINESCENT CATHEDRAL',
+  'stained-tunnel': 'STAINED-GLASS SPIRAL TUNNEL',
+  'plasma-vortex': 'PLASMA LIGHTNING VORTEX',
+  'kaleido-wormhole': 'KALEIDO MORPHING WORMHOLE',
   uit: 'NIGHT FIELD',
 };
 
@@ -1835,6 +1839,15 @@ function tekenFrame(t, dt = 0.016) {
       horizonGain = eff.wHorizon * revFast;
     } else if (eff.horizon === 'cathedral-glass') {
       horizonMode = 10.0;
+      horizonGain = eff.wHorizon * revFast;
+    } else if (eff.horizon === 'stained-tunnel') {
+      horizonMode = 11.0;
+      horizonGain = eff.wHorizon * revFast;
+    } else if (eff.horizon === 'plasma-vortex') {
+      horizonMode = 12.0;
+      horizonGain = eff.wHorizon * revFast;
+    } else if (eff.horizon === 'kaleido-wormhole') {
+      horizonMode = 13.0;
       horizonGain = eff.wHorizon * revFast;
     }
   }
@@ -3628,7 +3641,7 @@ function initStudioUI() {
   // =========================================================================
   const VALID_KERN = new Set(['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)]);
   const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring', 'avudaiyar', 'bhairavi-yantra']);
-  const VALID_HORIZON = new Set(['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass']);
+  const VALID_HORIZON = new Set(['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole']);
   const VALID_MIX_MODES = new Set(['superpositie', 'morph', 'duoprisma', 'harmonie']);
   const VALID_MOTION = new Set(BEWEGINGSWETTEN.map(b => b.id));
   // VALID_LINE_STYLES lives at module level (all 10 drawing styles), shared with the world defaults

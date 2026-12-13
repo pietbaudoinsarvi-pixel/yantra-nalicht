@@ -36,6 +36,7 @@ const HORIZON_ID = new Map([
   ['himalaya', 4], ['sterrentuin', 5], ['hexapool', 6],
   ['dhyanalinga', 7], ['linga-bhairavi', 8],
   ['cobalt-trance', 9], ['cathedral-glass', 10],
+  ['stained-tunnel', 11], ['plasma-vortex', 12], ['kaleido-wormhole', 13],
 ]);
 const METAL_TEXTURES = new Map([
   ['geborsteld', 0], ['gehamerd', 1], ['damast', 2], ['kwik', 3], ['oxide', 4],
@@ -1855,6 +1856,218 @@ vec3 cathedralGlassHorizon(vec2 p, float t, float geomEnergy) {
   return (jewel * pane * 0.44 * bioGlow + mix(jewel, vec3(0.72, 0.96, 1.0), 0.5) * bevel * 0.48) * vig;
 }
 
+// Fast 3-octave ridged FBM for razor-sharp crackling fractal lightning filaments at 60 fps.
+float tunnelRidgeFbm(vec2 p) {
+  float sum = 0.0;
+  float amp = 0.56;
+  mat2 m = mat2(0.80, -0.60, 0.60, 0.80);
+  for (int i = 0; i < 3; i++) {
+    float n = paperNoise(p);
+    float ridge = 1.0 - abs(n * 2.0 - 1.0);
+    sum += ridge * ridge * ridge * amp;
+    p = m * p * 2.14 + vec2(13.7, 9.3);
+    amp *= 0.50;
+  }
+  return sum;
+}
+
+// Smooth 3D curving wormhole spine: the tunnel sweeps through graceful S-bends as you fly forward.
+vec2 tunnelPath(float z) {
+  return vec2(
+    sin(z * 0.23) * 1.15 + cos(z * 0.11) * 0.65,
+    cos(z * 0.19) * 0.92 - sin(z * 0.13) * 0.48
+  );
+}
+
+// True 3D raymarched curving infinite fractal tunnel (VisioneerArt stained-glass & plasma wormhole):
+// kind 0.0 = Stained-Glass Spiral Tunnel (glossy obsidian helical ribs + tight Voronoi jewel mosaic)
+// kind 1.0 = Plasma Vortex Tunnel (jet-black mirror ribs + razor-sharp magenta/gold/cyan lightning & rings)
+// kind 2.0 = Kaleido Wormhole (continuously morphs between stained-glass ribs, plasma lightning, and warp rings)
+vec3 visioneerTunnelHorizon(vec2 p, float t, float kind, float geomEnergy) {
+  float speed = kind < 0.5 ? 2.15 : (kind < 1.5 ? 3.25 : 2.65);
+  float twistRate = kind < 0.5 ? 1.18 : (kind < 1.5 ? 0.92 : 1.08);
+
+  // Camera flies along the curving 3D spine, looking ahead into the bend with subtle banking roll.
+  float camZ = t * speed;
+  vec3 ro = vec3(tunnelPath(camZ), camZ);
+  vec3 ta = vec3(tunnelPath(camZ + 3.2), camZ + 3.2);
+  vec3 fwd = normalize(ta - ro);
+  float bank = sin(t * 0.34) * 0.36 + (ta.x - ro.x) * 0.22;
+  vec3 upRef = vec3(sin(bank), cos(bank), 0.0);
+  vec3 right = normalize(cross(fwd, upRef));
+  vec3 up = cross(right, fwd);
+  vec3 rd = normalize(fwd * 1.18 + right * p.x * 0.88 + up * p.y * 0.88);
+
+  // Analytically initialized 8-step curved-tube trace (zero atan inside the loop -> ~4x faster!).
+  float radialRd = max(length(rd.xy), 0.14);
+  float dist = clamp(0.88 / radialRd, 0.12, 6.5);
+  float hit = 0.0;
+  vec3 hitPos = ro + rd * dist;
+  for (int i = 0; i < 8; i++) {
+    hitPos = ro + rd * dist;
+    float s = 1.28 - length(hitPos.xy - tunnelPath(hitPos.z));
+    if (abs(s) < 0.015) { hit = 1.0; break; }
+    dist = clamp(dist + s * 0.92, 0.05, 22.0);
+    if (dist >= 21.8) break;
+  }
+  if (dist < 21.5) hit = 1.0;
+
+  // Deep curving tunnel coordinates at impact + single sculptural helical rib offset.
+  vec2 rel = hitPos.xy - tunnelPath(hitPos.z);
+  float a = atan(rel.y, rel.x);
+  float z = hitPos.z;
+  float ribDisp = 0.11 * cos(a * 7.0 + z * twistRate);
+  hitPos += rd * (ribDisp * 0.65);
+  rel = hitPos.xy - tunnelPath(hitPos.z);
+  a = atan(rel.y, rel.x);
+  z = hitPos.z;
+  float depthFog = exp(-dist * 0.142);
+
+  // Analytic + rib-aware 3D inward normal for crisp glossy obsidian specular & Fresnel rim lighting.
+  float ribSlope = -0.115 * 7.0 * sin(a * 7.0 + z * twistRate);
+  vec2 radialDir = normalize(rel + vec2(1e-5));
+  vec2 tangDir = vec2(-radialDir.y, radialDir.x);
+  vec3 nrm = normalize(vec3(-radialDir + tangDir * (ribSlope * 0.24), -0.18 * sin(a * 7.0 + z * twistRate)));
+  float fresnel = pow(clamp(1.0 - max(dot(nrm, -rd), 0.0), 0.0, 1.0), 3.0);
+
+  // Seamless 3-phase mode weights (guaranteed rich visual energy with zero dark trough!).
+  float stainedW = 0.0;
+  float plasmaW = 0.0;
+  float ringW = 0.0;
+  if (kind < 0.5) {
+    stainedW = 1.0;
+    plasmaW = 0.22;
+    ringW = 0.16;
+  } else if (kind < 1.5) {
+    stainedW = 0.0;
+    plasmaW = 1.0;
+    ringW = 0.82;
+  } else {
+    float cyc = t * 0.36;
+    stainedW = smoothstep(0.08, 0.86, 0.5 + 0.5 * cos(cyc));
+    plasmaW = smoothstep(0.08, 0.86, 0.5 + 0.5 * cos(cyc - 2.15));
+    ringW = 0.34 + 0.66 * (0.5 + 0.5 * cos(cyc - 4.25));
+  }
+
+  // Sculpted helical obsidian ribs: crisp dark glossy ridges with jewel rim glints.
+  float spiralPhase = a * 7.0 + z * twistRate;
+  float ribWave = 0.5 + 0.5 * cos(spiralPhase);
+  float ribBand = smoothstep(0.28, 0.72, ribWave);
+  float ribEdge = exp(-pow((ribWave - 0.50) * 14.0, 2.0));
+  float ribHighlight = exp(-pow((ribWave - 0.88) * 16.0, 2.0));
+
+  // Jet-black obsidian architectural base (rich dark contrast so neon jewels & lightning pop cleanly).
+  vec3 col = vec3(0.002, 0.002, 0.007)
+           + vec3(0.012, 0.008, 0.030) * ribBand * depthFog
+           + mix(vec3(0.14, 0.42, 0.95), vec3(0.86, 0.14, 0.66), 0.5 + 0.5 * sin(z * 0.45 + a * 2.0))
+             * (fresnel * 0.24 + ribEdge * 0.18) * depthFog;
+
+  float energyBoost = 1.0 + clamp(geomEnergy * 0.36, 0.0, 0.42);
+
+  // Layer A: High-density tight Voronoi stained-glass jewel mosaic inlaid into the helical 3D ribs.
+  if (stainedW > 0.01 && hit > 0.5) {
+    float wrapN = 28.0;
+    float uNorm = fract((a / TAU) + 1.0);
+    // Twist Voronoi grid directly along the helical ribs so tiles flow cleanly down the 3D spirals!
+    vec2 mCoord = vec2(uNorm * wrapN + z * (twistRate * 4.0 / TAU), z * 2.55);
+    vec2 nCell = floor(mCoord);
+    vec2 fCell = fract(mCoord);
+    float f1 = 8.0, f2 = 8.0;
+    vec2 bestId = nCell;
+    for (int j = -1; j <= 1; j++) {
+      for (int i = -1; i <= 1; i++) {
+        vec2 g = vec2(float(i), float(j));
+        vec2 id = nCell + g;
+        vec2 idWrap = vec2(mod(id.x, wrapN), id.y);
+        vec2 o = 0.16 + 0.68 * vec2(paperHash(idWrap + 13.0), paperHash(idWrap + 59.0));
+        vec2 d = g + o - fCell;
+        float dd = dot(d, d);
+        if (dd < f1) { f2 = f1; f1 = dd; bestId = idWrap; }
+        else if (dd < f2) { f2 = dd; }
+      }
+    }
+    float edgeDist = sqrt(f2) - sqrt(f1);
+    // Thick dark obsidian leadwork (0) framing razor-sharp saturated jewel panes (1).
+    float pane = smoothstep(0.075, 0.155, edgeDist);
+    float bevel = smoothstep(0.06, 0.14, edgeDist) * (1.0 - smoothstep(0.14, 0.27, edgeDist));
+    float h = paperHash(bestId + 31.0);
+    float shimmer = 0.48 + 0.52 * sin(t * 2.3 + h * TAU * 4.0 - z * 0.9);
+    // Deep saturated VisioneerArt stained-glass jewel palette (no muddy/pastel greys).
+    vec3 jewel = h < 0.22 ? vec3(1.00, 0.04, 0.54)
+               : (h < 0.44 ? vec3(1.00, 0.62, 0.04)
+               : (h < 0.66 ? vec3(0.02, 0.78, 1.00)
+               : (h < 0.84 ? vec3(0.42, 0.08, 1.00)
+                           : vec3(0.04, 0.88, 0.48))));
+    // Keep recessed channels between helical ribs glossy black while the ribs blaze with stained glass!
+    float inlayMask = mix(0.16, 1.0, ribBand);
+    float glint = pow(max(0.0, sin(t * 3.8 + h * 61.0 - z * 1.4)), 20.0) * pane * ribBand;
+    vec3 stainedCol = jewel * pane * inlayMask * shimmer * 0.54
+                    + mix(jewel, vec3(0.95, 0.96, 1.0), 0.35) * bevel * inlayMask * 0.42
+                    + mix(vec3(0.95, 0.22, 0.72), vec3(0.14, 0.88, 1.0), 0.5 + 0.5 * cos(z * 0.6 + a))
+                      * (ribEdge * 0.36 + ribHighlight * 0.24)
+                    + vec3(1.00, 0.92, 0.78) * glint * 0.95;
+    col += stainedCol * stainedW * depthFog * energyBoost;
+  }
+
+  // Layer B: Razor-sharp crackling fractal plasma-lightning arcs down jet-black obsidian ribs.
+  if (plasmaW > 0.01 && hit > 0.5) {
+    float tw1 = a + z * 0.46;
+    float tw2 = a - z * 0.38;
+    // Cylindrical cos/sin domain eliminates atan branch seams completely.
+    vec2 c1 = vec2(cos(tw1), sin(tw1)) * 3.1 + vec2(z * 0.58, -z * 0.32);
+    vec2 c2 = vec2(cos(tw2), sin(tw2)) * 3.7 + vec2(-z * 0.44, z * 0.66);
+    // Single-tap domain warp bends lightning into crisp jagged electrical forks at high FPS.
+    float wN = paperNoise(c1 * 1.35 + vec2(t * 0.32, -t * 0.24)) - 0.5;
+    vec2 warp = vec2(wN, -wN * 0.85) * 0.92;
+    float f1 = tunnelRidgeFbm(c1 + warp);
+    float f2 = tunnelRidgeFbm(c2 - warp * 0.85 + vec2(4.2, -3.1));
+    // Derive crackling cyan interference arcs directly from the magenta/gold plasma collision!
+    float f3 = clamp(1.0 - abs(f1 - f2) * 2.1, 0.0, 1.0) * (0.45 + 0.55 * (f1 + f2));
+
+    // Crisp razor-thin high-voltage lightning filaments + tight neon glow sheath (zero milky fog).
+    float boltMag = smoothstep(0.42, 0.78, f1);
+    float coreMag = pow(boltMag, 4.0);
+    float boltGold = smoothstep(0.44, 0.80, f2);
+    float coreGold = pow(boltGold, 4.4);
+    float boltCyan = smoothstep(0.56, 0.90, f3);
+    float coreCyan = pow(boltCyan, 3.6);
+
+    float flick1 = 0.62 + 0.38 * sin(z * 2.1 - t * 5.2 + a * 3.0);
+    float flick2 = 0.60 + 0.40 * cos(z * 2.7 - t * 6.0 - a * 4.0);
+    vec3 bolts = vec3(1.00, 0.06, 0.62) * (boltMag * 0.24 + coreMag * 1.48) * flick1
+               + vec3(1.00, 0.58, 0.05) * (boltGold * 0.22 + coreGold * 1.42) * flick2
+               + vec3(0.04, 0.88, 1.00) * (boltCyan * 0.24 + coreCyan * 1.38) * (0.68 + 0.32 * sin(t * 6.4 + z * 1.5));
+    // Hot specular filament core + obsidian rib wet-reflection glint.
+    float hot = clamp((coreMag + coreGold + coreCyan) * 0.52, 0.0, 1.0);
+    bolts += vec3(1.00, 0.94, 0.98) * hot * hot * 0.95;
+    bolts += mix(vec3(0.92, 0.10, 0.68), vec3(0.08, 0.84, 1.00), 0.5 + 0.5 * sin(z * 0.9 + a * 2.0))
+           * ribHighlight * (0.28 + 0.65 * (boltMag + boltCyan)) * (0.5 + 0.5 * fresnel);
+    col += bolts * plasmaW * depthFog * 0.74 * energyBoost;
+  }
+
+  // Layer C: Crisp concentric glowing plasma warp rings racing through the curving 3D tube.
+  if (ringW > 0.01 && hit > 0.5) {
+    float rPhase = abs(fract(z * 0.48 + 0.06 * sin(a * 7.0 + z * 0.4)) - 0.5) * 2.0;
+    float ringThin = exp(-rPhase * 28.0);
+    float ringRim = exp(-rPhase * 7.5) * 0.22;
+    float hue = z * 0.35 + a * 0.4;
+    vec3 ringCol = mix(vec3(0.04, 0.88, 1.00), vec3(1.00, 0.08, 0.66), 0.5 + 0.5 * sin(hue));
+    ringCol = mix(ringCol, vec3(1.00, 0.68, 0.08), 0.32 * (0.5 + 0.5 * cos(hue * 1.4 + 1.1)));
+    col += ringCol * (ringThin * 0.95 + ringRim) * ringW * depthFog * 0.68;
+  }
+
+  // Far-depth curving wormhole portal glow (appears naturally where the ray looks deep down the bend!).
+  float farPortal = smoothstep(5.5, 19.5, dist);
+  float swirl = 0.5 + 0.5 * sin(a * 7.0 - dist * 0.85 - t * 3.2);
+  vec3 portalCol = mix(vec3(0.46, 0.06, 0.98), vec3(0.04, 0.84, 1.00), swirl) * farPortal * 0.82
+                 + vec3(1.00, 0.64, 0.14) * pow(farPortal, 2.4) * (0.55 + 0.45 * sin(t * 2.1 + a * 3.0)) * 0.72;
+  col += portalCol;
+
+  // Gently recess brightness directly behind dense yantra lines so sacred geometry stays razor-sharp.
+  float legibility = mix(1.0, 0.52, smoothstep(0.14, 0.92, geomEnergy));
+  return col * legibility;
+}
+
 vec3 evalHexapoolHorizon() {
   vec2 span = uRes / uPixelRatio;
   vec2 px = gl_FragCoord.xy / uPixelRatio;
@@ -2155,10 +2368,15 @@ vec3 evalSingleHorizon(
     vec2 hp = mix(p, bgP, 0.18);
     horizon = cobaltTranceHorizon(hp, uTime) * min(gain, 1.25) * mix(0.28, 1.0, fluidMask);
     if (paper) horizon = min(luma(horizon), 0.36) * vec3(0.22, 0.45, 0.95);
-  } else {
+  } else if (mode < 10.5) {
     vec2 hp = mix(p, bgP, 0.22);
     horizon = cathedralGlassHorizon(hp, uTime, strokeEnergy) * min(gain, 1.25) * mix(0.32, 1.0, fluidMask);
     if (paper) horizon = min(luma(horizon), 0.34) * vec3(0.30, 0.56, 0.88);
+  } else {
+    vec2 hp = mix(p, bgP, 0.24);
+    float tunnelKind = mode < 11.5 ? 0.0 : (mode < 12.5 ? 1.0 : 2.0);
+    horizon = visioneerTunnelHorizon(hp, uTime, tunnelKind, strokeEnergy) * min(gain, 1.25) * mix(0.36, 1.0, fluidMask);
+    if (paper) horizon = min(luma(horizon), 0.36) * vec3(0.36, 0.52, 0.92);
   }
   return horizon;
 }
@@ -3428,7 +3646,7 @@ export function maakNeuralRenderer(canvas) {
     const fluidPreset = Object.hasOwn(FLUID_PRESETS, fluidMode) ? FLUID_PRESETS[fluidMode] : FLUID_PRESETS.uit;
     const requestedFluidPass = FLUID_SCENE_MODES[fluidPreset.dyeMode] ?? 0;
     const opticalFluid = requestedFluidPass >= 3;
-    const horizonMode = HORIZON_ID.get(opts.horizonMode) ?? bounded(opts.horizonMode, 0, 0, 10);
+    const horizonMode = HORIZON_ID.get(opts.horizonMode) ?? bounded(opts.horizonMode, 0, 0, 13);
     const hexapool = requestedFluidPass === 3 || lines.style === 8 || horizonMode === 6;
     const dhyanaAmt = bounded(opts.dhyanaAmt, 0, 0, 1);
     const bhairaviAmt = bounded(opts.bhairaviAmt, 0, 0, 1);
@@ -3565,7 +3783,7 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uScene.uThangkaStrength, activeThangka ? (opts.thangkaStrength ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaEdgeFire, activeThangka ? (opts.thangkaEdgeFire ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaPeriphery, opts.thangkaPeriphery ?? 0);
-    const horizonModePrev = bounded(opts.horizonModePrev, horizonMode, 0, 10);
+    const horizonModePrev = bounded(opts.horizonModePrev, horizonMode, 0, 13);
     const horizonGainPrev = Number.isFinite(opts.horizonGainPrev) ? opts.horizonGainPrev : 0;
     const horizonMorph = bounded(opts.horizonMorph, 1, 0, 1);
     gl.uniform1f(uScene.uHorizonMode, horizonMode);

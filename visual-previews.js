@@ -102,8 +102,11 @@ export const HORIZON_META = [
   { id: 'hexapool',      label: 'Hexapole Telemetry',  sub: 'Ruler ticks, hex reticle, polar rings' },
   { id: 'dhyanalinga',     label: 'Brick Dome',        sub: '76-ft dome and water' },
   { id: 'linga-bhairavi',  label: 'Sanctum Lamps',     sub: 'Wall of brass deepams' },
-  { id: 'cobalt-trance',   label: 'Cobalt Mandala',    sub: '12-fold kinetic cloisonne rings' },
-  { id: 'cathedral-glass', label: 'Rose Cathedral',    sub: 'Gothic stained glass rose vault' },
+  { id: 'cobalt-trance',    label: 'Cobalt Mandala',    sub: '12-fold kinetic cloisonne rings' },
+  { id: 'cathedral-glass',  label: 'Rose Cathedral',    sub: 'Gothic stained glass rose vault' },
+  { id: 'stained-tunnel',   label: 'Stained Tunnel',    sub: '3D spiral jewel mosaic wormhole' },
+  { id: 'plasma-vortex',    label: 'Plasma Vortex',     sub: 'Crackling fractal lightning tunnel' },
+  { id: 'kaleido-wormhole', label: 'Kaleido Wormhole',  sub: 'Morphing stained-glass & plasma' },
 ];
 
 export const PERIF_META = [
@@ -3117,6 +3120,88 @@ function horLingaBhairavi(ctx, rnd) {
   ctx.restore();
 }
 
+function drawFractalTunnelPreview(ctx, rnd, mode) {
+  // Curved vanishing point inside deep glossy obsidian space.
+  const vx = CX + (mode === 'plasma' ? -10 : (mode === 'stained' ? 11 : 6));
+  const vy = CY + (mode === 'plasma' ? 4 : -5);
+  radialBg(ctx, mode === 'plasma' ? '#1c0a34' : '#120828', '#020208', vx, vy, 98);
+
+  // Sweeping logarithmic spiral ribs curving into the wormhole portal.
+  const cols = mode === 'plasma'
+    ? ['#ff26b8', '#ffb82e', '#1ce8ff', '#8e38ff']
+    : (mode === 'stained'
+      ? ['#ff229e', '#ffc22e', '#14e4ff', '#7834ff', '#16e892']
+      : ['#ffb82e', '#ff249e', '#16e8ff', '#8638ff']);
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const ribs = mode === 'plasma' ? 9 : 7;
+  for (let i = 0; i < ribs; i++) {
+    const baseA = (i / ribs) * TAU;
+    ctx.beginPath();
+    for (let s = 0; s <= 26; s++) {
+      const u = s / 26;
+      const rad = 4 + Math.pow(u, 1.55) * 96;
+      const twist = baseA + u * (mode === 'plasma' ? 2.8 : 2.35);
+      const jitter = mode === 'plasma' ? (rnd() - 0.5) * (2.5 + u * 5.0) : Math.sin(u * 9 + i) * 1.6;
+      const x = vx + Math.cos(twist) * rad + jitter;
+      const y = vy + Math.sin(twist) * rad * 0.78 + jitter * 0.5;
+      if (s === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = cols[i % cols.length];
+    ctx.lineWidth = mode === 'plasma' ? 1.5 : 2.8;
+    ctx.globalAlpha = mode === 'plasma' ? 0.72 : 0.42;
+    ctx.stroke();
+
+    if (mode !== 'plasma') {
+      // Stained-glass jewel mosaic facets inlaid along each curved spiral rib.
+      for (let k = 2; k <= 12; k++) {
+        const u = k / 13;
+        const rad = 7 + Math.pow(u, 1.5) * 86;
+        const twist = baseA + u * 2.35;
+        const x = vx + Math.cos(twist) * rad;
+        const y = vy + Math.sin(twist) * rad * 0.78;
+        ctx.fillStyle = cols[(i + k) % cols.length];
+        ctx.globalAlpha = 0.66;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.2 + u * 3.4, 0, TAU);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Concentric glowing plasma warp rings for Plasma Vortex and Kaleido Wormhole.
+  if (mode !== 'stained') {
+    for (let r = 1; r <= 5; r++) {
+      const rad = 8 + r * r * 3.1;
+      ctx.beginPath();
+      ctx.ellipse(vx + (r - 2) * 1.4, vy + (r - 2) * 0.6, rad, rad * 0.76, -0.18, 0, TAU);
+      ctx.strokeStyle = cols[r % cols.length];
+      ctx.lineWidth = 1.25;
+      ctx.globalAlpha = 0.58 - r * 0.06;
+      ctx.stroke();
+    }
+  }
+
+  // Radiant singularity portal core at the curved vanishing point.
+  const core = ctx.createRadialGradient(vx, vy, 0.5, vx, vy, 22);
+  core.addColorStop(0, 'rgba(255,250,240,0.98)');
+  core.addColorStop(0.28, mode === 'plasma' ? 'rgba(30,235,255,0.82)' : 'rgba(255,90,210,0.78)');
+  core.addColorStop(0.65, 'rgba(115,36,255,0.34)');
+  core.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(vx, vy, 22, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+function horStainedTunnel(ctx, rnd) { drawFractalTunnelPreview(ctx, rnd, 'stained'); }
+function horPlasmaVortex(ctx, rnd) { drawFractalTunnelPreview(ctx, rnd, 'plasma'); }
+function horKaleidoWormhole(ctx, rnd) { drawFractalTunnelPreview(ctx, rnd, 'kaleido'); }
+
 const HORIZONS = {
   preset: horPreset,
   uit: horUit,
@@ -3133,6 +3218,9 @@ const HORIZONS = {
   'linga-bhairavi': horLingaBhairavi,
   'cobalt-trance': lsCobaltTrance,
   'cathedral-glass': lsCathedralGlass,
+  'stained-tunnel': horStainedTunnel,
+  'plasma-vortex': horPlasmaVortex,
+  'kaleido-wormhole': horKaleidoWormhole,
 };
 
 // ===========================================================================

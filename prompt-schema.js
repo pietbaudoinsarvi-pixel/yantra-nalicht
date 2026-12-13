@@ -60,6 +60,10 @@ export const PROMPT_VOORBEELDEN = [
     tekst: 'Awaken Linga Bhairavi: the three-eyed obsidian Devi in crimson kumkum fire, rising vermilion embers, hammered sanctum brass, a wall of glowing brass ghee lamps, a pronounced Bhairavi presence with a subtle touch of Dhyanalinga stillness, and the Bhairavi Stuti chant of 33 names with temple bells.',
   },
   {
+    label: 'Fractal Wormhole Tunnel',
+    tekst: 'Launch into the Kaleido Morphing Wormhole fractal tunnel with sweeping stained-glass spiral ribs, crackling plasma lightning arcs, subtle glowing lotus flowers along the edges, electric cyan-magenta palette and Full Nada Shesha sitar drone.',
+  },
+  {
     label: 'Calmer & Deeper',
     tekst: 'Halve the tempo, lower the busyness and glow a little, and increase the 3D relief and depth of field for a calm, meditative museum image.',
   },
@@ -169,7 +173,7 @@ ${yantraLijst}
 
 SEFIROT CORE (\`lagen.kern\`): preset (world default), uit (off), bindu, ${sefirotLijst}
 PERIPHERY (\`lagen.periferie\`): preset (world default), uit (off), itjing (I Ching Q6 ring), sriyantra, girih, indrasnet (Indra's Net), alle4 (all four combined), vastu-ring, hoysala-ster (Hoysala star), angkor-ring, avudaiyar (seven-coiled copper Avudaiyar serpent rings), bhairavi-yantra (crimson-gold Devi trikona, lotus and sanctum gate)
-HORIZON (\`lagen.horizon\`): preset (world default), uit (off), naraka, vajra, schilderij (painting: light becomes paint), nakshatra, tempelhorizon (temple horizon), bardo, himalaya, sterrentuin (nocturnal starlight flower garden), hexapool (hexapole telemetry reticle), dhyanalinga (terracotta brick dome, triangular light vents and the Jalaseema pool), linga-bhairavi (sandstone sanctum wall of brass ghee lamps with crimson zari silk)
+HORIZON (\`lagen.horizon\`): preset (world default), uit (off), naraka, vajra, schilderij (painting: light becomes paint), nakshatra, tempelhorizon (temple horizon), bardo, himalaya, sterrentuin (nocturnal starlight flower garden), hexapool (hexapole telemetry reticle), cobalt-trance (12-fold kinetic cloisonne mandala), cathedral-glass (Gothic rose-window stained glass vault), stained-tunnel (curving 3D stained-glass spiral mosaic tunnel), plasma-vortex (curving obsidian tunnel with crackling magenta/gold/cyan fractal lightning arcs and warp rings), kaleido-wormhole (continuously morphing 3D fractal wormhole), dhyanalinga (terracotta brick dome, triangular light vents and the Jalaseema pool), linga-bhairavi (sandstone sanctum wall of brass ghee lamps with crimson zari silk)
 
 PALETTES (\`menger.paletteSource\`): wereld (follow the world), sefira:<id>, or one of these palette keys (in brackets: the world or colour scheme it comes from): ${paletLijst}
 (Or choose \`diep.eigenPalet\` with custom #RRGGBB hex colours for a unique colour harmony.)
@@ -238,7 +242,7 @@ export const APPLY_SETTINGS_TOOL = {
           bliksem: { type: 'boolean', description: 'Lightning flash path through the Tree of Life.' },
           toonLogo: { type: 'boolean', description: 'Show the logo.' },
           periferie: { type: 'string', enum: ['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring', 'avudaiyar', 'bhairavi-yantra'], description: 'Periphery ring: "preset" = world default, "uit" = off, "avudaiyar" = seven-coiled copper serpent rings, "bhairavi-yantra" = Devi trikona, lotus and sanctum gate.' },
-          horizon: { type: 'string', enum: ['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi'], description: 'Horizon layer: "preset" = world default, "uit" = off, "sterrentuin" = starlight flower garden, "hexapool" = hexapole telemetry reticle, "dhyanalinga" = terracotta brick dome over the Jalaseema pool, "linga-bhairavi" = sandstone wall of brass ghee lamps.' },
+          horizon: { type: 'string', enum: ['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole', 'dhyanalinga', 'linga-bhairavi'], description: 'Horizon layer: "preset" = world default, "uit" = off, "sterrentuin" = starlight flower garden, "hexapool" = hexapole telemetry reticle, "cobalt-trance" = kinetic cobalt mandala, "cathedral-glass" = stained-glass rose vault, "stained-tunnel" = curving 3D stained-glass spiral tunnel, "plasma-vortex" = crackling fractal plasma lightning tunnel, "kaleido-wormhole" = morphing 3D fractal wormhole, "dhyanalinga" = terracotta brick dome over the Jalaseema pool, "linga-bhairavi" = sandstone wall of brass ghee lamps.' },
           wSefirot: { type: ['number', 'null'], minimum: 0, maximum: 1.6, description: 'Weight of the Sefirot core, or null for the world default.' },
           wYantra: { type: ['number', 'null'], minimum: 0, maximum: 1.6, description: 'Weight of the main yantra form, or null for the world default.' },
           wPerif: { type: ['number', 'null'], minimum: 0, maximum: 1.6, description: 'Weight of the periphery, or null for the world default.' },
@@ -543,6 +547,8 @@ const KEY_LABELS = {
   naraka: 'Naraka & Tiger', vajra: 'Vajra Mandala', schilderij: 'Light Becomes Paint', nakshatra: 'Nakshatra 27',
   tempelhorizon: 'Temple Horizon', bardo: 'Bardo Thödol', himalaya: 'Himalaya · Lungta',
   sterrentuin: 'Starlight Flora', hexapool: 'Hexapole Matrix', 'chroma-sfeer': 'Chromatic Op-Orb',
+  'cobalt-trance': 'Cobalt Mandala', 'cathedral-glass': 'Rose Cathedral',
+  'stained-tunnel': 'Stained Tunnel', 'plasma-vortex': 'Plasma Vortex', 'kaleido-wormhole': 'Kaleido Wormhole',
   // mix modes
   superpositie: 'Superposition', morph: 'Morph', duoprisma: 'Duoprism', harmonie: 'Harmony',
   // camera presets
