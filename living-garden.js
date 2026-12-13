@@ -1,13 +1,13 @@
 // living-garden.js
-// Hyper-alive painterly 2.5D nocturnal botanical theatre for Yantra Nalicht Studio.
-// Built for true "dynamisch en bloeiend" vitality:
-// - 4 heterogeneous tempo zones: stately steady Anchor blooms, lively sprouting Bloomers
-//   that visibly grow upward and unfold across 4 hand-painted fluorescent stages, and
-//   rapid Wild-Morph vegetation patches (bottom-left, mid-right, flanks) that undergo
-//   continuous whole-foliage metamorphosis (cobalt bluebell surges, opalescent peonies,
-//   saffron tulips, electric-cyan anemones, emerald ferns, and erupting micro-daisy beds).
-// - Every single stem stays rooted in velvet earth with 100% independent stochastic motion.
-// - Pre-baked ember, bokeh, mist, glow, and wildflower stamps lock performance near 60 fps.
+// Continuous-metamorphosis 2.5D nocturnal botanical theatre for Yantra Nalicht Studio.
+// Every single plant is an unmistakable individual living organism rooted in velvet earth:
+// - Distinct curved multi-node articulated stem, painted calyx collar, curling side-leaves,
+//   and branching side-shoots that sprout and bloom right off the plant's own stalk.
+// - 100% of plants, garlands, spires, ferns, and undergrowth continuously transform at all times:
+//   unfolding petals with counter-rotating inner/outer crowns, 3D head-turning foreshortening,
+//   continuous species-to-species metamorphosis across all 16 painted bloom stages + 8 botanicals,
+//   and live pre-baked iridescent aurora pigment shifting at 60 fps.
+// - Zero synchronized bouquet waves, zero static stickers, zero 4-point cartoon star crosses.
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -21,12 +21,7 @@ const easeOutCubic = (x) => {
   const inv = 1 - t;
   return 1 - inv * inv * inv;
 };
-const easeOutBack = (x) => {
-  const t = clamp(x, 0, 1);
-  const c1 = 1.45;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
-};
+const easeInOutSine = (x) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(x, 0, 1));
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -44,10 +39,60 @@ function hash01(n) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-// Extract clean transparent sprites from pitch-black (#000000) oil-painted sheets.
-// Downscales extracted tight tiles to maxDim (default 156px) for blazing 60 fps Canvas2D
-// blitting while preserving cellMax proportions so 4-stage buds unfold outward naturally.
-function extractSpriteGrid(img, cols, rows, { bgThresh = 20, featherSpan = 30, calyxBiasY = 0.64, maxDim = 156 } = {}) {
+// Fast RGB hue-rotation helper used ONCE on load to pre-bake iridescent aurora chromatic twins
+// so every flower continuously shifts pigment in real time at 60 fps with zero ctx.filter lag!
+function createChromaticTwin(srcCanvas, hueDeg = 115, satBoost = 1.28) {
+  const w = srcCanvas.width;
+  const h = srcCanvas.height;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const octx = out.getContext('2d', { willReadFrequently: true });
+  octx.drawImage(srcCanvas, 0, 0);
+  const id = octx.getImageData(0, 0, w, h);
+  const d = id.data;
+
+  const rad = (hueDeg * Math.PI) / 180;
+  const cosA = Math.cos(rad);
+  const sinA = Math.sin(rad);
+  const m00 = 0.213 + cosA * 0.787 - sinA * 0.213;
+  const m01 = 0.715 - cosA * 0.715 - sinA * 0.715;
+  const m02 = 0.072 - cosA * 0.072 + sinA * 0.928;
+  const m10 = 0.213 - cosA * 0.213 + sinA * 0.143;
+  const m11 = 0.715 + cosA * 0.285 + sinA * 0.140;
+  const m12 = 0.072 - cosA * 0.072 - sinA * 0.283;
+  const m20 = 0.213 - cosA * 0.213 - sinA * 0.787;
+  const m21 = 0.715 - cosA * 0.715 + sinA * 0.715;
+  const m22 = 0.072 + cosA * 0.928 + sinA * 0.072;
+
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 8) continue;
+    const r = d[i];
+    const g = d[i + 1];
+    const b = d[i + 2];
+    let nr = r * m00 + g * m01 + b * m02;
+    let ng = r * m10 + g * m11 + b * m12;
+    let nb = r * m20 + g * m21 + b * m22;
+    const lum = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+    nr = lum + (nr - lum) * satBoost;
+    ng = lum + (ng - lum) * satBoost;
+    nb = lum + (nb - lum) * satBoost;
+    d[i] = nr < 0 ? 0 : nr > 255 ? 255 : nr;
+    d[i + 1] = ng < 0 ? 0 : ng > 255 ? 255 : ng;
+    d[i + 2] = nb < 0 ? 0 : nb > 255 ? 255 : nb;
+  }
+  octx.putImageData(id, 0, 0);
+  return out;
+}
+
+// Extract clean transparent sprites + optional pre-baked fluorescent aurora twin per tile.
+function extractSpriteGrid(img, cols, rows, {
+  bgThresh = 20,
+  featherSpan = 30,
+  calyxBiasY = 0.65,
+  maxDim = 148,
+  bakeTwin = false,
+} = {}) {
   const nw = img.naturalWidth || img.width;
   const nh = img.naturalHeight || img.height;
   const cw = Math.floor(nw / cols);
@@ -164,8 +209,13 @@ function extractSpriteGrid(img, cols, rows, { bgThresh = 20, featherSpan = 30, c
       tctx.imageSmoothingQuality = 'high';
       tctx.drawImage(c, bx, by, bw, bh, 0, 0, outW, outH);
 
+      // Different chromatic shift angles per species row so twins feel genuinely iridescent!
+      const hueShift = row === 0 ? 155 : (row === 1 ? -115 : (row === 2 ? 95 : -145));
+      const altCanvas = bakeTwin ? createChromaticTwin(tight, hueShift, 1.32) : null;
+
       sprites.push({
         canvas: tight,
+        altCanvas,
         w: outW,
         h: outH,
         cx: outW * 0.5,
@@ -203,9 +253,7 @@ function createEmberStamp(coreRgb, midRgb, outerRgb, softBokeh = false, sz = 48)
   return c;
 }
 
-// Pre-bake tiny painterly wildflower & daisy micro-blossom stamps for rapid undergrowth eruptions!
-// Matches the dense bursting carpets of white-gold daisies, cobalt forget-me-nots, saffron buds,
-// and chartreuse-violet micro-blossoms seen in bottom-left & mid-right of JenPanepinto post 2.
+// Pre-bake painterly wildflower & side-bud stamps that blossom right off living stems!
 function createMicroFlowerStamp(petalRgb, coreRgb, petalCount = 7) {
   const sz = 40;
   const c = document.createElement('canvas');
@@ -215,45 +263,41 @@ function createMicroFlowerStamp(petalRgb, coreRgb, petalCount = 7) {
   const cx = sz * 0.5;
   const cy = sz * 0.5;
 
-  // Soft painterly glow cushion behind micro-petals
   const bg = ctx.createRadialGradient(cx, cy, 1, cx, cy, sz * 0.48);
-  bg.addColorStop(0, `rgba(${petalRgb}, 0.42)`);
-  bg.addColorStop(0.65, `rgba(${petalRgb}, 0.14)`);
+  bg.addColorStop(0, `rgba(${petalRgb}, 0.38)`);
+  bg.addColorStop(0.65, `rgba(${petalRgb}, 0.12)`);
   bg.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, sz, sz);
 
-  // Overlapping hand-painted petals
   for (let i = 0; i < petalCount; i++) {
-    const a = (i / petalCount) * TAU + (i % 2) * 0.08;
+    const a = (i / petalCount) * TAU + (i % 2) * 0.11;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(a);
-    const pg = ctx.createRadialGradient(6.5, 0, 1, 8.5, 0, 8.5);
-    pg.addColorStop(0, `rgba(${petalRgb}, 0.95)`);
-    pg.addColorStop(0.75, `rgba(${petalRgb}, 0.72)`);
+    const pg = ctx.createRadialGradient(6.2, 0, 1, 8.2, 0, 8.4);
+    pg.addColorStop(0, `rgba(${petalRgb}, 0.94)`);
+    pg.addColorStop(0.75, `rgba(${petalRgb}, 0.68)`);
     pg.addColorStop(1, `rgba(${petalRgb}, 0.0)`);
     ctx.fillStyle = pg;
     ctx.beginPath();
-    ctx.ellipse(8.2, 0, 7.6, 3.6, 0, 0, TAU);
+    ctx.ellipse(8.0, 0, 7.4, 3.4, 0, 0, TAU);
     ctx.fill();
     ctx.restore();
   }
 
-  // Luminous golden / fluorescent pollen heart
-  const cg = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, 5.2);
+  const cg = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, 4.8);
   cg.addColorStop(0, '#fffdf0');
-  cg.addColorStop(0.55, `rgba(${coreRgb}, 0.96)`);
+  cg.addColorStop(0.55, `rgba(${coreRgb}, 0.95)`);
   cg.addColorStop(1, `rgba(${coreRgb}, 0)`);
   ctx.fillStyle = cg;
   ctx.beginPath();
-  ctx.arc(cx, cy, 5.2, 0, TAU);
+  ctx.arc(cx, cy, 4.8, 0, TAU);
   ctx.fill();
 
   return c;
 }
 
-// Botanical sprite indices inside assets/garden-botanicals.webp (4 x 2):
 const SP_PEONY_CORAL = 0;
 const SP_TULIP_CRIMSON = 1;
 const SP_TULIP_SAFFRON = 2;
@@ -263,28 +307,31 @@ const SP_SPIRE_CORAL = 5;
 const SP_SPIRE_BLUE = 6;
 const SP_FERN = 7;
 
-// 4 species rows inside assets/garden-bloom-cycles.webp (4 x 4 = 16 stages):
-// Row 0: Opalescent Coral-Peach & Aurora-Cyan Peony-Tulip
-// Row 1: Midnight-Plum & Fluorescent-Chartreuse Velvet Tulip
-// Row 2: Translucent Rose-Pink & Crimson Poppy-Anemone
-// Row 3: Iridescent Opal-White, Sapphire & Saffron Dream Blossom
 const BLOOM_GLOW_COLORS = [
-  '124, 240, 255', // Row 0: opalescent aurora cyan
-  '176, 255, 112', // Row 1: blazing fluorescent chartreuse-lime
-  '255, 168, 186', // Row 2: warm translucent rose-amber
-  '188, 228, 255', // Row 3: mother-of-pearl sapphire
+  '124, 240, 255', // opalescent aurora cyan
+  '176, 255, 112', // fluorescent chartreuse-lime
+  '255, 168, 186', // luminous coral-rose
+  '188, 228, 255', // mother-of-pearl sapphire
+  '255, 206, 112', // warm solar saffron
+  '208, 148, 255', // iridescent violet-aurora
 ];
 
-// 8 vivid morph forms cycled rapidly inside Wild-Morph vegetation patches ("hele begroeiingswijziging")!
-const WILD_MORPH_FORMS = [
-  { kind: 'bot', botIdx: SP_SPIRE_BLUE,    isSpire: true,  isFern: false, glowIdx: 3, sizeMul: 1.18 },
-  { kind: 'bloom', bloomRow: 3,            isSpire: false, isFern: false, glowIdx: 3, sizeMul: 1.05 },
-  { kind: 'bot', botIdx: SP_STAR_CYAN,     isSpire: false, isFern: false, glowIdx: 0, sizeMul: 0.92 },
-  { kind: 'bot', botIdx: SP_TULIP_SAFFRON, isSpire: false, isFern: false, glowIdx: 2, sizeMul: 0.96 },
-  { kind: 'bloom', bloomRow: 1,            isSpire: false, isFern: false, glowIdx: 1, sizeMul: 1.04 },
-  { kind: 'bot', botIdx: SP_FERN,          isSpire: false, isFern: true,  glowIdx: 1, sizeMul: 1.10 },
-  { kind: 'bot', botIdx: SP_SPIRE_CORAL,   isSpire: true,  isFern: false, glowIdx: 2, sizeMul: 1.12 },
-  { kind: 'bot', botIdx: SP_PEONY_LIME,    isSpire: false, isFern: false, glowIdx: 1, sizeMul: 0.98 },
+// Full continuous metamorphosis wheel (12 distinct living forms!):
+// Every plant continuously traverses through buds, peonies, fluorescent tulips,
+// star anemones, cobalt spires, saffron flames, coral spikes, and unfurling ferns!
+const MORPH_WHEEL = [
+  { kind: 'bloom', row: 0, glow: 0, isSpire: false, isFern: false, sizeMul: 1.06 }, // Coral-Cyan Peony (4 stages)
+  { kind: 'bot',   idx: SP_TULIP_SAFFRON, glow: 4, isSpire: false, isFern: false, sizeMul: 0.96 }, // Saffron-Flame Tulip
+  { kind: 'bloom', row: 1, glow: 1, isSpire: false, isFern: false, sizeMul: 1.04 }, // Plum-Chartreuse Velvet Tulip (4 stages)
+  { kind: 'bot',   idx: SP_SPIRE_BLUE,    glow: 3, isSpire: true,  isFern: false, sizeMul: 1.18 }, // Ultramarine Bluebell Spire
+  { kind: 'bloom', row: 2, glow: 2, isSpire: false, isFern: false, sizeMul: 1.04 }, // Translucent Rose-Crimson Poppy (4 stages)
+  { kind: 'bot',   idx: SP_STAR_CYAN,     glow: 0, isSpire: false, isFern: false, sizeMul: 0.94 }, // Electric-Cyan Star Anemone
+  { kind: 'bloom', row: 3, glow: 3, isSpire: false, isFern: false, sizeMul: 1.08 }, // Iridescent Opal-Sapphire Blossom (4 stages)
+  { kind: 'bot',   idx: SP_FERN,          glow: 1, isSpire: false, isFern: true,  sizeMul: 1.08 }, // Curled Emerald Fern Spray
+  { kind: 'bot',   idx: SP_PEONY_LIME,    glow: 1, isSpire: false, isFern: false, sizeMul: 1.00 }, // Pale-Lime Double Peony
+  { kind: 'bot',   idx: SP_SPIRE_CORAL,   glow: 2, isSpire: true,  isFern: false, sizeMul: 1.14 }, // Coral Delphinium Spire
+  { kind: 'bot',   idx: SP_PEONY_CORAL,   glow: 4, isSpire: false, isFern: false, sizeMul: 1.02 }, // Sculpted Coral Peony
+  { kind: 'bot',   idx: SP_TULIP_CRIMSON, glow: 5, isSpire: false, isFern: false, sizeMul: 0.98 }, // Deep Crimson Velvet Tulip
 ];
 
 const STORY_CYCLE = 52.0;
@@ -301,7 +348,7 @@ function bezierDeriv1(p0, p1, p2, p3, t) {
 function sampleBriefGust(nx, t, storyT) {
   if (storyT < 33.5 || storyT > 44.5) return 0;
   const env = smoothstep(33.5, 37.8, storyT) * (1 - smoothstep(39.8, 44.5, storyT));
-  return env * (Math.sin(t * 0.92 - nx * 5.2) * 0.45 + Math.sin(t * 1.74 - nx * 9.8) * 0.20);
+  return env * (Math.sin(t * 0.92 - nx * 5.2) * 0.42 + Math.sin(t * 1.74 - nx * 9.8) * 0.18);
 }
 
 export function createLivingGarden(canvas) {
@@ -313,7 +360,6 @@ export function createLivingGarden(canvas) {
   let w = 1, h = 1, dpr = 1;
   let activeWasVisible = false;
 
-  // All pre-baked stamps (ZERO per-frame gradient heap allocations!)
   let emberStamps = null;
   let bloomGlowStamps = null;
   let mistStamps = null;
@@ -333,14 +379,15 @@ export function createLivingGarden(canvas) {
     mistStamps = {
       gold: createEmberStamp('236,174,98', '186,116,66', '128,68,36', true, 96),
       aurora: createEmberStamp('78,204,218', '88,122,224', '54,68,148', true, 96),
+      violet: createEmberStamp('184,96,214', '118,62,174', '66,34,112', true, 96),
     };
     microFlowerStamps = [
-      createMicroFlowerStamp('242,244,248', '246,204,88', 9),   // 0: Painterly white-gold meadow daisy
-      createMicroFlowerStamp('78,146,242',  '176,226,255', 6),  // 1: Nocturnal cobalt forget-me-not
-      createMicroFlowerStamp('242,196,86',  '226,118,46', 7),   // 2: Warm saffron-ochre micro-burst
-      createMicroFlowerStamp('208,226,162', '238,194,92', 7),   // 3: Moonlit celadon-gold wildflower
-      createMicroFlowerStamp('236,132,166', '246,206,124', 8),  // 4: Dusty rose-poppy wildflower
-      createMicroFlowerStamp('164,132,238', '142,226,216', 7),  // 5: Velvet violet-opal cosmos
+      createMicroFlowerStamp('242,244,248', '246,204,88', 9),   // 0: White-gold meadow daisy
+      createMicroFlowerStamp('78,146,242',  '176,226,255', 6),  // 1: Cobalt forget-me-not
+      createMicroFlowerStamp('242,196,86',  '226,118,46', 7),   // 2: Saffron-ochre micro-burst
+      createMicroFlowerStamp('166,238,176', '244,218,108', 7),  // 3: Celadon-chartreuse star
+      createMicroFlowerStamp('238,132,168', '246,206,124', 8),  // 4: Luminous rose wildflower
+      createMicroFlowerStamp('168,136,244', '142,236,226', 7),  // 5: Iridescent violet-opal cosmos
     ];
   }
 
@@ -355,7 +402,9 @@ export function createLivingGarden(canvas) {
     imgBlooms.decoding = 'async';
     imgBlooms.onload = () => {
       try {
-        bloomSprites = extractSpriteGrid(imgBlooms, 4, 4, { bgThresh: 18, featherSpan: 32, calyxBiasY: 0.66, maxDim: 152 });
+        bloomSprites = extractSpriteGrid(imgBlooms, 4, 4, {
+          bgThresh: 18, featherSpan: 32, calyxBiasY: 0.66, maxDim: 144, bakeTwin: true,
+        });
       } catch {}
     };
     imgBlooms.src = 'assets/garden-bloom-cycles.webp';
@@ -364,7 +413,9 @@ export function createLivingGarden(canvas) {
     imgBot.decoding = 'async';
     imgBot.onload = () => {
       try {
-        botSprites = extractSpriteGrid(imgBot, 4, 2, { bgThresh: 20, featherSpan: 28, calyxBiasY: 0.78, maxDim: 156 });
+        botSprites = extractSpriteGrid(imgBot, 4, 2, {
+          bgThresh: 20, featherSpan: 28, calyxBiasY: 0.78, maxDim: 148, bakeTwin: true,
+        });
       } catch {}
     };
     imgBot.src = 'assets/garden-botanicals.webp';
@@ -373,224 +424,209 @@ export function createLivingGarden(canvas) {
     imgBird.decoding = 'async';
     imgBird.onload = () => {
       try {
-        birdSprites = extractSpriteGrid(imgBird, 3, 2, { bgThresh: 20, featherSpan: 26, calyxBiasY: 0.50, maxDim: 148 });
+        birdSprites = extractSpriteGrid(imgBird, 3, 2, {
+          bgThresh: 20, featherSpan: 26, calyxBiasY: 0.50, maxDim: 144, bakeTwin: false,
+        });
       } catch {}
     };
     imgBird.src = 'assets/garden-bird-6f.webp';
   }
 
   // =========================================================================
-  // 1. 92 INDEPENDENTLY ROOTED STEMS ACROSS 3 HETEROGENEOUS LIFE-SPEED ZONES
-  //    - 'anchor' (~20%): majestic slow-breathing focal blooms with rare neon core flares
-  //    - 'bloomer' (~35%): genuine "opbloeien" stems that shoot upward, burst open, & reincarnate
-  //    - 'wildMorph' (~45%): rapid whole-vegetation metamorphosis (especially dense bottom-left
-  //      & mid-right, transforming cobalt spires -> daisies -> saffron tulips -> opal peonies -> ferns!)
+  // 1. 70 DISTINCT INDIVIDUAL LIVING PLANTS ROOTED ACROSS STAGGERED TIERS
+  //    Clear individual silhouettes with dark velvet breathing room, tall arched
+  //    flank specimens (up to 52% height), mid-terrace plants, and low foreground
+  //    blooms. EVERY SINGLE PLANT has its own articulated stem, painted calyx,
+  //    curling side-leaves, branching side-buds, 3D head-turn, AND continuous
+  //    multi-species + chromatic metamorphosis!
   // =========================================================================
-  const rnd = mulberry32(20261213);
+  const rnd = mulberry32(20261214);
   const stems = [];
 
-  const BEDS = [
-    { xMin: -0.02, xMax: 0.16, heightMul: 1.38, count: 19, morphBias: 0.62 }, // Bottom-left hyper-morph zone!
-    { xMin: 0.13,  xMax: 0.31, heightMul: 1.08, count: 16, morphBias: 0.52 },
-    { xMin: 0.29,  xMax: 0.48, heightMul: 0.86, count: 12, morphBias: 0.28 }, // Calmer hero sanctuary center-left
-    { xMin: 0.52,  xMax: 0.71, heightMul: 0.86, count: 12, morphBias: 0.34 },
-    { xMin: 0.69,  xMax: 0.87, heightMul: 1.10, count: 16, morphBias: 0.55 }, // Mid-right wildflower flurry!
-    { xMin: 0.84,  xMax: 1.02, heightMul: 1.38, count: 17, morphBias: 0.58 },
+  // Staggered organic plant slots (clear individual silhouettes with every stem cleanly traceable!)
+  const ZONES = [
+    { xMin: 0.01, xMax: 0.16, hMin: 0.20, hMax: 0.42, count: 13, speedMul: 1.48 }, // Tall left sanctuary + fast morph
+    { xMin: 0.14, xMax: 0.32, hMin: 0.14, hMax: 0.36, count: 11, speedMul: 1.28 },
+    { xMin: 0.30, xMax: 0.48, hMin: 0.11, hMax: 0.27, count: 9,  speedMul: 0.90 }, // Lower center-left framing yantra
+    { xMin: 0.52, xMax: 0.70, hMin: 0.11, hMax: 0.27, count: 9,  speedMul: 0.96 }, // Lower center-right framing yantra
+    { xMin: 0.68, xMax: 0.86, hMin: 0.14, hMax: 0.37, count: 11, speedMul: 1.35 }, // Right lively wildflower morph
+    { xMin: 0.84, xMax: 0.99, hMin: 0.20, hMax: 0.42, count: 12, speedMul: 1.42 }, // Tall right sanctuary
   ];
 
-  const PRIME_FREQS = [0.43, 0.49, 0.57, 0.63, 0.71, 0.79, 0.86, 0.93, 1.01, 1.09, 1.17];
+  const PRIME_FREQS = [0.41, 0.47, 0.53, 0.59, 0.67, 0.73, 0.79, 0.83, 0.89, 0.97, 1.07, 1.13];
 
-  let stemSerial = 0;
-  for (const bed of BEDS) {
-    for (let i = 0; i < bed.count; i++) {
-      stemSerial++;
-      const layer = i < 5 ? 0 : (i < 11 ? 1 : 2);
-      const rootX = clamp(lerp(bed.xMin, bed.xMax, (i + 0.12 + rnd() * 0.76) / bed.count), -0.02, 1.02);
-      const rootY = 1.03 + (2 - layer) * 0.014 + rnd() * 0.026;
+  let serial = 0;
+  for (const zone of ZONES) {
+    for (let i = 0; i < zone.count; i++) {
+      serial++;
+      const layer = i < 4 ? 0 : (i < 8 ? 1 : 2);
+      // Evenly stratified horizontal root positions with organic jitter so every stem reads clearly!
+      const rootX = clamp(lerp(zone.xMin, zone.xMax, (i + 0.2 + rnd() * 0.6) / zone.count), 0.005, 0.995);
+      const rootY = 1.025 + (2 - layer) * 0.012 + rnd() * 0.02;
 
-      // Assign heterogeneous dynamic tempo zone ("sommige delen extreem snel, andere rustiger")!
-      const zRoll = rnd();
-      const tempoZone = zRoll < bed.morphBias
-        ? 'wildMorph'
-        : (zRoll < bed.morphBias + (1 - bed.morphBias) * 0.64 ? 'bloomer' : 'anchor');
+      // Distinct staggered height per individual plant (tall silhouettes stand free against dark night!)
+      const hFrac = (i % 3 === 0 ? 0.72 + rnd() * 0.28 : (i % 3 === 1 ? 0.38 + rnd() * 0.36 : 0.08 + rnd() * 0.34));
+      const baseLen = lerp(zone.hMin, zone.hMax, hFrac) * (layer === 0 ? 1.12 : layer === 2 ? 0.92 : 1.0);
 
-      let kind = 'bloom';
-      let bloomRow = Math.floor(rnd() * 4);
-      let botIdx = SP_SPIRE_BLUE;
+      // Distinct individual growth posture & live slow posture-drift
+      const baseAngle = (rootX < 0.22 ? 0.14 : (rootX > 0.78 ? -0.14 : 0)) + (rnd() - 0.5) * 0.44;
 
-      const rPick = rnd();
-      if (layer === 0) {
-        if (rPick < 0.36) { kind = 'bot'; botIdx = SP_SPIRE_BLUE; }
-        else if (rPick < 0.56) { kind = 'bot'; botIdx = SP_SPIRE_CORAL; }
-        else if (rPick < 0.72) { kind = 'bot'; botIdx = SP_FERN; }
-        else { kind = 'bloom'; bloomRow = Math.floor(rnd() * 4); }
-      } else if (layer === 1) {
-        if (rPick < 0.14) { kind = 'bot'; botIdx = SP_FERN; }
-        else if (rPick < 0.24) { kind = 'bot'; botIdx = SP_SPIRE_BLUE; }
-        else { kind = 'bloom'; bloomRow = Math.floor(rnd() * 4); }
-      } else {
-        if (rPick < 0.10) { kind = 'bot'; botIdx = SP_FERN; }
-        else { kind = 'bloom'; bloomRow = Math.floor(rnd() * 4); }
-      }
-
-      const isSpire = kind === 'bot' && (botIdx === SP_SPIRE_BLUE || botIdx === SP_SPIRE_CORAL);
-      const isFern = kind === 'bot' && botIdx === SP_FERN;
-      const baseLen = (isSpire ? 0.20 + rnd() * 0.12 : (isFern ? 0.16 + rnd() * 0.11 : 0.13 + rnd() * 0.19))
-        * bed.heightMul * (layer === 0 ? 1.05 : layer === 1 ? 0.96 : 0.85);
-
-      const baseAngle = (rnd() - 0.5) * 0.38;
-
-      const bladeCount = isFern ? 0 : (rnd() < 0.58 ? 1 + (rnd() < 0.4 ? 1 : 0) : 0);
-      const blades = [];
-      for (let b = 0; b < bladeCount; b++) {
-        blades.push({
-          t: 0.22 + b * 0.28 + rnd() * 0.10,
-          side: (b % 2 === 0 ? -1 : 1) * (rnd() < 0.5 ? 1 : -1),
-          len: 0.15 + rnd() * 0.15,
-          arch: 0.26 + rnd() * 0.44,
+      // Real articulated side-branches / curling leaves & sprouting side-buds attached to THIS stem!
+      const branchCount = 2 + (rnd() < 0.55 ? 1 : 0);
+      const branches = [];
+      for (let b = 0; b < branchCount; b++) {
+        branches.push({
+          t: 0.24 + b * 0.23 + rnd() * 0.09,
+          side: (b % 2 === 0 ? -1 : 1) * (rnd() < 0.25 ? -1 : 1),
+          len: 0.18 + rnd() * 0.18,
+          arch: 0.34 + rnd() * 0.44,
           phase: rnd() * TAU,
-          freq: 1.0 + rnd() * 1.2,
+          freq: 1.05 + rnd() * 1.35,
+          hasBud: b > 0 || rnd() < 0.65,
+          budDur: 1.4 + rnd() * 2.2,
+          budOffset: rnd() * 30.0,
+          budSeed: serial * 17 + b * 41,
         });
       }
 
-      const f1 = PRIME_FREQS[(stemSerial * 5 + Math.floor(rnd() * 7)) % PRIME_FREQS.length] * (0.88 + rnd() * 0.24);
-      const f2 = f1 * (1.71 + rnd() * 0.52);
+      const f1 = PRIME_FREQS[(serial * 5 + Math.floor(rnd() * 7)) % PRIME_FREQS.length] * (0.86 + rnd() * 0.28);
+      const f2 = f1 * (1.68 + rnd() * 0.54);
 
-      // Cycle duration per tempo zone:
-      // - wildMorph: 1.5s .. 3.2s rapid full vegetation metamorphosis!
-      // - bloomer:   3.6s .. 6.8s vivid growth & blossoming open!
-      // - anchor:   10.0s .. 17.5s stately breathing with occasional fluorescent core flares!
-      const cycleDur = tempoZone === 'wildMorph'
-        ? (1.55 + rnd() * 1.65)
-        : (tempoZone === 'bloomer' ? (3.6 + rnd() * 3.2) : (10.0 + rnd() * 7.5));
+      // EVERY single plant transforms continuously, at rich heterogeneous speeds!
+      // Fast morphers: 1.8s..3.2s per form transition; medium: 3.2s..5.2s; stately: 5.0s..7.4s
+      const speedRoll = rnd();
+      const baseDur = speedRoll < 0.46
+        ? (1.85 + rnd() * 1.35)
+        : (speedRoll < 0.82 ? (3.20 + rnd() * 2.10) : (5.10 + rnd() * 2.40));
+      const morphDur = baseDur / zone.speedMul;
 
       stems.push({
         layer,
-        tempoZone,
-        kind,
-        bloomRow,
-        botIdx,
-        isSpire,
-        isFern,
         rootX,
         rootY,
         len: baseLen,
         baseAngle,
-        size: (isSpire ? 0.150 : isFern ? 0.132 : 0.104 + rnd() * 0.052) * (layer === 0 ? 0.90 : layer === 2 ? 1.10 : 1.0),
-        flex: 0.65 + rnd() * 0.88,
-        stiff: 9.5 + rnd() * 9.0,
-        damp: 3.3 + rnd() * 1.7,
+        postureDriftFreq: 0.18 + rnd() * 0.26,
+        postureDriftAmp: 0.10 + rnd() * 0.14,
+        size: (0.092 + rnd() * 0.052) * (layer === 0 ? 0.88 : layer === 2 ? 1.12 : 1.0),
+        flex: 0.72 + rnd() * 0.92,
+        stiff: 8.5 + rnd() * 9.5,
+        damp: 3.1 + rnd() * 1.7,
         f1,
         f2,
-        burstFreq: 0.22 + rnd() * 0.34,
+        burstFreq: 0.24 + rnd() * 0.38,
         phaseA: rnd() * TAU,
         phaseB: rnd() * TAU,
         phaseC: rnd() * TAU,
-        cycleDur,
-        cycleOffset: rnd() * 60.0,
-        morphSeed: stemSerial * 13 + Math.floor(rnd() * 97),
-        flarePeriod: 4.5 + rnd() * 5.5,
-        flareOffset: rnd() * 20.0,
-        headTiltFreq: 0.62 + rnd() * 0.95,
-        headTiltAmp: 0.10 + rnd() * 0.14,
+        // Continuous metamorphosis clock (100% of plants transform nonstop!)
+        morphDur,
+        morphOffset: rnd() * 80.0,
+        morphSeed: serial * 23 + Math.floor(rnd() * 131),
+        // Independent continuous iridescent pigment shift & 3D head-turn!
+        chromaFreq: 0.36 + rnd() * 0.58,
+        chromaPhase: rnd() * TAU,
+        turn3DFreq: 0.42 + rnd() * 0.72,
+        turn3DPhase: rnd() * TAU,
+        petalTwistFreq: 0.48 + rnd() * 0.68,
+        headTiltFreq: 0.68 + rnd() * 0.95,
+        headTiltAmp: 0.13 + rnd() * 0.16,
         flipX: rnd() > 0.5 ? -1 : 1,
-        stemWidth: (isSpire ? 1.6 : 1.0) + rnd() * 0.68,
+        stemWidth: 1.25 + rnd() * 0.85,
         stemTone: rnd(),
         bend: 0,
         bendVel: 0,
         dip: 0,
         dipVel: 0,
-        growthScale: 1.0,
         tipX: rootX,
         tipY: rootY - baseLen,
         tipAngle: baseAngle,
-        blades,
-        role: 'meadow',
+        branches,
+        isHero: false,
       });
     }
   }
 
-  // Two majestic foreground Anchor Hero blossoms for the Songbird
+  // Two Hero foreground individual plants for the Songbird (ALWAYS continuously transforming too,
+  // smoothly morphing across the 4 painted bloom species + iridescent shifts while keeping sturdy stems!)
   const heroPerch = {
     layer: 2,
-    tempoZone: 'anchor',
-    kind: 'bloom',
-    bloomRow: 0,
-    botIdx: SP_SPIRE_CORAL,
-    isSpire: false,
-    isFern: false,
-    rootX: 0.43,
-    rootY: 1.03,
-    len: 0.32,
-    baseAngle: -0.05,
-    size: 0.156,
-    flex: 1.0,
+    rootX: 0.42,
+    rootY: 1.025,
+    len: 0.31,
+    baseAngle: -0.06,
+    postureDriftFreq: 0.16,
+    postureDriftAmp: 0.06,
+    size: 0.148,
+    flex: 0.95,
     stiff: 13.0,
     damp: 3.4,
-    f1: 0.63,
-    f2: 1.29,
-    burstFreq: 0.21,
+    f1: 0.61,
+    f2: 1.27,
+    burstFreq: 0.22,
     phaseA: 0.4,
     phaseB: 2.1,
     phaseC: 4.0,
-    cycleDur: 11.5,
-    cycleOffset: 2.4,
-    morphSeed: 777,
-    flarePeriod: 6.2,
-    flareOffset: 1.1,
-    headTiltFreq: 0.72,
-    headTiltAmp: 0.11,
+    morphDur: 5.4,
+    morphOffset: 1.2,
+    morphSeed: 701,
+    chromaFreq: 0.44,
+    chromaPhase: 0.6,
+    turn3DFreq: 0.48,
+    turn3DPhase: 0.2,
+    petalTwistFreq: 0.52,
+    headTiltFreq: 0.74,
+    headTiltAmp: 0.12,
     flipX: 1,
-    stemWidth: 1.80,
+    stemWidth: 1.95,
     stemTone: 0.4,
-    bend: 0, bendVel: 0, dip: 0, dipVel: 0, growthScale: 1.0,
-    tipX: 0.43, tipY: 0.71, tipAngle: -0.05,
-    blades: [
-      { t: 0.34, side: -1, len: 0.22, arch: 0.45, phase: 0.5, freq: 1.2 },
-      { t: 0.58, side: 1, len: 0.19, arch: 0.42, phase: 2.4, freq: 1.5 },
+    bend: 0, bendVel: 0, dip: 0, dipVel: 0,
+    tipX: 0.42, tipY: 0.71, tipAngle: -0.06,
+    branches: [
+      { t: 0.30, side: -1, len: 0.24, arch: 0.48, phase: 0.5, freq: 1.25, hasBud: true, budDur: 2.1, budOffset: 0.4, budSeed: 901 },
+      { t: 0.54, side: 1,  len: 0.21, arch: 0.44, phase: 2.2, freq: 1.48, hasBud: true, budDur: 1.8, budOffset: 1.3, budSeed: 902 },
     ],
-    role: 'hero-perch',
+    isHero: true,
   };
   stems.push(heroPerch);
 
   const heroNectar = {
     layer: 2,
-    tempoZone: 'anchor',
-    kind: 'bloom',
-    bloomRow: 1,
-    botIdx: SP_SPIRE_BLUE,
-    isSpire: false,
-    isFern: false,
-    rootX: 0.61,
-    rootY: 1.03,
-    len: 0.28,
-    baseAngle: 0.08,
-    size: 0.144,
+    rootX: 0.60,
+    rootY: 1.025,
+    len: 0.27,
+    baseAngle: 0.09,
+    postureDriftFreq: 0.19,
+    postureDriftAmp: 0.08,
+    size: 0.138,
     flex: 0.95,
     stiff: 13.5,
-    damp: 3.6,
+    damp: 3.5,
     f1: 0.77,
     f2: 1.51,
-    burstFreq: 0.24,
+    burstFreq: 0.26,
     phaseA: 2.3,
     phaseB: 0.7,
     phaseC: 5.1,
-    cycleDur: 9.8,
-    cycleOffset: 4.2,
-    morphSeed: 888,
-    flarePeriod: 5.4,
-    flareOffset: 2.8,
-    headTiltFreq: 0.85,
-    headTiltAmp: 0.12,
+    morphDur: 4.6,
+    morphOffset: 2.9,
+    morphSeed: 809,
+    chromaFreq: 0.52,
+    chromaPhase: 2.1,
+    turn3DFreq: 0.56,
+    turn3DPhase: 1.4,
+    petalTwistFreq: 0.60,
+    headTiltFreq: 0.86,
+    headTiltAmp: 0.14,
     flipX: 1,
-    stemWidth: 1.72,
+    stemWidth: 1.85,
     stemTone: 0.7,
-    bend: 0, bendVel: 0, dip: 0, dipVel: 0, growthScale: 1.0,
-    tipX: 0.61, tipY: 0.75, tipAngle: 0.08,
-    blades: [
-      { t: 0.38, side: 1, len: 0.20, arch: 0.44, phase: 1.3, freq: 1.3 },
+    bend: 0, bendVel: 0, dip: 0, dipVel: 0,
+    tipX: 0.60, tipY: 0.75, tipAngle: 0.09,
+    branches: [
+      { t: 0.34, side: 1,  len: 0.22, arch: 0.46, phase: 1.3, freq: 1.35, hasBud: true, budDur: 1.9, budOffset: 0.8, budSeed: 903 },
+      { t: 0.60, side: -1, len: 0.18, arch: 0.42, phase: 3.1, freq: 1.62, hasBud: true, budDur: 1.6, budOffset: 2.1, budSeed: 904 },
     ],
-    role: 'hero-nectar',
+    isHero: true,
   };
   stems.push(heroNectar);
 
@@ -604,54 +640,24 @@ export function createLivingGarden(canvas) {
   if (layer2Start < 0) layer2Start = stems.length;
 
   // =========================================================================
-  // 2. RAPIDLY ERUPTING MICRO-WILDFLOWER & DAISY CARPET (68 LIVING CLUSTERS!)
-  //    Concentrated richly in bottom-left, mid-right, and lower undergrowth:
-  //    white-gold daisies, cobalt forget-me-nots, saffron bursts, and fluorescent
-  //    buds pop open & morph rapidly (0.75s..2.3s) like an alive hyper-garden!
-  // =========================================================================
-  const microBlooms = [];
-  for (let i = 0; i < 68; i++) {
-    // Cluster 40% bottom-left, 35% bottom-right, 25% across lower center!
-    const region = i < 28 ? 0 : (i < 52 ? 1 : 2);
-    const x = region === 0
-      ? (0.01 + rnd() * 0.34)
-      : (region === 1 ? (0.65 + rnd() * 0.34) : (0.30 + rnd() * 0.40));
-    const y = region === 2
-      ? (0.82 + rnd() * 0.17)
-      : (0.68 + rnd() * 0.31);
-    microBlooms.push({
-      x,
-      y,
-      dur: 0.85 + rnd() * 1.55, // Rapid hyper-alive blossoming!
-      offset: rnd() * 40.0,
-      seed: i * 29 + 11,
-      size: 13 + rnd() * 21,
-      rotSpeed: (rnd() - 0.5) * 1.1,
-      driftPhase: rnd() * TAU,
-      // Prefer cobalt & white-gold daisies bottom-left just like JenPanepinto post 2!
-      region,
-    });
-  }
-
-  // =========================================================================
-  // 3. PAINTERLY TWILIGHT CORNER GARLANDS (ALIVE OPENING/CLOSING BLOOMS!)
+  // 2. CONTINUOUSLY TRANSFORMING TWILIGHT GARLANDS (EVERY HANGING BLOOM MORPHS!)
   // =========================================================================
   function makeGarland(side) {
     const blooms = [];
     const n = 9;
     for (let i = 0; i < n; i++) {
       const u = (i + 0.5) / n;
-      const isFern = i === 0 || i === n - 1 || i === 4;
       blooms.push({
         u,
-        isFern,
-        bloomRow: (i + (side > 0 ? 1 : 0)) % 4,
-        size: isFern ? 0.092 : 0.070 + Math.sin(u * Math.PI) * 0.026,
-        dangle: 0.014 + rnd() * 0.020,
+        size: 0.068 + Math.sin(u * Math.PI) * 0.028,
+        dangle: 0.015 + rnd() * 0.022,
         phase: rnd() * TAU,
-        freq: 0.85 + rnd() * 0.95,
-        openSpeed: 0.42 + rnd() * 0.55,
-        openPhase: rnd() * TAU,
+        freq: 0.90 + rnd() * 0.95,
+        morphDur: 2.4 + rnd() * 2.4,
+        morphOffset: rnd() * 40.0,
+        morphSeed: (side > 0 ? 500 : 300) + i * 31,
+        chromaFreq: 0.45 + rnd() * 0.55,
+        chromaPhase: rnd() * TAU,
         flip: rnd() > 0.5 ? 1 : -1,
       });
     }
@@ -660,9 +666,9 @@ export function createLivingGarden(canvas) {
   const garlands = [makeGarland(-1), makeGarland(1)];
 
   // =========================================================================
-  // 4. VERTICAL STARLIGHT RAIN THREADS & 155 LAYERED GLOWING BOKEH EMBERS
+  // 3. VERTICAL STARLIGHT THREADS & 150 ORGANIC GLOWING EMBERS
   // =========================================================================
-  const starThreads = Array.from({ length: 42 }, () => ({
+  const starThreads = Array.from({ length: 40 }, () => ({
     x: rnd(),
     yTop: rnd() * 0.14,
     len: 0.25 + rnd() * 0.42,
@@ -673,8 +679,8 @@ export function createLivingGarden(canvas) {
   }));
 
   const embers = [];
-  for (let i = 0; i < 155; i++) {
-    const behind = i < 55;
+  for (let i = 0; i < 150; i++) {
+    const behind = i < 52;
     const anchored = i % 3 !== 0;
     const tierRoll = rnd();
     const tier = tierRoll < 0.36 ? 0 : (tierRoll < 0.70 ? 1 : (tierRoll < 0.92 ? 2 : 3));
@@ -707,11 +713,11 @@ export function createLivingGarden(canvas) {
   }
 
   // =========================================================================
-  // 5. CELESTIAL LUNA MOTHS, DRIFTING PETALS & SONGBIRD CHOREOGRAPHY
+  // 4. LUNA MOTHS, DRIFTING PETALS & 52-SECOND SONGBIRD CHOREOGRAPHY
   // =========================================================================
   const moths = [
-    { phase: 0.0, cx: 0.22, cy: 0.40, rx: 0.13, ry: 0.14, speed: 0.38, wingFreq: 9.2, colA: '#7ef4ff', colB: '#cf92ff', size: 19 },
-    { phase: 3.4, cx: 0.78, cy: 0.42, rx: 0.12, ry: 0.13, speed: 0.34, wingFreq: 8.4, colA: '#ffe092', colB: '#ff96b2', size: 17 },
+    { phase: 0.0, cx: 0.22, cy: 0.38, rx: 0.13, ry: 0.14, speed: 0.38, wingFreq: 9.2, colA: '#7ef4ff', colB: '#cf92ff', size: 19 },
+    { phase: 3.4, cx: 0.78, cy: 0.40, rx: 0.12, ry: 0.13, speed: 0.34, wingFreq: 8.4, colA: '#ffe092', colB: '#ff96b2', size: 17 },
   ];
 
   const petals = Array.from({ length: 20 }, () => ({
@@ -881,289 +887,243 @@ export function createLivingGarden(canvas) {
   }
 
   // =========================================================================
-  // 6. PAINTERLY DRAWING HELPERS (OPTIMIZED FOR 60 FPS!)
+  // 5. CONTINUOUS PLANT METAMORPHOSIS RENDERING HELPERS
   // =========================================================================
-  function drawSlenderBlade(c, x, y, angle, lengthPx, archDir, archAmt, depthAlpha) {
+
+  // Resolve a single sprite from a MORPH_WHEEL entry at a given stage (0..3) and chromatic blend.
+  function pickFormSprite(form, stagePos) {
+    if (form.kind === 'bloom') {
+      if (!bloomSprites) return null;
+      const idx = clamp(Math.round(stagePos), 0, 3);
+      return bloomSprites[form.row * 4 + idx] || null;
+    }
+    if (!botSprites) return null;
+    return botSprites[form.idx] || null;
+  }
+
+  // Fast single-blit sprite draw with 3D head-turn foreshortening & pre-baked iridescent twin!
+  // Cuts Canvas2D blits by >2.5x while morphing BOTH species AND aurora color simultaneously!
+  function drawFastSprite(c, sp, useAlt, drawScale, flipX, rot, scaleX3D, scaleY3D, alpha, anchorMode) {
+    if (!sp || alpha <= 0.015) return;
+    const img = (useAlt && sp.altCanvas) ? sp.altCanvas : sp.canvas;
+    const ax = anchorMode === 'fern' ? -sp.cx * 0.85 : -sp.cx;
+    const ay = anchorMode === 'spire' ? -sp.h * 0.84 : (anchorMode === 'fern' ? -sp.h * 0.85 : -sp.cy);
+
+    c.save();
+    c.globalAlpha = alpha;
+    c.rotate(rot);
+    c.scale(flipX * drawScale * scaleX3D, drawScale * scaleY3D);
+    c.drawImage(img, ax, ay);
+    c.restore();
+  }
+
+  // Draw a continuously transforming living flower head at 60 fps!
+  // Outgoing species & pigment twists & folds as incoming species & aurora pigment
+  // physically unfolds & counter-rotates right out of the exact same calyx heart!
+  function drawMorphingHead(c, formA, formB, altA, altB, morphU, stageA, stageB, sizePx, flipX, rot, turn3D, depthAlpha, glowBoost) {
+    const spA = pickFormSprite(formA, stageA);
+    const spB = pickFormSprite(formB, stageB);
+    if (!spA && !spB) return;
+
+    // 3D head-turn foreshortening (pure scaleX/scaleY = hardware-fast, zero slow shear matrix!)
+    const sx3D = 0.82 + 0.18 * Math.cos(turn3D);
+    const sy3D = 0.94 + 0.06 * Math.sin(turn3D * 0.8);
+
+    // Continuous seamless metamorphosis window (0.50..0.96: always visibly unfolding/morphing at 60 fps!)
+    const blend = smoothstep(0.50, 0.96, morphU);
+
+    // Fluorescent inner luminescence intensifies during unfolding & active metamorphosis!
+    const morphEnergy = Math.sin(blend * Math.PI);
+    const openGlow = smoothstep(1.3, 3.0, lerp(stageA, stageB, blend)) * 0.50 + morphEnergy * 0.62 + glowBoost;
+    const glowIdx = blend < 0.5 ? formA.glow : formB.glow;
+    if (openGlow > 0.14 && bloomGlowStamps && bloomGlowStamps[glowIdx]) {
+      const glowR = sizePx * (0.34 + 0.16 * openGlow);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = clamp(0.34 * openGlow * depthAlpha, 0, 0.54);
+      c.drawImage(bloomGlowStamps[glowIdx], -glowR, -sizePx * 0.10 - glowR, glowR * 2, glowR * 2);
+      c.restore();
+    }
+
+    if (spA && blend < 0.96) {
+      const scA = (sizePx * formA.sizeMul) / spA.cellMax;
+      const modeA = formA.isSpire ? 'spire' : (formA.isFern ? 'fern' : 'bloom');
+      const alphaA = depthAlpha * (1 - blend * 0.92);
+      const twistA = rot + blend * 0.36 * flipX;
+      const expandA = lerp(0.90, 1.10, smoothstep(0.0, 0.46, morphU)) * lerp(1.0, 0.78, blend);
+      drawFastSprite(c, spA, altA, scA, flipX, twistA, sx3D * expandA, sy3D * expandA, alphaA, modeA);
+    }
+
+    if (spB && blend > 0.04) {
+      const scB = (sizePx * formB.sizeMul) / spB.cellMax;
+      const modeB = formB.isSpire ? 'spire' : (formB.isFern ? 'fern' : 'bloom');
+      const alphaB = depthAlpha * smoothstep(0.04, 0.88, blend);
+      const twistB = rot - (1 - blend) * 0.42 * flipX;
+      const unfoldB = lerp(0.46, 1.04, easeOutCubic(blend));
+      drawFastSprite(c, spB, altB, scB, flipX, twistB, sx3D * unfoldB, sy3D * unfoldB, alphaB, modeB);
+    }
+  }
+
+  // Painted organic botanical calyx cup wrapping the stem tip so the flower NEVER looks pasted on!
+  function drawCalyxCollar(c, x, y, angle, sizePx, depthAlpha) {
     c.save();
     c.translate(x, y);
     c.rotate(angle);
-    const tipX = lengthPx * (0.90 - 0.14 * archAmt);
-    const tipY = archDir * lengthPx * (0.18 + 0.28 * archAmt);
-    const cpX = lengthPx * 0.52;
-    const cpY = archDir * lengthPx * (0.04 + 0.12 * archAmt);
-    c.strokeStyle = `rgba(22, 44, 42, ${0.74 * depthAlpha})`;
-    c.lineWidth = Math.max(0.8, lengthPx * 0.045);
-    c.lineCap = 'round';
+    const r = Math.max(4, sizePx * 0.11);
+    c.fillStyle = `rgba(14, 34, 30, ${0.88 * depthAlpha})`;
     c.beginPath();
-    c.moveTo(0, 0);
-    c.quadraticCurveTo(cpX, cpY, tipX, tipY);
+    c.moveTo(-r * 0.9, -r * 0.35);
+    c.quadraticCurveTo(0, r * 0.9, r * 0.9, -r * 0.35);
+    c.quadraticCurveTo(0, r * 0.15, -r * 0.9, -r * 0.35);
+    c.fill();
+    // Two tiny dark sepals cradling the bloom base
+    c.strokeStyle = `rgba(28, 62, 52, ${0.72 * depthAlpha})`;
+    c.lineWidth = 1.0;
+    c.beginPath();
+    c.moveTo(0, r * 0.25);
+    c.quadraticCurveTo(-r * 1.1, 0, -r * 1.45, -r * 0.75);
+    c.moveTo(0, r * 0.25);
+    c.quadraticCurveTo(r * 1.1, 0, r * 1.45, -r * 0.75);
     c.stroke();
     c.restore();
   }
 
-  // Smooth 4-stage painted unfolding blossom with fast single-draw outside transition bands!
-  function drawBloomingFlower(c, row, stagePos, sizePx, flipX, rot, depthAlpha, glowBoost = 0) {
-    if (!bloomSprites) return;
-    const clampedPos = clamp(stagePos, 0, 3);
-    const stageA = Math.min(3, Math.floor(clampedPos));
-    const stageB = Math.min(3, stageA + 1);
-    const frac = clampedPos - stageA;
+  // Living branching side-shoot computed directly in world space (zero nested save/restore overhead = 60 fps!)
+  function drawLivingBranch(c, x, y, stemAng, br, lenPx, unit, t, depthAlpha) {
+    const liveArch = clamp(br.arch + 0.24 * Math.sin(t * br.freq + br.phase), 0.14, 0.96);
+    const branchAng = stemAng + br.side * (0.56 + 0.18 * Math.sin(t * br.freq * 0.75 + br.phase));
+    const bLen = Math.min(lenPx * br.len, unit * 0.070);
+    const cosA = Math.cos(branchAng);
+    const sinA = Math.sin(branchAng);
 
-    const spA = bloomSprites[row * 4 + stageA];
-    const spB = bloomSprites[row * 4 + stageB];
-    if (!spA) return;
+    const lx = bLen * (0.88 - 0.14 * liveArch);
+    const ly = br.side * bLen * (0.20 + 0.30 * liveArch);
+    const cx = bLen * 0.50;
+    const cy = br.side * bLen * (0.04 + 0.12 * liveArch);
 
-    const sc = sizePx / spA.cellMax;
+    const wTipX = x + lx * cosA - ly * sinA;
+    const wTipY = y + lx * sinA + ly * cosA;
+    const wCpX = x + cx * cosA - cy * sinA;
+    const wCpY = y + cx * sinA + cy * cosA;
 
-    // Fluorescent inner luminescence on open stages & sudden neon core flares
-    const openGlow = smoothstep(1.35, 3.0, clampedPos) + glowBoost;
-    if (openGlow > 0.08 && bloomGlowStamps && bloomGlowStamps[row]) {
-      const glowR = sizePx * (0.34 + 0.16 * openGlow);
-      c.save();
-      c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = clamp(0.34 * openGlow * depthAlpha, 0, 0.55);
-      c.drawImage(bloomGlowStamps[row], -glowR, -sizePx * 0.08 - glowR, glowR * 2, glowR * 2);
-      c.restore();
+    c.strokeStyle = `rgba(26, 54, 48, ${0.78 * depthAlpha})`;
+    c.lineWidth = Math.max(0.85, bLen * 0.042);
+    c.beginPath();
+    c.moveTo(x, y);
+    c.quadraticCurveTo(wCpX, wCpY, wTipX, wTipY);
+    c.stroke();
+
+    // Sprouting, transforming micro-blossom growing RIGHT AT THE TIP OF THIS PLANT'S SIDE-BRANCH!
+    if (br.hasBud && microFlowerStamps) {
+      const cyc = (t + br.budOffset) / br.budDur;
+      const tick = Math.floor(cyc);
+      const u = cyc - tick;
+      const pop = smoothstep(0.0, 0.28, u) * (1 - smoothstep(0.70, 1.0, u));
+      if (pop > 0.08) {
+        const spIdx = Math.floor(hash01(tick * 29 + br.budSeed) * microFlowerStamps.length);
+        const budSz = (12 + 15 * hash01(tick * 13 + br.budSeed)) * pop;
+        c.globalAlpha = depthAlpha * 0.82 * pop;
+        c.drawImage(microFlowerStamps[spIdx], wTipX - budSz * 0.5, wTipY - budSz * 0.5, budSz, budSz);
+        c.globalAlpha = 1;
+      }
     }
-
-    c.save();
-    c.rotate(rot);
-    if (stageA === stageB || frac < 0.08 || !spB) {
-      c.globalAlpha = depthAlpha;
-      c.scale(flipX * sc, sc);
-      c.drawImage(spA.canvas, -spA.cx, -spA.cy);
-    } else if (frac > 0.92) {
-      c.globalAlpha = depthAlpha;
-      c.scale(flipX * sc, sc);
-      c.drawImage(spB.canvas, -spB.cx, -spB.cy);
-    } else {
-      c.globalAlpha = depthAlpha * (1 - frac * 0.85);
-      c.save();
-      c.scale(flipX * sc, sc);
-      c.drawImage(spA.canvas, -spA.cx, -spA.cy);
-      c.restore();
-
-      c.globalAlpha = depthAlpha * smoothstep(0.0, 1.0, frac);
-      c.save();
-      c.scale(flipX * sc, sc);
-      c.drawImage(spB.canvas, -spB.cx, -spB.cy);
-      c.restore();
-    }
-    c.restore();
   }
 
-  // Evaluate a stem's live blossoming & metamorphosis state at time t.
-  function evalStemVitality(s, t) {
-    // Slow travelling vitality wave so different parts of the meadow flare at different times!
-    const waveBoost = 0.85 + 0.35 * Math.sin(t * 0.26 - s.rootX * 4.5 + s.phaseC);
-    const localTime = (t + s.cycleOffset) / s.cycleDur;
-    const cycleIdx = Math.floor(localTime);
-    const u = localTime - cycleIdx; // 0..1 within this blossoming lifecycle
-
-    if (s.tempoZone === 'anchor') {
-      // Stately breathing focal bloom with rare vivid fluorescent inner core flare (like post 2 frame 3!)
-      const breath = 1.35 + 1.45 * Math.sin(u * TAU);
-      const flareBeat = ((t + s.flareOffset) % s.flarePeriod) / s.flarePeriod;
-      const flare = smoothstep(0.0, 0.08, flareBeat) * (1 - smoothstep(0.10, 0.24, flareBeat));
-      return {
-        growth: 0.96 + 0.06 * Math.sin(u * TAU),
-        visAlpha: 1.0,
-        stagePos: clamp(breath + flare * 1.4, 0, 3),
-        glowBoost: flare * 0.62,
-        kind: s.kind,
-        bloomRow: s.bloomRow,
-        botIdx: s.botIdx,
-        isSpire: s.isSpire,
-        isFern: s.isFern,
-        sizeMul: 1.0,
-      };
+  function pickWheelIndex(tick, seed, isHero) {
+    if (isHero) {
+      // Hero stems cycle smoothly through the 4 lush painted 4-stage bloom rows so songbird always has a rich floral cradle!
+      const heroWheel = [0, 2, 4, 6];
+      return heroWheel[((tick % heroWheel.length) + heroWheel.length) % heroWheel.length];
     }
-
-    if (s.tempoZone === 'bloomer') {
-      // True "OPBLOEIEN": shoots upward from earth -> bursts open bud->full->fluorescent -> folds & reincarnates!
-      const rise = easeOutCubic(u / 0.26);
-      const fadeOut = 1 - smoothstep(0.80, 1.0, u);
-      const growth = lerp(0.36, 1.06, rise) * lerp(0.45, 1.0, fadeOut);
-      const visAlpha = smoothstep(0.0, 0.10, u) * fadeOut;
-      // Unfolds dynamically from closed bud (0) -> wide fluorescent bloom (3) right as it reaches peak height!
-      const unfold = smoothstep(0.14, 0.54, u) * (1 - smoothstep(0.76, 0.98, u));
-      const stagePos = unfold * 3.0;
-      const peakFlash = smoothstep(0.36, 0.52, u) * (1 - smoothstep(0.54, 0.72, u));
-      const activeRow = (s.bloomRow + cycleIdx) & 3;
-      return {
-        growth,
-        visAlpha,
-        stagePos,
-        glowBoost: peakFlash * 0.45 * waveBoost,
-        kind: s.kind,
-        bloomRow: activeRow,
-        botIdx: s.botIdx,
-        isSpire: s.isSpire,
-        isFern: s.isFern,
-        sizeMul: lerp(0.72, 1.08, rise),
-      };
-    }
-
-    // 'wildMorph': HYPER-ALIVE RAPID VEGETATION METAMORPHOSIS ("HELE BEGROEIINGSWIJZIGING")!
-    // Every 1.5s..3.2s this living patch erupts into a completely different botanical form!
-    const formIdx = Math.floor(hash01(cycleIdx * 31 + s.morphSeed) * WILD_MORPH_FORMS.length);
-    const form = WILD_MORPH_FORMS[formIdx];
-    const surge = easeOutBack(u / 0.28);
-    const recede = 1 - smoothstep(0.74, 1.0, u);
-    const growth = clamp(lerp(0.26, 1.08, surge) * lerp(0.35, 1.0, recede), 0.22, 1.18);
-    const visAlpha = smoothstep(0.0, 0.12, u) * recede;
-    const unfold = smoothstep(0.08, 0.46, u) * (1 - smoothstep(0.70, 0.96, u));
-    const popFlash = smoothstep(0.24, 0.42, u) * (1 - smoothstep(0.46, 0.68, u));
-    return {
-      growth,
-      visAlpha,
-      stagePos: clamp(unfold * 3.0, 0, 3),
-      glowBoost: popFlash * 0.55 * waveBoost,
-      kind: form.kind,
-      bloomRow: form.bloomRow || 0,
-      botIdx: form.botIdx || SP_SPIRE_BLUE,
-      isSpire: form.isSpire,
-      isFern: form.isFern,
-      sizeMul: form.sizeMul * lerp(0.62, 1.08, clamp(surge, 0, 1.12)),
-    };
+    return Math.floor(hash01(tick * 37 + seed) * MORPH_WHEEL.length);
   }
 
   function drawStemRange(startIdx, endIdx, t, W, H, unit, intensity) {
     for (let i = startIdx; i < endIdx; i++) {
       const s = stems[i];
-      const vit = s._vit;
-      if (!vit || vit.visAlpha <= 0.02) continue;
-
-      const depthAlpha = (s.layer === 0 ? 0.62 : s.layer === 1 ? 0.88 : 1.0) * vit.visAlpha * intensity;
+      const depthAlpha = (s.layer === 0 ? 0.64 : s.layer === 1 ? 0.88 : 1.0) * intensity;
       const x0 = s.rootX * W;
       const y0 = s.rootY * H;
       const x3 = s.tipX * W;
       const y3 = s.tipY * H;
       const lenPx = Math.hypot(x3 - x0, y3 - y0);
 
-      const c1x = x0 + Math.sin(s.baseAngle * 0.18) * lenPx * 0.34;
-      const c1y = y0 - lenPx * 0.46;
-      const c2x = x3 - Math.sin(s.tipAngle * 1.12) * lenPx * 0.30;
-      const c2y = y3 + Math.cos(s.tipAngle * 1.12) * lenPx * 0.30;
+      // Multi-curve living S-stem: rooted firmly in soil, mid-stalk arches organically, upper neck cranes independently!
+      const neckTurn = Math.sin(t * s.turn3DFreq + s.turn3DPhase);
+      const c1x = x0 + Math.sin(s.baseAngle * 0.22) * lenPx * 0.34;
+      const c1y = y0 - lenPx * 0.45;
+      const c2x = x3 - Math.sin(s.tipAngle * 1.15 + neckTurn * 0.22) * lenPx * 0.32;
+      const c2y = y3 + Math.cos(s.tipAngle * 1.15) * lenPx * 0.30;
 
-      if (!vit.isFern) {
-        ctx.strokeStyle = s.layer === 0
-          ? `rgba(14, 24, 28, ${depthAlpha * 0.86})`
-          : (s.stemTone > 0.5
-            ? `rgba(26, 44, 40, ${depthAlpha * 0.90})`
-            : `rgba(18, 32, 34, ${depthAlpha * 0.90})`);
-        ctx.lineWidth = Math.max(0.85, s.stemWidth * (unit / 880));
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x3, y3);
-        ctx.stroke();
+      const m = s._morph;
 
-        for (let b = 0; b < s.blades.length; b++) {
-          const bl = s.blades[b];
-          const lx = bezier1(x0, c1x, c2x, x3, bl.t);
-          const ly = bezier1(y0, c1y, c2y, y3, bl.t);
-          const tx = bezierDeriv1(x0, c1x, c2x, x3, bl.t);
-          const ty = bezierDeriv1(y0, c1y, c2y, y3, bl.t);
-          const stemAng = Math.atan2(ty, tx);
-          const liveArch = clamp(bl.arch + 0.18 * Math.sin(t * bl.freq + bl.phase) + s.bend * bl.side * 0.3, 0.12, 0.95);
-          const bladeAng = stemAng + bl.side * (0.48 + 0.14 * Math.sin(t * bl.freq * 0.7 + bl.phase));
-          const bladeLenPx = Math.min(lenPx * bl.len, unit * 0.062);
-          drawSlenderBlade(ctx, lx, ly, bladeAng, bladeLenPx, bl.side, liveArch, depthAlpha * 0.85);
-        }
+      // Draw slender moonlit botanical stem so EVERY individual plant clearly connects root-to-petal!
+      ctx.strokeStyle = s.layer === 0
+        ? `rgba(26, 52, 54, ${depthAlpha * 0.82})`
+        : (s.stemTone > 0.5
+          ? `rgba(38, 74, 62, ${depthAlpha * 0.92})`
+          : `rgba(28, 58, 62, ${depthAlpha * 0.92})`);
+      ctx.lineWidth = Math.max(1.1, s.stemWidth * (unit / 840));
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x3, y3);
+      ctx.stroke();
+
+      // Draw this plant's own branching side-leaves & sprouting side-buds attached right onto ITS stem!
+      for (let b = 0; b < s.branches.length; b++) {
+        const br = s.branches[b];
+        const lx = bezier1(x0, c1x, c2x, x3, br.t);
+        const ly = bezier1(y0, c1y, c2y, y3, br.t);
+        const tx = bezierDeriv1(x0, c1x, c2x, x3, br.t);
+        const ty = bezierDeriv1(y0, c1y, c2y, y3, br.t);
+        const stemAng = Math.atan2(ty, tx);
+        drawLivingBranch(ctx, lx, ly, stemAng, br, lenPx, unit, t, depthAlpha * 0.92);
       }
 
-      const turnRot = s.tipAngle * (vit.isSpire ? 0.92 : 0.76)
-        + Math.sin(t * s.headTiltFreq + s.phaseB) * s.headTiltAmp;
+      // Compute tip tangent for painted calyx collar & living head orientation
+      const tipDx = x3 - c2x;
+      const tipDy = y3 - c2y;
+      const neckAng = Math.atan2(tipDx, -tipDy);
+      const turnRot = neckAng * 0.72 + Math.sin(t * s.headTiltFreq + s.phaseB) * s.headTiltAmp;
 
-      if (vit.kind === 'bloom' && bloomSprites) {
-        let stagePos = vit.stagePos;
-        let songGlow = vit.glowBoost;
-        if (birdState.singing) {
-          const dSong = Math.hypot(birdState.x - s.tipX, birdState.y - s.tipY);
-          if (dSong < 0.28) {
-            const prox = 1 - dSong / 0.28;
-            stagePos = clamp(stagePos + prox * 0.85, 0, 3);
-            songGlow += prox * 0.38;
-          }
-        }
-        ctx.save();
-        ctx.translate(x3, y3);
-        drawBloomingFlower(ctx, vit.bloomRow, stagePos, s.size * vit.sizeMul * unit, s.flipX, turnRot, depthAlpha, songGlow);
-        ctx.restore();
-      } else if (botSprites && botSprites[vit.botIdx]) {
-        const sp = botSprites[vit.botIdx];
-        const drawScale = (s.size * vit.sizeMul * unit) / sp.cellMax;
-        ctx.save();
-        ctx.translate(x3, y3);
-        // Subtle fluorescent bloom surge behind morphing spires/stars/tulips
-        if (vit.glowBoost > 0.10 && bloomGlowStamps) {
-          const glowR = s.size * vit.sizeMul * unit * 0.42;
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = clamp(vit.glowBoost * 0.38 * depthAlpha, 0, 0.45);
-          ctx.drawImage(bloomGlowStamps[vit.botIdx & 3], -glowR, -glowR * 1.1, glowR * 2, glowR * 2);
-          ctx.restore();
-        }
-        ctx.globalAlpha = depthAlpha * (vit.isFern ? 0.86 : 0.94);
-        ctx.rotate(turnRot);
-        if (vit.isSpire) {
-          ctx.scale(s.flipX * drawScale, drawScale);
-          ctx.drawImage(sp.canvas, -sp.cx, -sp.h * 0.84);
-        } else if (vit.isFern) {
-          ctx.scale(s.flipX * drawScale, drawScale);
-          ctx.drawImage(sp.canvas, -sp.cx * 0.85, -sp.h * 0.85);
-        } else {
-          ctx.scale(s.flipX * drawScale, drawScale);
-          ctx.drawImage(sp.canvas, -sp.cx, -sp.cy);
-        }
-        ctx.restore();
-      }
-    }
-  }
-
-  // Rapidly erupting carpet of tiny painted daisies, cobalt forget-me-nots & golden micro-buds!
-  function drawMicroBlooms(t, W, H, intensity) {
-    if (!microFlowerStamps) return;
-    ctx.save();
-    for (let i = 0; i < microBlooms.length; i++) {
-      const mb = microBlooms[i];
-      const cyc = (t + mb.offset) / mb.dur;
-      const tick = Math.floor(cyc);
-      const u = cyc - tick;
-      // Snappy blossoming burst: rapid pop open -> luminous hold -> swift dissolve into new species!
-      const pop = easeOutBack(u / 0.26) * (1 - smoothstep(0.72, 1.0, u));
-      if (pop <= 0.04) continue;
-      const al = smoothstep(0.0, 0.14, u) * (1 - smoothstep(0.74, 1.0, u)) * 0.86 * intensity;
-      if (al <= 0.02) continue;
-
-      // Each tick picks a fresh micro-species & slight organic offset inside its undergrowth patch!
-      const h1 = hash01(tick * 23 + mb.seed);
-      const h2 = hash01(tick * 41 + mb.seed + 7);
-      const h3 = hash01(tick * 59 + mb.seed + 19);
-
-      // Region 0 (bottom-left) favors electric cobalt, white-gold daisies & saffron bursts (just like post 2!)
-      let spIdx;
-      if (mb.region === 0) {
-        spIdx = h1 < 0.36 ? 1 : (h1 < 0.68 ? 0 : (h1 < 0.84 ? 2 : 3));
-      } else if (mb.region === 1) {
-        spIdx = h1 < 0.34 ? 0 : (h1 < 0.62 ? 4 : (h1 < 0.82 ? 5 : 2));
-      } else {
-        spIdx = Math.floor(h1 * microFlowerStamps.length);
+      // Painted botanical calyx cup on midground & foreground blooms so every stem joins its flower organically!
+      if (s.layer >= 1 && !m.formA.isSpire && !m.formA.isFern) {
+        drawCalyxCollar(ctx, x3, y3, turnRot, s.size * unit, depthAlpha);
       }
 
-      const px = (mb.x + (h2 - 0.5) * 0.055 + Math.sin(t * 1.1 + mb.driftPhase) * 0.004) * W;
-      const py = (mb.y + (h3 - 0.5) * 0.050 - easeOutCubic(u / 0.45) * 0.022) * H;
-      const drawSz = mb.size * clamp(pop, 0, 1.25);
+      // Songbird singing makes nearby plants burst open even wider & brighter!
+      let songGlow = 0;
+      let stageBoost = 0;
+      if (birdState.singing) {
+        const dSong = Math.hypot(birdState.x - s.tipX, birdState.y - s.tipY);
+        if (dSong < 0.28) {
+          const prox = 1 - dSong / 0.28;
+          songGlow = prox * 0.48;
+          stageBoost = prox * 0.9;
+        }
+      }
 
       ctx.save();
-      ctx.globalAlpha = al;
-      ctx.translate(px, py);
-      ctx.rotate(t * mb.rotSpeed + h2 * TAU);
-      ctx.drawImage(microFlowerStamps[spIdx], -drawSz * 0.5, -drawSz * 0.5, drawSz, drawSz);
+      ctx.translate(x3, y3);
+      drawMorphingHead(
+        ctx,
+        m.formA,
+        m.formB,
+        m.altA,
+        m.altB,
+        m.u,
+        clamp(m.stageA + stageBoost, 0, 3),
+        clamp(m.stageB + stageBoost, 0, 3),
+        s.size * m.liveSize * unit,
+        s.flipX,
+        turnRot,
+        m.turn3D,
+        depthAlpha,
+        songGlow
+      );
       ctx.restore();
     }
-    ctx.restore();
   }
 
   function drawEmbers(behindPass, t, dt, W, H, intensity) {
@@ -1179,8 +1139,8 @@ export function createLivingGarden(canvas) {
       if (e.anchored) {
         const s = stems[e.stemIdx];
         if (!s) continue;
-        const driftX = Math.sin(t * 0.48 + e.driftPhase) * 0.012;
-        const driftY = Math.cos(t * 0.40 + e.driftPhase * 1.3) * 0.012;
+        const driftX = Math.sin(t * 0.52 + e.driftPhase) * 0.013;
+        const driftY = Math.cos(t * 0.44 + e.driftPhase * 1.3) * 0.013;
         fx = (s.tipX + driftX) * W + e.offX * s.size * Math.min(W, H) * 0.55;
         fy = (s.tipY + driftY) * H + e.offY * s.size * Math.min(W, H) * 0.55;
       } else {
@@ -1274,7 +1234,6 @@ export function createLivingGarden(canvas) {
 
   function resize(cssW, cssH) {
     if (!canvas) return;
-    // Cap Canvas2D backing DPR cleanly at 1.05 on wide screens for locked 60 fps over WebGL!
     const nextDpr = cssW >= 1200 ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.25);
     const pw = Math.max(1, Math.round(cssW * nextDpr));
     const ph = Math.max(1, Math.round(cssH * nextDpr));
@@ -1315,23 +1274,60 @@ export function createLivingGarden(canvas) {
     const W = w;
     const H = h;
     const unit = Math.min(W, H);
+    const aspectRatio = H / Math.max(W, 1);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
     // -----------------------------------------------------------------------
-    // 1. UPDATE EVERY STEM'S INDEPENDENT STOCHASTIC PHYSICS + BLOSSOM GROWTH!
+    // 1. UPDATE EVERY INDIVIDUAL PLANT'S CONTINUOUS METAMORPHOSIS & PHYSICS!
     // -----------------------------------------------------------------------
-    const aspectRatio = H / Math.max(W, 1);
     for (let i = 0; i < stems.length; i++) {
       const s = stems[i];
-      const vit = evalStemVitality(s, t);
-      s._vit = vit;
 
-      const burst = 0.24 + 0.76 * Math.pow(0.5 + 0.5 * Math.sin(t * s.burstFreq + s.phaseC), 2.2);
-      const selfDrift = (Math.sin(t * s.f1 + s.phaseA) * 0.076 + Math.sin(t * s.f2 + s.phaseB) * 0.038) * burst;
+      // Continuous morph clock: every plant walks nonstop through MORPH_WHEEL!
+      const cyc = (t + s.morphOffset) / s.morphDur;
+      const tick = Math.floor(cyc);
+      const u = cyc - tick;
+      const idxA = pickWheelIndex(tick, s.morphSeed, s.isHero);
+      let idxB = pickWheelIndex(tick + 1, s.morphSeed, s.isHero);
+      if (idxB === idxA) idxB = (idxA + 1) % MORPH_WHEEL.length;
+      const formA = MORPH_WHEEL[idxA];
+      const formB = MORPH_WHEEL[idxB];
+
+      // Form A continuously unfolds bud(0) -> full(2) -> fluorescent flare(3) during its window,
+      // while Form B begins unfolding out of its core (0 -> 2.5)!
+      const stageA = clamp(0.4 + 2.6 * easeInOutSine(u * 1.15), 0, 3);
+      const stageB = clamp(0.15 + 2.4 * smoothstep(0.42, 1.0, u), 0, 3);
+
+      // Stem height itself continuously grows & settles organically during each blossoming wave!
+      const heightWave = s.isHero
+        ? (0.94 + 0.10 * Math.sin(u * TAU))
+        : (0.64 + 0.46 * Math.sin(u * Math.PI) + 0.10 * Math.sin(t * s.f1 * 0.6 + s.phaseC));
+
+      // Alternate iridescent aurora chromatic twin across consecutive morph cycles (1 blit/form = 60 fps!)
+      const altA = hash01(tick * 19 + s.morphSeed + 5) > 0.48;
+      const altB = hash01((tick + 1) * 19 + s.morphSeed + 5) > 0.48;
+      const turn3D = Math.sin(t * s.turn3DFreq + s.turn3DPhase) * 0.95;
+
+      s._morph = {
+        formA,
+        formB,
+        altA,
+        altB,
+        u,
+        stageA,
+        stageB,
+        turn3D,
+        liveSize: s.isHero ? (0.96 + 0.08 * Math.sin(u * Math.PI)) : (0.82 + 0.28 * Math.sin(u * Math.PI)),
+      };
+
+      // 100% independent per-plant posture drift + stochastic breeze motion (roots rock-solid!)
+      const postureDrift = Math.sin(t * s.postureDriftFreq + s.phaseC) * s.postureDriftAmp;
+      const burst = 0.26 + 0.74 * Math.pow(0.5 + 0.5 * Math.sin(t * s.burstFreq + s.phaseC), 2.0);
+      const selfDrift = (Math.sin(t * s.f1 + s.phaseA) * 0.082 + Math.sin(t * s.f2 + s.phaseB) * 0.042) * burst;
       const briefGust = sampleBriefGust(s.rootX, t, storyT) * 0.13;
-      let targetBend = (selfDrift + briefGust) * s.flex;
+      let targetBend = postureDrift + (selfDrift + briefGust) * s.flex;
 
       if (birdState.singing) {
         const dxB = birdState.x - s.tipX;
@@ -1363,10 +1359,9 @@ export function createLivingGarden(canvas) {
       s.dipVel += accD * dt;
       s.dip += s.dipVel * dt;
 
-      // Roots stay 100% locked in velvet soil while stem actively grows upward during "opbloeien"!
       const ang = s.baseAngle + s.bend;
-      const effLen = s.len * vit.growth * (1.0 - clamp(s.dip, -0.08, 0.18));
-      s.tipX = s.rootX + Math.sin(ang) * effLen * aspectRatio * 1.05;
+      const effLen = s.len * heightWave * (1.0 - clamp(s.dip, -0.08, 0.18));
+      s.tipX = s.rootX + Math.sin(ang) * effLen * aspectRatio * 1.04;
       s.tipY = s.rootY - Math.cos(ang) * effLen + s.dip * 0.26;
       s.tipAngle = ang;
     }
@@ -1382,7 +1377,7 @@ export function createLivingGarden(canvas) {
     }
 
     // -----------------------------------------------------------------------
-    // PASS 0: VERTICAL STARLIGHT RAIN THREADS & SHOOTING STAR WHISPER
+    // PASS 0: VERTICAL STARLIGHT THREADS & SHOOTING STAR WHISPER
     // -----------------------------------------------------------------------
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -1420,35 +1415,36 @@ export function createLivingGarden(canvas) {
     }
 
     // -----------------------------------------------------------------------
-    // PASS 1: DEEP VELVET UNDERGROWTH (LAYER 0)
+    // PASS 1: DEEP VELVET BACKGROUND PLANTS (LAYER 0)
     // -----------------------------------------------------------------------
     drawStemRange(0, layer1Start, t, W, H, unit, intensity);
 
     // -----------------------------------------------------------------------
-    // PASS 2: COMPACT PRE-BAKED VOLUMETRIC MIST PLUMES + BACK-PLANE EMBERS
+    // PASS 2: CONTINUOUSLY SHIFTING VOLUMETRIC MIST (GOLD <-> AURORA <-> VIOLET) + BACK EMBERS
     // -----------------------------------------------------------------------
     if (mistStamps) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const mistDriftL = Math.sin(t * 0.19) * 0.04;
-      const mistDriftR = Math.cos(t * 0.16) * 0.04;
-      const rMist = W * 0.34;
-      ctx.globalAlpha = 0.24 * intensity;
-      ctx.drawImage(mistStamps.gold, (0.80 + mistDriftR) * W - rMist, 0.78 * H - rMist, rMist * 2, rMist * 2);
-      ctx.globalAlpha = 0.20 * intensity;
-      ctx.drawImage(mistStamps.aurora, (0.18 + mistDriftL) * W - rMist, 0.76 * H - rMist, rMist * 2, rMist * 2);
+      const mistDriftL = Math.sin(t * 0.22) * 0.06;
+      const mistDriftR = Math.cos(t * 0.19) * 0.06;
+      const shiftA = 0.5 + 0.5 * Math.sin(t * 0.28);
+      const rMist = W * 0.27;
+      ctx.globalAlpha = (0.16 + 0.12 * shiftA) * intensity;
+      ctx.drawImage(shiftA > 0.35 ? mistStamps.gold : mistStamps.violet, (0.78 + mistDriftR) * W - rMist, 0.78 * H - rMist, rMist * 2, rMist * 2);
+      ctx.globalAlpha = (0.14 + 0.12 * (1 - shiftA)) * intensity;
+      ctx.drawImage(shiftA < 0.65 ? mistStamps.aurora : mistStamps.violet, (0.20 + mistDriftL) * W - rMist, 0.76 * H - rMist, rMist * 2, rMist * 2);
       ctx.restore();
     }
 
     drawEmbers(true, t, dt, W, H, intensity);
 
     // -----------------------------------------------------------------------
-    // PASS 3: MIDGROUND BLOOMING & MORPHING FLOWERS (LAYER 1)
+    // PASS 3: MIDGROUND CONTINUOUSLY TRANSFORMING PLANTS (LAYER 1)
     // -----------------------------------------------------------------------
     drawStemRange(layer1Start, layer2Start, t, W, H, unit, intensity);
 
     // -----------------------------------------------------------------------
-    // PASS 4: PAINTERLY TWILIGHT CORNER GARLANDS
+    // PASS 4: CONTINUOUSLY TRANSFORMING TWILIGHT CORNER GARLANDS
     // -----------------------------------------------------------------------
     ctx.save();
     for (let g = 0; g < garlands.length; g++) {
@@ -1471,45 +1467,51 @@ export function createLivingGarden(canvas) {
 
       for (let i = 0; i < gar.blooms.length; i++) {
         const bl = gar.blooms[i];
-        const u = bl.u;
-        const mu = 1 - u;
-        const gx = mu * mu * ax + 2 * mu * u * midX + u * u * bx;
-        const gy = mu * mu * ay + 2 * mu * u * midY + u * u * by;
-        const pend = Math.sin(t * bl.freq + bl.phase) * 0.20 + gar.swing * 1.05;
+        const uG = bl.u;
+        const mu = 1 - uG;
+        const gx = mu * mu * ax + 2 * mu * uG * midX + uG * uG * bx;
+        const gy = mu * mu * ay + 2 * mu * uG * midY + uG * uG * by;
+        const pend = Math.sin(t * bl.freq + bl.phase) * 0.22 + gar.swing * 1.05;
         const dropPx = bl.dangle * unit;
         const fx = gx + Math.sin(pend) * dropPx;
         const fy = gy + Math.cos(pend) * dropPx;
-        const garAlpha = 0.78 * intensity;
+        const garAlpha = 0.80 * intensity;
 
-        drawSlenderBlade(ctx, gx, gy, pend + Math.PI * 0.5 + 0.50, unit * 0.026, 1, 0.45, garAlpha * 0.8);
-        drawSlenderBlade(ctx, gx, gy, pend + Math.PI * 0.5 - 0.50, unit * 0.024, -1, 0.42, garAlpha * 0.75);
+        const gCyc = (t + bl.morphOffset) / bl.morphDur;
+        const gTick = Math.floor(gCyc);
+        const gU = gCyc - gTick;
+        const fA = MORPH_WHEEL[pickWheelIndex(gTick, bl.morphSeed, false)];
+        const fB = MORPH_WHEEL[pickWheelIndex(gTick + 1, bl.morphSeed, false)];
+        const gAltA = ((gTick + bl.morphSeed) & 1) === 1;
+        const gAltB = ((gTick + 1 + bl.morphSeed) & 1) === 1;
 
-        if (bl.isFern && botSprites && botSprites[SP_FERN]) {
-          const sp = botSprites[SP_FERN];
-          const sc = (bl.size * unit) / sp.cellMax;
-          ctx.save();
-          ctx.globalAlpha = garAlpha * 0.86;
-          ctx.translate(fx, fy);
-          ctx.rotate(pend * 0.8 + Math.PI * 0.75 * gar.side);
-          ctx.scale(bl.flip * sc, sc);
-          ctx.drawImage(sp.canvas, -sp.cx, -sp.cy);
-          ctx.restore();
-        } else if (bloomSprites) {
-          const stagePos = 1.5 + 1.5 * Math.sin(t * bl.openSpeed + bl.openPhase);
-          ctx.save();
-          ctx.translate(fx, fy);
-          drawBloomingFlower(ctx, bl.bloomRow, stagePos, bl.size * unit, bl.flip, pend * 0.82, garAlpha, 0);
-          ctx.restore();
-        }
+        ctx.save();
+        ctx.translate(fx, fy);
+        drawMorphingHead(
+          ctx,
+          fA,
+          fB,
+          gAltA,
+          gAltB,
+          gU,
+          clamp(0.4 + 2.6 * easeInOutSine(gU * 1.15), 0, 3),
+          clamp(0.2 + 2.4 * smoothstep(0.42, 1.0, gU), 0, 3),
+          bl.size * unit,
+          bl.flip,
+          pend * 0.85,
+          Math.sin(t * 0.6 + bl.phase) * 0.6,
+          garAlpha,
+          0
+        );
+        ctx.restore();
       }
     }
     ctx.restore();
 
     // -----------------------------------------------------------------------
-    // PASS 5: FOREGROUND CHIAROSCURO BLOOMS (LAYER 2) + RAPID MICRO-WILDFLOWER CARPET!
+    // PASS 5: FOREGROUND INDIVIDUAL PLANTS (LAYER 2 + HERO PERCH & NECTAR)
     // -----------------------------------------------------------------------
     drawStemRange(layer2Start, stems.length, t, W, H, unit, intensity);
-    drawMicroBlooms(t, W, H, intensity);
 
     // -----------------------------------------------------------------------
     // PASS 6: CELESTIAL LUNA MOTHS, DRIFTING PETALS & JEWEL SONGBIRD
