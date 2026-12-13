@@ -5,71 +5,203 @@
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
-// Shared 4-state Quantum-Superposition organic wildflower atlas (2x2 grid, never a wreath).
-let bloomsAtlas = null;
-let bloomsReady = false;
+// Shared iconic botanical sprites (both 4x4 painted sheets = 32 stages across 8 iconic species)
+// matching living-garden.js so EVERY flower in the app shares the exact same iconic transforming style!
+let iconicSprites = [];
+let iconicLoading = false;
 const bloomsListeners = new Set();
+
+function extractBlackKeySprites(img, cols, rows, maxDim = 120) {
+  const nw = img.naturalWidth || img.width;
+  const nh = img.naturalHeight || img.height;
+  const cw = Math.floor(nw / cols);
+  const ch = Math.floor(nh / rows);
+  const scale = Math.min(1, maxDim / Math.max(cw, ch));
+  const out = [];
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const c = document.createElement('canvas');
+      c.width = cw;
+      c.height = ch;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, col * cw, row * ch, cw, ch, 0, 0, cw, ch);
+      const id = ctx.getImageData(0, 0, cw, ch);
+      const d = id.data;
+      const n = cw * ch;
+      const bg = new Uint8Array(n);
+      const q = new Int32Array(n);
+      let head = 0, tail = 0;
+      const push = (idx) => {
+        if (bg[idx]) return;
+        const p = idx * 4;
+        if (Math.max(d[p], d[p + 1], d[p + 2]) <= 18) { bg[idx] = 1; q[tail++] = idx; }
+      };
+      for (let x = 0; x < cw; x++) { push(x); push((ch - 1) * cw + x); }
+      for (let y = 1; y < ch - 1; y++) { push(y * cw); push(y * cw + cw - 1); }
+      while (head < tail) {
+        const idx = q[head++];
+        const x = idx % cw, y = (idx - x) / cw;
+        if (x > 0) push(idx - 1);
+        if (x + 1 < cw) push(idx + 1);
+        if (y > 0) push(idx - cw);
+        if (y + 1 < ch) push(idx + cw);
+      }
+      for (let i = 0; i < n; i++) {
+        if (bg[i]) d[i * 4 + 3] = 0;
+      }
+      ctx.putImageData(id, 0, 0);
+      const ow = Math.max(8, Math.round(cw * scale));
+      const oh = Math.max(8, Math.round(ch * scale));
+      const sm = document.createElement('canvas');
+      sm.width = ow;
+      sm.height = oh;
+      sm.getContext('2d').drawImage(c, 0, 0, cw, ch, 0, 0, ow, oh);
+      out.push(sm);
+    }
+  }
+  return out;
+}
+
 function ensureBloomsAtlas(onReady) {
-  if (bloomsReady) return bloomsAtlas;
+  if (iconicSprites.length >= 16) return iconicSprites;
   if (onReady) bloomsListeners.add(onReady);
-  if (!bloomsAtlas && typeof Image !== 'undefined') {
-    bloomsAtlas = new Image();
-    bloomsAtlas.decoding = 'async';
-    bloomsAtlas.onload = () => {
-      bloomsReady = true;
+  if (!iconicLoading && typeof Image !== 'undefined') {
+    iconicLoading = true;
+    const notify = () => {
       for (const fn of bloomsListeners) fn();
       bloomsListeners.clear();
     };
-    bloomsAtlas.src = 'assets/flora-crafted-12f.webp';
+    const sheets = ['assets/garden-bloom-cycles.webp', 'assets/garden-iconic-blooms2.webp'];
+    const loaded = [[], []];
+    sheets.forEach((src, sIdx) => {
+      const im = new Image();
+      im.decoding = 'async';
+      im.onload = () => {
+        try {
+          loaded[sIdx] = extractBlackKeySprites(im, 4, 4, 118);
+          iconicSprites = [...loaded[0], ...loaded[1]];
+          notify();
+        } catch {}
+      };
+      im.src = src;
+    });
   }
-  return bloomsAtlas;
+  return iconicSprites;
 }
 
-// Fast deterministic integer hash for 13-fps asynchronous quantum state collapse.
+// 7 matching iconic bouquet themes for the Main Menu shrine blossoms
+const SHRINE_BOUQUETS = [
+  [0, 1, 2, 6],   // Dutch Master Chiaroscuro
+  [3, 5, 7, 1],   // Northern Lights Aurora
+  [4, 6, 2, 0],   // Sacred Temple Lotus & Kumkum
+  [7, 3, 5, 4],   // Moonlit Opal & Silver Indigo
+  [1, 5, 6, 7],   // Ultraviolet Orchid Night
+  [4, 0, 6, 2],   // Solar Saffron & Baroque Apricot
+  [0, 1, 2, 3, 4, 5, 6, 7], // Full-Spectrum Quantum Wildflower
+];
+
+// Fast deterministic integer hash for organic twinkling embers & blossom transitions.
 function qHash(a, b) {
   let x = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0;
   x = Math.imul(x ^ (x >>> 13), 1274126177) | 0;
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
-// Natural organic flower cluster coordinates (normalized to atlas cell) for independent per-flower quantum collapse.
-const BLOOM_CLUSTERS = [
-  { x: 0.14, y: 0.44, rx: 0.16, ry: 0.24 }, // Tall delphinium spire
-  { x: 0.13, y: 0.74, rx: 0.15, ry: 0.12 }, // Hero ruffled peony
-  { x: 0.34, y: 0.78, rx: 0.14, ry: 0.11 }, // Flame parrot tulip
-  { x: 0.24, y: 0.88, rx: 0.16, ry: 0.11 }, // Deep ruby double tulip & anemones
-  { x: 0.84, y: 0.88, rx: 0.20, ry: 0.16 }, // Natural lower-right offshoot cluster
-];
+function drawShrineIconicBouquet(ctx, w, h, t, weight, isBhairavi) {
+  if (iconicSprites.length < 16) return;
+  const totalSpecies = Math.floor(iconicSprites.length / 4);
+  const bIdx = (Math.floor(t / 12.0) + (isBhairavi ? 2 : 0)) % SHRINE_BOUQUETS.length;
+  const pool = SHRINE_BOUQUETS[bIdx].filter((s) => s < totalSpecies);
+  if (pool.length === 0) return;
 
-function updateQuantumBloomBuffer(inst, qTick) {
-  if (!bloomsReady || !bloomsAtlas || inst.lastQTick === qTick) return;
-  inst.lastQTick = qTick;
-  const bw = 480, bh = 270;
-  if (!inst.qCanvas) {
-    inst.qCanvas = document.createElement('canvas');
-    inst.qCanvas.width = bw;
-    inst.qCanvas.height = bh;
-    inst.qCtx = inst.qCanvas.getContext('2d');
-  }
-  const qctx = inst.qCtx;
-  const cw = (bloomsAtlas.naturalWidth || 2560) * 0.25;
-  const ch = (bloomsAtlas.naturalHeight || 1080) / 3;
-  const phaseOff = inst.isBhairavi ? 5 : 0;
+  const count = 11;
+  for (let i = 0; i < count; i++) {
+    const uSlot = i / (count - 1);
+    const seed = (isBhairavi ? 900 : 200) + i * 37;
+    const dur = 1.45 + qHash(seed, 3) * 1.35;
+    const cyc = (t + qHash(seed, 7) * 20.0) / dur;
+    const tick = Math.floor(cyc);
+    const frac = cyc - tick;
+    const blend = clamp((frac - 0.14) / 0.72, 0, 1);
+    const morphEnergy = Math.sin(blend * Math.PI);
 
-  // Play all 12 hand-crafted sequential frames in natural order with gentle regional lag.
-  const fMain = (qTick + phaseOff) % 12;
-  qctx.clearRect(0, 0, bw, bh);
-  qctx.drawImage(bloomsAtlas, (fMain & 3) * cw, (fMain >> 2) * ch, cw, ch, 0, 0, bw, bh);
+    const spRowA = pool[Math.floor(qHash(tick * 29 + seed, 11) * pool.length)];
+    const spRowB = pool[Math.floor(qHash((tick + 1) * 29 + seed, 11) * pool.length)];
+    const stageA = clamp(Math.floor(frac * 3.8), 0, 3);
+    const stageB = clamp(Math.floor(blend * 3.6), 0, 3);
+    const imgA = iconicSprites[spRowA * 4 + stageA];
+    const imgB = iconicSprites[spRowB * 4 + stageB];
+    if (!imgA) continue;
 
-  // Subtle regional bloom wave so outer flank blooms slightly lead/follow the center blossoms.
-  for (let k = 0; k < 2; k++) {
-    const fSide = (qTick + phaseOff + (k === 0 ? 1 : 11)) % 12;
-    qctx.save();
-    qctx.beginPath();
-    qctx.ellipse(k === 0 ? bw * 0.18 : bw * 0.82, bh * 0.62, bw * 0.22, bh * 0.36, 0, 0, TAU);
-    qctx.clip();
-    qctx.drawImage(bloomsAtlas, (fSide & 3) * cw, (fSide >> 2) * ch, cw, ch, 0, 0, bw, bh);
-    qctx.restore();
+    // Position shifts dynamically along the lower botanical cradle & sides of each Linga!
+    const archSide = uSlot < 0.5 ? -1 : 1;
+    const wanderX = (qHash(tick * 41 + seed, 19) - 0.5) * 0.08;
+    const rootX = clamp(0.06 + uSlot * 0.88 + wanderX, 0.04, 0.96) * w;
+    const rootY = h * 1.02;
+    const hBase = (0.14 + Math.abs(uSlot - 0.5) * 0.42 + qHash(seed, 5) * 0.14) * h;
+    const hWave = 0.62 + 0.52 * Math.sin(frac * Math.PI);
+    const bend = archSide * 0.22 + Math.sin(t * (0.9 + (i % 4) * 0.28) + seed) * 0.34;
+    const tipX = rootX + Math.sin(bend) * hBase * hWave * 0.72;
+    const tipY = rootY - Math.cos(bend) * hBase * hWave;
+
+    // Curved chiaroscuro stem + curling nocturnal leaves
+    ctx.save();
+    ctx.globalAlpha = clamp(weight * 0.88, 0, 1);
+    ctx.strokeStyle = isBhairavi ? 'rgba(62, 34, 48, 0.85)' : 'rgba(26, 58, 56, 0.85)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(rootX, rootY);
+    ctx.quadraticCurveTo(rootX + Math.sin(bend * 0.5) * 18, (rootY + tipY) * 0.5, tipX, tipY);
+    ctx.stroke();
+
+    // Sculpted curling side-leaf whipping along the stem
+    const lx = (rootX + tipX) * 0.52;
+    const ly = (rootY + tipY) * 0.52;
+    const lAng = -Math.PI * 0.5 + bend + archSide * (0.75 + 0.55 * Math.sin(t * 2.1 + seed));
+    const lLen = Math.min(w, h) * (0.085 + 0.045 * Math.sin(frac * Math.PI));
+    ctx.fillStyle = isBhairavi ? 'rgba(92, 34, 62, 0.72)' : 'rgba(24, 92, 82, 0.72)';
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(lAng);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(lLen * 0.55, -lLen * 0.36, lLen, -lLen * 0.08);
+    ctx.quadraticCurveTo(lLen * 0.52, lLen * 0.24, 0, 0);
+    ctx.fill();
+    ctx.restore();
+
+    // Continuously transforming iconic bloom with counter-rotating petal layers & aurora wash
+    const sz = Math.min(w, h) * (0.16 + 0.08 * Math.sin(frac * Math.PI));
+    ctx.translate(tipX, tipY);
+    if (blend < 0.94) {
+      ctx.save();
+      ctx.globalAlpha = clamp(weight * (1 - blend * 0.88), 0, 1);
+      ctx.rotate(bend * 0.7 + blend * 0.9 * archSide);
+      ctx.drawImage(imgA, -sz * 0.5, -sz * 0.55, sz, sz);
+      ctx.restore();
+    }
+    if (imgB && blend > 0.06) {
+      const scB = 0.45 + 0.65 * blend;
+      ctx.save();
+      ctx.globalAlpha = clamp(weight * blend, 0, 1);
+      ctx.rotate(bend * 0.7 - (1 - blend) * 0.95 * archSide);
+      ctx.drawImage(imgB, -sz * 0.5 * scB, -sz * 0.55 * scB, sz * scB, sz * scB);
+      ctx.restore();
+    }
+    // Layered fluorescent aurora glaze wash across transforming petals
+    if (morphEnergy > 0.15) {
+      ctx.globalCompositeOperation = 'lighter';
+      const gr = sz * 0.62;
+      const g = ctx.createRadialGradient(0, -sz * 0.05, 1, 0, -sz * 0.05, gr);
+      const glowRgb = isBhairavi ? '255,134,172' : (i % 2 === 0 ? '96,238,255' : '172,255,124');
+      g.addColorStop(0, `rgba(${glowRgb}, ${0.34 * morphEnergy * weight})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, -sz * 0.05, gr, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 }
 
@@ -212,24 +344,8 @@ function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, sparkles
   }
   ctx.restore();
 
-  // 12-frame hand-crafted sequential wildflower animation firmly rooted in the earth (no ship-rocking!).
-  if (bloomsReady && bloomsAtlas) {
-    const animTick = Math.max(0, Math.floor(t * 7.8));
-    updateQuantumBloomBuffer(inst, animTick);
-    if (inst.qCanvas) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      const phase = isBhairavi ? 2.1 : 0.0;
-      const breatheY = 1.0 + 0.016 * Math.sin(t * 1.45 + phase);
-      const drawW = w * 1.12;
-      const drawH = drawW * (9 / 16) * breatheY;
-      ctx.globalAlpha = clamp(0.94 * weight, 0, 0.98);
-      ctx.translate(cx, h * 0.99);
-      if (isBhairavi) ctx.scale(-1, 1);
-      ctx.drawImage(inst.qCanvas, -drawW * 0.5, -drawH * 0.92, drawW, drawH);
-      ctx.restore();
-    }
-  }
+  // Iconic continuously transforming shrine bouquet cycling across all 7 themes!
+  drawShrineIconicBouquet(ctx, w, h, t, weight, isBhairavi);
 
   ctx.globalCompositeOperation = 'lighter';
 

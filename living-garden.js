@@ -509,19 +509,95 @@ const STEM_PALETTES = [
   { main: '32, 82, 84',   vein: '188, 152, 255', bract: '36, 62, 90'  },
 ];
 
+// Iconic 20-form botanical repertoire combining BOTH 4x4 painted bloom sheets (32 stages across
+// 8 iconic species: Peony, Plum-Lime Tulip, Crimson Poppy, Opal Lotus, Sacred Temple Lotus,
+// Royal Blue Iris, Velvet Ruby Rose, Opal Magnolia/Orchid) + 8 sculpted botanicals!
 const MORPH_WHEEL = [
-  { kind: 'bloom', row: 0, glaze: 0, isSpire: false, isFern: false, sizeMul: 1.12 },
-  { kind: 'bot',   idx: SP_TULIP_SAFFRON, glaze: 2, isSpire: false, isFern: false, sizeMul: 1.04 },
-  { kind: 'bloom', row: 1, glaze: 3, isSpire: false, isFern: false, sizeMul: 1.10 },
-  { kind: 'bot',   idx: SP_SPIRE_BLUE,    glaze: 1, isSpire: true,  isFern: false, sizeMul: 1.24 },
-  { kind: 'bloom', row: 2, glaze: 4, isSpire: false, isFern: false, sizeMul: 1.10 },
-  { kind: 'bot',   idx: SP_STAR_CYAN,     glaze: 0, isSpire: false, isFern: false, sizeMul: 1.02 },
-  { kind: 'bloom', row: 3, glaze: 5, isSpire: false, isFern: false, sizeMul: 1.14 },
-  { kind: 'bot',   idx: SP_FERN,          glaze: 0, isSpire: false, isFern: true,  sizeMul: 1.20 },
-  { kind: 'bot',   idx: SP_PEONY_LIME,    glaze: 3, isSpire: false, isFern: false, sizeMul: 1.08 },
-  { kind: 'bot',   idx: SP_SPIRE_CORAL,   glaze: 2, isSpire: true,  isFern: false, sizeMul: 1.20 },
-  { kind: 'bot',   idx: SP_PEONY_CORAL,   glaze: 4, isSpire: false, isFern: false, sizeMul: 1.10 },
-  { kind: 'bot',   idx: SP_TULIP_CRIMSON, glaze: 1, isSpire: false, isFern: false, sizeMul: 1.06 },
+  { kind: 'bloom1', row: 0, glaze: 0, isSpire: false, isFern: false, sizeMul: 1.12 }, // 0: Coral-Cyan Peony
+  { kind: 'bloom1', row: 1, glaze: 3, isSpire: false, isFern: false, sizeMul: 1.10 }, // 1: Plum-Chartreuse Tulip
+  { kind: 'bloom1', row: 2, glaze: 4, isSpire: false, isFern: false, sizeMul: 1.10 }, // 2: Rose-Crimson Poppy
+  { kind: 'bloom1', row: 3, glaze: 5, isSpire: false, isFern: false, sizeMul: 1.14 }, // 3: Iridescent Opal Blossom
+  { kind: 'bloom2', row: 0, glaze: 2, isSpire: false, isFern: false, sizeMul: 1.16 }, // 4: Sacred Temple Lotus
+  { kind: 'bloom2', row: 1, glaze: 1, isSpire: false, isFern: false, sizeMul: 1.14 }, // 5: Midnight Royal Blue Iris
+  { kind: 'bloom2', row: 2, glaze: 2, isSpire: false, isFern: false, sizeMul: 1.12 }, // 6: Black-Velvet & Ruby Rose
+  { kind: 'bloom2', row: 3, glaze: 4, isSpire: false, isFern: false, sizeMul: 1.14 }, // 7: Opal Magnolia / Moth Orchid
+  { kind: 'bot',    idx: SP_TULIP_SAFFRON, glaze: 2, isSpire: false, isFern: false, sizeMul: 1.04 }, // 8: Saffron Tulip
+  { kind: 'bot',    idx: SP_SPIRE_BLUE,    glaze: 1, isSpire: true,  isFern: false, sizeMul: 1.24 }, // 9: Bluebell Spire
+  { kind: 'bot',    idx: SP_STAR_CYAN,     glaze: 0, isSpire: false, isFern: false, sizeMul: 1.02 }, // 10: Cyan Star Anemone
+  { kind: 'bot',    idx: SP_FERN,          glaze: 0, isSpire: false, isFern: true,  sizeMul: 1.20 }, // 11: Curled Fern
+  { kind: 'bot',    idx: SP_PEONY_LIME,    glaze: 3, isSpire: false, isFern: false, sizeMul: 1.08 }, // 12: Pale-Lime Peony
+  { kind: 'bot',    idx: SP_SPIRE_CORAL,   glaze: 2, isSpire: true,  isFern: false, sizeMul: 1.20 }, // 13: Coral Spire
+  { kind: 'bot',    idx: SP_PEONY_CORAL,   glaze: 4, isSpire: false, isFern: false, sizeMul: 1.10 }, // 14: Sculpted Peony
+  { kind: 'bot',    idx: SP_TULIP_CRIMSON, glaze: 1, isSpire: false, isFern: false, sizeMul: 1.06 }, // 15: Crimson Tulip
+];
+
+// 7 TOTALLY DIFFERENT ICONIC BOUQUET WORLDS that continuously rotate and transform into each other!
+// Every 14 seconds the entire meadow smoothly morphs into a brand-new signature floral composition.
+const BOUQUET_DURATION = 14.0;
+const BOUQUET_THEMES = [
+  {
+    name: 'Dutch Master Chiaroscuro',
+    forms: [6, 0, 1, 2, 14, 15, 4],       // Velvet Ruby Roses, Coral Peonies, Plum Tulips, Crimson Poppies
+    vars:  [0, 0, 0, 2],                   // Natural rich oil pigments + subtle warm shift
+    leaves: [0, 3, 6, 4],                  // Emerald, golden-olive & crimson baroque leaves
+    glazes: [2, 4, 0],                     // Warm champagne-coral & chiaroscuro emerald glazes
+    stems:  [0, 3, 2],
+    emberTone: 'amber',
+  },
+  {
+    name: 'Northern Lights Aurora',
+    forms: [5, 7, 10, 9, 3, 11, 1],        // Royal Blue Irises, Opal Orchids, Cyan Stars, Bluebell Spires
+    vars:  [0, 1, 1, 2],                   // Electric aurora cyan/chartreuse pigment shifts
+    leaves: [1, 4, 7, 5],                  // Sapphire, aurora-teal & fluorescent chartreuse fronds
+    glazes: [0, 1, 5],                     // Chartreuse-emerald & turquoise-sapphire aurora planes
+    stems:  [1, 4, 0],
+    emberTone: 'aqua',
+  },
+  {
+    name: 'Sacred Temple Lotus & Kumkum',
+    forms: [4, 6, 8, 13, 2, 15, 0],        // Sacred Temple Lotuses, Ruby Roses, Saffron Tulips, Coral Spires
+    vars:  [0, 0, 2, 0],                   // Fiery vermilion, rose-gold & molten saffron
+    leaves: [6, 3, 2, 0],                  // Crimson-coral, golden-olive & plum-velvet leaves
+    glazes: [2, 3, 4],                     // Molten coral-gold & luminous magenta-rose glazes
+    stems:  [2, 3, 0],
+    emberTone: 'rose',
+  },
+  {
+    name: 'Moonlit Opal & Silver Indigo',
+    forms: [7, 3, 5, 12, 9, 4, 10],        // Opal Magnolias/Orchids, Mother-of-Pearl Blossoms, Royal Irises
+    vars:  [0, 0, 1, 0],                   // Pearlescent moonlit ivory, sapphire & celadon
+    leaves: [5, 1, 4, 0],                  // Indigo-violet & deep sapphire sculpted leaves
+    glazes: [4, 1, 5],                     // Mother-of-pearl prism & moonlit cobalt planes
+    stems:  [1, 4, 1],
+    emberTone: 'ivory',
+  },
+  {
+    name: 'Ultraviolet Orchid Night',
+    forms: [1, 7, 5, 6, 4, 11, 10],        // Fluorescent Plum-Lime Tulips, UV Orchids, Electric Irises, Roses
+    vars:  [1, 2, 1, 2],                   // Deep iridescent magenta, ultraviolet & neon emerald twins
+    leaves: [2, 5, 7, 1],                  // Velvet plum-magenta & neon chartreuse whip-curls
+    glazes: [3, 5, 0],                     // Blazing ultraviolet-magenta & chartreuse glazes
+    stems:  [2, 4, 2],
+    emberTone: 'rose',
+  },
+  {
+    name: 'Solar Saffron & Baroque Citrine',
+    forms: [8, 4, 0, 14, 12, 13, 6],       // Saffron Parrot Tulips, Sacred Lotuses, Coral Peonies, Gold Roses
+    vars:  [0, 2, 0, 2],                   // Molten gold, apricot-coral & warm chartreuse
+    leaves: [3, 7, 6, 0],                  // Golden-olive spiral orchids & sunlit coral-emerald
+    glazes: [2, 4, 0],                     // Solar gold, coral-tangerine & warm prism glazes
+    stems:  [3, 0, 3],
+    emberTone: 'amber',
+  },
+  {
+    name: 'Quantum Wildflower Kaleidoscope',
+    forms: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], // ALL 16 iconic species colliding!
+    vars:  [0, 1, 2],
+    leaves: [0, 1, 2, 3, 4, 5, 6, 7],
+    glazes: [0, 1, 2, 3, 4, 5],
+    stems:  [0, 1, 2, 3, 4],
+    emberTone: 'ivory',
+  },
 ];
 
 const STORY_CYCLE = 52.0;
@@ -543,12 +619,14 @@ function sampleBriefGust(nx, t, storyT) {
 
 export function createLivingGarden(canvas) {
   const ctx = canvas ? canvas.getContext('2d') : null;
-  let bloomSprites = null;
+  let bloomSprites = null;   // Sheet 1: Peony, Plum-Lime Tulip, Poppy, Opal Blossom
+  let bloomSprites2 = null;  // Sheet 2: Sacred Lotus, Royal Blue Iris, Velvet Ruby Rose, Opal Magnolia/Orchid
   let botSprites = null;
   let birdSprites = null;
   let loadingStarted = false;
   let w = 1, h = 1, dpr = 1;
   let activeWasVisible = false;
+  let activeBouquetIdx = 0;
 
   let emberStamps = null;
   let glazePlanes = null;
@@ -614,6 +692,17 @@ export function createLivingGarden(canvas) {
       } catch {}
     };
     imgBlooms.src = 'assets/garden-bloom-cycles.webp';
+
+    const imgBlooms2 = new Image();
+    imgBlooms2.decoding = 'async';
+    imgBlooms2.onload = () => {
+      try {
+        bloomSprites2 = extractSpriteGrid(imgBlooms2, 4, 4, {
+          bgThresh: 18, featherSpan: 32, calyxBiasY: 0.66, maxDim: 138, bakeTwins: true,
+        });
+      } catch {}
+    };
+    imgBlooms2.src = 'assets/garden-iconic-blooms2.webp';
 
     const imgBot = new Image();
     imgBot.decoding = 'async';
@@ -1117,10 +1206,16 @@ export function createLivingGarden(canvas) {
   // 7. EXTREME METAMORPHOSIS FLOWER + LEAF + STEM RENDERING HELPERS
   // =========================================================================
   function pickFormSprite(form, stagePos) {
-    if (form.kind === 'bloom') {
+    if (form.kind === 'bloom1') {
       if (!bloomSprites) return null;
       const idx = clamp(Math.round(stagePos), 0, 3);
       return bloomSprites[form.row * 4 + idx] || null;
+    }
+    if (form.kind === 'bloom2') {
+      const sheet = bloomSprites2 || bloomSprites;
+      if (!sheet) return null;
+      const idx = clamp(Math.round(stagePos), 0, 3);
+      return sheet[form.row * 4 + idx] || null;
     }
     if (!botSprites) return null;
     return botSprites[form.idx] || null;
@@ -1189,9 +1284,11 @@ export function createLivingGarden(canvas) {
       drawVariantSprite(c, spB, varB, scB, flipX, twistB, sx3D * unfoldB, sy3D * unfoldB, alphaB, modeB);
     }
 
-    // 4. Diagonal wet-oil brushstroke aurora glaze plane gliding over foreground/midground blooms!
+    // 4. Diagonal wet-oil brushstroke aurora glaze plane tuned to the active Bouquet theme!
     if (glazePlanes && depthAlpha > 0.70) {
-      const gp = glazePlanes[(blend < 0.5 ? formA.glaze : formB.glaze) % glazePlanes.length];
+      const theme = BOUQUET_THEMES[activeBouquetIdx % BOUQUET_THEMES.length];
+      const themeGlaze = theme.glazes[(blend < 0.5 ? formA.glaze : formB.glaze) % theme.glazes.length];
+      const gp = glazePlanes[themeGlaze % glazePlanes.length];
       const gw = sizePx * (1.22 + 0.36 * morphEnergy);
       const gh = gw * 0.75;
       const gx = Math.sin(glazeShift) * sizePx * 0.20 - gw * 0.5;
@@ -1272,11 +1369,12 @@ export function createLivingGarden(canvas) {
         const ty = bezierDeriv1(y0, c1y, c2y, y3, liveT);
         const stemAng = Math.atan2(ty, tx);
 
-        // Leaf continuously transforms species & palette every ~1.4s!
+        // Leaf continuously transforms species & palette within the active Bouquet world!
         const leafCyc = (t * 0.72 + lf.phase);
         const leafTick = Math.floor(leafCyc);
         const leafU = leafCyc - leafTick;
-        const stampIdx = Math.floor(hash01(leafTick * 37 + lf.seed) * leafStamps.length);
+        const themeLeaves = BOUQUET_THEMES[activeBouquetIdx % BOUQUET_THEMES.length].leaves;
+        const stampIdx = themeLeaves[Math.floor(hash01(leafTick * 37 + lf.seed) * themeLeaves.length)];
         const st = leafStamps[stampIdx];
 
         const whip = Math.sin(t * lf.whipFreq + lf.phase) * lf.whipAmp
@@ -1325,7 +1423,8 @@ export function createLivingGarden(canvas) {
       const shiftX = (hash01(tick * 29 + fg.seed) - 0.5) * 0.10;
       const rx = clamp(fg.anchorX + shiftX, 0.01, 0.99) * W;
       const ry = (1.02 - 0.05 * env) * H;
-      const stampIdx = Math.floor(hash01(tick * 41 + fg.seed + 3) * leafStamps.length);
+      const themeLeaves = BOUQUET_THEMES[activeBouquetIdx % BOUQUET_THEMES.length].leaves;
+      const stampIdx = themeLeaves[Math.floor(hash01(tick * 41 + fg.seed + 3) * themeLeaves.length)];
       const st = leafStamps[stampIdx];
 
       const whip = Math.sin(t * fg.whipFreq + fg.phase) * 0.58;
@@ -1345,12 +1444,16 @@ export function createLivingGarden(canvas) {
     ctx.restore();
   }
 
-  function pickWheelIndex(tick, seed, isHero) {
+  function pickWheelIndexForBouquet(bouquetIdx, tick, seed, isHero) {
+    const theme = BOUQUET_THEMES[((bouquetIdx % BOUQUET_THEMES.length) + BOUQUET_THEMES.length) % BOUQUET_THEMES.length];
+    const pool = theme.forms;
     if (isHero) {
-      const heroWheel = [0, 2, 4, 6, 1, 8, 5, 11];
-      return heroWheel[((tick % heroWheel.length) + heroWheel.length) % heroWheel.length];
+      // Hero perches pick from the lush bloom-cycle species inside the current bouquet theme
+      const bloomPool = pool.filter((idx) => MORPH_WHEEL[idx] && MORPH_WHEEL[idx].kind !== 'bot');
+      const usePool = bloomPool.length > 0 ? bloomPool : pool;
+      return usePool[((tick + seed) % usePool.length + usePool.length) % usePool.length];
     }
-    return Math.floor(hash01(tick * 37 + seed) * MORPH_WHEEL.length);
+    return pool[Math.floor(hash01(tick * 37 + seed) * pool.length)];
   }
 
   function drawStemRange(startIdx, endIdx, t, W, H, unit, intensity) {
@@ -1428,7 +1531,8 @@ export function createLivingGarden(canvas) {
       const cy = (v.baseY + Math.cos(t * v.speedY + v.phase * 1.3) * v.driftAmpY) * H;
       const gw = v.scaleW * W * (0.86 + 0.30 * pulse);
       const gh = v.scaleH * H * (0.86 + 0.30 * pulse);
-      const activeIdx = (v.glazeIdx + Math.floor(t * 0.42 + v.seed * 0.1)) % glazePlanes.length;
+      const themeGlazes = BOUQUET_THEMES[activeBouquetIdx % BOUQUET_THEMES.length].glazes;
+      const activeIdx = themeGlazes[(v.glazeIdx + Math.floor(t * 0.42 + v.seed * 0.1)) % themeGlazes.length];
       ctx.globalAlpha = clamp((v.isTop ? 0.26 : 0.32) * pulse * intensity, 0, 0.50);
       ctx.drawImage(glazePlanes[activeIdx], cx - gw * 0.5, cy - gh * 0.5, gw, gh);
     }
@@ -1589,28 +1693,42 @@ export function createLivingGarden(canvas) {
     ctx.clearRect(0, 0, W, H);
 
     // -----------------------------------------------------------------------
-    // 1. EXTREME PER-PLANT METAMORPHOSIS: FORM, HEIGHT, ARCH & POSITION SHIFT!
+    // 1. 7 TOTALLY DIFFERENT ROTATING BOUQUET WORLDS + EXTREME PER-PLANT METAMORPHOSIS!
+    //    Each bouquet world lasts 14s and transforms smoothly plant-by-plant into the next!
     // -----------------------------------------------------------------------
+    const bClock = Math.max(0, t) / BOUQUET_DURATION;
+    const bCurr = Math.floor(bClock) % BOUQUET_THEMES.length;
+    const bNext = (bCurr + 1) % BOUQUET_THEMES.length;
+    const bFrac = bClock - Math.floor(bClock);
+    activeBouquetIdx = bCurr;
+
     for (let i = 0; i < stems.length; i++) {
       const s = stems[i];
 
       const cyc = (t + s.morphOffset) / s.morphDur;
       const tick = Math.floor(cyc);
       const u = cyc - tick;
-      const idxA = pickWheelIndex(tick, s.morphSeed, s.isHero);
-      let idxB = pickWheelIndex(tick + 1, s.morphSeed, s.isHero);
-      if (idxB === idxA) idxB = (idxA + 1) % MORPH_WHEEL.length;
-      const idxBurst = (idxB + 3 + (tick % 5)) % MORPH_WHEEL.length;
+      // During the last 32% of each 14s bouquet, stems staggered across the meadow begin
+      // transforming directly into the next iconic bouquet world!
+      const stemWave = smoothstep(0.64, 0.96, bFrac + (s.anchorX - 0.5) * 0.16);
+      const bForA = stemWave > 0.65 ? bNext : bCurr;
+      const bForB = stemWave > 0.25 ? bNext : bCurr;
+      const themeA = BOUQUET_THEMES[bForA];
+      const themeB = BOUQUET_THEMES[bForB];
+
+      const idxA = pickWheelIndexForBouquet(bForA, tick, s.morphSeed, s.isHero);
+      let idxB = pickWheelIndexForBouquet(bForB, tick + 1, s.morphSeed, s.isHero);
+      if (idxB === idxA) idxB = themeB.forms[(tick + 2) % themeB.forms.length];
+      const idxBurst = themeB.forms[(tick + 3 + (s.morphSeed % 5)) % themeB.forms.length];
       const formA = MORPH_WHEEL[idxA];
       const formB = MORPH_WHEEL[idxB];
       const formBurst = MORPH_WHEEL[idxBurst];
 
-      const varA = Math.floor(hash01(tick * 19 + s.morphSeed + 5) * 3);
-      let varB = Math.floor(hash01((tick + 1) * 19 + s.morphSeed + 5) * 3);
-      if (varB === varA) varB = (varA + 1) % 3;
+      const varA = themeA.vars[Math.floor(hash01(tick * 19 + s.morphSeed + 5) * themeA.vars.length)];
+      const varB = themeB.vars[Math.floor(hash01((tick + 1) * 19 + s.morphSeed + 5) * themeB.vars.length)];
 
       const stemType = Math.floor(hash01(tick * 29 + s.morphSeed + 13) * 5);
-      const stemPalIdx = (tick + s.morphSeed) % STEM_PALETTES.length;
+      const stemPalIdx = themeA.stems[(tick + s.morphSeed) % themeA.stems.length];
 
       const stageA = clamp(0.1 + 2.9 * easeInOutSine(u * 1.15), 0, 3);
       const stageB = clamp(0.1 + 2.7 * smoothstep(0.08, 1.0, u), 0, 3);
@@ -1787,17 +1905,18 @@ export function createLivingGarden(canvas) {
         const gCyc = (t + bl.morphOffset) / bl.morphDur;
         const gTick = Math.floor(gCyc);
         const gU = gCyc - gTick;
-        const fA = MORPH_WHEEL[pickWheelIndex(gTick, bl.morphSeed, false)];
-        let idxB = pickWheelIndex(gTick + 1, bl.morphSeed, false);
-        if (MORPH_WHEEL[idxB] === fA) idxB = (idxB + 1) % MORPH_WHEEL.length;
+        const gTheme = BOUQUET_THEMES[activeBouquetIdx % BOUQUET_THEMES.length];
+        const fA = MORPH_WHEEL[pickWheelIndexForBouquet(activeBouquetIdx, gTick, bl.morphSeed, false)];
+        let idxB = pickWheelIndexForBouquet(activeBouquetIdx, gTick + 1, bl.morphSeed, false);
+        if (MORPH_WHEEL[idxB] === fA) idxB = gTheme.forms[(gTick + 2) % gTheme.forms.length];
         const fB = MORPH_WHEEL[idxB];
-        const fBurst = MORPH_WHEEL[(idxB + 4) % MORPH_WHEEL.length];
-        const vA = (gTick + bl.morphSeed) % 3;
-        const vB = (gTick + 1 + bl.morphSeed) % 3;
+        const fBurst = MORPH_WHEEL[gTheme.forms[(gTick + 4) % gTheme.forms.length]];
+        const vA = gTheme.vars[(gTick + bl.morphSeed) % gTheme.vars.length];
+        const vB = gTheme.vars[(gTick + 1 + bl.morphSeed) % gTheme.vars.length];
 
-        // Intense curling sculpted leaves whipping right off the overhead garland vine!
+        // Intense curling sculpted leaves tuned to the active bouquet world!
         if (leafStamps) {
-          const lst = leafStamps[(gTick + i * 3) % leafStamps.length];
+          const lst = leafStamps[gTheme.leaves[(gTick + i * 3) % gTheme.leaves.length]];
           const lsc = 0.62 * (unit / 900) * (0.65 + 0.55 * Math.sin(gU * Math.PI));
           ctx.save();
           ctx.globalAlpha = garAlpha * 0.88;

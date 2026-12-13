@@ -308,6 +308,22 @@ const autoWarp = {
   nextVersie: null,
   lastTitle: '',
 };
+// Organic background metamorphosis tracker: ensures horizons NEVER snap or simple-fade
+// on world switches, Auto-Warp, or horizon changes.
+const HORIZON_MODE_MAP = {
+  nakshatra: 1.0, tempelhorizon: 2.0, bardo: 3.0, himalaya: 4.0,
+  sterrentuin: 5.0, hexapool: 6.0, dhyanalinga: 7.0, 'linga-bhairavi': 8.0,
+  'cobalt-trance': 9.0, 'cathedral-glass': 10.0,
+};
+const bgMorph = {
+  initialized: false,
+  prevMode: 0,
+  prevGain: 0,
+  currMode: 0,
+  currGain: 0,
+  progress: 1.0,
+  dur: 2.6,
+};
 const warpColBase = new Float32Array(3);
 const warpColA = new Float32Array(3);
 const warpColB = new Float32Array(3);
@@ -2000,6 +2016,66 @@ function tekenFrame(t, dt = 0.016) {
     c.expectedThangkaKey = expectedThangkaKey;
     c.horizonMode = horizonMode;
     c.horizonGain = effHorizonGain;
+
+    // Seamless non-linear metamorphic background transformation (Auto-Warp AND manual world/horizon switches!)
+    if (warpFactor > 0.001 && autoWarp.nextVersie && autoWarp.nextVersie.id !== v.id) {
+      const nextEffH = resolveEffectiveLayers(autoWarp.nextVersie);
+      const nextMode = (nextEffH.wHorizon > 0.01 && nextEffH.horizon !== 'uit')
+        ? (HORIZON_MODE_MAP[nextEffH.horizon] || 0) : 0;
+      const nextGain = nextMode > 0.5 ? nextEffH.wHorizon : 0;
+      if (nextMode !== horizonMode) {
+        c.horizonModePrev = horizonMode;
+        c.horizonGainPrev = effHorizonGain;
+        c.horizonMode = nextMode;
+        c.horizonGain = nextGain;
+        c.horizonMorph = warpFactor;
+        bgMorph.initialized = true;
+        bgMorph.prevMode = horizonMode;
+        bgMorph.prevGain = effHorizonGain;
+        bgMorph.currMode = nextMode;
+        bgMorph.currGain = nextGain;
+        bgMorph.progress = warpFactor;
+      } else {
+        c.horizonModePrev = horizonMode;
+        c.horizonGainPrev = effHorizonGain;
+        c.horizonMorph = 1.0;
+      }
+      // Smooth organic thangka/painting arrival or withdrawal during Auto-Warp (using their 16-bit growth/heat waves!)
+      if (eff.horizon === 'naraka' || eff.horizon === 'vajra') {
+        if (nextEffH.horizon !== eff.horizon) {
+          c.thangkaReveal = thangkaReveal * (1 - warpFactor);
+          c.thangkaStrength = effThangkaStrength * (1 - warpFactor * 0.85);
+        }
+      } else if (eff.horizon === 'schilderij' && nextEffH.horizon !== 'schilderij') {
+        c.paintReveal = paintReveal * (1 - warpFactor);
+        c.paintStrength = paintStrength * (1 - warpFactor * 0.85);
+      }
+    } else {
+      if (!bgMorph.initialized || singleFrameMode) {
+        bgMorph.initialized = true;
+        bgMorph.prevMode = horizonMode;
+        bgMorph.prevGain = effHorizonGain;
+        bgMorph.currMode = horizonMode;
+        bgMorph.currGain = effHorizonGain;
+        bgMorph.progress = 1.0;
+      } else if (horizonMode !== bgMorph.currMode) {
+        // Trigger a smooth 2.6s fluid-vortex & fractal-wavefront transformation into the new background!
+        bgMorph.prevMode = bgMorph.currMode;
+        bgMorph.prevGain = bgMorph.currGain;
+        bgMorph.currMode = horizonMode;
+        bgMorph.currGain = effHorizonGain;
+        bgMorph.progress = 0.0;
+      } else {
+        bgMorph.currGain = effHorizonGain;
+        if (bgMorph.progress < 1.0 && !paused) {
+          bgMorph.progress = Math.min(1.0, bgMorph.progress + (dt / bgMorph.dur));
+        }
+      }
+      const easedBg = 0.5 - 0.5 * Math.cos(Math.PI * bgMorph.progress);
+      c.horizonModePrev = bgMorph.prevMode;
+      c.horizonGainPrev = bgMorph.prevGain;
+      c.horizonMorph = easedBg;
+    }
     c.parallax = parallaxArr;
     c.restDisk = restDisk;
     c.restRadiusCss = restRadiusCss;

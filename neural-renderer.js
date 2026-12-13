@@ -548,6 +548,9 @@ uniform float uThangkaEdgeFire;
 uniform float uThangkaPeriphery;
 uniform float uHorizonMode;
 uniform float uHorizonGain;
+uniform float uHorizonModePrev;
+uniform float uHorizonGainPrev;
+uniform float uHorizonMorph;
 uniform float uDhyanaAmt;
 uniform float uBhairaviAmt;
 uniform float uStutiChakra;
@@ -2111,6 +2114,55 @@ vec3 sanctumWake(vec2 p, vec4 dye) {
   return dye.rgb * vec3(0.45, 0.20, 0.24) + core * haze * (0.15 + 0.60 * contour);
 }
 
+vec2 rot2Bg(vec2 v, float a) {
+  float c = cos(a), s = sin(a);
+  return vec2(v.x * c - v.y * s, v.x * s + v.y * c);
+}
+
+vec3 evalSingleHorizon(
+  float mode, float gain, vec2 p, vec2 bgP, float bgR, float bgTh,
+  vec2 uv, vec2 bgUv, vec2 screenPx, vec3 rain, float rOrig,
+  float strokeEnergy, float fluidMask, bool paper
+) {
+  if (gain <= 0.001 || mode <= 0.5) return vec3(0.0);
+  vec3 horizon = vec3(0.0);
+  if (mode < 1.5) {
+    horizon = evalNakshatraHorizon(bgP, bgR, bgTh, uTime) * gain * (paper ? 0.45 : 1.0);
+  } else if (mode < 2.5) {
+    horizon = evalTempelHorizon(bgP, bgR, bgTh, uTime) * gain * (paper ? 0.45 : 1.0);
+  } else if (mode < 4.5) {
+    vec2 hp = mix(p, bgP, 0.12);
+    horizon = mode < 3.5 ? evalBardoHorizon(hp, uTime, paper) : evalHimalayaHorizon(hp, uTime, paper);
+    float periph = smoothstep(0.32, 0.68, rOrig);
+    float behind = mix(1.0, 0.22, smoothstep(0.08, 0.9, strokeEnergy));
+    horizon *= periph * behind * min(gain, 1.25);
+  } else if (mode < 5.5) {
+    float haze = exp(-2.4 * uv.y) * (0.42 + 0.58 * paperNoise(screenPx * 0.014));
+    vec3 nightSky = vec3(0.0012, 0.0018, 0.0055) + vec3(0.003, 0.010, 0.020) * haze
+                  + rain * (0.66 + 0.34 * uv.y)
+                  + vec3(0.92, 0.80, 0.54) * dewPoints(screenPx, 11.2, 0.88, uTime) * 0.42 * smoothstep(0.12, 0.65, uv.y);
+    float gMul = gain * mix(0.36, 1.0, fluidMask);
+    horizon = paper ? luma(nightSky) * vec3(0.47, 0.69, 0.92) * gMul : nightSky * gMul;
+  } else if (mode < 6.5) {
+    horizon = evalHexapoolHorizon() * gain * fluidMask;
+  } else if (mode < 8.5) {
+    vec2 hUv = mix(uv, bgUv, 0.24);
+    vec2 hp = mix(p, bgP, 0.24);
+    horizon = mode < 7.5 ? dhyanalingaHorizon(hUv, hp) : bhairaviHorizon(hUv, hp);
+    horizon *= min(gain, 1.25) * fluidMask;
+    if (paper) horizon = min(luma(horizon), 0.32) * vec3(0.53, 0.81, 1.08);
+  } else if (mode < 9.5) {
+    vec2 hp = mix(p, bgP, 0.18);
+    horizon = cobaltTranceHorizon(hp, uTime) * min(gain, 1.25) * mix(0.28, 1.0, fluidMask);
+    if (paper) horizon = min(luma(horizon), 0.36) * vec3(0.22, 0.45, 0.95);
+  } else {
+    vec2 hp = mix(p, bgP, 0.22);
+    horizon = cathedralGlassHorizon(hp, uTime, strokeEnergy) * min(gain, 1.25) * mix(0.32, 1.0, fluidMask);
+    if (paper) horizon = min(luma(horizon), 0.34) * vec3(0.30, 0.56, 0.88);
+  }
+  return horizon;
+}
+
 void main() {
   vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
   vec2 p = (vUv - 0.5) * aspect * 2.0;
@@ -2282,9 +2334,12 @@ void main() {
   float metalAmt = 0.0;
   vec3 metalLin = vec3(0.0);
   bool horizonActive = uHorizonGain > 0.001 && uHorizonMode > 0.5;
-  bool gardenHorizon = horizonActive && uHorizonMode >= 4.5 && uHorizonMode < 5.5;
+  bool prevHorizonActive = uHorizonMorph < 0.995 && uHorizonGainPrev > 0.001 && uHorizonModePrev > 0.5;
+  bool anyHorizonActive = horizonActive || prevHorizonActive;
+  bool gardenHorizon = (horizonActive && uHorizonMode >= 4.5 && uHorizonMode < 5.5)
+                    || (prevHorizonActive && uHorizonModePrev >= 4.5 && uHorizonModePrev < 5.5);
   bool nativeRain = gardenHorizon || uLineStyle == 7;
-  float backgroundTheta = (metalActive && uMetalMode < 7) || (horizonActive && uHorizonMode < 2.5)
+  float backgroundTheta = (metalActive && uMetalMode < 7) || anyHorizonActive
     ? hexAngle(backgroundP) : 0.0;
   if (metalActive) {
     metalAmt = uMetalAmt;
@@ -2361,55 +2416,54 @@ void main() {
   vec3 floraLight = mix(uColA * 0.72 + uColB * 0.42 + uColCross * 0.22,
                         vec3(1.0, 0.52, 0.28), clamp(uBhairaviAmt * 0.65, 0.0, 0.65));
   floraLight = mix(floraLight, vec3(0.96, 0.78, 0.48), clamp(uDhyanaAmt * 0.55, 0.0, 0.55));
-  // Procedural horizons.
-  if (horizonActive) {
+  // Procedural horizons with true non-linear fluid-vortex & fractal-wavefront metamorphosis!
+  if (anyHorizonActive) {
     bool paper = uLineStyle == 1;
     vec3 horizon;
-    if (uHorizonMode < 1.5) {
-      horizon = evalNakshatraHorizon(backgroundP, backgroundR, backgroundTheta, uTime);
-    } else if (uHorizonMode < 2.5) {
-      horizon = evalTempelHorizon(backgroundP, backgroundR, backgroundTheta, uTime);
-    } else if (uHorizonMode < 4.5) {
-      vec2 horizonP = mix(p, backgroundP, 0.12);
-      horizon = uHorizonMode < 3.5
-        ? evalBardoHorizon(horizonP, uTime, paper)
-        : evalHimalayaHorizon(horizonP, uTime, paper);
-      float periph = smoothstep(0.32, 0.68, rOrig);
-      float behind = mix(1.0, 0.22, smoothstep(0.08, 0.9, strokeEnergy));
-      horizon *= periph * behind * min(uHorizonGain, 1.25);
-    } else if (uHorizonMode < 5.5) {
-      garden = hyperFlora(vUv, screenPx, uTime, floraLight);
-      float haze = exp(-2.4 * vUv.y) * (0.42 + 0.58 * paperNoise(screenPx * 0.014));
-      vec3 nightSky = vec3(0.0012, 0.0018, 0.0055) + vec3(0.003, 0.010, 0.020) * haze
-                    + rain * (0.66 + 0.34 * vUv.y)
-                    + vec3(0.92, 0.80, 0.54) * dewPoints(screenPx, 11.2, 0.88, uTime) * 0.42 * smoothstep(0.12, 0.65, vUv.y);
-      float gain = uHorizonGain * mix(0.36, 1.0, fluidMask);
-      if (paper) {
-        horizon = luma(garden.rgb + nightSky) * vec3(0.47, 0.69, 0.92) * gain;
-      } else {
-        float occ = garden.a * clamp(gain, 0.0, 1.0) * (1.0 - smoothstep(0.06, 0.52, strokeEnergy) * 0.78);
-        lin *= 1.0 - occ * 0.72;
-        bareGain *= 1.0 - occ * 0.45;
-        horizon = (nightSky * (1.0 - garden.a * 0.80) + garden.rgb) * gain;
-      }
-    } else if (uHorizonMode < 6.5) {
-      horizon = evalHexapoolHorizon() * uHorizonGain * fluidMask;
-    } else if (uHorizonMode < 8.5) {
-      vec2 horizonUv = mix(vUv, backgroundUv, 0.24);
-      vec2 horizonP = mix(p, backgroundP, 0.24);
-      horizon = uHorizonMode < 7.5 ? dhyanalingaHorizon(horizonUv, horizonP) : bhairaviHorizon(horizonUv, horizonP);
-      horizon *= min(uHorizonGain, 1.25) * fluidMask;
-      if (paper) horizon = min(luma(horizon), 0.32) * vec3(0.53, 0.81, 1.08);
-    } else if (uHorizonMode < 9.5) {
-      vec2 horizonP = mix(p, backgroundP, 0.18);
-      horizon = cobaltTranceHorizon(horizonP, uTime) * min(uHorizonGain, 1.25) * mix(0.28, 1.0, fluidMask);
-      if (paper) horizon = min(luma(horizon), 0.36) * vec3(0.22, 0.45, 0.95);
+    if (uHorizonMorph < 0.995 && (prevHorizonActive || (horizonActive && abs(uHorizonMode - uHorizonModePrev) > 0.25))) {
+      float m = clamp(uHorizonMorph, 0.0, 1.0);
+      float bell = sin(m * 3.14159265);
+      // Domain-warped organic fractal flow & spiral vortex so worlds physically melt into each other
+      float fN1 = paperNoise(p * 2.6 + vec2(uTime * 0.14, -uTime * 0.11));
+      float fN2 = paperNoise(p * 5.8 - vec2(uTime * 0.19, uTime * 0.15) + fN1 * 1.85);
+      vec2 curl = vec2(fN2 - 0.5, fN1 - 0.5) * 0.30 * bell;
+      float swirlPrev = (0.78 * m + 0.38 * bell) * (0.45 + 0.55 * fN1);
+      float swirlCurr = -(0.78 * (1.0 - m) + 0.38 * bell) * (0.45 + 0.55 * fN2);
+
+      vec2 pPrev = rot2Bg(p, swirlPrev) + curl * m;
+      vec2 bgPPrev = rot2Bg(backgroundP, swirlPrev) + curl * m;
+      vec2 uvPrev = clamp(vUv + curl * 0.35 * m, vec2(0.001), vec2(0.999));
+      vec2 bgUvPrev = clamp(backgroundUv + curl * 0.35 * m, vec2(0.001), vec2(0.999));
+
+      vec2 pCurr = rot2Bg(p, swirlCurr) - curl * (1.0 - m);
+      vec2 bgPCurr = rot2Bg(backgroundP, swirlCurr) - curl * (1.0 - m);
+      vec2 uvCurr = clamp(vUv - curl * 0.35 * (1.0 - m), vec2(0.001), vec2(0.999));
+      vec2 bgUvCurr = clamp(backgroundUv - curl * 0.35 * (1.0 - m), vec2(0.001), vec2(0.999));
+
+      vec3 hPrev = evalSingleHorizon(
+        uHorizonModePrev, uHorizonGainPrev, pPrev, bgPPrev, length(bgPPrev), backgroundTheta + swirlPrev,
+        uvPrev, bgUvPrev, screenPx, rain, rOrig, strokeEnergy, fluidMask, paper
+      );
+      vec3 hCurr = evalSingleHorizon(
+        uHorizonMode, uHorizonGain, pCurr, bgPCurr, length(bgPCurr), backgroundTheta + swirlCurr,
+        uvCurr, bgUvCurr, screenPx, rain, rOrig, strokeEnergy, fluidMask, paper
+      );
+
+      // Organic radial + fractal metamorphosis wavefront (NEVER a flat uniform crossfade!)
+      float front = clamp(
+        rOrig * 0.44 + (fN1 * 0.62 + fN2 * 0.38) * 0.48 + 0.08 * sin(backgroundTheta * 5.0 - uTime * 0.7),
+        0.0, 1.0
+      );
+      float localMix = smoothstep(front - 0.24, front + 0.24, m * 1.44 - 0.22);
+      float seam = 4.0 * localMix * (1.0 - localMix) * bell;
+      vec3 seamCol = mix(uColCross, vec3(0.32, 0.90, 1.0), fN2) * seam * (0.28 + 0.36 * fN1) * fluidMask;
+      horizon = mix(hPrev, hCurr, localMix) + (paper ? vec3(0.0) : seamCol);
     } else {
-      vec2 horizonP = mix(p, backgroundP, 0.22);
-      horizon = cathedralGlassHorizon(horizonP, uTime, strokeEnergy) * min(uHorizonGain, 1.25) * mix(0.32, 1.0, fluidMask);
-      if (paper) horizon = min(luma(horizon), 0.34) * vec3(0.30, 0.56, 0.88);
+      horizon = evalSingleHorizon(
+        uHorizonMode, uHorizonGain, p, backgroundP, backgroundR, backgroundTheta,
+        vUv, backgroundUv, screenPx, rain, rOrig, strokeEnergy, fluidMask, paper
+      );
     }
-    if (uHorizonMode < 2.5) horizon *= uHorizonGain * (paper ? 0.45 : 1.0);
     if (paper) {
       lin *= exp(-horizon);
     } else {
@@ -3118,7 +3172,7 @@ export function maakNeuralRenderer(canvas) {
     'uRes', 'uPaintCover', 'uThangkaCover', 'uExposure', 'uInvHdr', 'uTime',
     'uSymOrder', 'uNeuralAmt', 'uNeuralSeed', 'uPaintReveal', 'uPaintStrength',
     'uThangkaReveal', 'uThangkaStrength', 'uThangkaEdgeFire', 'uThangkaPeriphery',
-    'uHorizonMode', 'uHorizonGain', 'uParallax', 'uRestDisk', 'uRestRadius', 'uBinduGlow',
+    'uHorizonMode', 'uHorizonGain', 'uHorizonModePrev', 'uHorizonGainPrev', 'uHorizonMorph', 'uParallax', 'uRestDisk', 'uRestRadius', 'uBinduGlow',
     'uDhyanaAmt', 'uBhairaviAmt', 'uStutiChakra',
     'uBaseCol', 'uColA', 'uColB', 'uColS', 'uColP', 'uColCross',
     'uMetalMode', 'uMetalTex', 'uMetalAmt', 'uMetalRough', 'uMetalContrast', 'uMetalSpeed',
@@ -3511,8 +3565,14 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uScene.uThangkaStrength, activeThangka ? (opts.thangkaStrength ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaEdgeFire, activeThangka ? (opts.thangkaEdgeFire ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaPeriphery, opts.thangkaPeriphery ?? 0);
+    const horizonModePrev = bounded(opts.horizonModePrev, horizonMode, 0, 10);
+    const horizonGainPrev = Number.isFinite(opts.horizonGainPrev) ? opts.horizonGainPrev : 0;
+    const horizonMorph = bounded(opts.horizonMorph, 1, 0, 1);
     gl.uniform1f(uScene.uHorizonMode, horizonMode);
     gl.uniform1f(uScene.uHorizonGain, Number.isFinite(opts.horizonGain) ? opts.horizonGain : horizonMode >= 7 ? 1 : 0);
+    gl.uniform1f(uScene.uHorizonModePrev, horizonModePrev);
+    gl.uniform1f(uScene.uHorizonGainPrev, horizonGainPrev);
+    gl.uniform1f(uScene.uHorizonMorph, horizonMorph);
     gl.uniform1f(uScene.uDhyanaAmt, dhyanaAmt);
     gl.uniform1f(uScene.uBhairaviAmt, bhairaviAmt);
     gl.uniform1f(uScene.uStutiChakra, Math.round(bounded(opts.stutiChakra, 1, 1, 7)));
