@@ -37,6 +37,19 @@ import {
 import { resolveStutiForContext, getStutiCycleEntry, STUTI_CYCLE_LENGTH } from './bhairavi-stuti.js';
 import { initShrineAuras } from './shrine-aura.js';
 import { createLivingGarden } from './living-garden.js';
+import {
+  encodeCreationCode,
+  decodeCreationCode,
+  buildShareUrl,
+  captureCreationThumb,
+  loadSavedCreations,
+  addSavedCreation,
+  renameSavedCreation,
+  updateSavedCreationShareCode,
+  deleteSavedCreation,
+  makeCreationId,
+  copyTextToClipboard,
+} from './creations-store.js';
 
 const params = new URLSearchParams(location.search);
 const ambientBridge = startAmbientBridge(params);
@@ -2465,6 +2478,7 @@ function positionSoundPill() {
 }
 
 const btnSave = document.getElementById('btn-save');
+const btnSaveQuick = document.getElementById('btn-save-quick');
 const btnRotate = document.getElementById('btn-rotate');
 const btnPause = document.getElementById('btn-pause');
 const btnReplay = document.getElementById('btn-replay');
@@ -2572,7 +2586,11 @@ function switchTab(tabName) {
   document.querySelectorAll('.sp-pane').forEach(el => el.classList.toggle('active', el.dataset.pane === tabName));
   if (studioOpen) revealPane(document.querySelector(`.sp-pane[data-pane="${tabName}"]`));
   if (tabName === 'nada') updateNadaUI();
+  if (tabName === 'creations' && typeof onOpenCreationsTab === 'function') onOpenCreationsTab();
 }
+let onOpenCreationsTab = null;
+let hydrateSharedCreationFromUrl = null;
+let creationsApi = null;
 
 function initStudioUI() {
   // 1. Categorie-chips bouwen
@@ -3296,7 +3314,11 @@ function initStudioUI() {
   btnSave.onclick = () => {
     bewaarVoorkeur(actieveVersie.id);
     bewaarHoloInstellingen(holo);
-    saveStatus.textContent = `Saved: ${actieveVersie.naam} with your layers.`;
+    if (creationsApi) {
+      creationsApi.saveCurrent({ copyLink: true, openTab: false });
+    } else {
+      saveStatus.textContent = `Saved: ${actieveVersie.naam} with your layers.`;
+    }
   };
   btnRotate.onclick = () => {
     bewaarVoorkeur('rouleer');
@@ -3559,6 +3581,7 @@ function initStudioUI() {
       fx: { ...fx },
       style: { ...style },
       deep: { ...deep, eigenPalet: deep.eigenPalet ? { ...deep.eigenPalet } : null },
+      autoWarp: { active: Boolean(autoWarp.active), speed: autoWarp.speed, scope: autoWarp.scope },
       userMetalChoice,
       userLineChoice,
       userFluidChoice,
@@ -3593,7 +3616,7 @@ function initStudioUI() {
     }
   }
 
-  function restoreDeepSnapshot(snap) {
+  function restoreDeepSnapshot(snap, { immediateCam = false } = {}) {
     if (!snap) return;
     const v = vindVersie(snap.versieId);
     actieveVersie = v;
@@ -3603,15 +3626,27 @@ function initStudioUI() {
     const catObj = CATEGORIEEN.find(c => c.id === actieveCat) || CATEGORIEEN[0];
     document.documentElement.style.setProperty('--cat-accent', catObj.accent);
 
-    customA = snap.customA;
-    customB = snap.customB;
-    customNeural = snap.customNeural;
-    holo = { ...snap.holo };
-    math = { ...snap.math };
-    mixer = { ...snap.mixer };
-    fx = { ...snap.fx };
-    style = { ...snap.style };
-    deep = { ...snap.deep, eigenPalet: snap.deep?.eigenPalet ? { ...snap.deep.eigenPalet } : null };
+    customA = snap.customA ?? null;
+    customB = snap.customB ?? null;
+    customNeural = snap.customNeural ?? null;
+    holo = { ...HOLO_DEFAULTS, ...(snap.holo || {}) };
+    math = { ...MATH_DEFAULTS, ...(snap.math || {}) };
+    mixer = { ...MIXER_DEFAULTS, ...(snap.mixer || {}) };
+    fx = { ...FX_DEFAULTS, ...(snap.fx || {}) };
+    style = { ...STYLE_DEFAULTS, ...(snap.style || {}) };
+    deep = { ...DEEP_DEFAULTS, ...(snap.deep || {}), eigenPalet: snap.deep?.eigenPalet ? { ...snap.deep.eigenPalet } : null };
+    if (snap.autoWarp && typeof snap.autoWarp === 'object') {
+      autoWarp.active = Boolean(snap.autoWarp.active);
+      if (typeof snap.autoWarp.speed === 'number' && Number.isFinite(snap.autoWarp.speed)) {
+        autoWarp.speed = clamp(snap.autoWarp.speed, 0.2, 3.0);
+      }
+      if (snap.autoWarp.scope === 'all' || snap.autoWarp.scope === 'category') {
+        autoWarp.scope = snap.autoWarp.scope;
+      }
+      autoWarp.phase = 0;
+      autoWarp.nextVersie = pickNextWarpVersie(v);
+      autoWarp.lastTitle = v.naam;
+    }
     userMetalChoice = Boolean(snap.userMetalChoice);
     userLineChoice = Boolean(snap.userLineChoice);
     userFluidChoice = Boolean(snap.userFluidChoice);
@@ -3632,23 +3667,38 @@ function initStudioUI() {
     actiefPalet = pasPaletToe(resolvePalette(actieveVersie, elapsed));
     tagEl.textContent = bouwMetaTag(actieveVersie, elapsed);
     syncHorizonAssets(actieveVersie);
+    if (fx.sterrenbloem > 0.001 || style.lineStyle === 'sterrentuin' || resolveEffectiveLayers(actieveVersie).horizon === 'sterrentuin') {
+      laadFloraGarden();
+    }
     renderer?.resetHistory();
 
-    cam.relief = snap.cam.relief;
-    cam.dof = snap.cam.dof;
-    cam.focusZ = snap.cam.focusZ;
-    cam.hyperW = snap.cam.hyperW;
-    cam.hyperPlane = snap.cam.hyperPlane;
-    cam.dimFlow = snap.cam.dimFlow;
-    startCamTween({
-      yaw: snap.cam.yaw,
-      pitch: snap.cam.pitch,
-      roll: snap.cam.roll,
-      zoom: snap.cam.zoom,
-      persp: snap.cam.persp,
-      orbitSpeed: snap.cam.orbitSpeed,
-    }, 620);
+    const sc = { ...CAM_DEFAULTS, ...(snap.cam || {}) };
+    cam.relief = sc.relief;
+    cam.dof = sc.dof;
+    cam.focusZ = sc.focusZ;
+    cam.hyperW = sc.hyperW;
+    cam.hyperPlane = sc.hyperPlane;
+    cam.dimFlow = sc.dimFlow;
+    if (immediateCam) {
+      camTween = null;
+      cam.yaw = sc.yaw;
+      cam.pitch = sc.pitch;
+      cam.roll = sc.roll;
+      cam.zoom = sc.zoom;
+      cam.persp = sc.persp;
+      cam.orbitSpeed = sc.orbitSpeed;
+    } else {
+      startCamTween({
+        yaw: sc.yaw,
+        pitch: sc.pitch,
+        roll: sc.roll,
+        zoom: sc.zoom,
+        persp: sc.persp,
+        orbitSpeed: sc.orbitSpeed,
+      }, 620);
+    }
 
+    syncWarpUI();
     updateStudioUI();
     ensureLoopRunning();
     requestRender();
@@ -4278,10 +4328,397 @@ function initStudioUI() {
     }
   });
 
+  // =========================================================================
+  // 15. SAVED CREATIONS VAULT & PERMANENT EXACT-SETTINGS SHARE LINKS
+  // =========================================================================
+  const CREATION_DEFAULTS = {
+    holo: HOLO_DEFAULTS,
+    cam: CAM_DEFAULTS,
+    math: MATH_DEFAULTS,
+    mixer: MIXER_DEFAULTS,
+    fx: FX_DEFAULTS,
+    style: STYLE_DEFAULTS,
+    deep: DEEP_DEFAULTS,
+    autoWarp: { active: true, speed: 1.0, scope: 'all' },
+    klank: { preset: 'uit', raga: 'auto', volume: 0.55, jawari: 0.58, reverb: 0.52, coupling: 0.65 },
+  };
+
+  const inpCreationName = document.getElementById('inp-creation-name');
+  const btnCreationSave = document.getElementById('btn-creation-save');
+  const btnCreationShareNow = document.getElementById('btn-creation-share-now');
+  const crShareWrap = document.getElementById('cr-share-wrap');
+  const inpShareUrl = document.getElementById('inp-share-url');
+  const btnShareUrlCopy = document.getElementById('btn-share-url-copy');
+  const creationsListEl = document.getElementById('creations-list');
+  const crCountBadge = document.getElementById('cr-count-badge');
+  const homeCreationsSec = document.getElementById('home-creations-sec');
+  const homeCreationsCount = document.getElementById('home-creations-count');
+  const homeCreationsRow = document.getElementById('home-creations-row');
+  const creationsToastEl = document.getElementById('creations-toast');
+  const creationsToastText = document.getElementById('creations-toast-text');
+  const creationsToastSave = document.getElementById('creations-toast-save');
+  const creationsToastClose = document.getElementById('creations-toast-close');
+
+  let toastTimer = 0;
+  let pendingSharedCreation = null;
+
+  function showCreationToast(message, { showSaveAction = false, durationMs = 4200 } = {}) {
+    if (!creationsToastEl || !creationsToastText) return;
+    clearTimeout(toastTimer);
+    creationsToastText.textContent = message;
+    if (creationsToastSave) creationsToastSave.hidden = !showSaveAction;
+    creationsToastEl.hidden = false;
+    if (durationMs > 0) {
+      toastTimer = setTimeout(() => {
+        if (creationsToastEl) creationsToastEl.hidden = true;
+      }, durationMs);
+    }
+  }
+
+  function suggestCreationName() {
+    const parts = [actieveVersie.naam.split(' · ')[0]];
+    if (fx.sterrenbloem >= 0.2) parts.push('Starlight Flora');
+    else if (style.lineStyle && style.lineStyle !== 'nalicht') {
+      const lm = LINE_STYLE_META.find(x => x.id === style.lineStyle);
+      if (lm) parts.push(lm.label || lm.naam || style.lineStyle);
+    } else if (style.fluidMode && style.fluidMode !== 'uit') {
+      const fm = FLUID_MODE_META.find(x => x.id === style.fluidMode);
+      if (fm) parts.push(fm.label || fm.naam || style.fluidMode);
+    }
+    return parts.join(' · ').slice(0, 72);
+  }
+
+  function buildCreationSummary(snap) {
+    const tags = [];
+    const v = vindVersie(snap.versieId);
+    if (v) tags.push(v.naam.split(' · ')[0]);
+    if (snap.style?.lineStyle && snap.style.lineStyle !== 'nalicht') {
+      const lm = LINE_STYLE_META.find(x => x.id === snap.style.lineStyle);
+      if (lm) tags.push(lm.label || lm.naam || snap.style.lineStyle);
+    }
+    if (snap.style?.fluidMode && snap.style.fluidMode !== 'uit') {
+      const fm = FLUID_MODE_META.find(x => x.id === snap.style.fluidMode);
+      if (fm) tags.push(fm.label || fm.naam || snap.style.fluidMode);
+    }
+    if ((snap.fx?.sterrenbloem || 0) >= 0.1) tags.push(`Flora ${Math.round(snap.fx.sterrenbloem * 100)}%`);
+    if (snap.klank?.preset && snap.klank.preset !== 'uit') tags.push('Sound');
+    return tags.slice(0, 3).join(' · ') || 'Custom Studio Creation';
+  }
+
+  function syncUrlToShareCode(code) {
+    if (!code || typeof history === 'undefined' || !history.replaceState) return;
+    try {
+      const url = buildShareUrl(code);
+      history.replaceState(null, '', url);
+    } catch {}
+  }
+
+  async function refreshCurrentShareUrl({ copy = false, updateAddressBar = false } = {}) {
+    const snap = captureDeepSnapshot();
+    const name = (inpCreationName?.value || '').trim() || suggestCreationName();
+    const code = await encodeCreationCode(snap, name, CREATION_DEFAULTS);
+    const url = buildShareUrl(code);
+    if (inpShareUrl) inpShareUrl.value = url;
+    if (crShareWrap) crShareWrap.hidden = false;
+    if (updateAddressBar) syncUrlToShareCode(code);
+    if (copy) {
+      const ok = await copyTextToClipboard(url);
+      showCreationToast(ok ? 'Permanent share link copied to clipboard.' : 'Share link ready to copy below.');
+      if (saveStatus) saveStatus.textContent = ok ? 'Exact share link copied.' : 'Share link generated.';
+    }
+    return { code, url, name, snapshot: snap };
+  }
+
+  async function saveCurrentCreation({ nameOverride = '', copyLink = true, openTab = false } = {}) {
+    const snap = captureDeepSnapshot();
+    const chosenName = (nameOverride || inpCreationName?.value || '').trim() || suggestCreationName();
+    // Render one fresh frame synchronously so WebGL2 drawing buffer is populated for the thumbnail capture
+    try { tekenFrame(elapsed, 0.001); } catch {}
+    const thumb = captureCreationThumb(canvas, floraStageCanvas);
+    const code = await encodeCreationCode(snap, chosenName, CREATION_DEFAULTS);
+    const url = buildShareUrl(code);
+
+    const entry = {
+      id: makeCreationId(),
+      name: chosenName,
+      createdAt: Date.now(),
+      versieId: snap.versieId,
+      summary: buildCreationSummary(snap),
+      thumb,
+      snapshot: snap,
+      shareCode: code,
+    };
+    addSavedCreation(entry);
+    pendingSharedCreation = null;
+    if (inpCreationName) inpCreationName.value = chosenName;
+    if (inpShareUrl) inpShareUrl.value = url;
+    if (crShareWrap) crShareWrap.hidden = false;
+    syncUrlToShareCode(code);
+    renderSavedCreationsUI();
+
+    if (openTab) {
+      setStudioOpen(true);
+      switchTab('creations');
+    }
+    let copied = false;
+    if (copyLink) copied = await copyTextToClipboard(url);
+    const msg = copied
+      ? `Saved "${chosenName}" and copied its exact share link.`
+      : `Saved "${chosenName}" to My Creations.`;
+    showCreationToast(msg);
+    if (saveStatus) saveStatus.textContent = msg;
+    return { entry, url, copied };
+  }
+
+  function loadCreationEntry(entry, { fromHome = false } = {}) {
+    if (!entry || !entry.snapshot) return;
+    if (fromHome) setHomeMenuOpen(false);
+    restoreDeepSnapshot(entry.snapshot, { immediateCam: false });
+    if (inpCreationName) inpCreationName.value = entry.name || suggestCreationName();
+    if (entry.shareCode) {
+      const url = buildShareUrl(entry.shareCode);
+      if (inpShareUrl) inpShareUrl.value = url;
+      if (crShareWrap) crShareWrap.hidden = false;
+      syncUrlToShareCode(entry.shareCode);
+    }
+    showCreationToast(`Loaded "${entry.name}".`);
+    if (saveStatus) saveStatus.textContent = `Loaded creation: ${entry.name}`;
+  }
+
+  function formatSavedDate(ts) {
+    try {
+      return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    } catch {
+      return '';
+    }
+  }
+
+  function renderSavedCreationsUI() {
+    const items = loadSavedCreations();
+    if (crCountBadge) crCountBadge.textContent = String(items.length);
+    document.querySelector('[data-tab="creations"]')?.classList.toggle('modified', items.length > 0);
+
+    // 1. Studio panel "Saved" tab list
+    if (creationsListEl) {
+      creationsListEl.innerHTML = '';
+      if (items.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'cr-empty';
+        empty.textContent = 'No saved creations yet. Tune any form, click Save Creation above, and get a permanent share link for those exact settings.';
+        creationsListEl.appendChild(empty);
+      } else {
+        for (const item of items) {
+          const card = document.createElement('div');
+          card.className = 'cr-card';
+
+          const img = document.createElement('img');
+          img.className = 'cr-thumb';
+          img.alt = item.name;
+          img.width = 92;
+          img.height = 58;
+          if (item.thumb) img.src = item.thumb;
+          img.title = `Load "${item.name}"`;
+          img.onclick = () => loadCreationEntry(item);
+
+          const info = document.createElement('div');
+          info.className = 'cr-info';
+
+          const titleEl = document.createElement('div');
+          titleEl.className = 'cr-title';
+          titleEl.textContent = item.name;
+          titleEl.title = item.name;
+
+          const metaEl = document.createElement('div');
+          metaEl.className = 'cr-meta';
+          const dtStr = formatSavedDate(item.createdAt);
+          metaEl.textContent = dtStr ? `${item.summary || ''} · ${dtStr}` : (item.summary || '');
+
+          const btns = document.createElement('div');
+          btns.className = 'cr-btns';
+
+          const bLoad = document.createElement('button');
+          bLoad.type = 'button';
+          bLoad.className = 'cr-load';
+          bLoad.textContent = 'Load';
+          bLoad.onclick = () => loadCreationEntry(item);
+
+          const bLink = document.createElement('button');
+          bLink.type = 'button';
+          bLink.textContent = 'Copy Link';
+          bLink.onclick = async () => {
+            const code = item.shareCode || await encodeCreationCode(item.snapshot, item.name, CREATION_DEFAULTS);
+            if (!item.shareCode) updateSavedCreationShareCode(item.id, code);
+            const url = buildShareUrl(code);
+            if (inpShareUrl) inpShareUrl.value = url;
+            if (crShareWrap) crShareWrap.hidden = false;
+            const ok = await copyTextToClipboard(url);
+            bLink.textContent = ok ? 'Copied!' : 'Ready';
+            setTimeout(() => { bLink.textContent = 'Copy Link'; }, 1600);
+            showCreationToast(ok ? `Copied share link for "${item.name}".` : 'Share link placed in box above.');
+          };
+
+          const bRen = document.createElement('button');
+          bRen.type = 'button';
+          bRen.textContent = 'Rename';
+          bRen.onclick = async () => {
+            const nextName = window.prompt('Rename this creation:', item.name);
+            if (!nextName || !nextName.trim()) return;
+            const clean = nextName.trim().slice(0, 72);
+            renameSavedCreation(item.id, clean);
+            const nextCode = await encodeCreationCode(item.snapshot, clean, CREATION_DEFAULTS);
+            updateSavedCreationShareCode(item.id, nextCode);
+            renderSavedCreationsUI();
+            showCreationToast(`Renamed to "${clean}".`);
+          };
+
+          const bDel = document.createElement('button');
+          bDel.type = 'button';
+          bDel.className = 'cr-del';
+          bDel.textContent = 'Delete';
+          bDel.onclick = () => {
+            deleteSavedCreation(item.id);
+            renderSavedCreationsUI();
+            showCreationToast(`Removed "${item.name}".`);
+          };
+
+          btns.append(bLoad, bLink, bRen, bDel);
+          info.append(titleEl, metaEl, btns);
+          card.append(img, info);
+          creationsListEl.appendChild(card);
+        }
+      }
+    }
+
+    // 2. Main Menu quick Saved Creations shelf (hidden cleanly when empty)
+    if (homeCreationsSec && homeCreationsRow) {
+      homeCreationsSec.hidden = items.length === 0;
+      if (homeCreationsCount) homeCreationsCount.textContent = `${items.length} saved`;
+      homeCreationsRow.innerHTML = '';
+      for (const item of items.slice(0, 12)) {
+        const tile = document.createElement('div');
+        tile.className = 'hm-cr-tile';
+
+        const img = document.createElement('img');
+        img.alt = item.name;
+        img.width = 174;
+        img.height = 92;
+        if (item.thumb) img.src = item.thumb;
+        img.onclick = () => loadCreationEntry(item, { fromHome: true });
+
+        const nm = document.createElement('div');
+        nm.className = 'hm-cr-name';
+        nm.textContent = item.name;
+
+        const sb = document.createElement('div');
+        sb.className = 'hm-cr-sub';
+        sb.textContent = item.summary || '';
+
+        const acts = document.createElement('div');
+        acts.className = 'hm-cr-actions';
+
+        const bOpen = document.createElement('button');
+        bOpen.type = 'button';
+        bOpen.className = 'open-btn';
+        bOpen.textContent = 'Open';
+        bOpen.onclick = () => loadCreationEntry(item, { fromHome: true });
+
+        const bCopy = document.createElement('button');
+        bCopy.type = 'button';
+        bCopy.textContent = 'Share Link';
+        bCopy.onclick = async () => {
+          const code = item.shareCode || await encodeCreationCode(item.snapshot, item.name, CREATION_DEFAULTS);
+          const ok = await copyTextToClipboard(buildShareUrl(code));
+          bCopy.textContent = ok ? 'Copied!' : 'Ready';
+          setTimeout(() => { bCopy.textContent = 'Share Link'; }, 1600);
+        };
+
+        acts.append(bOpen, bCopy);
+        tile.append(img, nm, sb, acts);
+        homeCreationsRow.appendChild(tile);
+      }
+    }
+  }
+
+  onOpenCreationsTab = () => {
+    if (inpCreationName && !inpCreationName.value.trim()) {
+      inpCreationName.value = suggestCreationName();
+    }
+    renderSavedCreationsUI();
+    refreshCurrentShareUrl({ copy: false, updateAddressBar: false });
+  };
+
+  if (btnSaveQuick) {
+    btnSaveQuick.onclick = () => {
+      if (inpCreationName) inpCreationName.value = suggestCreationName();
+      setStudioOpen(true);
+      switchTab('creations');
+    };
+  }
+  if (btnCreationSave) {
+    btnCreationSave.onclick = () => saveCurrentCreation({ copyLink: true, openTab: false });
+  }
+  if (btnCreationShareNow) {
+    btnCreationShareNow.onclick = () => refreshCurrentShareUrl({ copy: true, updateAddressBar: true });
+  }
+  if (btnShareUrlCopy) {
+    btnShareUrlCopy.onclick = async () => {
+      if (!inpShareUrl || !inpShareUrl.value) {
+        await refreshCurrentShareUrl({ copy: true, updateAddressBar: true });
+        return;
+      }
+      const ok = await copyTextToClipboard(inpShareUrl.value);
+      btnShareUrlCopy.textContent = ok ? 'Copied!' : 'Copy';
+      setTimeout(() => { btnShareUrlCopy.textContent = 'Copy'; }, 1500);
+      showCreationToast(ok ? 'Share link copied to clipboard.' : 'Select and copy the link.');
+    };
+  }
+  if (inpShareUrl) {
+    inpShareUrl.addEventListener('focus', () => inpShareUrl.select());
+  }
+  if (creationsToastClose) {
+    creationsToastClose.onclick = () => { if (creationsToastEl) creationsToastEl.hidden = true; };
+  }
+  if (creationsToastSave) {
+    creationsToastSave.onclick = () => {
+      const sharedName = pendingSharedCreation?.name || suggestCreationName();
+      saveCurrentCreation({ nameOverride: sharedName, copyLink: false, openTab: false });
+    };
+  }
+
+  hydrateSharedCreationFromUrl = async () => {
+    const code = params.get('c');
+    if (!code) return false;
+    const decoded = await decodeCreationCode(code, CREATION_DEFAULTS);
+    if (!decoded || !decoded.snapshot) return false;
+    restoreDeepSnapshot(decoded.snapshot, { immediateCam: true });
+    pendingSharedCreation = decoded;
+    const displayName = decoded.name || actieveVersie.naam;
+    if (inpCreationName) inpCreationName.value = displayName;
+    if (inpShareUrl) inpShareUrl.value = buildShareUrl(code);
+    if (crShareWrap) crShareWrap.hidden = false;
+    showCreationToast(`Opened shared creation: "${displayName}"`, { showSaveAction: true, durationMs: 9000 });
+    return true;
+  };
+
+  creationsApi = {
+    saveCurrent: saveCurrentCreation,
+    getShareUrl: () => refreshCurrentShareUrl({ copy: false, updateAddressBar: false }),
+    decodeAndLoad: async (code) => {
+      const decoded = await decodeCreationCode(code, CREATION_DEFAULTS);
+      if (!decoded || !decoded.snapshot) return null;
+      restoreDeepSnapshot(decoded.snapshot, { immediateCam: true });
+      return decoded;
+    },
+    listSaved: loadSavedCreations,
+  };
+
+  renderSavedCreationsUI();
+
   setStudioOpen(studioOpen);
 
   // Sla helper op voor externe aansturing (zoals geautomatiseerde test-harness)
   window.__yantraStudio = {
+    creations: creationsApi,
     selectVersion: (id) => {
       const v = vindVersie(id);
       customA = null; customB = null; customNeural = null;
@@ -4715,6 +5152,9 @@ async function start() {
   wasm = await wasmPromise;
   metrics.mode = renderer && wasm ? 'rust-wasm+webgl2' : 'fallback';
   configureerVersie(actieveVersie, { reset: true, applyWorldDefaults: true });
+  if (params.has('c') && typeof hydrateSharedCreationFromUrl === 'function') {
+    await hydrateSharedCreationFromUrl();
+  }
 
   if (Number.isFinite(fixedT)) {
     try { await document.fonts.load('400 32px Bodoni'); } catch {}

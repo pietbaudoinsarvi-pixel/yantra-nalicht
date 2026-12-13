@@ -22,6 +22,7 @@
 <link rel="modulepreload" href="wasm-bridge.js">
 <link rel="modulepreload" href="shrine-aura.js">
 <link rel="modulepreload" href="living-garden.js">
+<link rel="modulepreload" href="creations-store.js">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306070a'/%3E%3Cpolygon points='32,8 54,48 10,48' fill='none' stroke='%23f5d68f' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='35' r='10' fill='none' stroke='%23daaf6c' stroke-width='2'/%3E%3C/svg%3E" />
 <style>
 @font-face{font-family:Bodoni;font-style:normal;font-weight:400;font-display:block;src:url(data:font/woff2;base64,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)}
@@ -438,6 +439,7 @@ body.light-paper #stuti-whisper .sw-meaning { color: rgba(34, 28, 20, .74); }
   #btn-open-menu { top: max(22px, env(safe-area-inset-top)); left: max(24px, env(safe-area-inset-left)); }
   #btn-sound-quick { top: max(22px, env(safe-area-inset-top)); }
   #btn-warp-quick { top: max(22px, env(safe-area-inset-top)); }
+  #btn-save-quick { top: max(22px, env(safe-area-inset-top)); }
   #studio-toggle { top: max(18px, env(safe-area-inset-top)); right: max(24px, env(safe-area-inset-right)); }
   #stuti-whisper { max-width: min(760px, calc(100vw - 80px)); font-size: 12.5px; padding: 7px 18px; }
 }
@@ -543,6 +545,7 @@ body.light-paper #stuti-whisper .sw-meaning { color: rgba(34, 28, 20, .74); }
 #home-menu:not(.hidden) ~ #btn-open-menu,
 #home-menu:not(.hidden) ~ #btn-sound-quick,
 #home-menu:not(.hidden) ~ #btn-warp-quick,
+#home-menu:not(.hidden) ~ #btn-save-quick,
 #home-menu:not(.hidden) ~ #viewer-dock {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -1945,6 +1948,234 @@ html.ingebed #btn-sound-quick { display: none; }
 }
 html.ingebed #btn-warp-quick { display: none; }
 
+/* Save & Share Creation pill next to Warp (viewer only) */
+#btn-save-quick {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  left: calc(max(18px, env(safe-area-inset-left)) + 322px);
+  z-index: 30;
+  height: 40px;
+  padding: 0 14px 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 99px;
+  background: rgba(8, 10, 16, .62);
+  border: 1px solid rgba(245, 214, 143, .28);
+  color: rgba(245, 232, 204, .94);
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .42);
+  opacity: .84;
+}
+#btn-save-quick svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#btn-save-quick:hover { opacity: 1; border-color: rgba(245, 214, 143, .68); color: #f5d68f; }
+#btn-save-quick:active { transform: scale(.95); }
+#btn-save-quick:focus-visible { outline: 2px solid rgba(245, 214, 143, .8); outline-offset: 3px; }
+html.ingebed #btn-save-quick { display: none; }
+
+/* Floating toast for Saved Creations & Shared Links */
+#creations-toast {
+  position: fixed;
+  top: calc(max(18px, env(safe-area-inset-top)) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 9px 14px 9px 16px;
+  border-radius: 99px;
+  background: rgba(10, 12, 20, .88);
+  border: 1px solid rgba(245, 214, 143, .45);
+  color: #f6ebd4;
+  font: 500 12px/1.3 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .02em;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .58);
+}
+#creations-toast[hidden] { display: none; }
+#creations-toast .ct-btn {
+  padding: 5px 11px;
+  border-radius: 99px;
+  border: 1px solid rgba(245, 214, 143, .52);
+  background: rgba(245, 214, 143, .16);
+  color: #f5d68f;
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .06em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#creations-toast .ct-btn:hover { background: rgba(245, 214, 143, .28); }
+#creations-toast .ct-close {
+  border: 0;
+  background: transparent;
+  color: rgba(245, 232, 204, .65);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 4px;
+}
+#creations-toast .ct-close:hover { color: #fff; }
+
+/* Saved Creations tab & Main Menu gallery */
+.cr-form { display: grid; gap: 8px; }
+.cr-name-input, .cr-url-input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 214, 143, .22);
+  background: rgba(6, 8, 14, .78);
+  color: #f3ead8;
+  font: 500 12px/1.3 "Segoe UI", system-ui, sans-serif;
+  outline: none;
+}
+.cr-name-input:focus, .cr-url-input:focus { border-color: rgba(245, 214, 143, .62); }
+.cr-url-row { display: flex; gap: 6px; align-items: center; }
+.cr-url-input { font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; color: rgba(245, 214, 143, .88); }
+.cr-list { display: grid; gap: 10px; margin-top: 6px; }
+.cr-empty {
+  padding: 16px 12px;
+  border-radius: 10px;
+  border: 1px dashed rgba(245, 214, 143, .20);
+  text-align: center;
+  color: rgba(235, 226, 208, .66);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cr-card {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(12, 15, 24, .76);
+  border: 1px solid rgba(245, 214, 143, .18);
+  transition: border-color .2s, background .2s;
+}
+.cr-card:hover { border-color: rgba(245, 214, 143, .44); background: rgba(18, 22, 34, .84); }
+.cr-thumb {
+  width: 92px;
+  height: 58px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: #070910;
+  border: 1px solid rgba(245, 214, 143, .16);
+  cursor: pointer;
+}
+.cr-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cr-title {
+  font: 600 12px/1.25 "Segoe UI", system-ui, sans-serif;
+  color: #f6ebd4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cr-meta {
+  font-size: 10.5px;
+  color: rgba(232, 222, 202, .62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cr-btns { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.cr-btns button {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 214, 143, .22);
+  background: rgba(245, 214, 143, .08);
+  color: #ede2cc;
+  font: 600 10px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .04em;
+  cursor: pointer;
+}
+.cr-btns button:hover { border-color: rgba(245, 214, 143, .56); color: #f5d68f; }
+.cr-btns button.cr-load { background: rgba(245, 214, 143, .18); color: #f5d68f; border-color: rgba(245, 214, 143, .42); }
+.cr-btns button.cr-del:hover { border-color: rgba(255, 110, 110, .6); color: #ff9c9c; }
+
+.hm-creations {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(11, 14, 24, .68);
+  border: 1px solid rgba(245, 214, 143, .22);
+}
+.hm-creations[hidden] { display: none; }
+.hm-creations-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.hm-creations-head strong {
+  font: 600 12px/1.2 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #f5d68f;
+}
+.hm-creations-head span { font-size: 11.5px; color: rgba(235, 226, 208, .66); }
+.hm-creations-row {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+.hm-cr-tile {
+  flex: 0 0 188px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 11px;
+  background: rgba(8, 10, 18, .78);
+  border: 1px solid rgba(245, 214, 143, .18);
+  color: #f3ead8;
+  text-align: left;
+  transition: border-color .2s, transform .2s;
+}
+.hm-cr-tile:hover { border-color: rgba(245, 214, 143, .52); transform: translateY(-2px); }
+.hm-cr-tile img {
+  width: 100%;
+  height: 92px;
+  object-fit: cover;
+  border-radius: 7px;
+  background: #05060a;
+  cursor: pointer;
+}
+.hm-cr-name {
+  font: 600 11.5px/1.25 "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hm-cr-sub {
+  font-size: 10px;
+  color: rgba(232, 222, 202, .62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hm-cr-actions { display: flex; gap: 5px; margin-top: 2px; }
+.hm-cr-actions button {
+  flex: 1;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 214, 143, .24);
+  background: rgba(245, 214, 143, .08);
+  color: #f3ead8;
+  font: 600 10px/1 "Segoe UI", system-ui, sans-serif;
+  cursor: pointer;
+}
+.hm-cr-actions button:hover { border-color: rgba(245, 214, 143, .6); color: #f5d68f; }
+.hm-cr-actions button.open-btn { background: rgba(245, 214, 143, .18); color: #f5d68f; }
+
 /* Forge: small clear button next to the fluid section */
 #btn-fluid-clear { flex: 1; }
 
@@ -1954,6 +2185,7 @@ html.ingebed #btn-warp-quick { display: none; }
 body.light-paper #btn-open-menu,
 body.light-paper #btn-sound-quick,
 body.light-paper #btn-warp-quick,
+body.light-paper #btn-save-quick,
 body.light-paper #viewer-dock {
   background: rgba(250, 245, 234, .82);
   border-color: rgba(30, 26, 20, .22);
@@ -1962,7 +2194,8 @@ body.light-paper #viewer-dock {
 }
 body.light-paper #btn-open-menu:hover,
 body.light-paper #btn-sound-quick:hover,
-body.light-paper #btn-warp-quick:hover { color: #000; border-color: rgba(30, 26, 20, .5); }
+body.light-paper #btn-warp-quick:hover,
+body.light-paper #btn-save-quick:hover { color: #000; border-color: rgba(30, 26, 20, .5); }
 body.light-paper #btn-sound-quick .sq-dot,
 body.light-paper #btn-warp-quick .wq-dot { background: rgba(30, 26, 20, .28); }
 body.light-paper #btn-sound-quick.playing,
@@ -2282,11 +2515,13 @@ body.light-paper #yantra-tip .yt-title { color: #2b1d0c; }
 body.light-paper #yantra-tip .yt-body { color: rgba(30, 26, 20, .86); }
 body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(34, 28, 20, .14); }
 
-@media (max-width: 420px) {
+@media (max-width: 480px) {
   #btn-sound-quick .sq-label,
-  #btn-warp-quick .wq-label { display: none; }
-  #btn-sound-quick { padding: 0 12px; gap: 6px; left: calc(max(14px, env(safe-area-inset-left)) + 52px); }
-  #btn-warp-quick { padding: 0 12px; gap: 6px; left: calc(max(14px, env(safe-area-inset-left)) + 106px); }
+  #btn-warp-quick .wq-label,
+  #btn-save-quick .sv-label { display: none; }
+  #btn-sound-quick { padding: 0 11px; gap: 6px; left: calc(max(14px, env(safe-area-inset-left)) + 52px); }
+  #btn-warp-quick { padding: 0 11px; gap: 6px; left: calc(max(14px, env(safe-area-inset-left)) + 104px); }
+  #btn-save-quick { padding: 0 11px; gap: 5px; left: calc(max(14px, env(safe-area-inset-left)) + 156px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2390,6 +2625,14 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
       </div>
     </div>
 
+    <section id="home-creations-sec" class="hm-creations" hidden aria-label="My saved creations">
+      <div class="hm-creations-head">
+        <strong>My Saved Creations</strong>
+        <span id="home-creations-count">0 saved</span>
+      </div>
+      <div id="home-creations-row" class="hm-creations-row"></div>
+    </section>
+
     <section class="hm-studio-strip" aria-label="Line character, fluid, metal, flowers and sound for every form">
       <div class="hss-row">
         <div class="hss-label"><strong>Line Character</strong><span>Changes the entire drawing style</span></div>
@@ -2485,7 +2728,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
     var p = new URLSearchParams(location.search);
     var ingebed = window.parent !== window && p.get('studio') !== '1';
     if (ingebed) document.documentElement.classList.add('ingebed');
-    if (ingebed || p.has('versie') || p.has('t')) {
+    if (ingebed || p.has('versie') || p.has('t') || p.has('c')) {
       document.getElementById('home-menu').classList.add('hidden');
       document.getElementById('btn-home-resume').hidden = false;
     }
@@ -2512,6 +2755,17 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
   <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M1.8 7c0-2.6 2-4.6 4.4-4.6 2.8 0 3.2 4.6 5.8 4.6 0 2.6-2 4.6-4.4 4.6-2.8 0-3.2-4.6-5.8-4.6z"/></svg>
   <span class="wq-label">Warp</span>
 </button>
+
+<button id="btn-save-quick" class="vw-chrome" type="button" title="Save creation or copy a permanent share link with all exact settings">
+  <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M8.5 2.2h3.3v3.3"/><path d="M6.2 7.8l5.5-5.5"/><path d="M10.8 8.2v3.1a1 1 0 0 1-1 1H2.7a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1h3.1"/></svg>
+  <span class="sv-label">Save / Share</span>
+</button>
+
+<div id="creations-toast" class="vw-chrome" role="status" aria-live="polite" hidden>
+  <span id="creations-toast-text"></span>
+  <button id="creations-toast-save" class="ct-btn" type="button" hidden>Save to My Creations</button>
+  <button id="creations-toast-close" class="ct-close" type="button" aria-label="Dismiss">✕</button>
+</div>
 
 <button id="stuti-whisper" class="vw-chrome" type="button" hidden title="Linga Bhairavi Stuti resonance: click to step through the 33 sacred names">
   <span class="sw-sanskrit"></span>
@@ -2578,6 +2832,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
     <button class="sp-tab" data-tab="ruimte" role="tab" type="button">Space</button>
     <button class="sp-tab" data-tab="smidse" role="tab" type="button">Forge</button>
     <button class="sp-tab" data-tab="nada" role="tab" type="button" title="Nada Shesha sound"><svg class="sp-tab-ico" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1 5h1.2M3 3v4M5 1.5v7M7 3v4M8.8 5H9"/></svg>Nada</button>
+    <button class="sp-tab" data-tab="creations" role="tab" type="button" title="Save creations and copy permanent share links">Saved</button>
   </div>
 
   <div class="sp-body">
@@ -3293,6 +3548,38 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           </label>
         </div>
       </details>
+    </div>
+
+    <!-- TAB 6: SAVED CREATIONS & PERMANENT SHARE LINKS -->
+    <div class="sp-pane" data-pane="creations">
+      <div class="sp-sec sp-primary">
+        <div class="sp-title">
+          <span>Save &amp; Share Current Creation</span>
+          <span class="sp-badge-main">Exact Link</span>
+        </div>
+        <div class="cr-form">
+          <label>Creation Name
+            <input id="inp-creation-name" class="cr-name-input" type="text" maxlength="72" placeholder="Name your creation...">
+          </label>
+          <div class="sp-row">
+            <button id="btn-creation-save" class="sp-act prim" type="button">Save Creation</button>
+            <button id="btn-creation-share-now" class="sp-act" type="button" title="Copy a permanent link encoding every current setting">Copy Share Link</button>
+          </div>
+          <div id="cr-share-wrap" class="cr-url-row" hidden>
+            <input id="inp-share-url" class="cr-url-input" type="text" readonly aria-label="Permanent share link">
+            <button id="btn-share-url-copy" class="sp-act" type="button">Copy</button>
+          </div>
+          <div class="sp-hint">Every share link encodes your exact form, layers, math, 3D/4D camera, line style, fluid dynamics, metal, optics, living flowers, Linga presence, and sound settings.</div>
+        </div>
+      </div>
+
+      <div class="sp-sec">
+        <div class="sp-title">
+          <span>My Saved Creations</span>
+          <span id="cr-count-badge">0</span>
+        </div>
+        <div id="creations-list" class="cr-list"></div>
+      </div>
     </div>
   </div>
 
