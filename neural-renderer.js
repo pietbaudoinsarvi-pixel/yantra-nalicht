@@ -621,118 +621,133 @@ float dewPoints(vec2 pixel, float spacing, float rarity, float t) {
 }
 
 vec3 starlightRain(vec2 px, float t) {
-  // High-dynamic-range @JenPanepinto midnight sky:
-  // 1) fine vertical rain threads with intermittent bright white/gold catch-glints,
-  // 2) huge dynamic contrast across 4 flash tiers: faint micro-dust whispers, crisp tiny white pinpoints,
-  //    warm flickering amber/tangerine orbs, and sudden blazing large white-hot supernova star bursts!
-  float qTick = floor(t * 13.5);
-  float qFrac = fract(t * 13.5);
+  // True @JenPanepinto nocturnal sky (studied from 2131807069359796499 & 2131540915932025210):
+  // 1) Layered vertical Aurora Borealis light curtains (deep teal, sapphire, violet & warm golden mist),
+  // 2) Fine vertical falling rain threads catching soft moonlight,
+  // 3) Organic glowing bokeh embers ("gloeiende fonkjes") with HUGE dynamic range in size, softness,
+  //    warmth, and pure-white intensity -- ZERO cartoonish 4-point star crosses!
+  float qTick = floor(t * 14.28);
+  vec2 uv = px / max(uRes / uPixelRatio, vec2(1.0));
   vec3 acc = vec3(0.0);
 
-  // Layer 1: ultra-fine vertical midnight-teal/indigo rain striations with occasional ignited white-gold beads.
+  // Layer 0: Dreamy organic layered Aurora Borealis curtains & warm golden volumetric horizon mist.
+  {
+    float nBroad = paperNoise(vec2(uv.x * 2.8 + t * 0.03, uv.y * 0.6 - t * 0.02));
+    float nSilk = paperNoise(vec2(uv.x * 8.5 - t * 0.04, uv.y * 1.1 + nBroad * 1.8));
+    float curtain = smoothstep(0.18, 0.88, nBroad * 0.62 + nSilk * 0.38);
+    float fineVeil = pow(smoothstep(0.22, 0.92, paperNoise(vec2(uv.x * 19.0 + nBroad * 2.4, uv.y * 0.45 - t * 0.05))), 1.7);
+    float skyBand = smoothstep(0.04, 0.38, uv.y) * (1.0 - smoothstep(0.64, 0.99, uv.y));
+    vec3 auroraCol = mix(vec3(0.010, 0.068, 0.098), vec3(0.042, 0.024, 0.105), nSilk);
+    auroraCol = mix(auroraCol, vec3(0.020, 0.115, 0.092), curtain * 0.65);
+    acc += auroraCol * (0.24 + 0.76 * fineVeil) * skyBand * 0.50;
+
+    // Warm golden volumetric mist haze rising softly from behind the flower canopy (like post 2131807069359796499)
+    float mistX = exp(-pow((uv.x - 0.66 - 0.08 * sin(t * 0.15)) * 2.6, 2.0))
+                + 0.55 * exp(-pow((uv.x - 0.30 + 0.06 * cos(t * 0.13)) * 2.8, 2.0));
+    float mistY = smoothstep(0.0, 0.24, uv.y) * exp(-max(uv.y - 0.18, 0.0) * 3.8);
+    float mistRays = 0.65 + 0.35 * paperNoise(vec2(uv.x * 14.0, uv.y * 1.8 - t * 0.08));
+    acc += vec3(0.16, 0.10, 0.042) * mistX * mistY * mistRays * 0.44;
+  }
+
+  // Layer 1: Ultra-fine vertical midnight-teal & indigo falling rain threads (100% faithful to 2131540915932025210).
   {
     const float sp = 3.2;
     float col = floor(px.x / sp);
     float h = paperHash(vec2(col, 8.0));
     float x = abs(fract(px.x / sp) - (0.20 + 0.60 * h)) * sp;
-    if (x < 0.78) {
-      float pitch = 44.0 + 116.0 * h;
-      float lane = (px.y + t * (9.0 + 18.0 * h)) / pitch + paperHash(vec2(col, 60.0));
+    if (x < 0.76) {
+      float pitch = 46.0 + 120.0 * h;
+      float lane = (px.y + t * (8.0 + 16.0 * h)) / pitch + paperHash(vec2(col, 60.0));
       float y = (fract(lane) - 0.10) * pitch;
-      float len = 18.0 + h * 58.0;
+      float len = 22.0 + h * 68.0;
       if (y > -1.0 && y < len) {
         float seed = paperHash(vec2(col, floor(lane)));
         float flick = paperHash(vec2(col + seed * 31.0, qTick * 0.73));
-        float ignite = pow(flick, 3.2);
-        float trail = smoothstep(0.0, 2.5, y) * (1.0 - smoothstep(4.0, len, y));
-        float hair = trail * (1.0 - smoothstep(0.05, 0.54, x));
-        vec3 curtainCol = mix(vec3(0.04, 0.09, 0.16), vec3(0.16, 0.24, 0.34), h);
-        // Occasional short rain thread ignites bright ivory-white / gold!
-        curtainCol = mix(curtainCol, vec3(0.95, 0.92, 0.84), smoothstep(0.68, 0.96, ignite) * 0.85);
-        acc += smoothstep(0.24, 0.86, seed) * (0.22 + 1.35 * ignite) * curtainCol * hair * 0.56;
+        float ignite = pow(flick, 3.6);
+        float trail = smoothstep(0.0, 3.0, y) * (1.0 - smoothstep(5.0, len, y));
+        float hair = trail * (1.0 - smoothstep(0.04, 0.52, x));
+        vec3 curtainCol = mix(vec3(0.032, 0.085, 0.145), vec3(0.11, 0.22, 0.26), h);
+        curtainCol = mix(curtainCol, vec3(0.88, 0.84, 0.72), smoothstep(0.72, 0.98, ignite) * 0.78);
+        acc += smoothstep(0.24, 0.86, seed) * (0.20 + 1.15 * ignite) * curtainCol * hair * 0.54;
       }
     }
   }
 
-  // Layer 2: Abundant tiny razor-sharp pure-white & dim-whisper needle pinpoints (huge faint-to-crisp range).
+  // Layer 2: Abundant tiny organic glowing dust embers (faint whispers to razor-crisp pure-white/champagne specks).
   {
-    const float sp = 8.5;
+    const float sp = 9.0;
     vec2 grid = px / sp;
     vec2 cell = floor(grid);
     float life = paperHash(cell + vec2(qTick * 0.67, 131.0));
-    if (life > 0.76) {
-      float norm = (life - 0.76) / 0.24;
-      // Exponential curve: most are delicate faint whispers, a select few snap razor-bright pure white!
-      float power = 0.14 + 1.65 * pow(norm, 2.6);
+    if (life > 0.77) {
+      float norm = (life - 0.77) / 0.23;
+      float power = 0.08 + 1.55 * pow(norm, 2.8);
       vec2 pos = 0.14 + 0.72 * vec2(paperHash(cell + vec2(qTick * 0.13, 17.0)), paperHash(cell + vec2(53.0, qTick * 0.29)));
       float d = length(fract(grid) - pos) * sp;
-      float rad = 0.38 + 0.82 * pow(paperHash(cell + 19.0), 1.8);
-      float dotGlow = 1.0 - smoothstep(rad * 0.12, rad, d);
+      float rad = 0.35 + 0.88 * pow(paperHash(cell + 19.0), 1.9);
+      float ember = exp(-d * d / max(rad * rad * 1.15, 0.12));
       float tintPick = paperHash(cell + vec2(qTick * 0.31, 7.0));
-      vec3 c = tintPick < 0.52
-        ? vec3(1.0, 0.99, 0.97)     // crisp pure diamond-white pinpoint
-        : (tintPick < 0.82 ? vec3(1.0, 0.84, 0.42) : vec3(0.76, 0.92, 1.0));
-      acc += power * c * dotGlow * 1.05;
+      vec3 c = tintPick < 0.44
+        ? vec3(1.0, 0.98, 0.94)     // incandescent warm-white speck
+        : (tintPick < 0.80 ? vec3(1.0, 0.80, 0.38) : vec3(1.0, 0.66, 0.54)); // champagne-gold & soft rose ember
+      acc += power * c * ember * 0.95;
     }
   }
 
-  // Layer 3: Medium flickering tangerine-amber, flame-gold & pure-white orbs (wild intensity & size variation).
+  // Layer 3: Organic medium glowing bokeh embers ("gloeiende fonkjes") with wide size, warmth & brightness swing.
   {
-    const float sp = 22.0;
+    const float sp = 28.0;
     vec2 grid = px / sp;
     vec2 cell = floor(grid);
     float life = paperHash(cell + vec2(qTick * 0.41, qTick * 0.83));
-    if (life > 0.72) {
-      float norm = (life - 0.72) / 0.28;
+    if (life > 0.74) {
+      float norm = (life - 0.74) / 0.26;
       float sizeSeed = paperHash(cell + vec2(qTick * 0.17, 91.0));
-      // Dynamic size from tiny 0.55px embers up to bold 2.9px radiant orbs!
-      float rad = 0.55 + 2.35 * pow(sizeSeed, 2.1);
-      float power = 0.18 + 1.95 * pow(norm, 2.0);
-      vec2 pos = 0.14 + 0.72 * vec2(
+      float rad = 0.60 + 2.05 * pow(sizeSeed, 2.2);
+      float power = 0.14 + 1.80 * pow(norm, 2.1);
+      vec2 pos = 0.28 + 0.44 * vec2(
         paperHash(cell + vec2(qTick * 0.29, 13.0)),
         paperHash(cell + vec2(47.0, qTick * 0.53))
       );
       float d = length(fract(grid) - pos) * sp;
-      float core = 1.0 - smoothstep(rad * 0.14, rad * 0.92, d);
-      float halo = exp(-d * d / (rad * rad * 3.2));
+      // Smooth circular cell window guarantees zero square boundary clipping!
+      float cellWin = 1.0 - smoothstep(0.18 * sp, 0.27 * sp, d);
+      float hotCore = exp(-d * d / max(rad * rad * 0.42, 0.18));
+      float softHalo = exp(-d * d / max(rad * rad * 3.2, 0.8)) * cellWin;
       float huePick = paperHash(cell + vec2(qTick * 0.19, 71.0));
-      vec3 orbCol = huePick < 0.36
-        ? vec3(1.0, 0.50, 0.08)     // deep blazing tangerine-amber
-        : (huePick < 0.68 ? vec3(1.0, 0.82, 0.34)
-        : (huePick < 0.90 ? vec3(1.0, 0.99, 0.96) : vec3(0.72, 0.92, 1.0))); // pure incandescent white & ice-cyan
-      acc += power * (vec3(1.0, 0.99, 0.95) * core * 1.25 + orbCol * halo * 0.88);
+      vec3 haloCol = huePick < 0.38
+        ? vec3(1.0, 0.52, 0.12)
+        : (huePick < 0.70 ? vec3(1.0, 0.82, 0.38)
+        : (huePick < 0.88 ? vec3(1.0, 0.72, 0.62) : vec3(0.84, 0.94, 1.0)));
+      acc += power * (vec3(1.0, 0.99, 0.94) * hotCore * 1.15 + haloCol * softHalo * 0.76);
     }
   }
 
-  // Layer 4: Rare, dramatic, large blinding pure-white & solar-gold SUPERNOVA BURSTS (fast pop + crisp star cross!).
+  // Layer 4: Rare dreamy large out-of-focus bokeh ember flares (pure circular optical lens glow, ZERO square clipping!).
   {
-    const float sp = 68.0;
+    const float sp = 96.0;
     vec2 grid = px / sp;
     vec2 cell = floor(grid);
-    float burstTick = floor(t * 9.5);
-    float burstFrac = fract(t * 9.5);
+    float burstTick = floor(t * 7.2);
+    float burstFrac = fract(t * 7.2);
     float life = paperHash(cell + vec2(burstTick * 0.59, burstTick * 1.13));
     if (life > 0.90) {
       float norm = (life - 0.90) / 0.10;
-      // Sharp fast attack, luminous crisp decay within each beat
-      float env = smoothstep(0.0, 0.12, burstFrac) * (1.0 - smoothstep(0.28, 1.0, burstFrac));
-      vec2 pos = 0.18 + 0.64 * vec2(
+      float env = smoothstep(0.0, 0.16, burstFrac) * (1.0 - smoothstep(0.32, 1.0, burstFrac));
+      vec2 pos = 0.30 + 0.40 * vec2(
         paperHash(cell + vec2(burstTick * 0.37, 29.0)),
         paperHash(cell + vec2(83.0, burstTick * 0.43))
       );
-      vec2 dv = (fract(grid) - pos) * sp;
-      float d = length(dv);
-      float rad = 2.0 + 3.4 * paperHash(cell + vec2(burstTick * 0.23, 199.0));
-      float core = 1.0 - smoothstep(rad * 0.12, rad * 0.88, d);
-      float halo = exp(-d * d / (rad * rad * 4.4));
-      // Subtle crisp optical 4-point diffraction spikes on the largest white bursts
-      float spikeH = exp(-abs(dv.y) * 0.95) * exp(-abs(dv.x) / (rad * 3.8));
-      float spikeV = exp(-abs(dv.x) * 0.95) * exp(-abs(dv.y) / (rad * 3.8));
-      float crossFlare = (spikeH + spikeV) * 0.62;
-      float isWhite = step(0.42, paperHash(cell + vec2(burstTick * 0.71, 311.0)));
-      vec3 haloCol = mix(vec3(1.0, 0.72, 0.24), vec3(0.92, 0.97, 1.0), isWhite);
-      float amp = (0.85 + 1.85 * norm) * (0.35 + 0.85 * env);
-      acc += amp * (vec3(1.0, 1.0, 0.99) * (core * 1.85 + crossFlare) + haloCol * halo * 1.15);
+      float d = length((fract(grid) - pos) * sp);
+      float rad = 2.0 + 3.1 * paperHash(cell + vec2(burstTick * 0.23, 199.0));
+      float cellWin = 1.0 - smoothstep(0.18 * sp, 0.29 * sp, d);
+      float bokehDisc = (1.0 - smoothstep(rad * 0.45, rad * 1.40, d)) * 0.46;
+      float hotCenter = exp(-d * d / (rad * rad * 0.52));
+      float wideGlow = exp(-d * d / (rad * rad * 5.2)) * cellWin;
+      float isWhite = step(0.46, paperHash(cell + vec2(burstTick * 0.71, 311.0)));
+      vec3 glowCol = mix(vec3(1.0, 0.68, 0.28), vec3(1.0, 0.94, 0.86), isWhite);
+      float amp = (0.70 + 1.55 * norm) * (0.28 + 0.82 * env);
+      acc += amp * (vec3(1.0, 0.995, 0.97) * (hotCenter * 1.38 + bokehDisc * 0.62) + glowCol * wideGlow * 0.88) * cellWin;
     }
   }
   return acc;

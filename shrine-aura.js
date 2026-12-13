@@ -280,20 +280,20 @@ function drawSparklingFloraBorder(ctx, w, h, cx, cy, rx, ry, t, weight, sparkles
     const sx = (isBhairavi ? 1 - (sp.x + jx) : (sp.x + jx)) * w;
     const sy = (sp.y + jy) * h;
     const rad = sp.r * (isSupernova ? 2.15 : (isWhisper ? 0.52 : (0.65 + 0.95 * norm))) * scSp;
-    const haloR = rad * (isSupernova ? 3.8 : 2.5);
+    const haloR = rad * (isSupernova ? 4.4 : 2.6);
     const g = ctx.createRadialGradient(sx, sy, 0.1, sx, sy, haloR);
-    g.addColorStop(0, `rgba(255,255,255,${clamp(intensity, 0, 1)})`);
-    g.addColorStop(0.32, isSupernova
-      ? `rgba(255,248,225,${clamp(intensity * 0.86, 0, 1)})`
-      : `${sp.halo}${clamp(intensity * 0.72, 0, 1)})`);
+    g.addColorStop(0, `rgba(255,254,246,${clamp(intensity, 0, 1)})`);
+    g.addColorStop(0.26, isSupernova
+      ? `rgba(255,232,178,${clamp(intensity * 0.78, 0, 1)})`
+      : `${sp.halo}${clamp(intensity * 0.68, 0, 1)})`);
+    g.addColorStop(0.62, isSupernova
+      ? `rgba(255,172,96,${clamp(intensity * 0.28, 0, 1)})`
+      : 'rgba(0,0,0,0)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(sx, sy, haloR, 0, TAU);
     ctx.fill();
-    if (isSupernova) {
-      drawSparkle(ctx, sx, sy, rad * 3.0, 'rgba(255,254,244,0.96)', clamp(intensity * 0.92, 0, 1));
-    }
   }
   ctx.restore();
 }
