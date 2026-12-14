@@ -36,6 +36,7 @@ import {
 } from './linga-geometrie.js';
 import { resolveStutiForContext, getStutiCycleEntry, STUTI_CYCLE_LENGTH } from './bhairavi-stuti.js';
 import { initShrineAuras } from './shrine-aura.js';
+import { initLingaExhibition } from './linga-articles.js';
 import { createLivingGarden } from './living-garden.js';
 import { createLivingPantheon } from './living-pantheon.js';
 import {
@@ -295,6 +296,7 @@ let userBhairavi = null;   // null = follow the world; a number = the user's own
 let showStutiWhisper = true;
 let manualStutiStep = -1;
 let shrineAuras = null;
+let lingaExhibition = null;
 const bufLingaA = maakLingaBuf(11000, 1800);
 const bufLingaB = maakLingaBuf(11000, 1800);
 const bufLingaPerif = maakLingaBuf(4800, 600);
@@ -4985,6 +4987,9 @@ function initStudioUI() {
     },
     setStudioOpen,
     setHomeMenuOpen,
+    openLingaArticle: (id, lang) => lingaExhibition?.open(id, lang),
+    closeLingaArticle: () => lingaExhibition?.close(),
+    getLingaArticleState: () => lingaExhibition?.getState?.() || null,
     applyDeepPatch: (patch, opts) => {
       promptUndoStack.push(captureDeepSnapshot());
       updatePromptUndoUI();
@@ -5213,6 +5218,7 @@ function updateFxUI() {
     const sub = btnHomeBhairavi.querySelector('.vp-sub');
     if (sub) sub.textContent = !on ? 'Off · Subtle · Full' : bhairavi < 0.48 ? `Subtle (${Math.round(bhairavi * 100)}%)` : bhairavi < 0.80 ? `Balanced (${Math.round(bhairavi * 100)}%)` : `Full (${Math.round(bhairavi * 100)}%)`;
   }
+  lingaExhibition?.syncWorld(actieveVersie.id, dhyana, bhairavi);
   syncStutiDisplay(nada ? nada.getTelemetry() : null);
 
   // Line character, fluid & metal: Main Menu cards, drawer swatches and selects stay in sync
@@ -5389,8 +5395,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function loop(now) {
-  if (document.hidden || (homeMenuEl && !homeMenuEl.classList.contains('hidden'))) {
-    // Pause background WebGL2 while the fullscreen Main Menu or another tab covers the canvas.
+  if (document.hidden || (homeMenuEl && !homeMenuEl.classList.contains('hidden')) || lingaExhibition?.isOpen()) {
+    // Pause background WebGL2 while the fullscreen Main Menu, Exhibition reader, or another tab covers the canvas.
     suspendForHidden();
     return;
   }
@@ -5430,6 +5436,26 @@ async function start() {
   initStudioUI();
   initRichTooltips();
   shrineAuras = initShrineAuras(homeMenuEl);
+  lingaExhibition = initLingaExhibition({
+    onViewGeometry: (worldId) => {
+      const v = vindVersie(worldId);
+      customA = null; customB = null; customNeural = null;
+      configureerVersie(v, { reset: true, applyWorldDefaults: true });
+      setHomeMenuOpen(false);
+    },
+    onStartSound: (presetId) => {
+      applyNadaPreset(presetId);
+    },
+    onOpenChange: (isOpen) => {
+      if (isOpen) {
+        suspendForHidden();
+      } else if (!homeMenuEl || homeMenuEl.classList.contains('hidden')) {
+        ensureRenderer();
+        resumeFromHidden();
+        ensureLoopRunning();
+      }
+    },
+  });
   // Visual previews: visible Main Menu cards paint in 5ms non-blocking chunks; drawer cards paint lazily.
   paintHomePreviews();
   populatePreviewThumbs(studioPanel, { lazy: true, budgetMs: 6 });

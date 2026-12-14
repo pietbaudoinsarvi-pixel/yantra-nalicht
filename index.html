@@ -11,6 +11,9 @@
 <meta property="og:title" content="Yantra Nalicht: 3D Temples, Deities, Tibetan Pantheon &amp; Light Forge Studio" />
 <meta property="og:description" content="Explore 74 three-dimensional sacred forms in your browser: Dhyanalinga, Linga Bhairavi, temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds, sparkling flora, Nada Shesha sound and a prompt-driven Light Forge." />
 <meta property="og:image" content="/og-preview.jpg" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;600&family=Tiro+Devanagari+Sanskrit:ital@0;1&display=swap">
 <link rel="preload" href="nalicht_engine.wasm" as="fetch" crossorigin>
 <link rel="preload" href="assets/dhyanalinga-portrait.webp" as="image" type="image/webp" fetchpriority="high">
 <link rel="preload" href="assets/linga-bhairavi-portrait.webp" as="image" type="image/webp" fetchpriority="high">
@@ -191,14 +194,22 @@ html.ingebed #meta-tag { display: block; }
 #home-menu.hidden .hm-inner { transform: translateY(14px); }
 
 /* Flanking monumental feathered Linga sanctuaries (Dhyanalinga left, Red Linga Bhairavi right) */
-.hm-shrine {
+.hm-shrine-col {
   position: sticky;
   top: max(12px, env(safe-area-inset-top));
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 10px;
+}
+.hm-shrine {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 8px;
-  padding: 4px 0 12px;
+  padding: 4px 0 6px;
   background: transparent;
   border: none;
   color: #efe7d8;
@@ -207,6 +218,41 @@ html.ingebed #meta-tag { display: block; }
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition: transform .42s cubic-bezier(.22,1,.36,1), opacity .35s ease;
+}
+.hm-shrine-story {
+  position: relative;
+  z-index: 5;
+  padding: 7px 16px;
+  border-radius: 99px;
+  background: rgba(14, 11, 10, .72);
+  border: 1px solid rgba(232, 168, 104, .34);
+  color: rgba(248, 226, 180, .92);
+  font: 500 11px/1.2 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .11em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color .28s ease, background .28s ease, color .28s ease, transform .25s ease, box-shadow .28s ease;
+}
+.hm-shrine-story:hover {
+  transform: translateY(-1px);
+  border-color: rgba(248, 212, 140, .74);
+  background: rgba(28, 20, 14, .88);
+  color: #fff2d2;
+  box-shadow: 0 6px 22px rgba(212, 134, 72, .24);
+}
+.hm-shrine-story-bhairavi {
+  border-color: rgba(232, 82, 74, .42);
+  color: rgba(255, 224, 206, .94);
+}
+.hm-shrine-story-bhairavi:hover {
+  border-color: rgba(255, 134, 96, .82);
+  background: rgba(34, 12, 14, .90);
+  color: #fff0e4;
+  box-shadow: 0 6px 22px rgba(228, 42, 54, .28);
+}
+.hm-shrine-story:focus-visible {
+  outline: 2px solid rgba(245, 214, 143, .82);
+  outline-offset: 3px;
 }
 .hm-shrine:hover { transform: translateY(-3px); }
 .hm-shrine:focus-visible { outline: 2px solid rgba(245, 214, 143, .75); outline-offset: 6px; border-radius: 18px; }
@@ -395,8 +441,10 @@ body.light-paper #stuti-whisper .sw-meaning { color: rgba(34, 28, 20, .74); }
     gap: 12px;
     padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(36px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
-  .hm-shrine-dhyana { grid-area: left; position: static; padding-top: 4px; }
-  .hm-shrine-bhairavi { grid-area: right; position: static; padding-top: 4px; }
+  .hm-shrine-col-dhyana { grid-area: left; position: static; padding-top: 4px; }
+  .hm-shrine-col-bhairavi { grid-area: right; position: static; padding-top: 4px; }
+  .hm-shrine-dhyana { position: static; padding-top: 0; }
+  .hm-shrine-bhairavi { position: static; padding-top: 0; }
   .hm-inner { grid-area: main; padding: 0; }
   .hm-shrine-art { height: auto; min-height: 0; aspect-ratio: 3 / 4; max-width: 240px; }
   .hm-shrine-tribute {
@@ -427,7 +475,7 @@ body.light-paper #stuti-whisper .sw-meaning { color: rgba(34, 28, 20, .74); }
     padding-left: clamp(24px, 2vw, 48px);
     padding-right: clamp(24px, 2vw, 48px);
   }
-  .hm-shrine { top: max(18px, env(safe-area-inset-top)); }
+  .hm-shrine-col { top: max(18px, env(safe-area-inset-top)); }
   .hm-shrine-art { height: min(83vh, 920px); }
   .hm-shrine-photo { width: 96%; height: 96%; }
   .vp-card { --vp-w: 112px; }
@@ -546,6 +594,8 @@ body.light-paper #stuti-whisper .sw-meaning { color: rgba(34, 28, 20, .74); }
 #home-menu:not(.hidden) ~ #btn-sound-quick,
 #home-menu:not(.hidden) ~ #btn-warp-quick,
 #home-menu:not(.hidden) ~ #btn-save-quick,
+#home-menu:not(.hidden) ~ #btn-linga-exhibit,
+#home-menu:not(.hidden) ~ #linga-triptych,
 #home-menu:not(.hidden) ~ #viewer-dock {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -2536,6 +2586,1011 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
   .sound-swatch::after { animation: none !important; }
   .vp-card, .vp-card .vp-thumb, .flora-switch i, #nada-meter-fill, #yantra-tip { transition: none !important; }
 }
+
+/* ============================================================
+   LINGA EXHIBITION PLACARD PILL & MUSEUM READER MODAL
+   ============================================================ */
+#btn-linga-exhibit {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  right: calc(max(24px, env(safe-area-inset-right)) + 72px);
+  z-index: 30;
+  height: 42px;
+  padding: 0 16px 0 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 99px;
+  background: rgba(11, 9, 12, .74);
+  border: 1px solid rgba(232, 168, 104, .48);
+  color: rgba(250, 236, 206, .96);
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .52), 0 0 22px rgba(212, 134, 72, .18);
+  transition: transform .25s ease, border-color .28s ease, box-shadow .28s ease, opacity .25s ease;
+}
+#btn-linga-exhibit[hidden] { display: none; }
+#btn-linga-exhibit[data-theme="bhairavi"] {
+  border-color: rgba(238, 86, 74, .56);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .55), 0 0 24px rgba(228, 42, 54, .24);
+}
+#btn-linga-exhibit:hover {
+  transform: translateY(-1px);
+  border-color: rgba(248, 214, 144, .88);
+  color: #fff6df;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .58), 0 0 28px rgba(236, 168, 84, .34);
+}
+#btn-linga-exhibit[data-theme="bhairavi"]:hover {
+  border-color: rgba(255, 142, 104, .92);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .58), 0 0 28px rgba(240, 56, 66, .38);
+}
+#btn-linga-exhibit:focus-visible { outline: 2px solid rgba(245, 214, 143, .85); outline-offset: 3px; }
+#ble-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(248, 218, 156, .45);
+  flex-shrink: 0;
+}
+#ble-spark {
+  color: #f5d68f;
+  font-size: 12px;
+  line-height: 1;
+}
+#btn-linga-exhibit[data-theme="bhairavi"] #ble-spark { color: #ff8c6a; }
+body.studio-open #btn-linga-exhibit { opacity: 0; pointer-events: none; }
+html.ingebed #btn-linga-exhibit { display: none; }
+@media (max-width: 960px) {
+  #btn-linga-exhibit {
+    top: calc(max(18px, env(safe-area-inset-top)) + 48px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 28px);
+  }
+  #btn-linga-exhibit:hover { transform: translateX(-50%) translateY(-1px); }
+}
+
+#linga-exhibition {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(10px, 2.2vh, 28px) clamp(10px, 2vw, 24px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .28s ease;
+}
+#linga-exhibition[hidden] { display: none; }
+#linga-exhibition.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+#le-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 3, 6, .84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.le-dialog {
+  position: relative;
+  z-index: 1;
+  width: min(920px, 100%);
+  height: min(92vh, 980px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  overflow: hidden;
+  background: radial-gradient(ellipse 90% 42% at 50% 0%, rgba(164, 96, 44, .16), transparent 68%), #0b090d;
+  border: 1px solid rgba(232, 176, 114, .28);
+  box-shadow: 0 32px 96px rgba(0, 0, 0, .82), inset 0 1px 0 rgba(255, 232, 196, .08);
+  color: #ede5d8;
+  transform: translateY(14px) scale(.985);
+  transition: transform .34s cubic-bezier(.22, 1, .36, 1), border-color .3s ease;
+}
+#linga-exhibition.open .le-dialog {
+  transform: translateY(0) scale(1);
+}
+#linga-exhibition[data-theme="bhairavi"] .le-dialog {
+  background: radial-gradient(ellipse 90% 42% at 50% 0%, rgba(196, 36, 46, .20), transparent 68%), #0d080a;
+  border-color: rgba(236, 92, 80, .34);
+}
+.le-topbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 20px;
+  background: rgba(10, 8, 12, .88);
+  border-bottom: 1px solid rgba(245, 214, 143, .14);
+}
+.le-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid rgba(255, 255, 255, .08);
+}
+.le-tab {
+  padding: 7px 15px;
+  border-radius: 99px;
+  border: none;
+  background: transparent;
+  color: rgba(226, 216, 200, .72);
+  font: 600 11.5px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .10em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background .22s ease, color .22s ease;
+}
+.le-tab:hover { color: #f8e2b2; }
+.le-tab.active {
+  background: rgba(224, 154, 84, .22);
+  color: #fce7ba;
+}
+#linga-exhibition[data-theme="bhairavi"] .le-tab.active {
+  background: rgba(224, 52, 62, .26);
+  color: #ffe2d4;
+}
+.le-top-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.le-lang-group {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 99px;
+  padding: 2px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid rgba(255, 255, 255, .10);
+}
+.le-lang-btn {
+  padding: 5px 10px;
+  border-radius: 99px;
+  border: none;
+  background: transparent;
+  color: rgba(226, 216, 200, .68);
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .08em;
+  cursor: pointer;
+  transition: background .2s ease, color .2s ease;
+}
+.le-lang-btn.active {
+  background: rgba(245, 214, 143, .22);
+  color: #fae3b0;
+}
+#le-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(245, 214, 143, .24);
+  background: rgba(255, 255, 255, .04);
+  color: rgba(240, 232, 218, .88);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background .2s ease, border-color .2s ease, color .2s ease;
+}
+#le-close:hover {
+  background: rgba(245, 214, 143, .16);
+  border-color: rgba(245, 214, 143, .62);
+  color: #fff;
+}
+#le-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: clamp(24px, 4vw, 48px) clamp(18px, 5vw, 56px) 56px;
+  scroll-behavior: smooth;
+}
+#le-content {
+  max-width: 740px;
+  margin: 0 auto;
+}
+.le-hero {
+  text-align: center;
+  margin-bottom: 40px;
+}
+.le-eyebrow {
+  font: 600 11px/1.3 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .24em;
+  text-transform: uppercase;
+  color: rgba(232, 176, 114, .88);
+  margin-bottom: 12px;
+}
+#linga-exhibition[data-theme="bhairavi"] .le-eyebrow {
+  color: rgba(255, 146, 118, .92);
+}
+.le-title {
+  margin: 0 0 14px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  font-size: clamp(32px, 5vw, 50px);
+  letter-spacing: .08em;
+  color: #fbf0d8;
+  line-height: 1.12;
+}
+.le-subtitle {
+  margin: 0 auto 14px;
+  max-width: 600px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(16px, 2vw, 19.5px);
+  line-height: 1.5;
+  color: rgba(236, 224, 202, .88);
+}
+.le-dedication {
+  margin: 0 auto 24px;
+  max-width: 560px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: 14px;
+  line-height: 1.55;
+  color: rgba(220, 194, 152, .78);
+}
+.le-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 30px;
+}
+.le-action-btn {
+  padding: 10px 18px;
+  border-radius: 99px;
+  border: 1px solid rgba(245, 214, 143, .30);
+  background: rgba(255, 255, 255, .04);
+  color: rgba(248, 232, 204, .92);
+  font: 600 11.5px/1.1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background .22s ease, border-color .22s ease, transform .2s ease;
+}
+.le-action-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(248, 214, 144, .72);
+  background: rgba(245, 214, 143, .14);
+}
+.le-action-primary {
+  background: rgba(212, 134, 72, .22);
+  border-color: rgba(242, 182, 114, .58);
+  color: #fff2d4;
+}
+#linga-exhibition[data-theme="bhairavi"] .le-action-primary {
+  background: rgba(220, 44, 56, .26);
+  border-color: rgba(255, 132, 102, .62);
+  color: #fff0e6;
+}
+.le-figure {
+  margin: 28px 0 34px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, .025);
+  border: 1px solid rgba(245, 214, 143, .16);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, .48);
+}
+.le-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 480px;
+  object-fit: cover;
+}
+.le-figure-hero img {
+  max-height: 520px;
+  object-position: center 45%;
+}
+.le-caption {
+  padding: 13px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  background: rgba(8, 7, 10, .78);
+  border-top: 1px solid rgba(255, 255, 255, .06);
+}
+.le-cap-main {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: rgba(238, 228, 210, .88);
+}
+.le-cap-credit {
+  font: 500 11px/1.3 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .04em;
+  color: rgba(196, 182, 160, .64);
+}
+.le-section {
+  margin-bottom: 36px;
+}
+.le-sec-heading {
+  margin: 0 0 16px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  font-size: clamp(21px, 2.6vw, 26px);
+  line-height: 1.28;
+  letter-spacing: .03em;
+  color: #f6ddb0;
+}
+#linga-exhibition[data-theme="bhairavi"] .le-sec-heading {
+  color: #ffd0b6;
+}
+.le-para {
+  margin: 0 0 16px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16.5px;
+  line-height: 1.82;
+  color: rgba(238, 230, 216, .90);
+}
+.le-quote {
+  margin: 38px 0 42px;
+  padding: 24px 26px;
+  border-top: 1px solid rgba(245, 214, 143, .28);
+  border-bottom: 1px solid rgba(245, 214, 143, .28);
+  background: rgba(245, 214, 143, .04);
+  text-align: center;
+}
+#linga-exhibition[data-theme="bhairavi"] .le-quote {
+  border-color: rgba(240, 96, 86, .34);
+  background: rgba(228, 46, 56, .06);
+}
+.le-quote p {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: clamp(17px, 2.2vw, 20px);
+  line-height: 1.65;
+  color: #fae6be;
+}
+.le-sadhana {
+  margin-top: 44px;
+  padding-top: 32px;
+  border-top: 1px solid rgba(245, 214, 143, .16);
+}
+.le-sadhana-intro {
+  margin: 0 0 24px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16px;
+  line-height: 1.75;
+  color: rgba(232, 222, 206, .86);
+}
+.le-sadhana-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 680px) {
+  .le-sadhana-grid { grid-template-columns: 1fr; }
+  .le-topbar { flex-wrap: wrap; padding: 10px 14px; }
+}
+.le-sadhana-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 18px 16px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, .032);
+  border: 1px solid rgba(245, 214, 143, .16);
+  transition: border-color .24s ease, background .24s ease, transform .22s ease;
+}
+.le-sadhana-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(245, 214, 143, .44);
+  background: rgba(245, 214, 143, .055);
+}
+#linga-exhibition[data-theme="bhairavi"] .le-sadhana-card:hover {
+  border-color: rgba(255, 132, 102, .52);
+  background: rgba(232, 54, 62, .08);
+}
+.le-sadhana-tag {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(232, 170, 102, .14);
+  color: #f4d399;
+  font: 600 10px/1.2 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+#linga-exhibition[data-theme="bhairavi"] .le-sadhana-tag {
+  background: rgba(236, 72, 68, .18);
+  color: #ffc8b4;
+}
+.le-sadhana-title {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  font-size: 16.5px;
+  line-height: 1.35;
+  color: #fbf0da;
+}
+.le-sadhana-desc {
+  margin: 0;
+  flex: 1;
+  font: 400 13.5px/1.62 "Segoe UI", system-ui, sans-serif;
+  color: rgba(224, 216, 202, .82);
+}
+.le-sadhana-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font: 600 12px/1.3 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .04em;
+  color: #f5ce82;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(245, 206, 130, .34);
+  align-self: flex-start;
+  padding-bottom: 2px;
+  transition: color .2s ease, border-color .2s ease;
+}
+#linga-exhibition[data-theme="bhairavi"] .le-sadhana-link {
+  color: #ffa585;
+  border-bottom-color: rgba(255, 165, 133, .38);
+}
+.le-sadhana-link:hover {
+  color: #fff3d6;
+  border-bottom-color: currentColor;
+}
+.le-footer {
+  margin-top: 44px;
+  padding-top: 26px;
+  border-top: 1px solid rgba(245, 214, 143, .14);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.le-footer-note {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: 14.5px;
+  color: rgba(226, 214, 194, .78);
+}
+
+/* Sanskrit calligraphic styling inside full modal */
+#le-content.is-sanskrit {
+  font-family: "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", "Sanskrit Text", "Nirmala UI", Georgia, serif;
+}
+#le-content.is-sanskrit .le-title,
+#le-content.is-sanskrit .le-sec-heading,
+#le-content.is-sanskrit .le-para,
+#le-content.is-sanskrit .le-subtitle,
+#le-content.is-sanskrit .le-dedication,
+#le-content.is-sanskrit .le-sadhana-title,
+#le-content.is-sanskrit .le-sadhana-desc,
+#le-content.is-sanskrit .le-sadhana-intro,
+#le-content.is-sanskrit .le-quote p {
+  font-family: "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", "Sanskrit Text", "Nirmala UI", serif;
+  letter-spacing: .01em;
+}
+.le-sa-invocation {
+  margin: 4px 0 12px;
+  font-family: "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", "Sanskrit Text", "Nirmala UI", serif;
+  font-size: 15px;
+  letter-spacing: .08em;
+  color: #f6d58f;
+}
+#linga-exhibition[data-theme="bhairavi"] .le-sa-invocation { color: #ffab8c; }
+
+/* ============================================================
+   LIVE DUAL-WING SANCTUARY TRIPTYCH
+   Left: Exhibition Article | Center: 3D Linga Geometry | Right: Illuminated Sanskrit Graphic Scroll
+   ============================================================ */
+#linga-triptych {
+  position: fixed;
+  inset: 0;
+  z-index: 22;
+  pointer-events: none;
+  transition: opacity .35s ease;
+}
+#linga-triptych[hidden] { display: none; }
+body.exhibition-open #linga-triptych { opacity: 0; }
+html.ingebed #linga-triptych { display: none; }
+
+.lt-wing {
+  position: fixed;
+  top: calc(max(18px, env(safe-area-inset-top)) + 54px);
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 64px);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  transition: transform .42s cubic-bezier(.22, 1, .36, 1), opacity .32s ease;
+}
+
+/* LEFT WING: Translucent Museum Exhibition Article with Photos & Sadhana */
+#lt-left-wing {
+  left: max(14px, env(safe-area-inset-left));
+  width: clamp(290px, 24.5vw, 376px);
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(11, 9, 13, .82) 0%, rgba(7, 6, 10, .68) 100%);
+  border: 1px solid rgba(232, 176, 114, .22);
+  box-shadow: 0 20px 54px rgba(0, 0, 0, .54), inset 0 1px 0 rgba(255, 232, 196, .06);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+#linga-triptych[data-theme="bhairavi"] #lt-left-wing {
+  background: linear-gradient(155deg, rgba(16, 7, 10, .84) 0%, rgba(9, 5, 8, .70) 100%);
+  border-color: rgba(236, 92, 80, .28);
+}
+#lt-left-wing.collapsed {
+  transform: translateX(calc(-100% - 14px));
+}
+
+/* RIGHT WING: Illuminated Sanskrit Graphic Manuscript Scroll (Opposite Side of Geometry!) */
+#lt-right-wing {
+  right: max(14px, env(safe-area-inset-right));
+  width: clamp(304px, 25.8vw, 396px);
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse 88% 36% at 50% 6%, rgba(212, 134, 62, .18), transparent 68%),
+    linear-gradient(270deg, rgba(9, 7, 12, .88) 0%, rgba(9, 7, 12, .74) 76%, rgba(9, 7, 12, .42) 100%);
+  border: 1px solid rgba(242, 190, 116, .28);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, .58),
+    inset 0 0 38px rgba(216, 140, 66, .08),
+    inset 0 1px 0 rgba(255, 232, 180, .14);
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+  overflow: visible;
+}
+#linga-triptych[data-theme="bhairavi"] #lt-right-wing {
+  background:
+    radial-gradient(ellipse 88% 38% at 50% 6%, rgba(224, 42, 54, .24), transparent 68%),
+    linear-gradient(270deg, rgba(15, 6, 9, .90) 0%, rgba(14, 6, 9, .76) 76%, rgba(14, 6, 9, .42) 100%);
+  border-color: rgba(244, 106, 86, .34);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, .62),
+    inset 0 0 42px rgba(228, 46, 56, .11),
+    inset 0 1px 0 rgba(255, 192, 152, .16);
+}
+#lt-right-wing::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 208, 136, .16);
+  pointer-events: none;
+  z-index: 1;
+}
+#linga-triptych[data-theme="bhairavi"] #lt-right-wing::before {
+  border-color: rgba(255, 134, 100, .20);
+}
+#lt-right-wing.collapsed {
+  transform: translateX(calc(100% + 14px));
+}
+body.studio-open #lt-right-wing {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Collapse/expand wing tabs */
+.lt-wing-toggle {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 6;
+  width: 24px;
+  height: 54px;
+  border: 1px solid rgba(245, 214, 143, .30);
+  background: rgba(10, 8, 13, .84);
+  color: #f6ddb0;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(8px);
+  transition: background .2s ease, border-color .2s ease, color .2s ease;
+}
+.lt-wing-toggle:hover {
+  background: rgba(28, 20, 14, .95);
+  border-color: rgba(248, 214, 144, .74);
+  color: #fff;
+}
+#lt-left-toggle {
+  right: -24px;
+  border-left: none;
+  border-radius: 0 10px 10px 0;
+}
+#lt-right-toggle {
+  left: -24px;
+  border-right: none;
+  border-radius: 10px 0 0 10px;
+}
+
+.lt-wing-head {
+  position: relative;
+  z-index: 3;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(245, 214, 143, .14);
+}
+.lt-wing-label {
+  font: 600 10.5px/1.2 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: rgba(246, 218, 160, .86);
+}
+.lt-wing-label-sa {
+  font-family: "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", "Sanskrit Text", "Nirmala UI", serif;
+  font-size: 13px;
+  letter-spacing: .06em;
+  color: #fae0a8;
+}
+#linga-triptych[data-theme="bhairavi"] .lt-wing-label-sa { color: #ffbfa4; }
+.lt-wing-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lt-mini-btn {
+  padding: 4px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(245, 214, 143, .22);
+  background: rgba(255, 255, 255, .04);
+  color: rgba(236, 224, 202, .84);
+  font: 600 10px/1.1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .06em;
+  cursor: pointer;
+  transition: background .2s ease, border-color .2s ease, color .2s ease;
+}
+.lt-mini-btn:hover,
+.lt-mini-btn.active {
+  background: rgba(245, 214, 143, .20);
+  border-color: rgba(245, 214, 143, .56);
+  color: #fff3d6;
+}
+.lt-mini-btn-sa {
+  font-family: "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", "Sanskrit Text", "Nirmala UI", serif;
+  font-size: 11.5px;
+  letter-spacing: .02em;
+}
+
+.lt-scroll {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 18px 18px 28px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 214, 143, .28) transparent;
+}
+.lt-scroll::-webkit-scrollbar { width: 4px; }
+.lt-scroll::-webkit-scrollbar-track { background: transparent; }
+.lt-scroll::-webkit-scrollbar-thumb { background: rgba(245, 214, 143, .28); border-radius: 99px; }
+
+/* Compact Left Wing editorial typography */
+#lt-left-body .le-hero { margin-bottom: 22px; text-align: left; }
+#lt-left-body .le-eyebrow { font-size: 9.5px; margin-bottom: 6px; }
+#lt-left-body .le-title { font-size: 26px; margin-bottom: 8px; }
+#lt-left-body .le-subtitle { font-size: 14px; margin: 0 0 8px; }
+#lt-left-body .le-dedication { font-size: 12.5px; margin: 0 0 14px; }
+#lt-left-body .le-hero-actions { justify-content: flex-start; gap: 7px; margin-bottom: 16px; }
+#lt-left-body .le-action-btn { padding: 7px 12px; font-size: 10px; }
+#lt-left-body .le-figure { margin: 16px 0 20px; border-radius: 12px; }
+#lt-left-body .le-figure img { max-height: 220px; }
+#lt-left-body .le-caption { padding: 9px 12px; }
+#lt-left-body .le-cap-main { font-size: 11.5px; }
+#lt-left-body .le-cap-credit { font-size: 9.5px; }
+#lt-left-body .le-sec-heading { font-size: 17px; margin-bottom: 10px; }
+#lt-left-body .le-para { font-size: 13.5px; line-height: 1.68; margin-bottom: 11px; }
+#lt-left-body .le-section { margin-bottom: 22px; }
+#lt-left-body .le-quote { margin: 22px 0; padding: 14px 16px; }
+#lt-left-body .le-quote p { font-size: 14px; }
+#lt-left-body .le-sadhana { margin-top: 24px; padding-top: 20px; }
+#lt-left-body .le-sadhana-intro { font-size: 13px; margin-bottom: 14px; }
+.le-sadhana-grid-compact { grid-template-columns: 1fr; gap: 11px; }
+#lt-left-body .le-sadhana-card { padding: 13px; gap: 7px; border-radius: 12px; }
+#lt-left-body .le-sadhana-title { font-size: 14px; }
+#lt-left-body .le-sadhana-desc { font-size: 12px; line-height: 1.5; }
+#lt-left-body .le-sadhana-link { font-size: 11px; }
+#lt-left-body .le-footer { margin-top: 22px; padding-top: 16px; }
+
+/* RIGHT WING ILLUMINATED SANSKRIT GRAPHIC MANUSCRIPT STYLES */
+#lt-right-scroll {
+  padding: 20px 26px 34px 20px;
+}
+#lt-right-body {
+  position: relative;
+  font-family: "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", "Sanskrit Text", "Nirmala UI", serif;
+  color: rgba(248, 232, 200, .92);
+}
+#linga-triptych[data-theme="bhairavi"] #lt-right-body {
+  color: rgba(255, 228, 212, .93);
+}
+
+/* Vertical luminous Chakra Spine on outer edge of Sanskrit scroll */
+.ls-chakra-spine {
+  position: sticky;
+  top: 16px;
+  float: right;
+  margin-right: -16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  pointer-events: none;
+}
+.ls-chakra-node {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f5ce82;
+  box-shadow: 0 0 10px rgba(245, 206, 130, .85), 0 0 20px rgba(212, 134, 72, .45);
+  animation: lsNodeBreath 4.2s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 0.45s);
+}
+#linga-triptych[data-theme="bhairavi"] .ls-chakra-node {
+  background: #ff7c5c;
+  box-shadow: 0 0 10px rgba(255, 114, 84, .9), 0 0 20px rgba(228, 36, 48, .55);
+}
+@keyframes lsNodeBreath {
+  0%, 100% { opacity: .42; transform: scale(.85); }
+  50% { opacity: 1; transform: scale(1.25); }
+}
+
+/* Sacred SVG Crest & Dividers */
+.ls-crest-svg {
+  display: block;
+  width: 100%;
+  max-width: 244px;
+  height: auto;
+  margin: 0 auto 8px;
+  filter: drop-shadow(0 0 14px rgba(232, 168, 86, .28));
+}
+#linga-triptych[data-theme="bhairavi"] .ls-crest-svg,
+#linga-exhibition[data-theme="bhairavi"] .ls-crest-svg {
+  filter: drop-shadow(0 0 16px rgba(238, 62, 54, .34));
+}
+.ls-line-soft { stroke: rgba(245, 208, 136, .42); stroke-width: 1; }
+.ls-ring-outer { fill: none; stroke: rgba(245, 208, 136, .48); stroke-width: 1; stroke-dasharray: 2 3; }
+.ls-ring-inner { fill: rgba(212, 134, 72, .07); stroke: rgba(248, 214, 144, .70); stroke-width: 1.2; }
+.ls-petal { fill: rgba(245, 204, 128, .08); stroke: rgba(245, 208, 136, .58); stroke-width: .9; }
+.ls-linga-oval { fill: rgba(20, 14, 10, .62); stroke: rgba(248, 216, 148, .78); stroke-width: 1.3; }
+.ls-chakra-tick { stroke: rgba(240, 174, 96, .75); stroke-width: .95; }
+.ls-trikona { fill: rgba(228, 44, 54, .14); stroke: rgba(255, 132, 96, .82); stroke-width: 1.35; }
+.ls-trikona-inner { fill: rgba(255, 186, 104, .10); stroke: rgba(255, 206, 136, .72); stroke-width: 1; }
+.ls-dot { fill: #fae0a4; }
+.ls-seal-glyph {
+  fill: #fff1cc;
+  font-family: "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", "Sanskrit Text", "Nirmala UI", serif;
+  font-size: 20px;
+  font-weight: 600;
+}
+#linga-triptych[data-theme="bhairavi"] .ls-ring-outer,
+#linga-triptych[data-theme="bhairavi"] .ls-petal,
+#linga-triptych[data-theme="bhairavi"] .ls-line-soft { stroke: rgba(255, 136, 102, .52); }
+#linga-triptych[data-theme="bhairavi"] .ls-ring-inner { fill: rgba(220, 38, 48, .10); stroke: rgba(255, 170, 118, .78); }
+#linga-triptych[data-theme="bhairavi"] .ls-dot { fill: #ff9c78; }
+#linga-triptych[data-theme="bhairavi"] .ls-seal-glyph { fill: #ffe6cc; font-size: 18px; }
+
+.ls-divider-svg {
+  display: block;
+  width: 100%;
+  max-width: 210px;
+  height: auto;
+  margin: 0 auto 12px;
+  opacity: .86;
+}
+
+.ls-head {
+  text-align: center;
+  padding-bottom: 16px;
+}
+.ls-invocation {
+  font-size: 12.5px;
+  letter-spacing: .06em;
+  color: rgba(248, 214, 146, .92);
+  text-shadow: 0 0 14px rgba(232, 166, 78, .35);
+  margin-bottom: 8px;
+}
+#linga-triptych[data-theme="bhairavi"] .ls-invocation {
+  color: rgba(255, 174, 138, .96);
+  text-shadow: 0 0 14px rgba(236, 56, 52, .42);
+}
+.ls-title {
+  margin: 0 0 10px;
+  font-size: clamp(30px, 2.8vw, 38px);
+  font-weight: 600;
+  line-height: 1.24;
+  background: linear-gradient(120deg, #fce7b8 0%, #e7a75b 38%, #fff6dc 62%, #d88f48 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lsGoldShimmer 9s ease-in-out infinite;
+  filter: drop-shadow(0 0 18px rgba(232, 166, 78, .28));
+}
+#linga-triptych[data-theme="bhairavi"] .ls-title {
+  background: linear-gradient(120deg, #ffe2c6 0%, #ff7654 38%, #fff0d8 62%, #e63844 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 20px rgba(238, 52, 58, .38));
+}
+@keyframes lsGoldShimmer {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.ls-subtitle {
+  margin: 0 0 8px;
+  font-size: 14.5px;
+  line-height: 1.62;
+  color: rgba(246, 224, 184, .92);
+}
+.ls-dedication {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: rgba(226, 198, 152, .76);
+}
+
+.ls-verse-block {
+  position: relative;
+  margin-bottom: 24px;
+  padding: 12px 6px 6px;
+  overflow: hidden;
+}
+.ls-watermark {
+  position: absolute;
+  top: 22px;
+  right: 2px;
+  font-size: 46px;
+  font-weight: 600;
+  line-height: 1;
+  color: rgba(245, 206, 132, .085);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+#linga-triptych[data-theme="bhairavi"] .ls-watermark {
+  color: rgba(255, 114, 88, .10);
+}
+.ls-sec-heading {
+  position: relative;
+  z-index: 1;
+  margin: 0 0 12px;
+  text-align: center;
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.48;
+  color: #fae0aa;
+  text-shadow: 0 0 16px rgba(226, 154, 72, .24);
+}
+#linga-triptych[data-theme="bhairavi"] .ls-sec-heading {
+  color: #ffc8ae;
+  text-shadow: 0 0 16px rgba(232, 56, 58, .28);
+}
+.ls-para {
+  position: relative;
+  z-index: 1;
+  margin: 0 0 13px;
+  font-size: 14.5px;
+  line-height: 1.9;
+  color: rgba(246, 234, 210, .90);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .55);
+}
+.ls-plate-caption {
+  position: relative;
+  z-index: 1;
+  margin: 10px 0 4px;
+  padding: 8px 11px;
+  border-left: 2px solid rgba(242, 188, 108, .48);
+  background: rgba(242, 188, 108, .055);
+  border-radius: 0 8px 8px 0;
+  font-size: 12.5px;
+  line-height: 1.68;
+  color: rgba(242, 218, 174, .84);
+}
+#linga-triptych[data-theme="bhairavi"] .ls-plate-caption {
+  border-left-color: rgba(255, 118, 88, .56);
+  background: rgba(232, 46, 56, .08);
+  color: rgba(255, 214, 194, .86);
+}
+.ls-shloka {
+  margin: 22px 0 26px;
+  padding: 16px 14px;
+  text-align: center;
+  border-top: 1px solid rgba(245, 208, 136, .34);
+  border-bottom: 1px solid rgba(245, 208, 136, .34);
+  background: radial-gradient(ellipse 80% 90% at 50% 50%, rgba(232, 166, 78, .10), transparent 80%);
+}
+#linga-triptych[data-theme="bhairavi"] .ls-shloka {
+  border-color: rgba(255, 118, 88, .40);
+  background: radial-gradient(ellipse 80% 90% at 50% 50%, rgba(232, 46, 56, .13), transparent 80%);
+}
+.ls-shloka p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.85;
+  color: #fce5b6;
+}
+.ls-sadhana-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ls-sadhana-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 208, 136, .20);
+  background: rgba(255, 255, 255, .03);
+  text-decoration: none;
+  transition: border-color .22s ease, background .22s ease, transform .2s ease;
+}
+.ls-sadhana-link:hover {
+  transform: translateX(-2px);
+  border-color: rgba(248, 214, 144, .56);
+  background: rgba(245, 208, 136, .08);
+}
+#linga-triptych[data-theme="bhairavi"] .ls-sadhana-link {
+  border-color: rgba(255, 122, 92, .24);
+}
+#linga-triptych[data-theme="bhairavi"] .ls-sadhana-link:hover {
+  border-color: rgba(255, 142, 108, .62);
+  background: rgba(232, 46, 56, .10);
+}
+.ls-sadhana-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #fce5b6;
+}
+#linga-triptych[data-theme="bhairavi"] .ls-sadhana-name { color: #ffd4be; }
+.ls-sadhana-sub {
+  font-size: 12px;
+  line-height: 1.65;
+  color: rgba(234, 222, 202, .80);
+}
+.ls-finial {
+  margin-top: 24px;
+  text-align: center;
+  font-size: 15px;
+  letter-spacing: .08em;
+  color: #f6d592;
+  text-shadow: 0 0 16px rgba(232, 166, 78, .42);
+}
+#linga-triptych[data-theme="bhairavi"] .ls-finial {
+  color: #ffab8c;
+  text-shadow: 0 0 16px rgba(238, 52, 58, .46);
+}
+
+/* On narrower viewports keep the center geometry spacious and rely on the top Exhibition Pill */
+@media (max-width: 1120px) {
+  #linga-triptych { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ls-chakra-node, .ls-title { animation: none !important; }
+}
 </style>
 </head>
 <body>
@@ -2584,15 +3639,18 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
      ============================================================ -->
 <div id="home-menu" role="dialog" aria-modal="true" aria-labelledby="hm-title">
   <div class="hm-shell">
-    <button id="btn-shrine-dhyana" class="hm-shrine hm-shrine-dhyana" type="button" title="Enter Dhyanalinga · Seven-Chakra Stillness">
-      <span class="hm-shrine-art">
-        <img class="hm-shrine-photo" src="assets/dhyanalinga-portrait.webp" alt="Dhyanalinga black granite ellipsoid with seven copper rings and seven-coiled Avudaiyar inside the terracotta brick dome" loading="eager" fetchpriority="high" decoding="async" draggable="false">
-        <canvas class="shrine-aura-canvas" data-shrine="dhyanalinga" aria-hidden="true"></canvas>
-      </span>
-      <span class="hm-shrine-name">Dhyanalinga</span>
-      <span class="hm-shrine-sub">Seven-chakra granite stillness &amp; copper rings</span>
-      <span class="hm-shrine-tribute">A Tribute to Sadhguru</span>
-    </button>
+    <div class="hm-shrine-col hm-shrine-col-dhyana">
+      <button id="btn-shrine-dhyana" class="hm-shrine hm-shrine-dhyana" type="button" title="Enter Dhyanalinga · Seven-Chakra Stillness">
+        <span class="hm-shrine-art">
+          <img class="hm-shrine-photo" src="assets/dhyanalinga-portrait.webp" alt="Dhyanalinga black granite ellipsoid with seven copper rings and seven-coiled Avudaiyar inside the terracotta brick dome" loading="eager" fetchpriority="high" decoding="async" draggable="false">
+          <canvas class="shrine-aura-canvas" data-shrine="dhyanalinga" aria-hidden="true"></canvas>
+        </span>
+        <span class="hm-shrine-name">Dhyanalinga</span>
+        <span class="hm-shrine-sub">Seven-chakra granite stillness &amp; copper rings</span>
+        <span class="hm-shrine-tribute">A Tribute to Sadhguru</span>
+      </button>
+      <button id="btn-story-dhyana" class="hm-shrine-story" type="button" title="Read the reverent story and Sadhana of Dhyanalinga">Lees verhaal &amp; Sadhana</button>
+    </div>
 
     <div class="hm-inner">
     <div class="hm-top">
@@ -2712,15 +3770,18 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
     </footer>
   </div>
 
-    <button id="btn-shrine-bhairavi" class="hm-shrine hm-shrine-bhairavi" type="button" title="Enter Linga Bhairavi · Three-Eyed Devi Fire">
-      <span class="hm-shrine-art">
-        <img class="hm-shrine-photo" src="assets/linga-bhairavi-portrait.webp" alt="Red kumkum Linga Bhairavi Devi with three golden eyes, golden nose ring, jasmine garland and brass oil lamps" loading="eager" fetchpriority="high" decoding="async" draggable="false">
-        <canvas class="shrine-aura-canvas" data-shrine="linga-bhairavi" aria-hidden="true"></canvas>
-      </span>
-      <span class="hm-shrine-name">Linga Bhairavi</span>
-      <span class="hm-shrine-sub">Three-eyed crimson Devi fire &amp; brass lamps</span>
-      <span class="hm-shrine-tribute">A Tribute to Sadhguru</span>
-    </button>
+    <div class="hm-shrine-col hm-shrine-col-bhairavi">
+      <button id="btn-shrine-bhairavi" class="hm-shrine hm-shrine-bhairavi" type="button" title="Enter Linga Bhairavi · Three-Eyed Devi Fire">
+        <span class="hm-shrine-art">
+          <img class="hm-shrine-photo" src="assets/linga-bhairavi-portrait.webp" alt="Red kumkum Linga Bhairavi Devi with three golden eyes, golden nose ring, jasmine garland and brass oil lamps" loading="eager" fetchpriority="high" decoding="async" draggable="false">
+          <canvas class="shrine-aura-canvas" data-shrine="linga-bhairavi" aria-hidden="true"></canvas>
+        </span>
+        <span class="hm-shrine-name">Linga Bhairavi</span>
+        <span class="hm-shrine-sub">Three-eyed crimson Devi fire &amp; brass lamps</span>
+        <span class="hm-shrine-tribute">A Tribute to Sadhguru</span>
+      </button>
+      <button id="btn-story-bhairavi" class="hm-shrine-story hm-shrine-story-bhairavi" type="button" title="Read the reverent story and Sadhana of Linga Bhairavi">Lees verhaal &amp; Sadhana</button>
+    </div>
   </div>
 </div>
 <script>
@@ -2762,6 +3823,42 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
   <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M8.5 2.2h3.3v3.3"/><path d="M6.2 7.8l5.5-5.5"/><path d="M10.8 8.2v3.1a1 1 0 0 1-1 1H2.7a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1h3.1"/></svg>
   <span class="sv-label">Save / Share</span>
 </button>
+
+<button id="btn-linga-exhibit" class="vw-chrome" type="button" hidden data-theme="dhyana" title="Open the reverent exhibition chronicle and Sadhana guide">
+  <img id="ble-thumb" src="assets/dhyanalinga-portrait.webp" alt="" width="28" height="28" decoding="async">
+  <span id="ble-spark" aria-hidden="true">✦</span>
+  <span id="ble-label">Verhaal &amp; Sadhana · Dhyanalinga</span>
+</button>
+
+<div id="linga-triptych" class="vw-chrome" hidden data-theme="dhyana" aria-label="Living Linga Exhibition beside the 3D Geometry">
+  <aside id="lt-left-wing" class="lt-wing" aria-label="Linga exhibition article">
+    <button id="lt-left-toggle" class="lt-wing-toggle" type="button" aria-expanded="true" title="Hide left article wing">‹</button>
+    <div class="lt-wing-head">
+      <span class="lt-wing-label">Verhaal &amp; Sadhana</span>
+      <div class="lt-wing-tools">
+        <button id="lt-lang-nl" class="lt-mini-btn active" type="button" aria-pressed="true">NL</button>
+        <button id="lt-lang-en" class="lt-mini-btn" type="button" aria-pressed="false">EN</button>
+        <button id="lt-left-expand" class="lt-mini-btn" type="button" title="Open full screen museum reader">⤢</button>
+      </div>
+    </div>
+    <div id="lt-left-scroll" class="lt-scroll">
+      <article id="lt-left-body"></article>
+    </div>
+  </aside>
+
+  <aside id="lt-right-wing" class="lt-wing" aria-label="Illuminated Sanskrit rendition of the article">
+    <button id="lt-right-toggle" class="lt-wing-toggle" type="button" aria-expanded="true" title="Hide Sanskrit manuscript wing">›</button>
+    <div class="lt-wing-head">
+      <span class="lt-wing-label-sa">संस्कृतम् · शिलालेखः</span>
+      <div class="lt-wing-tools">
+        <button id="lt-right-switch" class="lt-mini-btn lt-mini-btn-sa" type="button">लिङ्गभैरवी ›</button>
+      </div>
+    </div>
+    <div id="lt-right-scroll" class="lt-scroll">
+      <article id="lt-right-body"></article>
+    </div>
+  </aside>
+</div>
 
 <div id="creations-toast" class="vw-chrome" role="status" aria-live="polite" hidden>
   <span id="creations-toast-text"></span>
@@ -3647,6 +4744,29 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
   <div class="yt-sound" hidden></div>
   <div class="yt-stuti" hidden></div>
   <div class="yt-meta" hidden></div>
+</div>
+
+<div id="linga-exhibition" role="dialog" aria-modal="true" aria-label="Dhyanalinga and Linga Bhairavi Exhibition" data-theme="dhyana" hidden>
+  <div id="le-backdrop" aria-hidden="true"></div>
+  <div class="le-dialog">
+    <div class="le-topbar">
+      <div class="le-tabs" role="tablist" aria-label="Choose Linga article">
+        <button id="le-tab-dhyana" class="le-tab active" type="button" role="tab" aria-selected="true">Dhyanalinga</button>
+        <button id="le-tab-bhairavi" class="le-tab" type="button" role="tab" aria-selected="false">Linga Bhairavi</button>
+      </div>
+      <div class="le-top-controls">
+        <div class="le-lang-group" role="group" aria-label="Article language">
+          <button id="le-lang-nl" class="le-lang-btn active" type="button" aria-pressed="true">NL</button>
+          <button id="le-lang-en" class="le-lang-btn" type="button" aria-pressed="false">EN</button>
+          <button id="le-lang-sa" class="le-lang-btn" type="button" aria-pressed="false" title="Sanskrit Devanagari">सं</button>
+        </div>
+        <button id="le-close" type="button" aria-label="Close exhibition article">✕</button>
+      </div>
+    </div>
+    <div id="le-scroll">
+      <article id="le-content"></article>
+    </div>
+  </div>
 </div>
 
 <script type="module" src="opening-nieuw.js"></script>
