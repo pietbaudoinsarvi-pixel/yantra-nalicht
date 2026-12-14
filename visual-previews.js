@@ -91,8 +91,9 @@ export const METAL_TEX_META = [
 export const HORIZON_META = [
   { id: 'preset',        label: 'Follow World',        sub: 'Each world brings its own horizon' },
   { id: 'uit',           label: 'Off',                 sub: 'A pure, calm night sky' },
-  { id: 'naraka',        label: 'Naraka & Tiger',      sub: 'Wrathful thangka flame aura' },
-  { id: 'vajra',         label: 'Vajra Mandala',       sub: 'Indigo and vermilion sacred ring' },
+  { id: 'pantheon',      label: 'Living Pantheon',     sub: '56 morphing Tibet & Hindu deities' },
+  { id: 'naraka',        label: 'Naraka & Wrathful',   sub: 'Living wrathful Tibet & Hindu fire' },
+  { id: 'vajra',         label: 'Vajra & Cosmic',      sub: 'Living mandala & cosmic deities' },
   { id: 'schilderij',    label: 'Painting of Eyes',    sub: 'Light becomes paint, eyes open' },
   { id: 'nakshatra',     label: 'Nakshatra',           sub: 'The 27 lunar mansions in a ring' },
   { id: 'tempelhorizon', label: 'Temple Horizon',      sub: 'Mount Meru temple tiers at dusk' },
@@ -156,6 +157,7 @@ export const FX_RECIPE_META = [
   { id: 'hexapool',     label: 'Hexapole Matrix',   sub: 'Six-pole complex potential' },
   { id: 'chroma-sfeer', label: 'Chromatic Op-Orb',  sub: 'Op-art orb with RGB fringes' },
   { id: 'flora',        label: 'Sparkling Flowers', sub: 'Night blossoms and star rain over any form' },
+  { id: 'pantheon',     label: 'Sacred Pantheon',   sub: '56 morphing Tibet & Hindu deities everywhere' },
   { id: 'dhyana-presence',   label: 'Dhyanalinga',     sub: 'Granite stillness over any form' },
   { id: 'bhairavi-presence', label: 'Linga Bhairavi',  sub: 'Three-eyed Devi fire over any form' },
   { id: 'cobalt-trance',     label: 'Cobalt Trance',   sub: 'Kinetic cyan-cobalt mandala pulse' },
@@ -3202,9 +3204,55 @@ function horStainedTunnel(ctx, rnd) { drawFractalTunnelPreview(ctx, rnd, 'staine
 function horPlasmaVortex(ctx, rnd) { drawFractalTunnelPreview(ctx, rnd, 'plasma'); }
 function horKaleidoWormhole(ctx, rnd) { drawFractalTunnelPreview(ctx, rnd, 'kaleido'); }
 
+function horPantheon(ctx, rnd) {
+  // Deep thangka lapis-and-cinnabar cosmos
+  linearBg(ctx, [[0, '#2a0b09'], [0.35, '#120c22'], [0.68, '#0b182c'], [1, '#260b10']], 0, 0, W, 0);
+  // Three luminous deity aureoles (left crimson-gold, center mandala gold, right sapphire-emerald)
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const auras = [
+    { x: W * 0.20, y: CY + 2, r: 30, c0: 'rgba(255,112,48,0.68)', c1: 'rgba(255,210,104,0.22)' },
+    { x: W * 0.80, y: CY + 2, r: 30, c0: 'rgba(88,186,255,0.64)', c1: 'rgba(72,228,170,0.22)' },
+    { x: CX,       y: CY,     r: 34, c0: 'rgba(255,198,92,0.52)', c1: 'rgba(220,90,120,0.18)' },
+    { x: W * 0.36, y: 18,     r: 14, c0: 'rgba(92,235,168,0.52)', c1: 'rgba(255,220,130,0.12)' },
+    { x: W * 0.64, y: 18,     r: 14, c0: 'rgba(255,140,112,0.52)', c1: 'rgba(255,220,130,0.12)' },
+  ];
+  for (const a of auras) {
+    const g = ctx.createRadialGradient(a.x, a.y, 2, a.x, a.y, a.r);
+    g.addColorStop(0, a.c0);
+    g.addColorStop(0.55, a.c1);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, TAU); ctx.fill();
+  }
+  // Ornate deity flame halos left & right
+  for (const side of [-1, 1]) {
+    const hx = CX + side * 48;
+    const hy = CY + 2;
+    ctx.strokeStyle = side < 0 ? 'rgba(255,178,76,0.82)' : 'rgba(138,220,255,0.82)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath(); ctx.ellipse(hx, hy, 14, 21, 0, 0, TAU); ctx.stroke();
+    // Stylized seated lotus silhouette + crown dot
+    ctx.fillStyle = side < 0 ? 'rgba(255,224,148,0.85)' : 'rgba(218,246,255,0.85)';
+    ctx.beginPath(); ctx.arc(hx, hy - 7, 4.2, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(hx, hy + 4, 9.5, 7.5, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = side < 0 ? 'rgba(255,112,56,0.75)' : 'rgba(84,220,168,0.75)';
+    ctx.beginPath(); ctx.ellipse(hx, hy + 13, 13, 3.8, 0, 0, TAU); ctx.fill();
+  }
+  // Central golden mandala ring + radiant yantra
+  ctx.strokeStyle = 'rgba(255,214,120,0.72)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.arc(CX, CY, 24, 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.arc(CX, CY, 19, 0, TAU); ctx.stroke();
+  starField(ctx, rnd, 24, '255,224,148', 0.55, 0.35);
+  ctx.restore();
+  glowYantra(ctx, CX, CY, 18, '#fff2cc', 'rgba(255,180,72,0.58)', 0.72, 4);
+}
+
 const HORIZONS = {
   preset: horPreset,
   uit: horUit,
+  pantheon: horPantheon,
   naraka: horNaraka,
   vajra: horVajra,
   schilderij: horSchilderij,
@@ -4479,6 +4527,7 @@ const RECIPES = {
     }
     ctx.restore();
   },
+  pantheon: horPantheon,
   // Dhyanalinga presence over any form: the golden yantra merged with a translucent black granite
   // Dhyanalinga, its seven copper rings, the coiled Avudaiyar and a terracotta brick dome halo.
   'dhyana-presence': (ctx, rnd) => {

@@ -3153,6 +3153,7 @@ export function maakNeuralRenderer(canvas) {
   let floraReady = false;
   let thangkaKey = '';
   let thangkaW = 0, thangkaH = 0;
+  let thangkaEdgeW = 0, thangkaEdgeH = 0;
   let thangkaEdgeDirty = false;
   let thangkaBaked = false;
 
@@ -3188,6 +3189,31 @@ export function maakNeuralRenderer(canvas) {
     thangkaBaked = false;
   }
 
+  // Fast streaming upload for the continuously morphing Living Pantheon canvas.
+  // Allocates once per size change, then uses zero-allocation texSubImage2D.
+  function uploadLiveThangka(key, srcCanvas) {
+    if (!srcCanvas || contextLost) return;
+    const cw = srcCanvas.width || 0;
+    const ch = srcCanvas.height || 0;
+    if (cw < 4 || ch < 4) return;
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, thangkaTex);
+    if (thangkaKey === key && thangkaReady && thangkaW === cw && thangkaH === ch) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, srcCanvas);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, srcCanvas);
+      thangkaW = cw;
+      thangkaH = ch;
+      thangkaAspect = cw / ch;
+      thangkaKey = key;
+      thangkaReady = true;
+    }
+    thangkaEdgeDirty = true;
+  }
+
   function uploadFlora(img) {
     if (!img || floraReady) return;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -3212,7 +3238,11 @@ export function maakNeuralRenderer(canvas) {
     if (thangkaW < 3 || thangkaH < 3 || thangkaW > maxSize || thangkaH > maxSize) return;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, thangkaEdgeTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, thangkaW, thangkaH, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+    if (thangkaEdgeW !== thangkaW || thangkaEdgeH !== thangkaH) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, thangkaW, thangkaH, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+      thangkaEdgeW = thangkaW;
+      thangkaEdgeH = thangkaH;
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, thangkaEdgeFbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, thangkaEdgeTex, 0);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
@@ -4035,6 +4065,7 @@ export function maakNeuralRenderer(canvas) {
     render: composite,
     uploadPainting,
     uploadThangka,
+    uploadLiveThangka,
     uploadFlora,
     destroy,
   };

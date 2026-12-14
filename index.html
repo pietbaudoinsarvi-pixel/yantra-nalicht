@@ -2607,7 +2607,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           </svg>
           <div>
             <h2 id="hm-title">Yantra Nalicht</h2>
-            <p class="hm-sub">79 three-dimensional forms in Rust WebAssembly · Choose a form to explore</p>
+            <p class="hm-sub">80 three-dimensional forms in Rust WebAssembly · Living 56-Deity Tibetan &amp; Hindu Pantheon</p>
           </div>
         </div>
         <div class="hm-actions">
@@ -2688,6 +2688,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <button id="btn-home-dhyana" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="dhyana-presence" aria-pressed="false" title="Dhyanalinga Presence: cycle off, subtle, balanced, or full black granite ellipsoid, seven copper rings and stillness over any world"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Dhyanalinga</span><span class="vp-sub">Off · Subtle · Full</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
           <button id="btn-home-bhairavi" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="bhairavi-presence" aria-pressed="false" title="Linga Bhairavi Presence: cycle off, subtle, balanced, or full three-eyed Devi, Shakti trikona and crimson fire over any world"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Linga Bhairavi</span><span class="vp-sub">Off · Subtle · Full</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
           <button id="btn-home-flora" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="flora" aria-pressed="false" title="Sparkling Flowers: glowing night blossoms and golden starlight rain over every world, in any style"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sparkling Flowers</span><span class="vp-sub">Starlight flora everywhere</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
+          <button id="btn-home-pantheon" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="pantheon" aria-pressed="false" title="Sacred Pantheon: living, continuously morphing Tibetan Buddhist thangkas and Hindu deities from a 56-artwork library over any world"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sacred Pantheon</span><span class="vp-sub">56 Tibet &amp; Hindu deities</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
           <span class="hss-divider" aria-hidden="true"></span>
           <div id="home-sound-chips" role="group" aria-label="Nada Shesha sound">
             <button class="sound-chip vp-card active" type="button" data-sound-preset="uit" data-preview-group="sound" data-preview-id="uit" aria-pressed="true" title="Off: silence"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sound Off</span><span class="vp-sub">Silence</span></button>
@@ -3012,9 +3013,10 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           </div>
           <select id="sel-horizon">
             <option value="preset">Follow world</option>
-            <optgroup label="Tibetan Thangka &amp; Canvas">
-              <option value="naraka">Naraka &amp; Tiger (Tibetan Thangka)</option>
-              <option value="vajra">Vajra Mandala (Mahakala &amp; Yamantaka)</option>
+            <optgroup label="Tibetan Thangka &amp; Sacred Pantheon">
+              <option value="pantheon">Living Sacred Pantheon (56 Tibet &amp; Hindu Deities)</option>
+              <option value="naraka">Naraka &amp; Wrathful Pantheon (Living Tibet &amp; Hindu)</option>
+              <option value="vajra">Vajra Mandala &amp; Cosmic Pantheon (Living Tibet &amp; Hindu)</option>
               <option value="schilderij">Painting of Eyes (Light Becomes Paint)</option>
             </optgroup>
             <optgroup label="Cosmic Horizons">
@@ -3045,6 +3047,13 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
             <span class="sp-lrow"><span>Horizon Strength</span><span id="val-horizon">74%</span></span>
             <input id="sl-horizon" type="range" min="0" max="1.2" step="0.02" value="0.74">
           </label>
+          <div id="pantheon-live-bar" hidden style="margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(255,180,92,0.08);border:1px solid rgba(255,190,108,0.22);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;font-size:11px;line-height:1.35;max-width:100%;box-sizing:border-box;overflow:hidden">
+            <div style="min-width:0;overflow:hidden">
+              <div style="color:rgba(255,214,148,0.92);font-weight:600;letter-spacing:0.04em;text-transform:uppercase;font-size:10px">Living Pantheon · <span id="pantheon-live-count">56 artworks</span></div>
+              <div id="pantheon-live-names" style="color:rgba(245,236,220,0.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Weaving Tibetan &amp; Hindu deities…</div>
+            </div>
+            <button id="btn-pantheon-shift" class="sp-act" type="button" title="Immediately morph to a fresh wave of Tibetan & Hindu deities" style="white-space:nowrap;padding:4px 8px;font-size:11px">↻ Shift</button>
+          </div>
         </div>
       </div>
 
@@ -3066,7 +3075,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
             </label>
             <label>Warp Path
               <select id="sel-warp-scope">
-                <option value="all" selected>All 76 Geometries</option>
+                <option value="all" selected>All 80 Geometries</option>
                 <option value="category">Current Category</option>
               </select>
             </label>

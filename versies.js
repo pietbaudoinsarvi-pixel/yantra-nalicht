@@ -12,7 +12,7 @@ export const CATEGORIEEN = [
   { id: 'tempels',    naam: 'Temples',     ondertitel: 'Indian temple architecture and Angkor Wat in 3D', accent: '#e6b07a' },
   { id: 'oneindig',   naam: 'Infinite ∞D', ondertitel: 'What infinite-dimensional space looks like',      accent: '#9cc8ff' },
   { id: 'goden',      naam: 'Deities',     ondertitel: 'Devata · the One in fifteen mathematical forms', accent: '#ff9e5e' },
-  { id: 'tibet',      naam: 'Tibetan Buddhism', ondertitel: 'A living Vajrayana pantheon: true characters in motion', accent: '#f0944d' },
+  { id: 'tibet',      naam: 'Tibetan Buddhism', ondertitel: 'Living Tibetan Buddhist & Hindu deity pantheon · 56 morphing sacred artworks', accent: '#f0944d' },
   { id: 'bloemen',    naam: 'Flowers 4D+', ondertitel: 'Higher-dimensional flora · from 4D to ∞D',        accent: '#ff88c8' },
   { id: 'ijzerwerk',  naam: 'Ironwork',    ondertitel: '3D iron rod lattices · Level I to VI',            accent: '#c8d6e8' },
   { id: 'lichtsmidse',naam: 'Light Forge', ondertitel: 'New laws of light, free to lay over anything',    accent: '#7af0ff' },
@@ -1033,10 +1033,30 @@ export const VERSIES = [
   },
 
   // =========================================================================
-  // CATEGORY: TIBETAN BUDDHISM (living Vajrayana pantheon, Z-up figures)
+  // CATEGORY: TIBETAN BUDDHISM (living Vajrayana & Hindu deity pantheon)
   // Figures face +Y; camStart yaw around π and pitch 1.14..1.28 gives
   // a frontal, heroic 3/4 view instead of a look down at the crown.
   // =========================================================================
+  {
+    id: 'tibet-living-pantheon',
+    cat: 'tibet',
+    groep: 'Living Sacred Pantheon · Tibet & Hindu',
+    naam: 'Living Sacred Pantheon · 56 Deities',
+    kort: 'A continuously morphing cosmic fresco weaving 56 Tibetan Buddhist thangkas and Hindu deities (Mahakala, Tara, Shiva Nataraja, Mahakali, Durga, Vishnu, Ganesha, Saraswati, Kalachakra & more) that transforms endlessly on its own',
+    duur: 10.4,
+    palet: 'tibet-drolo',
+    symOrder: 12,
+    neuralSeed: 0.41,
+    neuralAmt: 0.72,
+    sharpMix: 0.34,
+    kind: 'tibet',
+    geoId: 'kalachakra',
+    yantraA: 16,
+    yantraB: 13,
+    camStart: { yaw: 3.12, pitch: 1.08, zoom: 1.05, persp: 0.78, orbitSpeed: 0.11 },
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'pantheon', wKern: 0.85, wHoofd: 1.02, wPerif: 0.80, wHorizon: 1.02 },
+    tag: 'LIVING PANTHEON · 56 TIBETAN & HINDU DEITIES · CONTINUOUS METAMORPHOSIS',
+  },
   {
     id: 'tibet-dorje-drolo',
     cat: 'tibet',
@@ -1054,8 +1074,8 @@ export const VERSIES = [
     yantraA: 1,
     yantraB: 15,
     camStart: { yaw: 2.92, pitch: 1.20, zoom: 1.04, persp: 0.80, orbitSpeed: 0.14 },
-    recept: { kern: 'uit', periferie: 'uit', horizon: 'himalaya', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.62 },
-    tag: 'DORJE DROLO · TIGRESS · VAJRA & PHURBA · TAKTSANG',
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'pantheon', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.92 },
+    tag: 'DORJE DROLO · TIGRESS · VAJRA & PHURBA · LIVING PANTHEON',
   },
   {
     id: 'tibet-mahakala',
@@ -1074,8 +1094,8 @@ export const VERSIES = [
     yantraA: 16,
     yantraB: 19,
     camStart: { yaw: 3.20, pitch: 1.18, zoom: 1.05, persp: 0.80, orbitSpeed: 0.12 },
-    recept: { kern: 'uit', periferie: 'uit', horizon: 'bardo', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.66 },
-    tag: 'MAHAKALA · SHADBHUJA · KARTIKA & KAPALA · FIVE SKULLS',
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'pantheon', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.92 },
+    tag: 'MAHAKALA · SHADBHUJA · KARTIKA & KAPALA · LIVING PANTHEON',
   },
   {
     id: 'tibet-citipati',
@@ -1094,8 +1114,8 @@ export const VERSIES = [
     yantraA: 7,
     yantraB: 24,
     camStart: { yaw: 3.40, pitch: 1.22, zoom: 1.04, persp: 0.78, orbitSpeed: 0.16 },
-    recept: { kern: 'uit', periferie: 'uit', horizon: 'bardo', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.70 },
-    tag: 'CITIPATI · SHMASHANA ADHIPATI · DANCE ON THE CHARNEL GROUNDS',
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'pantheon', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.92 },
+    tag: 'CITIPATI · SHMASHANA ADHIPATI · LIVING PANTHEON',
   },
   {
     id: 'tibet-garuda',
@@ -1114,8 +1134,8 @@ export const VERSIES = [
     yantraA: 14,
     yantraB: 19,
     camStart: { yaw: 2.80, pitch: 1.16, zoom: 1.06, persp: 0.82, orbitSpeed: 0.16 },
-    recept: { kern: 'uit', periferie: 'uit', horizon: 'himalaya', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.60 },
-    tag: 'GARUDA · KHYUNG · FLAMING WINGS · NAGA IN THE TALONS',
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'pantheon', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.92 },
+    tag: 'GARUDA · KHYUNG · FLAMING WINGS · LIVING PANTHEON',
   },
   {
     id: 'tibet-manjushri',
@@ -1134,8 +1154,8 @@ export const VERSIES = [
     yantraA: 1,
     yantraB: 12,
     camStart: { yaw: 3.08, pitch: 1.24, zoom: 1.04, persp: 0.78, orbitSpeed: 0.12 },
-    recept: { kern: 'uit', periferie: 'uit', horizon: 'himalaya', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.56 },
-    tag: 'MANJUSHRI · FLAMING SWORD · PRAJNAPARAMITA ON THE LOTUS',
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'pantheon', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.90 },
+    tag: 'MANJUSHRI · FLAMING SWORD · LIVING PANTHEON',
   },
   {
     id: 'tibet-chenrezig',
@@ -1154,8 +1174,8 @@ export const VERSIES = [
     yantraA: 5,
     yantraB: 13,
     camStart: { yaw: 3.24, pitch: 1.26, zoom: 1.04, persp: 0.76, orbitSpeed: 0.10 },
-    recept: { kern: 'uit', periferie: 'uit', horizon: 'bardo', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.54 },
-    tag: 'CHENREZIG · AVALOKITESHVARA · WISH-FULFILLING JEWEL · OM MANI PADME HUM',
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'pantheon', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.90 },
+    tag: 'CHENREZIG · AVALOKITESHVARA · LIVING PANTHEON',
   },
   {
     id: 'tibet-groene-tara',
@@ -1174,8 +1194,8 @@ export const VERSIES = [
     yantraA: 5,
     yantraB: 2,
     camStart: { yaw: 2.98, pitch: 1.22, zoom: 1.04, persp: 0.78, orbitSpeed: 0.12 },
-    recept: { kern: 'uit', periferie: 'uit', horizon: 'himalaya', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.56 },
-    tag: 'GREEN TARA · SYAMATARA · UTPALA · VARADA MUDRA',
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'pantheon', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.90 },
+    tag: 'GREEN TARA · SYAMATARA · LIVING PANTHEON',
   },
   {
     id: 'tibet-vajrayogini',
@@ -1194,8 +1214,8 @@ export const VERSIES = [
     yantraA: 1,
     yantraB: 2,
     camStart: { yaw: 3.32, pitch: 1.20, zoom: 1.05, persp: 0.80, orbitSpeed: 0.14 },
-    recept: { kern: 'uit', periferie: 'uit', horizon: 'bardo', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.64 },
-    tag: 'VAJRAYOGINI · DAKINI · KAPALA & KARTIKA · KHATVANGA',
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'pantheon', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.92 },
+    tag: 'VAJRAYOGINI · DAKINI · LIVING PANTHEON',
   },
   {
     id: 'tibet-kalachakra',
@@ -1214,8 +1234,8 @@ export const VERSIES = [
     yantraA: 16,
     yantraB: 13,
     camStart: { yaw: 3.14, pitch: 0.96, zoom: 1.06, persp: 0.76, orbitSpeed: 0.10 },
-    recept: { kern: 'uit', periferie: 'uit', horizon: 'bardo', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.58 },
-    tag: 'KALACHAKRA · VISHVAMATA · GROWING SAND MANDALA · WHEEL OF TIME',
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'pantheon', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.92 },
+    tag: 'KALACHAKRA · VISHVAMATA · LIVING PANTHEON',
   },
   {
     id: 'tibet-milarepa',
@@ -1234,8 +1254,8 @@ export const VERSIES = [
     yantraA: 15,
     yantraB: 8,
     camStart: { yaw: 3.50, pitch: 1.28, zoom: 1.04, persp: 0.76, orbitSpeed: 0.10 },
-    recept: { kern: 'uit', periferie: 'uit', horizon: 'himalaya', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.60 },
-    tag: 'MILAREPA · REPA · SONGS FROM THE CAVE · HIMALAYA',
+    recept: { kern: 'uit', periferie: 'uit', horizon: 'pantheon', wKern: 0.9, wHoofd: 1.08, wPerif: 0.8, wHorizon: 0.90 },
+    tag: 'MILAREPA · REPA · LIVING PANTHEON',
   },
 
   // =========================================================================

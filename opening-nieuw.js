@@ -37,6 +37,7 @@ import {
 import { resolveStutiForContext, getStutiCycleEntry, STUTI_CYCLE_LENGTH } from './bhairavi-stuti.js';
 import { initShrineAuras } from './shrine-aura.js';
 import { createLivingGarden } from './living-garden.js';
+import { createLivingPantheon } from './living-pantheon.js';
 import {
   encodeCreationCode,
   decodeCreationCode,
@@ -125,6 +126,7 @@ const FX_DEFAULTS = {
   echoSchaal: 0.618,
   gloed: 0.58,
   sterrenbloem: 0,         // Sparkling Flowers & Starlight Rain overlay (0..1), works on every world and style
+  pantheon: 0,             // Living 56-Deity Tibetan & Hindu Sacred Pantheon overlay (0..1), works on every world
   dhyanaAmt: 0,            // Dhyanalinga pronunciation (0..1): black granite ellipsoid, 7 copper rings, terracotta stillness
   bhairaviAmt: 0,          // Linga Bhairavi pronunciation (0..1): flame-tip three-eyed Devi, trikona, crimson fire
   kwaliteit: 'helder',
@@ -284,6 +286,7 @@ let userFluidChoice = false;
 let lineFromWorld = false;
 let fluidFromWorld = false;
 let userFlora = null;      // null = follow the world; a number = the user's own Sparkling Flowers amount
+let userPantheon = null;   // null = follow the world; a number = the user's own Living Pantheon overlay amount
 let userDhyana = null;     // null = follow the world; a number = the user's own Dhyanalinga pronunciation (0..1)
 let userBhairavi = null;   // null = follow the world; a number = the user's own Linga Bhairavi pronunciation (0..1)
 let showStutiWhisper = true;
@@ -448,6 +451,10 @@ const stage = document.getElementById('opstart');
 const canvas = document.getElementById('glcanvas');
 const floraStageCanvas = document.getElementById('flora-stage-canvas');
 const livingGarden = createLivingGarden(floraStageCanvas);
+const livingPantheon = createLivingPantheon();
+const LIVING_PANTHEON_KEY = '__living_pantheon__';
+let lastPantheonUiMs = 0;
+const isPantheonHorizon = (h) => h === 'pantheon' || h === 'naraka' || h === 'vajra';
 const brandEl = document.querySelector('.brand');
 const eyeSvg = document.querySelector('.logo-eye');
 const outerArc = eyeSvg.querySelector('.eye-outer');
@@ -633,8 +640,7 @@ function resolveEffectiveLayers(v, out = {}) {
 const frameLayers = {};
 
 function bepaalHorizonBestand(horizonVal) {
-  if (horizonVal === 'naraka') return 'tibet_naraka_tijger.webp';
-  if (horizonVal === 'vajra') return 'tibet_mandala_vuur.webp';
+  if (isPantheonHorizon(horizonVal)) return LIVING_PANTHEON_KEY;
   return null;
 }
 
@@ -741,8 +747,9 @@ const PERIF_LABELS = {
 };
 
 const HORIZON_LABELS = {
-  naraka: 'NARAKA & TIGER',
-  vajra: 'VAJRA MANDALA',
+  pantheon: 'LIVING PANTHEON · 56 DEITIES',
+  naraka: 'NARAKA & WRATHFUL PANTHEON',
+  vajra: 'VAJRA & COSMIC PANTHEON',
   schilderij: 'LIGHT BECOMES PAINT',
   nakshatra: 'NAKSHATRA 27',
   tempelhorizon: 'TEMPLE HORIZON',
@@ -800,9 +807,16 @@ function labelVoorVorm(vormId) {
 
 function syncHorizonAssets(v) {
   const eff = resolveEffectiveLayers(v);
-  const thangkaBestand = bepaalHorizonBestand(eff.horizon);
-  if (thangkaBestand) laadThangka(thangkaBestand);
-  else gewensteThangka = null;
+  if (isPantheonHorizon(eff.horizon) || (fx.pantheon || 0) > 0.01) {
+    livingPantheon.ensureLoaded();
+    const theme = (eff.horizon === 'naraka' || eff.horizon === 'vajra') ? eff.horizon : 'pantheon';
+    livingPantheon.setTheme(theme, v?.id || '');
+    gewensteThangka = LIVING_PANTHEON_KEY;
+  } else {
+    const thangkaBestand = bepaalHorizonBestand(eff.horizon);
+    if (thangkaBestand) laadThangka(thangkaBestand);
+    else gewensteThangka = null;
+  }
   if (eff.horizon === 'schilderij') laadSchilderij();
   if (eff.horizon === 'sterrentuin' || fx.sterrenbloem > 0.001 || style.lineStyle === 'sterrentuin') {
     laadFloraGarden();
@@ -1004,6 +1018,12 @@ function configureerVersie(versie, { reset = true, applyWorldDefaults = true } =
       fx.sterrenbloem = userFlora;
     } else if (typeof versie.fx?.sterrenbloem !== 'number') {
       fx.sterrenbloem = floraDefaultFor(versie);
+    }
+    // Living Sacred Pantheon overlay: user choice persists across worlds
+    if (userPantheon !== null) {
+      fx.pantheon = userPantheon;
+    } else if (typeof versie.fx?.pantheon !== 'number') {
+      fx.pantheon = 0;
     }
     // Dhyanalinga & Linga Bhairavi pronunciation: user choice persists across worlds, else follow world default
     if (userDhyana !== null) {
@@ -1796,16 +1816,43 @@ function tekenFrame(t, dt = 0.016) {
   let paintReveal = 0, paintStrength = 0;
   let thangkaReveal = 0, thangkaStrength = 0, thangkaEdgeFire = 0;
   let horizonMode = 0, horizonGain = 0;
-  const thangkaPeriphery = (eff.kern !== 'uit' || v.id === 'hologram' || holo.horizon !== 'preset') ? 0.82 : 0.0;
-  const expectedThangkaKey = bepaalHorizonBestand(eff.horizon);
+  const pantheonByHorizon = eff.wHorizon > 0.01 && isPantheonHorizon(eff.horizon);
+  const pantheonByFx = (fx.pantheon || 0) > 0.01;
+  const pantheonActive = pantheonByHorizon || pantheonByFx;
+  const thangkaPeriphery = pantheonActive
+    ? ((eff.kern !== 'uit' || v.id === 'hologram') ? 0.56 : 0.22)
+    : ((eff.kern !== 'uit' || v.id === 'hologram' || holo.horizon !== 'preset') ? 0.82 : 0.0);
+  let expectedThangkaKey = pantheonActive ? LIVING_PANTHEON_KEY : bepaalHorizonBestand(eff.horizon);
+  const revFast = isStudio ? Math.max(0.88, smooth((t - 0.15) / 1.4)) : smooth((t - 0.8) / 2.6);
+
+  if (pantheonActive) {
+    const pTheme = (eff.horizon === 'naraka' || eff.horizon === 'vajra') ? eff.horizon : 'pantheon';
+    livingPantheon.setTheme(pTheme, v.id);
+    const pUpdated = livingPantheon.render(t * holo.tempo, paused ? 0 : dt, true, parallaxX, parallaxY);
+    if (renderer && livingPantheon.ready && (pUpdated || renderer.thangkaKey !== LIVING_PANTHEON_KEY)) {
+      renderer.uploadLiveThangka(LIVING_PANTHEON_KEY, livingPantheon.canvas);
+    }
+    const pStrengthBase = pantheonByHorizon
+      ? Math.max(eff.wHorizon, fx.pantheon || 0)
+      : (fx.pantheon || 0);
+    thangkaReveal = revFast;
+    thangkaStrength = 0.96 * pStrengthBase * revFast;
+    thangkaEdgeFire = 1.05 * pStrengthBase;
+    exposure *= (1 - 0.10 * clamp(thangkaStrength, 0, 1));
+    if (studioOpen && pantheonLiveNamesEl) {
+      const nowMs = performance.now();
+      if (nowMs - lastPantheonUiMs > 1200) {
+        lastPantheonUiMs = nowMs;
+        const info = livingPantheon.getActiveSummary();
+        if (pantheonLiveCountEl) pantheonLiveCountEl.textContent = `${info.loaded}/${info.total} artworks`;
+        if (info.label) pantheonLiveNamesEl.textContent = info.label;
+      }
+    }
+  }
 
   if (eff.wHorizon > 0.01 && eff.horizon !== 'uit') {
-    const revFast = isStudio ? Math.max(0.88, smooth((t - 0.15) / 1.4)) : smooth((t - 0.8) / 2.6);
-    if (eff.horizon === 'naraka' || eff.horizon === 'vajra') {
-      thangkaReveal = revFast;
-      thangkaStrength = 0.92 * eff.wHorizon * revFast;
-      thangkaEdgeFire = 1.15 * eff.wHorizon;
-      exposure *= (1 - 0.10 * clamp(thangkaStrength, 0, 1));
+    if (isPantheonHorizon(eff.horizon)) {
+      // Handled live by livingPantheon above
     } else if (eff.horizon === 'schilderij') {
       paintReveal = isStudio ? Math.max(0.92, smooth((t - 0.2) / 1.6)) : smooth((t - 1.2) / 2.6);
       paintStrength = 0.90 * eff.wHorizon * paintReveal;
@@ -1858,7 +1905,7 @@ function tekenFrame(t, dt = 0.016) {
   const audioOn = audioTel !== null && audioTel.active && audioTel.coupling > 0.01;
   if (audioTel !== null) tickNadaMeter(audioTel, performance.now());
 
-  const hasRichBg = eff.horizon === 'naraka' || eff.horizon === 'vajra' || eff.horizon === 'schilderij';
+  const hasRichBg = pantheonActive || eff.horizon === 'schilderij';
   const restDisk = holo.toonLogo ? smooth((t - duur * 0.42) / 1.35) * (hasRichBg ? 0.62 : 0.52) : 0;
   const restRadiusCss = Math.min(viewW, viewH) < 620 ? 156 : 216;
   const holdDim = 1 - (holo.toonLogo ? 0.14 : 0.02) * smooth((t - duur * 0.56) / 1.4);
@@ -2054,8 +2101,8 @@ function tekenFrame(t, dt = 0.016) {
         c.horizonMorph = 1.0;
       }
       // Smooth organic thangka/painting arrival or withdrawal during Auto-Warp (using their 16-bit growth/heat waves!)
-      if (eff.horizon === 'naraka' || eff.horizon === 'vajra') {
-        if (nextEffH.horizon !== eff.horizon) {
+      if (isPantheonHorizon(eff.horizon) && !(fx.pantheon > 0.01)) {
+        if (!isPantheonHorizon(nextEffH.horizon)) {
           c.thangkaReveal = thangkaReveal * (1 - warpFactor);
           c.thangkaStrength = effThangkaStrength * (1 - warpFactor * 0.85);
         }
@@ -2290,8 +2337,13 @@ const spMetalGrid = document.getElementById('sp-metal-grid');
 const spMtexGrid = document.getElementById('sp-mtex-grid');
 const spSoundGrid = document.getElementById('sp-sound-grid');
 
-// Sparkling Flowers & Nada Shesha DOM (Main Menu, Nada tab, quiet sound pill)
+// Sparkling Flowers, Sacred Pantheon & Nada Shesha DOM (Main Menu, Layers, Nada tab, quiet sound pill)
 const btnHomeFlora = document.getElementById('btn-home-flora');
+const btnHomePantheon = document.getElementById('btn-home-pantheon');
+const pantheonLiveBarEl = document.getElementById('pantheon-live-bar');
+const pantheonLiveCountEl = document.getElementById('pantheon-live-count');
+const pantheonLiveNamesEl = document.getElementById('pantheon-live-names');
+const btnPantheonShift = document.getElementById('btn-pantheon-shift');
 const btnHomeDhyana = document.getElementById('btn-home-dhyana');
 const btnHomeBhairavi = document.getElementById('btn-home-bhairavi');
 const btnShrineDhyana = document.getElementById('btn-shrine-dhyana');
@@ -3090,6 +3142,35 @@ function initStudioUI() {
         : 'Sparkling Flowers off.');
     };
   }
+  const setPantheonOverlay = (amount, message = '') => {
+    fx.pantheon = clamp(amount, 0, 1);
+    userPantheon = fx.pantheon;
+    if (fx.pantheon > 0.01) {
+      livingPantheon.ensureLoaded();
+      livingPantheon.setTheme('pantheon', actieveVersie?.id || '');
+    }
+    updateStudioUI();
+    ensureLoopRunning();
+    requestRender();
+    if (message) saveStatus.textContent = message;
+  };
+  if (btnHomePantheon) {
+    btnHomePantheon.onclick = () => {
+      const turnOn = (fx.pantheon || 0) < 0.02;
+      setPantheonOverlay(turnOn ? 0.94 : 0, turnOn
+        ? 'Sacred Pantheon on: 56 Tibetan Buddhist & Hindu deities now flow over every world.'
+        : 'Sacred Pantheon overlay off.');
+    };
+  }
+  if (btnPantheonShift) {
+    btnPantheonShift.onclick = () => {
+      livingPantheon.shiftNow();
+      const info = livingPantheon.getActiveSummary();
+      if (pantheonLiveNamesEl && info.label) pantheonLiveNamesEl.textContent = info.label;
+      ensureLoopRunning();
+      requestRender();
+    };
+  }
 
   // Dhyanalinga & Linga Bhairavi universal pronunciation controls (0..100%, works on every world)
   const LINGA_STEPS = [0, 0.34, 0.66, 0.95];
@@ -3322,9 +3403,11 @@ function initStudioUI() {
   document.getElementById('btn-fx-zero').onclick = () => {
     fx = { ...FX_DEFAULTS, gloed: 0.55, kwaliteit: fx.kwaliteit };
     fx.sterrenbloem = 0;
+    fx.pantheon = 0;
     fx.dhyanaAmt = 0;
     fx.bhairaviAmt = 0;
     userFlora = null; // the next world may bloom again by itself
+    userPantheon = null;
     userDhyana = null;
     userBhairavi = null;
     renderer?.resetHistory();
@@ -3345,7 +3428,7 @@ function initStudioUI() {
     if (typeof smidse.fx?.dhyanaAmt !== 'number') fx.dhyanaAmt = keepDhyana;
     if (typeof smidse.fx?.bhairaviAmt !== 'number') fx.bhairaviAmt = keepBhairavi;
     holo.periferie = pick(['itjing', 'sriyantra', 'girih', 'indrasnet', 'vastu-ring', 'hoysala-ster', 'uit']);
-    holo.horizon = pick(['nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'naraka', 'vajra', 'sterrentuin', 'hexapool', 'uit']);
+    holo.horizon = pick(['pantheon', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'naraka', 'vajra', 'sterrentuin', 'hexapool', 'uit']);
     syncHorizonAssets(w);
     updateStudioUI();
     requestRender();
@@ -3641,7 +3724,7 @@ function initStudioUI() {
   // =========================================================================
   const VALID_KERN = new Set(['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)]);
   const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring', 'avudaiyar', 'bhairavi-yantra']);
-  const VALID_HORIZON = new Set(['preset', 'uit', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole']);
+  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole']);
   const VALID_MIX_MODES = new Set(['superpositie', 'morph', 'duoprisma', 'harmonie']);
   const VALID_MOTION = new Set(BEWEGINGSWETTEN.map(b => b.id));
   // VALID_LINE_STYLES lives at module level (all 10 drawing styles), shared with the world defaults
@@ -3677,6 +3760,7 @@ function initStudioUI() {
       lineFromWorld,
       fluidFromWorld,
       userFlora,
+      userPantheon,
       userDhyana,
       userBhairavi,
       klank: nada ? nada.getState() : null,
@@ -3742,6 +3826,7 @@ function initStudioUI() {
     lineFromWorld = Boolean(snap.lineFromWorld);
     fluidFromWorld = Boolean(snap.fluidFromWorld);
     userFlora = typeof snap.userFlora === 'number' ? snap.userFlora : null;
+    userPantheon = typeof snap.userPantheon === 'number' ? snap.userPantheon : null;
     userDhyana = typeof snap.userDhyana === 'number' ? snap.userDhyana : null;
     userBhairavi = typeof snap.userBhairavi === 'number' ? snap.userBhairavi : null;
     if (typeof fx.sterrenbloem !== 'number') fx.sterrenbloem = 0;
@@ -4992,6 +5077,22 @@ function updateFxUI() {
     const floraOn = flora >= 0.02;
     btnHomeFlora.setAttribute('aria-pressed', String(floraOn));
     btnHomeFlora.classList.toggle('active', floraOn);
+  }
+  const pantheonVal = fx.pantheon || 0;
+  if (btnHomePantheon) {
+    const pantheonOn = pantheonVal >= 0.02;
+    btnHomePantheon.setAttribute('aria-pressed', String(pantheonOn));
+    btnHomePantheon.classList.toggle('active', pantheonOn);
+  }
+  if (pantheonLiveBarEl) {
+    const effNow = resolveEffectiveLayers(actieveVersie);
+    const showPantheonBar = isPantheonHorizon(effNow.horizon) || pantheonVal >= 0.02;
+    pantheonLiveBarEl.hidden = !showPantheonBar;
+    if (showPantheonBar) {
+      const info = livingPantheon.getActiveSummary();
+      if (pantheonLiveCountEl) pantheonLiveCountEl.textContent = `${info.loaded}/${info.total} artworks`;
+      if (pantheonLiveNamesEl && info.label) pantheonLiveNamesEl.textContent = info.label;
+    }
   }
   const dhyana = fx.dhyanaAmt || 0;
   if (slFxDhyana) { slFxDhyana.value = String(dhyana); valFxDhyana.textContent = Math.round(dhyana * 100) + '%'; }
