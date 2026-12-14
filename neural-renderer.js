@@ -37,6 +37,8 @@ const HORIZON_ID = new Map([
   ['dhyanalinga', 7], ['linga-bhairavi', 8],
   ['cobalt-trance', 9], ['cathedral-glass', 10],
   ['stained-tunnel', 11], ['plasma-vortex', 12], ['kaleido-wormhole', 13],
+  ['hex-prism', 14], ['spiral-shard', 15], ['op-art-quad', 16],
+  ['hex-dot-cathedral', 17], ['tri-vortex', 18], ['iso-diamond', 19],
 ]);
 const METAL_TEXTURES = new Map([
   ['geborsteld', 0], ['gehamerd', 1], ['damast', 2], ['kwik', 3], ['oxide', 4],
@@ -555,6 +557,8 @@ uniform float uHorizonMorph;
 uniform float uDhyanaAmt;
 uniform float uBhairaviAmt;
 uniform float uStutiChakra;
+uniform float uHexTunnelAmt;
+uniform float uHexTunnelKind;
 uniform vec2 uParallax;
 uniform float uRestDisk;
 uniform float uRestRadius;
@@ -2332,6 +2336,173 @@ vec2 rot2Bg(vec2 v, float a) {
   return vec2(v.x * c - v.y * s, v.x * s + v.y * c);
 }
 
+// =========================================================================
+// NEON x HEXEOSIS KINETIC OP-ART TUNNEL ENGINE (60fps analytical GLSL SDFs)
+// Razor-sharp graphic precision on pure pitch-black with phase-shifted
+// logarithmic depth, counter-rotating symmetry, and Neon Sacred-Chroma bands.
+// kind 0 = Hex Prism Corridor      | kind 1 = Spiral Shard Vortex
+// kind 2 = Op-Art Quad Shaft       | kind 3 = Hex Dot Cathedral
+// kind 4 = Tri-Fold Ribbon Portal  | kind 5 = Isometric Diamond Pulse
+// =========================================================================
+vec3 hexChromaPalette(float idx) {
+  float k = mod(floor(idx), 6.0);
+  if (k < 0.5) return vec3(0.02, 0.94, 1.00);   // Electric Cyan
+  if (k < 1.5) return vec3(1.00, 0.12, 0.56);   // Laser Magenta
+  if (k < 2.5) return vec3(0.72, 1.00, 0.16);   // Acid Chartreuse
+  if (k < 3.5) return vec3(1.00, 0.82, 0.14);   // Solar Gold
+  if (k < 4.5) return vec3(0.18, 0.42, 1.00);   // Royal Cobalt
+  return vec3(1.00, 0.36, 0.10);                // Vermilion Pulse
+}
+
+float sdHexMetric(vec2 p) {
+  vec2 q = abs(p);
+  return max(q.x * 0.8660254 + q.y * 0.5, q.y);
+}
+
+vec3 hexeosisNeonTunnel(vec2 p, float t, float kind, float geomEnergy) {
+  float r = length(p) + 1e-4;
+  float ang = atan(p.y, p.x);
+  float centerMask = smoothstep(0.018, 0.095, r);
+  float bindu = exp(-r * r * 190.0);
+  vec3 col = vec3(0.0);
+
+  if (kind < 0.5) {
+    // 0: HEX PRISM CORRIDOR — nested razor-sharp hexagonal walls & 6-fold corner ribs
+    float swirl = 0.08 * sin(t * 0.55) + 0.14 * sin(log(r + 0.05) * 1.4 - t * 0.7);
+    vec2 rp = rot2Bg(p, swirl);
+    float hd = sdHexMetric(rp);
+    float depth = log(hd + 0.012) * 3.15 - t * 1.35;
+    float ringId = floor(depth);
+    float f = fract(depth);
+    // Alternating counter-rotating inner rings for classic Hexeosis phase shear
+    float odd = mod(ringId, 2.0);
+    vec2 cellP = rot2Bg(rp, (odd < 0.5 ? 1.0 : -1.0) * (0.24 * sin(t * 0.9 + ringId * 0.6)));
+    float hd2 = sdHexMetric(cellP);
+    float f2 = fract(log(hd2 + 0.012) * 3.15 - t * 1.35);
+    // Crisp stepped band + pure black negative-space groove
+    float band = smoothstep(0.10, 0.14, f2) * (1.0 - smoothstep(0.74, 0.78, f2));
+    float rim = smoothstep(0.70, 0.75, f2) * (1.0 - smoothstep(0.77, 0.81, f2));
+    // 6-fold facet index + crisp diagonal corner seam
+    float fa = atan(cellP.y, cellP.x);
+    float sector = floor(mod(fa + PI, TAU) / (TAU / 6.0));
+    float seam = abs(fract((fa + PI) / (TAU / 6.0)) - 0.5);
+    float cornerCut = smoothstep(0.016, 0.038, abs(seam - 0.5));
+    float subRib = smoothstep(0.015, 0.032, seam);
+    vec3 c1 = hexChromaPalette(ringId + sector * 0.5);
+    vec3 c2 = hexChromaPalette(ringId + 2.0 + sector);
+    vec3 faceCol = mix(c1, c2, smoothstep(0.32, 0.68, f2));
+    col = faceCol * band * cornerCut * (0.68 + 0.32 * subRib) * (0.42 + 0.58 * centerMask);
+    col += mix(c2, vec3(1.0, 0.94, 0.76), 0.55) * rim * 0.72 * centerMask;
+    col += vec3(1.0, 0.86, 0.42) * bindu * 1.15;
+  } else if (kind < 1.5) {
+    // 1: SPIRAL SHARD VORTEX — 12-arm logarithmic radial wedge shards racing outward
+    float logR = log(r + 0.018);
+    float arms = 12.0;
+    float twist = ang + logR * 1.85 - t * 0.85;
+    float aCell = fract(twist * (arms / TAU));
+    float aId = floor(mod(twist * (arms / TAU), arms));
+    float z = logR * 3.8 - t * 1.95;
+    float zId = floor(z);
+    float zF = fract(z);
+    // Quantized stepped shard silhouette (like hx_5c102)
+    float wWidth = 0.24 + 0.22 * (0.5 + 0.5 * sin(zId * 1.7 + aId * 0.9 + t * 1.4));
+    float wedge = 1.0 - smoothstep(wWidth - 0.03, wWidth + 0.03, abs(aCell - 0.5));
+    float stepCut = smoothstep(0.08, 0.14, zF) * (1.0 - smoothstep(0.82, 0.88, zF));
+    vec3 cA = hexChromaPalette(aId + zId * 0.5);
+    vec3 cB = hexChromaPalette(aId + 3.0);
+    float glint = smoothstep(0.72, 0.82, zF) * wedge;
+    col = mix(cA, cB, zF) * wedge * stepCut * 0.92 * centerMask
+        + vec3(0.95, 0.98, 1.0) * glint * 0.48 * centerMask
+        + vec3(0.08, 0.95, 1.0) * bindu * 1.1;
+  } else if (kind < 2.5) {
+    // 2: OP-ART QUAD SHAFT — infinite concentric square tunnel with razor-sharp radial rays
+    vec2 sp = rot2Bg(p, 0.12 * sin(t * 0.48));
+    float sdSq = max(abs(sp.x), abs(sp.y));
+    float depth = log(sdSq + 0.015) * 3.4 - t * 1.55;
+    float rId = floor(depth);
+    float rF = fract(depth);
+    // Counter-rotating alternating square frames + 24 radial ray stripes
+    float rayN = 24.0;
+    float rayA = fract((atan(sp.y, sp.x) + PI) * (rayN / TAU) + (mod(rId, 2.0) < 0.5 ? t * 0.35 : -t * 0.35));
+    float rayId = floor(mod((atan(sp.y, sp.x) + PI) * (rayN / TAU), rayN));
+    float rayBand = smoothstep(0.10, 0.16, rayA) * (1.0 - smoothstep(0.74, 0.80, rayA));
+    float frameGroove = smoothstep(0.08, 0.13, rF) * (1.0 - smoothstep(0.86, 0.91, rF));
+    float squareWire = 1.0 - smoothstep(0.02, 0.06, abs(rF - 0.88));
+    vec3 rayCol = hexChromaPalette(rayId + rId);
+    vec3 wireCol = hexChromaPalette(rId + 3.0);
+    col = rayCol * rayBand * frameGroove * 0.86 * centerMask
+        + mix(wireCol, vec3(1.0), 0.35) * squareWire * 0.65 * centerMask
+        + vec3(1.0, 0.22, 0.68) * bindu * 1.15;
+  } else if (kind < 3.5) {
+    // 3: HEX DOT CATHEDRAL — crisp glowing dot-matrix tunnel rings in hypnotic phase waves
+    float logR = log(r + 0.02);
+    float rings = logR * 5.6 - t * 1.85;
+    float rId = floor(rings);
+    float rF = fract(rings) - 0.5;
+    float dotsPerRing = 24.0;
+    float twist = (mod(rId, 2.0) < 0.5 ? 1.0 : -1.0) * (t * 0.42 + rId * 0.08);
+    float aGrid = (ang + PI + twist) * (dotsPerRing / TAU);
+    float aId = floor(mod(aGrid, dotsPerRing));
+    float aF = fract(aGrid) - 0.5;
+    // Phase-pulsed circular beads on pure obsidian black
+    float phase = sin(rId * 0.65 - t * 2.8 + aId * (TAU / 6.0));
+    float beadR = 0.18 + 0.17 * (0.5 + 0.5 * phase);
+    float d = length(vec2(aF, rF * 1.15));
+    float dotMask = 1.0 - smoothstep(beadR - 0.045, beadR + 0.045, d);
+    float core = 1.0 - smoothstep(beadR * 0.32, beadR * 0.58, d);
+    vec3 c = hexChromaPalette(rId * 0.5 + floor(aId / 4.0) + floor(t * 0.6));
+    col = c * dotMask * 0.96 * centerMask + vec3(1.0, 0.96, 0.90) * core * 0.42 * centerMask;
+    col += vec3(0.75, 1.0, 0.28) * bindu * 1.05;
+  } else if (kind < 4.5) {
+    // 4: TRI-FOLD RIBBON PORTAL — 3-fold & 6-fold curved striped optical tubes converging to core
+    float kFold = 3.0;
+    float aFold = mod(ang + PI + t * 0.22, TAU / kFold) - (PI / kFold);
+    vec2 fp = vec2(cos(aFold), abs(sin(aFold))) * r;
+    // Curved tube coordinates bending gracefully into the vanishing core
+    float tubeR = length(fp - vec2(0.52, 0.0));
+    float tubeA = atan(fp.y, fp.x - 0.52);
+    float bands = fract(tubeR * 7.2 - t * 1.45 + 0.18 * sin(tubeA * 3.0 + t));
+    float bandId = floor(tubeR * 7.2 - t * 1.45);
+    float stripe = smoothstep(0.08, 0.13, bands) * (1.0 - smoothstep(0.68, 0.74, bands));
+    // Secondary crisp mirrored ring pulse
+    float mirrorRing = fract(log(r + 0.025) * 2.8 + t * 1.1);
+    float mBand = smoothstep(0.12, 0.17, mirrorRing) * (1.0 - smoothstep(0.42, 0.48, mirrorRing));
+    vec3 cTube = hexChromaPalette(bandId + floor(mod(ang + PI, TAU) / (TAU / 3.0)) * 2.0);
+    vec3 cMirror = hexChromaPalette(bandId + 3.0);
+    col = mix(cTube * stripe, cMirror * (0.45 + 0.55 * mBand), mBand * 0.48) * 0.92 * centerMask;
+    col += vec3(1.0, 0.18, 0.62) * bindu * 1.2;
+  } else {
+    // 5: ISOMETRIC DIAMOND PULSE — 60-degree equilateral crystal grid pulsing through depth
+    vec2 ip = rot2Bg(p, 0.08 * sin(t * 0.35));
+    float scale = 5.4 + 0.9 * sin(t * 0.55);
+    // Perspective radial zoom toward the viewer
+    float zoom = 1.0 / (0.38 + r * 0.62);
+    vec2 g = ip * scale * mix(1.0, zoom, 0.45);
+    // Isometric triangular lattice coordinates
+    vec2 a1 = vec2(1.0, 0.0);
+    vec2 a2 = vec2(0.5, 0.8660254);
+    vec2 a3 = vec2(-0.5, 0.8660254);
+    float u1 = dot(g, a1) - t * 0.9;
+    float u2 = dot(g, a2) - t * 0.9;
+    float u3 = dot(g, a3) + t * 0.9;
+    float i1 = floor(u1), i2 = floor(u2), i3 = floor(u3);
+    float f1 = fract(u1), f2 = fract(u2), f3 = fract(u3);
+    float edge = min(min(min(f1, 1.0 - f1), min(f2, 1.0 - f2)), min(f3, 1.0 - f3));
+    float tileFill = smoothstep(0.032, 0.068, edge);
+    float tileId = mod(i1 + i2 * 2.0 + i3 * 3.0, 12.0);
+    float wave = 0.5 + 0.5 * sin(r * 5.2 - t * 2.4 + tileId * 0.55);
+    vec3 cTile = hexChromaPalette(tileId + floor(r * 2.5 - t * 1.2));
+    col = cTile * tileFill * (0.28 + 0.72 * wave) * (0.38 + 0.62 * centerMask);
+    col += vec3(0.04, 0.95, 1.0) * (1.0 - tileFill) * wave * 0.24 * centerMask;
+    col += vec3(1.0, 0.86, 0.26) * bindu * 1.1;
+  }
+
+  // Keep foreground 3D sacred geometry crisp and legible right on top of the tunnel!
+  float energyBoost = 1.0 + clamp(geomEnergy * 0.28, 0.0, 0.36);
+  float legibility = mix(1.0, 0.34, smoothstep(0.10, 0.88, geomEnergy));
+  return col * 0.68 * legibility * energyBoost;
+}
+
 vec3 evalSingleHorizon(
   float mode, float gain, vec2 p, vec2 bgP, float bgR, float bgTh,
   vec2 uv, vec2 bgUv, vec2 screenPx, vec3 rain, float rOrig,
@@ -2372,11 +2543,16 @@ vec3 evalSingleHorizon(
     vec2 hp = mix(p, bgP, 0.22);
     horizon = cathedralGlassHorizon(hp, uTime, strokeEnergy) * min(gain, 1.25) * mix(0.32, 1.0, fluidMask);
     if (paper) horizon = min(luma(horizon), 0.34) * vec3(0.30, 0.56, 0.88);
-  } else {
+  } else if (mode < 13.5) {
     vec2 hp = mix(p, bgP, 0.24);
     float tunnelKind = mode < 11.5 ? 0.0 : (mode < 12.5 ? 1.0 : 2.0);
     horizon = visioneerTunnelHorizon(hp, uTime, tunnelKind, strokeEnergy) * min(gain, 1.25) * mix(0.36, 1.0, fluidMask);
     if (paper) horizon = min(luma(horizon), 0.36) * vec3(0.36, 0.52, 0.92);
+  } else {
+    vec2 hp = mix(p, bgP, 0.20);
+    float hexKind = clamp(floor(mode - 14.0 + 0.5), 0.0, 5.0);
+    horizon = hexeosisNeonTunnel(hp, uTime, hexKind, strokeEnergy) * min(gain, 1.25) * mix(0.42, 1.0, fluidMask);
+    if (paper) horizon = min(luma(horizon), 0.36) * vec3(0.28, 0.44, 0.88);
   }
   return horizon;
 }
@@ -2415,9 +2591,10 @@ void main() {
     dye = fluidDye(rasterUv);
   }
 
-  // Fluid physically bends and warps the geometry lines across ALL fluid modes.
+  // Keep sacred geometry razor-sharp and undistorted (only ultra-subtle 2% liquid breath),
+  // while Fluid Dynamics refracts the background and flows vividly around & along the crisp lines!
   float lensRing = 0.0;
-  float geomWarpMix = uFluidMode != 0 ? clamp(0.42 + 0.48 * min(uFluidRefract, 1.25), 0.0, 0.95) : 0.0;
+  float geomWarpMix = uFluidMode != 0 ? clamp(0.03 * min(uFluidRefract, 1.0), 0.0, 0.04) : 0.0;
   vec2 geomP = mix(p, backgroundP, geomWarpMix);
   vec2 q = warpCoord(geomP, lensRing);
   vec2 sampleUv = (q / (aspect * 2.0)) + 0.5;
@@ -2688,6 +2865,16 @@ void main() {
       lin += horizon;
     }
   }
+  // Universal standalone Neon x Hexeosis Kinetic Tunnel element (works on EVERY main form!)
+  if (uHexTunnelAmt > 0.001) {
+    vec2 hp = mix(p, backgroundP, 0.20);
+    vec3 ht = hexeosisNeonTunnel(hp, uTime, uHexTunnelKind, strokeEnergy) * uHexTunnelAmt * mix(0.46, 1.0, fluidMask);
+    if (uLineStyle == 1) {
+      lin *= exp(-min(luma(ht), 0.40) * vec3(0.32, 0.46, 0.86));
+    } else {
+      lin += ht;
+    }
+  }
   if (uLineStyle == 7) lin += rain * (gardenHorizon ? 0.14 : 0.65) * fluidMask;
 
   if ((uFluidMode == 1 || uFluidMode == 2) && uLineStyle != 1) {
@@ -2835,6 +3022,56 @@ void main() {
     float vig = 1.0 - smoothstep(0.74, 1.66, backgroundR) * 0.40;
     lin *= vig;
     bareGain *= vig;
+  }
+
+  // Crisp contrasting centerpiece halo + fine hairline contrasting rim around every geometry stroke!
+  // Uses tight 1.3px dilation on high-energy stroke cores only (never catching outer Gaussian haze),
+  // giving every sacred geometry line a razor-sharp dark obsidian contrast border + subtle jewel rim
+  // so geometries ALWAYS stand out as the unmistakable centerpiece even over intense Fluid Dynamics.
+  if (inBounds > 0.5) {
+    vec2 rimStep = vec2(1.35 * uPixelRatio) / max(uRes, vec2(1.0));
+    float d1 = dot(max(texture(uAccum, clamp(sampleUv + vec2( rimStep.x,  rimStep.y), 0.001, 0.999)), 0.0), vec4(1.0));
+    float d2 = dot(max(texture(uAccum, clamp(sampleUv + vec2(-rimStep.x,  rimStep.y), 0.001, 0.999)), 0.0), vec4(1.0));
+    float d3 = dot(max(texture(uAccum, clamp(sampleUv + vec2( rimStep.x, -rimStep.y), 0.001, 0.999)), 0.0), vec4(1.0));
+    float d4 = dot(max(texture(uAccum, clamp(sampleUv + vec2(-rimStep.x, -rimStep.y), 0.001, 0.999)), 0.0), vec4(1.0));
+    float dilatedE = max(max(d1, d2), max(d3, d4)) * uInvHdr * uExposure;
+    // Tight core-hugging border mask: high threshold eliminates foggy halos around strokes!
+    float outerEdge = smoothstep(0.26, 0.68, dilatedE);
+    float innerCore = smoothstep(0.32, 0.78, maskEnergy);
+    float rimBorder = clamp(outerEdge * (1.0 - innerCore), 0.0, 1.0);
+
+    // Stronger centerpiece protection whenever Fluid Dynamics, Tunnels, Horizons, or Thangkas compete
+    float bgCompete = clamp(
+      (uFluidMode != 0 ? 0.62 * clamp(uFluidStrength, 0.25, 1.2) : 0.0)
+      + (uHexTunnelAmt > 0.01 ? 0.48 * uHexTunnelAmt : 0.0)
+      + (anyHorizonActive ? 0.36 : 0.0)
+      + (thangkaActive ? 0.34 : 0.0),
+      0.24, 1.0
+    );
+
+    if (uLineStyle == 1) {
+      // Crisp warm-washi highlight moat around black ink lines
+      vec3 paperRim = materialLinear(vec3(246.0, 238.0, 222.0) / 255.0);
+      lin = mix(lin, paperRim, rimBorder * 0.56 * bgCompete);
+    } else {
+      // 1. Razor-sharp obsidian ink moat directly hugging the stroke flank separates geometry from fluid/bg
+      float moat = rimBorder * (0.70 + 0.24 * bgCompete);
+      lin *= (1.0 - moat);
+      bareGain *= (1.0 - moat);
+
+      // 2. Refined hairline complementary contrasting rim (cloisonne edge glint, never muddy!)
+      vec3 avgLine = max(uColA * 0.65 + uColB * 0.35, vec3(0.02));
+      float warmLine = avgLine.r - avgLine.b;
+      vec3 contrastTint = warmLine > 0.06
+        ? vec3(0.08, 0.58, 0.96)   // crisp electric cyan-sapphire hairline against warm gold/crimson lines
+        : vec3(1.00, 0.66, 0.18);  // crisp solar gold hairline against cool cyan/cobalt lines
+      float hairline = smoothstep(0.38, 0.78, rimBorder) * (1.0 - smoothstep(0.18, 0.52, maskEnergy));
+      lin += contrastTint * hairline * (0.18 + 0.22 * bgCompete);
+
+      // 3. Re-assert pure luminous geometry centerpiece on top so lines pop like jewelry over fluid!
+      float coreBoost = innerCore * (0.22 + 0.30 * bgCompete);
+      lin += geomLin * coreBoost;
+    }
   }
 
   // Quiet area behind the logo.
@@ -3421,7 +3658,7 @@ export function maakNeuralRenderer(canvas) {
     'uSymOrder', 'uNeuralAmt', 'uNeuralSeed', 'uPaintReveal', 'uPaintStrength',
     'uThangkaReveal', 'uThangkaStrength', 'uThangkaEdgeFire', 'uThangkaPeriphery',
     'uHorizonMode', 'uHorizonGain', 'uHorizonModePrev', 'uHorizonGainPrev', 'uHorizonMorph', 'uParallax', 'uRestDisk', 'uRestRadius', 'uBinduGlow',
-    'uDhyanaAmt', 'uBhairaviAmt', 'uStutiChakra',
+    'uDhyanaAmt', 'uBhairaviAmt', 'uStutiChakra', 'uHexTunnelAmt', 'uHexTunnelKind',
     'uBaseCol', 'uColA', 'uColB', 'uColS', 'uColP', 'uColCross',
     'uMetalMode', 'uMetalTex', 'uMetalAmt', 'uMetalRough', 'uMetalContrast', 'uMetalSpeed',
     'uMetalSpan', 'uMetalGeomLink', 'uMetalScale', 'uMetalPhase',
@@ -3522,10 +3759,10 @@ export function maakNeuralRenderer(canvas) {
     const cssW = Math.max(1, canvas.clientWidth || window.innerWidth);
     const cssH = Math.max(1, canvas.clientHeight || window.innerHeight);
     const isMobile = cssW <= 780;
-    const tierCap = qualityTier === 'maximaal' ? (isMobile ? 1.75 : 2.0)
+    const tierCap = qualityTier === 'maximaal' ? (isMobile ? 1.60 : 1.75)
                   : qualityTier === 'zuinig' ? 1.0
-                  : (isMobile ? 1.35 : 1.65);
-    const pixelBudget = qualityTier === 'maximaal' ? 4_600_000 : qualityTier === 'zuinig' ? 1_400_000 : 2_900_000;
+                  : (isMobile ? 1.20 : 1.35);
+    const pixelBudget = qualityTier === 'maximaal' ? 3_600_000 : qualityTier === 'zuinig' ? 1_200_000 : 2_073_600;
     const budgetDpr = Math.sqrt(pixelBudget / Math.max(cssW * cssH, 1));
     if (cssW !== govCssW || cssH !== govCssH) {
       govCssW = cssW;
@@ -3676,7 +3913,7 @@ export function maakNeuralRenderer(canvas) {
     const fluidPreset = Object.hasOwn(FLUID_PRESETS, fluidMode) ? FLUID_PRESETS[fluidMode] : FLUID_PRESETS.uit;
     const requestedFluidPass = FLUID_SCENE_MODES[fluidPreset.dyeMode] ?? 0;
     const opticalFluid = requestedFluidPass >= 3;
-    const horizonMode = HORIZON_ID.get(opts.horizonMode) ?? bounded(opts.horizonMode, 0, 0, 13);
+    const horizonMode = HORIZON_ID.get(opts.horizonMode) ?? bounded(opts.horizonMode, 0, 0, 19);
     const hexapool = requestedFluidPass === 3 || lines.style === 8 || horizonMode === 6;
     const dhyanaAmt = bounded(opts.dhyanaAmt, 0, 0, 1);
     const bhairaviAmt = bounded(opts.bhairaviAmt, 0, 0, 1);
@@ -3725,9 +3962,11 @@ export function maakNeuralRenderer(canvas) {
         fluidOptions.buoyancy = opts.fluidBuoyancy ?? (opticalFluid ? fluidPreset.buoyancy : 0.25);
         fluidOptions.injectVel = fluidPreset.injectVel;
         fluidOptions.pointer = fluidPointer;
-        fluidOptions.simScale = qualityMode === 'zuinig' ? 0.75 : 1.0;
-        // The smaller grid converges in proportionally fewer Jacobi sweeps.
-        fluidOptions.pressureIterations = qualityMode === 'zuinig' || govLevel > 0 ? 12 : 16;
+        fluidOptions.geoState = opts.fluidGeoState || null;
+        fluidOptions.geoShape = opts.fluidGeoShape || null;
+        fluidOptions.simScale = qualityMode === 'zuinig' ? 0.75 : 0.92;
+        // Lean Jacobi iteration budget keeps fluid silky smooth with ~45% less GPU pressure.
+        fluidOptions.pressureIterations = qualityMode === 'zuinig' || govLevel > 0 ? 9 : 12;
         fluid.step(fluidOptions);
         dyeTex = fluid.getDyeTexture();
         velTex = fluid.getVelocityTexture();
@@ -3813,7 +4052,7 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uScene.uThangkaStrength, activeThangka ? (opts.thangkaStrength ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaEdgeFire, activeThangka ? (opts.thangkaEdgeFire ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaPeriphery, opts.thangkaPeriphery ?? 0);
-    const horizonModePrev = bounded(opts.horizonModePrev, horizonMode, 0, 13);
+    const horizonModePrev = bounded(opts.horizonModePrev, horizonMode, 0, 19);
     const horizonGainPrev = Number.isFinite(opts.horizonGainPrev) ? opts.horizonGainPrev : 0;
     const horizonMorph = bounded(opts.horizonMorph, 1, 0, 1);
     gl.uniform1f(uScene.uHorizonMode, horizonMode);
@@ -3824,6 +4063,8 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uScene.uDhyanaAmt, dhyanaAmt);
     gl.uniform1f(uScene.uBhairaviAmt, bhairaviAmt);
     gl.uniform1f(uScene.uStutiChakra, Math.round(bounded(opts.stutiChakra, 1, 1, 7)));
+    gl.uniform1f(uScene.uHexTunnelAmt, bounded(opts.hexTunnelAmt, 0, 0, 1.2));
+    gl.uniform1f(uScene.uHexTunnelKind, bounded(opts.hexTunnelKind, 0, 0, 5));
     const plx = opts.parallax || ZERO_PARALLAX;
     gl.uniform2f(uScene.uParallax, plx[0], plx[1]);
     gl.uniform1f(uScene.uRestDisk, opts.restDisk ?? 0);

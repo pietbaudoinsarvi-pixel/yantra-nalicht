@@ -2,102 +2,32 @@
 // framing the seamlessly feathered Dhyanalinga (left) and Linga Bhairavi (right)
 // sanctuaries in the Main Menu. Pauses automatically whenever the menu is hidden.
 
+import { getHeroBloomSprites, getHeroBloomReadyCount, loadHeroBlooms } from './blooms-cache.js';
+
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
-// Shared iconic botanical sprites (both 4x4 painted sheets = 32 stages across 8 iconic species)
-// matching living-garden.js so EVERY flower in the app shares the exact same iconic transforming style!
-let iconicSprites = [];
-let iconicLoading = false;
+const iconicSprites = getHeroBloomSprites();
 const bloomsListeners = new Set();
 
-function extractBlackKeySprites(img, cols, rows, maxDim = 120) {
-  const nw = img.naturalWidth || img.width;
-  const nh = img.naturalHeight || img.height;
-  const cw = Math.floor(nw / cols);
-  const ch = Math.floor(nh / rows);
-  const scale = Math.min(1, maxDim / Math.max(cw, ch));
-  const out = [];
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const c = document.createElement('canvas');
-      c.width = cw;
-      c.height = ch;
-      const ctx = c.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(img, col * cw, row * ch, cw, ch, 0, 0, cw, ch);
-      const id = ctx.getImageData(0, 0, cw, ch);
-      const d = id.data;
-      const n = cw * ch;
-      const bg = new Uint8Array(n);
-      const q = new Int32Array(n);
-      let head = 0, tail = 0;
-      const push = (idx) => {
-        if (bg[idx]) return;
-        const p = idx * 4;
-        if (Math.max(d[p], d[p + 1], d[p + 2]) <= 18) { bg[idx] = 1; q[tail++] = idx; }
-      };
-      for (let x = 0; x < cw; x++) { push(x); push((ch - 1) * cw + x); }
-      for (let y = 1; y < ch - 1; y++) { push(y * cw); push(y * cw + cw - 1); }
-      while (head < tail) {
-        const idx = q[head++];
-        const x = idx % cw, y = (idx - x) / cw;
-        if (x > 0) push(idx - 1);
-        if (x + 1 < cw) push(idx + 1);
-        if (y > 0) push(idx - cw);
-        if (y + 1 < ch) push(idx + cw);
-      }
-      for (let i = 0; i < n; i++) {
-        if (bg[i]) d[i * 4 + 3] = 0;
-      }
-      ctx.putImageData(id, 0, 0);
-      const ow = Math.max(8, Math.round(cw * scale));
-      const oh = Math.max(8, Math.round(ch * scale));
-      const sm = document.createElement('canvas');
-      sm.width = ow;
-      sm.height = oh;
-      sm.getContext('2d').drawImage(c, 0, 0, cw, ch, 0, 0, ow, oh);
-      out.push(sm);
-    }
-  }
-  return out;
-}
-
 function ensureBloomsAtlas(onReady) {
-  if (iconicSprites.length >= 16) return iconicSprites;
   if (onReady) bloomsListeners.add(onReady);
-  if (!iconicLoading && typeof Image !== 'undefined') {
-    iconicLoading = true;
-    const notify = () => {
-      for (const fn of bloomsListeners) fn();
-      bloomsListeners.clear();
-    };
-    const sheets = ['assets/garden-bloom-cycles.webp', 'assets/garden-iconic-blooms2.webp'];
-    const loaded = [[], []];
-    sheets.forEach((src, sIdx) => {
-      const im = new Image();
-      im.decoding = 'async';
-      im.onload = () => {
-        try {
-          loaded[sIdx] = extractBlackKeySprites(im, 4, 4, 118);
-          iconicSprites = [...loaded[0], ...loaded[1]];
-          notify();
-        } catch {}
-      };
-      im.src = src;
-    });
-  }
+  loadHeroBlooms(() => {
+    for (const fn of bloomsListeners) fn();
+    if (getHeroBloomReadyCount() >= iconicSprites.length) bloomsListeners.clear();
+  });
   return iconicSprites;
 }
 
-// 7 matching iconic bouquet themes for the Main Menu shrine blossoms
+// 7 matching Quantum Spirit Media Nocte bouquet themes for the Main Menu shrine blossoms
 const SHRINE_BOUQUETS = [
-  [0, 1, 2, 6],   // Dutch Master Chiaroscuro
-  [3, 5, 7, 1],   // Northern Lights Aurora
-  [4, 6, 2, 0],   // Sacred Temple Lotus & Kumkum
-  [7, 3, 5, 4],   // Moonlit Opal & Silver Indigo
-  [1, 5, 6, 7],   // Ultraviolet Orchid Night
-  [4, 0, 6, 2],   // Solar Saffron & Baroque Apricot
-  [0, 1, 2, 3, 4, 5, 6, 7], // Full-Spectrum Quantum Wildflower
+  [1, 0, 3, 2, 6, 13, 15],        // Media Nocte Cobalt & Crimson
+  [12, 4, 7, 1, 10, 5, 3],        // Sidera Pluere Starlight Meadow
+  [14, 8, 11, 0, 5, 2, 10],       // Velvet Sanctum Lotus & Fire
+  [7, 12, 13, 6, 3, 9, 4],        // Seminibus Volantes Moonlit Drift
+  [1, 9, 13, 10, 4, 14, 3],       // Flores Turris Midnight Spires
+  [0, 5, 11, 8, 2, 10, 15],       // Dutch Master Chiaroscuro
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], // Full Quantum Spirit Garden
 ];
 
 // Fast deterministic integer hash for organic twinkling embers & blossom transitions.
@@ -108,97 +38,109 @@ function qHash(a, b) {
 }
 
 function drawShrineIconicBouquet(ctx, w, h, t, weight, isBhairavi) {
-  if (iconicSprites.length < 16) return;
-  const totalSpecies = Math.floor(iconicSprites.length / 4);
-  const bIdx = (Math.floor(t / 12.0) + (isBhairavi ? 2 : 0)) % SHRINE_BOUQUETS.length;
-  const pool = SHRINE_BOUQUETS[bIdx].filter((s) => s < totalSpecies);
+  if (getHeroBloomReadyCount() < 1) return;
+  const bIdx = (Math.floor(t / 15.0) + (isBhairavi ? 2 : 0)) % SHRINE_BOUQUETS.length;
+  const pool = SHRINE_BOUQUETS[bIdx].filter((idx) => iconicSprites[idx]);
   if (pool.length === 0) return;
+
+  // Delicate Quantum Spirit "Sidera Pluere" falling starlight rain behind the shrine blossoms
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const rainCount = 26;
+  for (let r = 0; r < rainCount; r++) {
+    const rxBase = qHash(r * 19, isBhairavi ? 71 : 13);
+    const ry = ((qHash(r * 31, 9) + t * (0.06 + qHash(r, 5) * 0.09)) % 1.15) - 0.1;
+    const rx = ((rxBase - ry * 0.08) % 1 + 1) % 1;
+    const sh = 0.45 + 0.55 * Math.sin(t * 2.4 + r * 1.7);
+    const a = (0.14 + 0.18 * qHash(r, 2)) * sh * Math.sin(clamp(ry, 0, 1) * Math.PI) * weight;
+    if (a <= 0.015) continue;
+    const x0 = rx * w, y0 = ry * h;
+    const len = (0.08 + qHash(r, 4) * 0.14) * h;
+    const rgb = (isBhairavi && r % 2 === 0) || r % 3 === 0 ? '255,222,150' : '156,214,255';
+    ctx.strokeStyle = `rgba(${rgb}, ${a.toFixed(3)})`;
+    ctx.lineWidth = 0.72;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x0 - len * 0.08, y0 + len);
+    ctx.stroke();
+  }
+  ctx.restore();
 
   const count = 11;
   for (let i = 0; i < count; i++) {
     const uSlot = i / (count - 1);
     const seed = (isBhairavi ? 900 : 200) + i * 37;
-    const dur = 1.45 + qHash(seed, 3) * 1.35;
-    const cyc = (t + qHash(seed, 7) * 20.0) / dur;
+    const dur = 3.2 + qHash(seed, 3) * 2.4;
+    const cyc = (t + qHash(seed, 7) * 24.0) / dur;
     const tick = Math.floor(cyc);
     const frac = cyc - tick;
-    const blend = clamp((frac - 0.14) / 0.72, 0, 1);
+    const blend = clamp((frac - 0.18) / 0.70, 0, 1);
     const morphEnergy = Math.sin(blend * Math.PI);
 
-    const spRowA = pool[Math.floor(qHash(tick * 29 + seed, 11) * pool.length)];
-    const spRowB = pool[Math.floor(qHash((tick + 1) * 29 + seed, 11) * pool.length)];
-    const stageA = clamp(Math.floor(frac * 3.8), 0, 3);
-    const stageB = clamp(Math.floor(blend * 3.6), 0, 3);
-    const imgA = iconicSprites[spRowA * 4 + stageA];
-    const imgB = iconicSprites[spRowB * 4 + stageB];
+    const idxA = pool[Math.floor(qHash(tick * 29 + seed, 11) * pool.length)];
+    const idxB = pool[Math.floor(qHash((tick + 1) * 29 + seed, 11) * pool.length)];
+    const spA = iconicSprites[idxA];
+    const spB = iconicSprites[idxB];
+    const imgA = spA?.canvas;
+    const imgB = spB?.canvas;
     if (!imgA) continue;
 
-    // Position shifts dynamically along the lower botanical cradle & sides of each Linga!
+    // Position breathes organically along the lower botanical cradle & sides of each Linga
     const archSide = uSlot < 0.5 ? -1 : 1;
-    const wanderX = (qHash(tick * 41 + seed, 19) - 0.5) * 0.08;
+    const wanderX = (qHash(tick * 41 + seed, 19) - 0.5) * 0.07;
     const rootX = clamp(0.06 + uSlot * 0.88 + wanderX, 0.04, 0.96) * w;
     const rootY = h * 1.02;
     const hBase = (0.14 + Math.abs(uSlot - 0.5) * 0.42 + qHash(seed, 5) * 0.14) * h;
-    const hWave = 0.62 + 0.52 * Math.sin(frac * Math.PI);
-    const bend = archSide * 0.22 + Math.sin(t * (0.9 + (i % 4) * 0.28) + seed) * 0.34;
+    const hWave = 0.74 + 0.34 * Math.sin(frac * Math.PI);
+    const bend = archSide * 0.20 + Math.sin(t * (0.72 + (i % 4) * 0.22) + seed) * 0.22;
     const tipX = rootX + Math.sin(bend) * hBase * hWave * 0.72;
     const tipY = rootY - Math.cos(bend) * hBase * hWave;
 
-    // Curved chiaroscuro stem + curling nocturnal leaves
+    // Curved chiaroscuro stem
     ctx.save();
     ctx.globalAlpha = clamp(weight * 0.88, 0, 1);
-    ctx.strokeStyle = isBhairavi ? 'rgba(62, 34, 48, 0.85)' : 'rgba(26, 58, 56, 0.85)';
+    ctx.strokeStyle = isBhairavi ? 'rgba(54, 34, 42, 0.85)' : 'rgba(24, 54, 48, 0.85)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(rootX, rootY);
-    ctx.quadraticCurveTo(rootX + Math.sin(bend * 0.5) * 18, (rootY + tipY) * 0.5, tipX, tipY);
+    ctx.quadraticCurveTo(rootX + Math.sin(bend * 0.5) * 16, (rootY + tipY) * 0.5, tipX, tipY);
     ctx.stroke();
 
-    // Sculpted curling side-leaf whipping along the stem
-    const lx = (rootX + tipX) * 0.52;
-    const ly = (rootY + tipY) * 0.52;
-    const lAng = -Math.PI * 0.5 + bend + archSide * (0.75 + 0.55 * Math.sin(t * 2.1 + seed));
-    const lLen = Math.min(w, h) * (0.085 + 0.045 * Math.sin(frac * Math.PI));
-    ctx.fillStyle = isBhairavi ? 'rgba(92, 34, 62, 0.72)' : 'rgba(24, 92, 82, 0.72)';
-    ctx.save();
-    ctx.translate(lx, ly);
-    ctx.rotate(lAng);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(lLen * 0.55, -lLen * 0.36, lLen, -lLen * 0.08);
-    ctx.quadraticCurveTo(lLen * 0.52, lLen * 0.24, 0, 0);
-    ctx.fill();
-    ctx.restore();
-
-    // Continuously transforming iconic bloom with counter-rotating petal layers & aurora wash
-    const sz = Math.min(w, h) * (0.16 + 0.08 * Math.sin(frac * Math.PI));
+    // Continuously transforming 1-for-1 Dutch Master bloom (graceful sway, no garish neon smear)
+    const sz = Math.min(w, h) * (0.22 + 0.07 * Math.sin(frac * Math.PI));
     ctx.translate(tipX, tipY);
-    if (blend < 0.94) {
+    if (blend < 0.95) {
+      const aspA = spA.w / Math.max(spA.h, 1);
+      const dwA = aspA >= 1 ? sz : sz * aspA;
+      const dhA = aspA >= 1 ? sz / aspA : sz;
       ctx.save();
-      ctx.globalAlpha = clamp(weight * (1 - blend * 0.88), 0, 1);
-      ctx.rotate(bend * 0.7 + blend * 0.9 * archSide);
-      ctx.drawImage(imgA, -sz * 0.5, -sz * 0.55, sz, sz);
+      ctx.globalAlpha = clamp(weight * (1 - blend * 0.92), 0, 1);
+      ctx.rotate(bend * 0.52 + blend * 0.14 * archSide);
+      ctx.drawImage(imgA, -dwA * 0.5, -dhA * 0.65, dwA, dhA);
       ctx.restore();
     }
-    if (imgB && blend > 0.06) {
-      const scB = 0.45 + 0.65 * blend;
+    if (imgB && blend > 0.05) {
+      const scB = 0.78 + 0.24 * blend;
+      const aspB = spB.w / Math.max(spB.h, 1);
+      const dwB = (aspB >= 1 ? sz : sz * aspB) * scB;
+      const dhB = (aspB >= 1 ? sz / aspB : sz) * scB;
       ctx.save();
       ctx.globalAlpha = clamp(weight * blend, 0, 1);
-      ctx.rotate(bend * 0.7 - (1 - blend) * 0.95 * archSide);
-      ctx.drawImage(imgB, -sz * 0.5 * scB, -sz * 0.55 * scB, sz * scB, sz * scB);
+      ctx.rotate(bend * 0.52 - (1 - blend) * 0.14 * archSide);
+      ctx.drawImage(imgB, -dwB * 0.5, -dhB * 0.65, dwB, dhB);
       ctx.restore();
     }
-    // Layered fluorescent aurora glaze wash across transforming petals
-    if (morphEnergy > 0.15) {
+    // Subtle warm starlight dew pulse during metamorphosis
+    if (morphEnergy > 0.22) {
       ctx.globalCompositeOperation = 'lighter';
-      const gr = sz * 0.62;
-      const g = ctx.createRadialGradient(0, -sz * 0.05, 1, 0, -sz * 0.05, gr);
-      const glowRgb = isBhairavi ? '255,134,172' : (i % 2 === 0 ? '96,238,255' : '172,255,124');
-      g.addColorStop(0, `rgba(${glowRgb}, ${0.34 * morphEnergy * weight})`);
+      const gr = sz * 0.44;
+      const g = ctx.createRadialGradient(0, -sz * 0.12, 1, 0, -sz * 0.12, gr);
+      const glowRgb = isBhairavi ? '255,204,142' : '188,224,255';
+      g.addColorStop(0, `rgba(${glowRgb}, ${0.22 * morphEnergy * weight})`);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(0, -sz * 0.05, gr, 0, TAU);
+      ctx.arc(0, -sz * 0.12, gr, 0, TAU);
       ctx.fill();
     }
     ctx.restore();
@@ -536,7 +478,7 @@ export function initShrineAuras(homeMenuEl) {
 
   function resizeOne(inst) {
     const rect = inst.canvas.getBoundingClientRect();
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(1.25, window.devicePixelRatio || 1);
     const w = Math.max(120, Math.round(rect.width));
     const h = Math.max(180, Math.round(rect.height));
     if (w !== inst.w || h !== inst.h || inst.canvas.width !== Math.round(w * dpr)) {
@@ -578,8 +520,8 @@ export function initShrineAuras(homeMenuEl) {
   function tick(now) {
     rafId = 0;
     if (document.hidden || homeMenuEl.classList.contains('hidden')) return;
-    // Smooth ~30fps cadence for decorative border aura keeps CPU ultra-low
-    if (now - lastPaint >= 32) {
+    // Smooth ~24fps cadence for decorative border aura keeps CPU ultra-low
+    if (now - lastPaint >= 42) {
       lastPaint = now;
       const t = (now - startMs) * 0.001;
       for (const inst of instances) renderOne(inst, t);

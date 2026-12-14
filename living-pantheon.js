@@ -145,7 +145,8 @@ const ENTRY_BY_ID = new Map(PANTHEON_CATALOG.map((e) => [e.id, e]));
 // Crops each deity cleanly and applies an organic radial/elliptical feather +
 // subtle dark-edge luminance keying so artworks melt seamlessly into one fresco.
 // ---------------------------------------------------------------------------
-function buildSoftTile(img, entry, maxDim = 440) {
+// GPU-accelerated soft borderless fresco tile extractor (zero getImageData CPU loops!)
+function buildSoftTile(img, entry, maxDim = 360) {
   const nw = img.naturalWidth || img.width || 1024;
   const nh = img.naturalHeight || img.height || 1024;
   const sx = Math.round(entry.x * nw);
@@ -160,58 +161,30 @@ function buildSoftTile(img, entry, maxDim = 440) {
   const c = document.createElement('canvas');
   c.width = dw;
   c.height = dh;
-  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
 
-  const id = ctx.getImageData(0, 0, dw, dh);
-  const d = id.data;
-  const invRx = 2 / dw;
-  const invRy = 2 / dh;
+  // Smooth elliptical radial mask via hardware-accelerated destination-in compositing
   const isMandala = entry.mood === 'mandala';
-  const innerR = isMandala ? 0.68 : 0.56;
-  const outerR = isMandala ? 0.99 : 0.97;
+  const cx = dw * 0.5;
+  const cy = dh * 0.5;
+  const rx = dw * 0.49;
+  const ry = dh * 0.49;
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.translate(cx, cy);
+  ctx.scale(1, ry / Math.max(rx, 1));
+  const g = ctx.createRadialGradient(0, 0, rx * (isMandala ? 0.58 : 0.48), 0, 0, rx);
+  g.addColorStop(0.0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.55, 'rgba(255,255,255,0.88)');
+  g.addColorStop(0.84, 'rgba(255,255,255,0.34)');
+  g.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(-rx * 1.2, -rx * 1.2, rx * 2.4, rx * 2.4);
+  ctx.restore();
 
-  for (let py = 0; py < dh; py++) {
-    const ny = py * invRy - 1.0;
-    const ny2 = ny * ny;
-    for (let px = 0; px < dw; px++) {
-      const nx = px * invRx - 1.0;
-      // Blend circle + squircle distance so full figures stay lush while corners melt away
-      const rCirc = Math.sqrt(nx * nx + ny2);
-      const rSq = Math.pow(Math.pow(Math.abs(nx), 2.6) + Math.pow(Math.abs(ny), 2.6), 1 / 2.6);
-      const r = isMandala ? rCirc : (rCirc * 0.65 + rSq * 0.35);
-
-      const idx = (py * dw + px) * 4;
-      if (r >= outerR) {
-        d[idx + 3] = 0;
-        continue;
-      }
-
-      const red = d[idx];
-      const grn = d[idx + 1];
-      const blu = d[idx + 2];
-      const lum = (0.299 * red + 0.587 * grn + 0.114 * blu) / 255;
-
-      // Smooth radial feather
-      let alpha = 1.0 - smoothstep(innerR, outerR, r);
-
-      // On the outer skirt, dissolve dark obsidian backgrounds earlier while keeping flames/halos bright
-      if (r > 0.42) {
-        const edgeZone = smoothstep(0.42, 0.90, r);
-        const darkDissolve = smoothstep(0.04, 0.24, lum);
-        alpha *= lerp(1.0, darkDissolve, edgeZone * 0.78);
-      }
-
-      // Subtle warm pigment vibrancy boost so deities glow vividly through WebGL2 tone mapping
-      const sat = 1.12;
-      const gray = 0.299 * red + 0.587 * grn + 0.114 * blu;
-      d[idx]     = clamp(Math.round(gray + (red - gray) * sat), 0, 255);
-      d[idx + 1] = clamp(Math.round(gray + (grn - gray) * sat), 0, 255);
-      d[idx + 2] = clamp(Math.round(gray + (blu - gray) * sat), 0, 255);
-      d[idx + 3] = Math.round(clamp(alpha, 0, 1) * 255);
-    }
-  }
-  ctx.putImageData(id, 0, 0);
   return { canvas: c, w: dw, h: dh, aspect: dw / dh };
 }
 

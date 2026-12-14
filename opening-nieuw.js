@@ -127,6 +127,8 @@ const FX_DEFAULTS = {
   gloed: 0.58,
   sterrenbloem: 0,         // Sparkling Flowers & Starlight Rain overlay (0..1), works on every world and style
   pantheon: 0,             // Living 56-Deity Tibetan & Hindu Sacred Pantheon overlay (0..1), works on every world
+  hexTunnelAmt: 0,         // Neon × Hexeosis standalone kinetic op-art tunnel layer (0..1.15), works on every world
+  hexTunnelKind: 0,        // 0=Hex Prism, 1=Spiral Shards, 2=Op-Art Quad, 3=Dot Cathedral, 4=Tri-Fold, 5=Iso Diamond
   dhyanaAmt: 0,            // Dhyanalinga pronunciation (0..1): black granite ellipsoid, 7 copper rings, terracotta stillness
   bhairaviAmt: 0,          // Linga Bhairavi pronunciation (0..1): flame-tip three-eyed Devi, trikona, crimson fire
   kwaliteit: 'helder',
@@ -287,14 +289,15 @@ let lineFromWorld = false;
 let fluidFromWorld = false;
 let userFlora = null;      // null = follow the world; a number = the user's own Sparkling Flowers amount
 let userPantheon = null;   // null = follow the world; a number = the user's own Living Pantheon overlay amount
+let userHexTunnel = null;  // null = follow the world; { amt, kind } = user's standalone Kinetic Tunnel element
 let userDhyana = null;     // null = follow the world; a number = the user's own Dhyanalinga pronunciation (0..1)
 let userBhairavi = null;   // null = follow the world; a number = the user's own Linga Bhairavi pronunciation (0..1)
 let showStutiWhisper = true;
 let manualStutiStep = -1;
 let shrineAuras = null;
-const bufLingaA = maakLingaBuf(6000, 900);
-const bufLingaB = maakLingaBuf(6000, 900);
-const bufLingaPerif = maakLingaBuf(3600, 400);
+const bufLingaA = maakLingaBuf(11000, 1800);
+const bufLingaB = maakLingaBuf(11000, 1800);
+const bufLingaPerif = maakLingaBuf(4800, 600);
 // Nada Shesha audio engine: created once, opens its AudioContext only on the first user gesture
 let nada = null;
 try { nada = createNadaAudio(); } catch (err) { console.warn('Nada Shesha audio unavailable:', err); nada = null; }
@@ -318,6 +321,8 @@ const HORIZON_MODE_MAP = {
   sterrentuin: 5.0, hexapool: 6.0, dhyanalinga: 7.0, 'linga-bhairavi': 8.0,
   'cobalt-trance': 9.0, 'cathedral-glass': 10.0,
   'stained-tunnel': 11.0, 'plasma-vortex': 12.0, 'kaleido-wormhole': 13.0,
+  'hex-prism': 14.0, 'spiral-shard': 15.0, 'op-art-quad': 16.0,
+  'hex-dot-cathedral': 17.0, 'tri-vortex': 18.0, 'iso-diamond': 19.0,
 };
 const bgMorph = {
   initialized: false,
@@ -503,7 +508,6 @@ function ensureRenderer() {
   rendererAttempted = true;
   try {
     renderer = maakNeuralRenderer(canvas);
-    if (floraImageCache) renderer.uploadFlora(floraImageCache);
     if (actieveVersie && wasm) configureerVersie(actieveVersie, { reset: true, applyWorldDefaults: false });
   } catch (err) {
     console.error('WebGL2 renderer init failed:', err);
@@ -544,36 +548,11 @@ function laadSchilderij() {
   return paintingPromise;
 }
 
-let floraLoaded = false;
-let floraPromise = null;
-let floraImageCache = null;
 function laadFloraGarden() {
-  if (floraLoaded && (!renderer || renderer.floraReady)) return Promise.resolve(true);
-  if (floraImageCache && renderer) {
-    renderer.uploadFlora(floraImageCache);
-    floraLoaded = true;
-    requestRender();
-    return Promise.resolve(true);
-  }
-  if (floraPromise) return floraPromise;
-  floraPromise = (async () => {
-    try {
-      const img = new Image();
-      img.src = 'assets/flora-crafted-12f.webp';
-      await img.decode();
-      floraImageCache = img;
-      if (renderer) {
-        renderer.uploadFlora(img);
-        floraLoaded = true;
-        requestRender();
-      }
-      return true;
-    } catch {
-      floraPromise = null;
-      return false;
-    }
-  })();
-  return floraPromise;
+  // Living flowers now use zero-CPU pre-baked transparent RGBA sprites in blooms-cache.js;
+  // skip decoding the deprecated WebGL2 atlas to save startup RAM, GPU memory & bandwidth.
+  livingGarden.loadAssets();
+  return Promise.resolve(true);
 }
 
 const thangkaCache = new Map();
@@ -762,6 +741,12 @@ const HORIZON_LABELS = {
   'stained-tunnel': 'STAINED-GLASS SPIRAL TUNNEL',
   'plasma-vortex': 'PLASMA LIGHTNING VORTEX',
   'kaleido-wormhole': 'KALEIDO MORPHING WORMHOLE',
+  'hex-prism': 'HEX PRISM CORRIDOR',
+  'spiral-shard': 'SPIRAL SHARD VORTEX',
+  'op-art-quad': 'OP-ART QUAD SHAFT',
+  'hex-dot-cathedral': 'HEX DOT CATHEDRAL',
+  'tri-vortex': 'TRI-FOLD RIBBON PORTAL',
+  'iso-diamond': 'ISOMETRIC DIAMOND PULSE',
   uit: 'NIGHT FIELD',
 };
 
@@ -1024,6 +1009,13 @@ function configureerVersie(versie, { reset = true, applyWorldDefaults = true } =
       fx.pantheon = userPantheon;
     } else if (typeof versie.fx?.pantheon !== 'number') {
       fx.pantheon = 0;
+    }
+    // Standalone Neon × Hexeosis Kinetic Tunnel element: user choice persists over every main form!
+    if (userHexTunnel !== null) {
+      fx.hexTunnelAmt = userHexTunnel.amt;
+      fx.hexTunnelKind = userHexTunnel.kind;
+    } else if (typeof versie.fx?.hexTunnelAmt !== 'number') {
+      fx.hexTunnelAmt = 0;
     }
     // Dhyanalinga & Linga Bhairavi pronunciation: user choice persists across worlds, else follow world default
     if (userDhyana !== null) {
@@ -1359,7 +1351,20 @@ const drawOptsSyn = { scaleMul: 0.48, revealR: 0, sharpMix: 0.24 };
 const drawOptsTree = { scaleMul: 0.48, revealR: 0, sharpMix: 0.30, dofMul: 0.65 };
 const parallaxArr = [0, 0];
 const fluidPointerCopy = { x: 0.5, y: 0.5, dx: 0, dy: 0, active: false };
+const fluidGeoState = { archetype: 5, morphRate: 0, breath: 0, spin: 0.4 };
+const fluidGeoShape = { curvature: 0, torsion: 0, camDragX: 0, camDragY: 0 };
 const compOpts = {};
+
+function fluidArchetypeFor(v) {
+  if (!v) return 5;
+  if (v.vorm === 'dhyanalinga') return 0;
+  if (v.vorm === 'linga-bhairavi') return 1;
+  if (v.vorm === 'dhyana-bhairavi-sangam') return 0.5;
+  if (v.cat === 'tempels' || v.kind === 'tempel' || v.kind === 'ijzerwerk') return 2;
+  if (v.cat === 'hexeosis' || v.cat === 'dimensies' || v.cat === 'lichtsmidse' || v.kind === 'dimensie') return 3;
+  if (v.cat === 'bloemen' || v.kind === 'bloem') return 4;
+  return 5;
+}
 
 function tekenFrame(t, dt = 0.016) {
   if (!wasm) return;
@@ -1896,6 +1901,9 @@ function tekenFrame(t, dt = 0.016) {
     } else if (eff.horizon === 'kaleido-wormhole') {
       horizonMode = 13.0;
       horizonGain = eff.wHorizon * revFast;
+    } else if (HORIZON_MODE_MAP[eff.horizon] >= 14.0) {
+      horizonMode = HORIZON_MODE_MAP[eff.horizon];
+      horizonGain = eff.wHorizon * revFast;
     }
   }
 
@@ -2173,6 +2181,8 @@ function tekenFrame(t, dt = 0.016) {
     c.floraAmt = fx.sterrenbloem || 0;
     c.dhyanaAmt = fx.dhyanaAmt || 0;
     c.bhairaviAmt = fx.bhairaviAmt || 0;
+    c.hexTunnelAmt = fx.hexTunnelAmt || 0;
+    c.hexTunnelKind = fx.hexTunnelKind || 0;
     c.stutiChakra = activeStutiChakra;
     c.fieldWarp = motion.fieldWarp;
     // Line character & WebGL2 fluid dynamics (Navier-Stokes)
@@ -2187,6 +2197,19 @@ function tekenFrame(t, dt = 0.016) {
     c.fluidBuoyancy = style.fluidBuoyancy;
     c.fluidRefract = style.fluidRefract;
     c.fluidPointer = pointerForFluid;
+    // Deep geometry-to-fluid physics coupling (archetype, morph velocity, breath, spin, curvature, torsion, camera drag)
+    const archCurr = fluidArchetypeFor(v);
+    const archNext = (warpFactor > 0.001 && autoWarp.nextVersie) ? fluidArchetypeFor(autoWarp.nextVersie) : archCurr;
+    fluidGeoState.archetype = archCurr * (1 - warpFactor) + archNext * warpFactor;
+    fluidGeoState.morphRate = clamp(Math.sin(warpFactor * Math.PI) * 1.1 + (mixer.secondForm !== 'geen' ? mixer.mixWeight * 0.45 : 0), 0, 1.5);
+    fluidGeoState.breath = Math.sin(simT * 0.72) * (0.65 + 0.35 * Math.cos(simT * 0.31));
+    fluidGeoState.spin = clamp((cam.orbitSpeed || 0.35) + dragVelYaw * 14.0 + (fx.vortex || 0) * 1.2, -3, 3);
+    fluidGeoShape.curvature = clamp(math.curvature || 0, -1.5, 1.5);
+    fluidGeoShape.torsion = clamp(extraTorsionRad, -3, 3);
+    fluidGeoShape.camDragX = clamp(dragVelYaw * 24.0, -2, 2);
+    fluidGeoShape.camDragY = clamp(dragVelPitch * 24.0, -2, 2);
+    c.fluidGeoState = fluidGeoState;
+    c.fluidGeoShape = fluidGeoShape;
     // PBR anisotropic metallic background (linked to geometry & full spectrum)
     c.metalMode = style.metalMode;
     c.metalTexture = style.metalTexture;
@@ -2326,6 +2349,8 @@ const slFxGloed = document.getElementById('sl-fx-gloed'), valFxGloed = document.
 const slFxFlora = document.getElementById('sl-fx-flora'), valFxFlora = document.getElementById('val-fx-flora');
 const slFxDhyana = document.getElementById('sl-fx-dhyana'), valFxDhyana = document.getElementById('val-fx-dhyana');
 const slFxBhairavi = document.getElementById('sl-fx-bhairavi'), valFxBhairavi = document.getElementById('val-fx-bhairavi');
+const slFxHexTunnel = document.getElementById('sl-fx-hextunnel'), valFxHexTunnel = document.getElementById('val-fx-hextunnel');
+const selFxHexTunnelKind = document.getElementById('sel-fx-hextunnel-kind');
 const selQuality = document.getElementById('sel-quality');
 
 // Visual preview strips in the settings drawer (filled from the preview metadata, synced with the selects)
@@ -2340,6 +2365,7 @@ const spSoundGrid = document.getElementById('sp-sound-grid');
 // Sparkling Flowers, Sacred Pantheon & Nada Shesha DOM (Main Menu, Layers, Nada tab, quiet sound pill)
 const btnHomeFlora = document.getElementById('btn-home-flora');
 const btnHomePantheon = document.getElementById('btn-home-pantheon');
+const btnHomeHexTunnel = document.getElementById('btn-home-hextunnel');
 const pantheonLiveBarEl = document.getElementById('pantheon-live-bar');
 const pantheonLiveCountEl = document.getElementById('pantheon-live-count');
 const pantheonLiveNamesEl = document.getElementById('pantheon-live-names');
@@ -3162,6 +3188,34 @@ function initStudioUI() {
         : 'Sacred Pantheon overlay off.');
     };
   }
+  const HEX_TUNNEL_NAMES = ['Hex Prism', 'Spiral Shards', 'Op-Art Quad', 'Dot Cathedral', 'Tri-Fold Tubes', 'Iso Diamond'];
+  const setHexTunnel = (amt, kind = fx.hexTunnelKind || 0, message = '') => {
+    fx.hexTunnelAmt = clamp(amt, 0, 1.15);
+    fx.hexTunnelKind = Math.max(0, Math.min(5, Math.round(kind)));
+    userHexTunnel = { amt: fx.hexTunnelAmt, kind: fx.hexTunnelKind };
+    updateFxUI();
+    ensureLoopRunning();
+    requestRender();
+    if (message) saveStatus.textContent = message;
+  };
+  if (slFxHexTunnel) slFxHexTunnel.oninput = () => setHexTunnel(parseFloat(slFxHexTunnel.value), fx.hexTunnelKind || 0);
+  if (selFxHexTunnelKind) selFxHexTunnelKind.onchange = () => {
+    const k = parseInt(selFxHexTunnelKind.value, 10) || 0;
+    const amt = (fx.hexTunnelAmt || 0) < 0.05 ? 0.85 : fx.hexTunnelAmt;
+    setHexTunnel(amt, k, `Kinetic Tunnel: ${HEX_TUNNEL_NAMES[k]} active behind every main form.`);
+  };
+  if (btnHomeHexTunnel) {
+    btnHomeHexTunnel.onclick = () => {
+      if ((fx.hexTunnelAmt || 0) < 0.02) {
+        setHexTunnel(0.86, 0, 'Kinetic Tunnel on: Hex Prism Corridor layered cleanly behind every world.');
+      } else if ((fx.hexTunnelKind || 0) < 5) {
+        const nextK = (fx.hexTunnelKind || 0) + 1;
+        setHexTunnel(fx.hexTunnelAmt, nextK, `Kinetic Tunnel switched to ${HEX_TUNNEL_NAMES[nextK]}.`);
+      } else {
+        setHexTunnel(0, 0, 'Kinetic Tunnel element off.');
+      }
+    };
+  }
   if (btnPantheonShift) {
     btnPantheonShift.onclick = () => {
       livingPantheon.shiftNow();
@@ -3404,10 +3458,12 @@ function initStudioUI() {
     fx = { ...FX_DEFAULTS, gloed: 0.55, kwaliteit: fx.kwaliteit };
     fx.sterrenbloem = 0;
     fx.pantheon = 0;
+    fx.hexTunnelAmt = 0;
     fx.dhyanaAmt = 0;
     fx.bhairaviAmt = 0;
     userFlora = null; // the next world may bloom again by itself
     userPantheon = null;
+    userHexTunnel = null;
     userDhyana = null;
     userBhairavi = null;
     renderer?.resetHistory();
@@ -3690,8 +3746,36 @@ function initStudioUI() {
     }
   });
 
-  stage.addEventListener('click', () => {
+  let bouquetToastTimer = 0;
+  function showBouquetWhisper(res) {
+    if (!res || !res.changed) return;
+    if (saveStatus) saveStatus.textContent = `Bouquet ${res.index + 1}/${res.total}: ${res.name}`;
+    const toast = document.getElementById('creations-toast');
+    const toastMsg = document.getElementById('creations-toast-msg');
+    const toastSave = document.getElementById('creations-toast-save');
+    if (toast && toastMsg) {
+      toastMsg.textContent = `Bouquet ${res.index + 1}/${res.total} · ${res.name}`;
+      if (toastSave) toastSave.hidden = true;
+      toast.hidden = false;
+      clearTimeout(bouquetToastTimer);
+      bouquetToastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
+    }
+  }
+
+  stage.addEventListener('click', ev => {
     if (dragMoved) { dragMoved = false; return; }
+    // Click on flowers to immediately transform them into another nocturnal bouquet design!
+    const effNow = resolveEffectiveLayers(actieveVersie);
+    const floraVisible = (fx.sterrenbloem || 0) > 0.02 || effNow.horizon === 'sterrentuin' || style.lineStyle === 'sterrentuin';
+    if (floraVisible && ev) {
+      const nx = clamp(ev.clientX / Math.max(viewW, 1), 0, 1);
+      const ny = clamp(ev.clientY / Math.max(viewH, 1), 0, 1);
+      const res = livingGarden.transformBouquet(nx, ny);
+      if (res.changed) {
+        showBouquetWhisper(res);
+        requestRender();
+      }
+    }
     if (!studioOpen && !isStudio && !doneSent) {
       doneSent = true;
       metrics.done = true;
@@ -3724,7 +3808,7 @@ function initStudioUI() {
   // =========================================================================
   const VALID_KERN = new Set(['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)]);
   const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring', 'avudaiyar', 'bhairavi-yantra']);
-  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole']);
+  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole', 'hex-prism', 'spiral-shard', 'op-art-quad', 'hex-dot-cathedral', 'tri-vortex', 'iso-diamond']);
   const VALID_MIX_MODES = new Set(['superpositie', 'morph', 'duoprisma', 'harmonie']);
   const VALID_MOTION = new Set(BEWEGINGSWETTEN.map(b => b.id));
   // VALID_LINE_STYLES lives at module level (all 10 drawing styles), shared with the world defaults
@@ -4925,6 +5009,12 @@ function initStudioUI() {
       updateFxUI();
       tekenFrame(elapsed, 0.016);
     },
+    transformFlowers: (nx = 0.5, ny = 0.84) => {
+      const res = livingGarden.transformBouquet(nx, ny, { force: true });
+      if (res.changed) showBouquetWhisper(res);
+      tekenFrame(elapsed, 0.016);
+      return res;
+    },
     setTime: (sec) => {
       elapsed = sec;
       tekenFrame(elapsed, 0.016);
@@ -5083,6 +5173,17 @@ function updateFxUI() {
     const pantheonOn = pantheonVal >= 0.02;
     btnHomePantheon.setAttribute('aria-pressed', String(pantheonOn));
     btnHomePantheon.classList.toggle('active', pantheonOn);
+  }
+  const hexAmt = fx.hexTunnelAmt || 0;
+  const hexKind = Math.max(0, Math.min(5, Math.round(fx.hexTunnelKind || 0)));
+  if (slFxHexTunnel) { slFxHexTunnel.value = String(hexAmt); valFxHexTunnel.textContent = Math.round(hexAmt * 100) + '%'; }
+  if (selFxHexTunnelKind) selFxHexTunnelKind.value = String(hexKind);
+  if (btnHomeHexTunnel) {
+    const hexOn = hexAmt >= 0.02;
+    btnHomeHexTunnel.setAttribute('aria-pressed', String(hexOn));
+    btnHomeHexTunnel.classList.toggle('active', hexOn);
+    const sub = btnHomeHexTunnel.querySelector('.vp-sub');
+    if (sub) sub.textContent = hexOn ? `${['Hex Prism', 'Spiral Shards', 'Op-Art Quad', 'Dot Cathedral', 'Tri-Fold', 'Iso Diamond'][hexKind]} (${Math.round(hexAmt * 100)}%)` : 'Off · 6 Hexeosis modes';
   }
   if (pantheonLiveBarEl) {
     const effNow = resolveEffectiveLayers(actieveVersie);
@@ -5380,18 +5481,8 @@ async function start() {
 
   if (!menuShowing) {
     ensureLoopRunning();
-    laadFloraGarden();
-  } else {
-    // Warm up the WebGL2 renderer + quantum flora atlas gently after the Main Menu is already interactive.
-    const warmup = () => {
-      if (!homeMenuEl || homeMenuEl.classList.contains('hidden')) return;
-      ensureRenderer();
-      metrics.mode = renderer && wasm ? 'rust-wasm+webgl2' : 'fallback';
-      laadFloraGarden();
-    };
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(warmup, { timeout: 900 });
-    else setTimeout(warmup, 320);
   }
+  // Keep Main Menu ultra-light: WebGL2 renderer initializes lazily only when the user opens a world!
 }
 
 // A restored WebGL context comes back empty: every program, texture and framebuffer is gone.

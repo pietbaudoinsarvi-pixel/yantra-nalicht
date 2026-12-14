@@ -2607,7 +2607,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           </svg>
           <div>
             <h2 id="hm-title">Yantra Nalicht</h2>
-            <p class="hm-sub">80 three-dimensional forms in Rust WebAssembly · Living 56-Deity Tibetan &amp; Hindu Pantheon</p>
+            <p class="hm-sub">86 three-dimensional forms in Rust WebAssembly · Living 56-Deity Pantheon &amp; Kinetic Tunnels</p>
           </div>
         </div>
         <div class="hm-actions">
@@ -2689,6 +2689,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <button id="btn-home-bhairavi" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="bhairavi-presence" aria-pressed="false" title="Linga Bhairavi Presence: cycle off, subtle, balanced, or full three-eyed Devi, Shakti trikona and crimson fire over any world"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Linga Bhairavi</span><span class="vp-sub">Off · Subtle · Full</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
           <button id="btn-home-flora" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="flora" aria-pressed="false" title="Sparkling Flowers: glowing night blossoms and golden starlight rain over every world, in any style"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sparkling Flowers</span><span class="vp-sub">Starlight flora everywhere</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
           <button id="btn-home-pantheon" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="pantheon" aria-pressed="false" title="Sacred Pantheon: living, continuously morphing Tibetan Buddhist thangkas and Hindu deities from a 56-artwork library over any world"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sacred Pantheon</span><span class="vp-sub">56 Tibet &amp; Hindu deities</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
+          <button id="btn-home-hextunnel" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="hex-prism" aria-pressed="false" title="Kinetic Tunnel (Neon × Hexeosis): click to cycle through 6 infinite op-art tunnels overlaid cleanly behind ANY main form"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Kinetic Tunnel</span><span class="vp-sub">Off · 6 Hexeosis modes</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
           <span class="hss-divider" aria-hidden="true"></span>
           <div id="home-sound-chips" role="group" aria-label="Nada Shesha sound">
             <button class="sound-chip vp-card active" type="button" data-sound-preset="uit" data-preview-group="sound" data-preview-id="uit" aria-pressed="true" title="Off: silence"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sound Off</span><span class="vp-sub">Silence</span></button>
@@ -3036,6 +3037,14 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
               <option value="plasma-vortex">Plasma Vortex · Fractal Lightning Tunnel</option>
               <option value="kaleido-wormhole">Kaleido Wormhole · Morphing 3D Tunnel</option>
             </optgroup>
+            <optgroup label="Kinetic Op-Art Tunnels (Neon × Hexeosis)">
+              <option value="hex-prism">Hex Prism Corridor · 6-Fold Optical Tunnel</option>
+              <option value="spiral-shard">Spiral Shard Vortex · 12-Arm Burst</option>
+              <option value="op-art-quad">Op-Art Quad Shaft · 24-Ray Square Tunnel</option>
+              <option value="hex-dot-cathedral">Hex Dot Cathedral · Phase Bead Matrix</option>
+              <option value="tri-vortex">Tri-Fold Ribbon Portal · Curved Tubes</option>
+              <option value="iso-diamond">Isometric Diamond Pulse · 60° Crystal Grid</option>
+            </optgroup>
             <optgroup label="Sacred Sanctums">
               <option value="dhyanalinga">Dhyanalinga · 76-ft Terracotta Dome</option>
               <option value="linga-bhairavi">Linga Bhairavi · Sanctum Lamp Wall</option>
@@ -3075,7 +3084,7 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
             </label>
             <label>Warp Path
               <select id="sel-warp-scope">
-                <option value="all" selected>All 80 Geometries</option>
+                <option value="all" selected>All 86 Geometries</option>
                 <option value="category">Current Category</option>
               </select>
             </label>
@@ -3363,6 +3372,22 @@ body.light-paper #yantra-tip .yt-sound { color: #7a2a1a; border-top-color: rgba(
           <label>
             <span class="sp-lrow"><span>Linga Bhairavi</span><span id="val-fx-bhairavi">0%</span></span>
             <input id="sl-fx-bhairavi" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
+        </div>
+        <div class="sp-grid2">
+          <label title="Neon × Hexeosis standalone op-art kinetic tunnel layer that wraps cleanly behind ANY main form">
+            <span class="sp-lrow"><span>Kinetic Tunnel Element</span><span id="val-fx-hextunnel">0%</span></span>
+            <input id="sl-fx-hextunnel" type="range" min="0" max="1.15" step="0.02" value="0">
+          </label>
+          <label>Tunnel Pattern
+            <select id="sel-fx-hextunnel-kind">
+              <option value="0">Hex Prism Corridor</option>
+              <option value="1">Spiral Shard Vortex</option>
+              <option value="2">Op-Art Quad Shaft</option>
+              <option value="3">Hex Dot Cathedral</option>
+              <option value="4">Tri-Fold Ribbon Portal</option>
+              <option value="5">Isometric Diamond Pulse</option>
+            </select>
           </label>
         </div>
         <label>

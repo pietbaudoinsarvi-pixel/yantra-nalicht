@@ -108,6 +108,12 @@ export const HORIZON_META = [
   { id: 'stained-tunnel',   label: 'Stained Tunnel',    sub: '3D spiral jewel mosaic wormhole' },
   { id: 'plasma-vortex',    label: 'Plasma Vortex',     sub: 'Crackling fractal lightning tunnel' },
   { id: 'kaleido-wormhole', label: 'Kaleido Wormhole',  sub: 'Morphing stained-glass & plasma' },
+  { id: 'hex-prism',         label: 'Hex Prism',        sub: 'Neon × Hexeosis 6-fold tunnel' },
+  { id: 'spiral-shard',      label: 'Spiral Shards',    sub: '12-arm logarithmic op-art burst' },
+  { id: 'op-art-quad',       label: 'Op-Art Quad',      sub: '24-ray concentric square shaft' },
+  { id: 'hex-dot-cathedral', label: 'Dot Cathedral',    sub: 'Phase-shifted glowing bead rings' },
+  { id: 'tri-vortex',        label: 'Tri-Fold Tubes',   sub: 'Curved striped optical portal' },
+  { id: 'iso-diamond',       label: 'Iso Diamond',      sub: '60° isometric crystal pulse' },
 ];
 
 export const PERIF_META = [
@@ -158,6 +164,7 @@ export const FX_RECIPE_META = [
   { id: 'chroma-sfeer', label: 'Chromatic Op-Orb',  sub: 'Op-art orb with RGB fringes' },
   { id: 'flora',        label: 'Sparkling Flowers', sub: 'Night blossoms and star rain over any form' },
   { id: 'pantheon',     label: 'Sacred Pantheon',   sub: '56 morphing Tibet & Hindu deities everywhere' },
+  { id: 'hex-prism',    label: 'Kinetic Tunnel',    sub: 'Neon × Hexeosis op-art layer over any form' },
   { id: 'dhyana-presence',   label: 'Dhyanalinga',     sub: 'Granite stillness over any form' },
   { id: 'bhairavi-presence', label: 'Linga Bhairavi',  sub: 'Three-eyed Devi fire over any form' },
   { id: 'cobalt-trance',     label: 'Cobalt Trance',   sub: 'Kinetic cyan-cobalt mandala pulse' },
@@ -3249,6 +3256,97 @@ function horPantheon(ctx, rnd) {
   glowYantra(ctx, CX, CY, 18, '#fff2cc', 'rgba(255,180,72,0.58)', 0.72, 4);
 }
 
+function drawHexeosisPreview(ctx, rnd, mode) {
+  ctx.fillStyle = '#030306';
+  ctx.fillRect(0, 0, W, H);
+  const cols = ['#00f5ff', '#ff1f8e', '#b8ff2c', '#ffd426', '#2e6bff', '#ff5c1a'];
+  ctx.save();
+  if (mode === 0) {
+    for (let k = 8; k >= 1; k--) {
+      const r = k * 7.8;
+      ctx.strokeStyle = cols[k % cols.length];
+      ctx.lineWidth = k % 2 === 0 ? 2.6 : 1.7;
+      ctx.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const a = (i / 6) * TAU + (k % 2 ? 0.08 : -0.08);
+        const x = CX + Math.cos(a) * r * 1.15, y = CY + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  } else if (mode === 1) {
+    for (let i = 0; i < 12; i++) {
+      const a0 = (i / 12) * TAU;
+      for (let s = 1; s <= 5; s++) {
+        const r0 = s * 9, r1 = r0 + 7;
+        const a = a0 + s * 0.24;
+        ctx.fillStyle = cols[(i + s) % cols.length];
+        ctx.beginPath();
+        ctx.moveTo(CX + Math.cos(a) * r0, CY + Math.sin(a) * r0);
+        ctx.lineTo(CX + Math.cos(a + 0.16) * r1, CY + Math.sin(a + 0.16) * r1);
+        ctx.lineTo(CX + Math.cos(a - 0.12) * r1, CY + Math.sin(a - 0.12) * r1);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+  } else if (mode === 2) {
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * TAU;
+      ctx.strokeStyle = cols[i % cols.length];
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(CX + Math.cos(a) * 6, CY + Math.sin(a) * 6);
+      ctx.lineTo(CX + Math.cos(a) * 84, CY + Math.sin(a) * 52);
+      ctx.stroke();
+    }
+    for (let k = 1; k <= 5; k++) {
+      const rx = k * 14, ry = k * 8.2;
+      ctx.strokeStyle = '#030306'; ctx.lineWidth = 2.6;
+      ctx.strokeRect(CX - rx, CY - ry, rx * 2, ry * 2);
+      ctx.strokeStyle = cols[(k + 2) % cols.length]; ctx.lineWidth = 1.0;
+      ctx.strokeRect(CX - rx, CY - ry, rx * 2, ry * 2);
+    }
+  } else if (mode === 3) {
+    for (let r = 1; r <= 6; r++) {
+      const rad = r * 7.8;
+      const n = 18;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU + r * 0.16;
+        ctx.fillStyle = cols[(r + Math.floor(i / 3)) % cols.length];
+        ctx.beginPath();
+        ctx.arc(CX + Math.cos(a) * rad * 1.25, CY + Math.sin(a) * rad, 1.3 + r * 0.25, 0, TAU);
+        ctx.fill();
+      }
+    }
+  } else if (mode === 4) {
+    for (let arm = 0; arm < 3; arm++) {
+      const a = (arm / 3) * TAU - Math.PI * 0.5;
+      const bx = CX + Math.cos(a) * 32, by = CY + Math.sin(a) * 24;
+      for (let k = 6; k >= 1; k--) {
+        ctx.strokeStyle = cols[(k + arm * 2) % cols.length];
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(bx, by, k * 5.2, 0, TAU); ctx.stroke();
+      }
+    }
+  } else {
+    const step = 14;
+    for (let gy = -4; gy <= 4; gy++) {
+      for (let gx = -6; gx <= 6; gx++) {
+        const x = CX + gx * step + (gy & 1) * (step * 0.5);
+        const y = CY + gy * (step * 0.86);
+        const idx = Math.abs(gx + gy * 2) % cols.length;
+        ctx.fillStyle = cols[idx];
+        ctx.globalAlpha = 0.78;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+  glowDot(ctx, CX, CY, 6.5, '#fff6cf', 'rgba(255,212,38,0)');
+  glowYantra(ctx, CX, CY, 14, '#ffffff', 'rgba(0,245,255,0.45)', 0.55, 3);
+}
+
 const HORIZONS = {
   preset: horPreset,
   uit: horUit,
@@ -3269,6 +3367,12 @@ const HORIZONS = {
   'stained-tunnel': horStainedTunnel,
   'plasma-vortex': horPlasmaVortex,
   'kaleido-wormhole': horKaleidoWormhole,
+  'hex-prism': (ctx, rnd) => drawHexeosisPreview(ctx, rnd, 0),
+  'spiral-shard': (ctx, rnd) => drawHexeosisPreview(ctx, rnd, 1),
+  'op-art-quad': (ctx, rnd) => drawHexeosisPreview(ctx, rnd, 2),
+  'hex-dot-cathedral': (ctx, rnd) => drawHexeosisPreview(ctx, rnd, 3),
+  'tri-vortex': (ctx, rnd) => drawHexeosisPreview(ctx, rnd, 4),
+  'iso-diamond': (ctx, rnd) => drawHexeosisPreview(ctx, rnd, 5),
 };
 
 // ===========================================================================
@@ -4528,6 +4632,7 @@ const RECIPES = {
     ctx.restore();
   },
   pantheon: horPantheon,
+  'hex-prism': (ctx, rnd) => drawHexeosisPreview(ctx, rnd, 0),
   // Dhyanalinga presence over any form: the golden yantra merged with a translucent black granite
   // Dhyanalinga, its seven copper rings, the coiled Avudaiyar and a terracotta brick dome halo.
   'dhyana-presence': (ctx, rnd) => {

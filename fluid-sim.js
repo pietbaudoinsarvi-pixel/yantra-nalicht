@@ -141,6 +141,11 @@ uniform bool uHasAccum;
 uniform int uMode;
 uniform vec4 uPointer;
 uniform float uActive, uStrength, uTime, uSymOrder, uAspect;
+// Deep geometry kinematics & physical archetype coupling:
+// uGeoState = vec4(archetype 0..5, morphRate 0..1, breathPhase -1..1, spinVel -2..2)
+// uGeoShape = vec4(curvature -1..1, torsion -2..2, camDragX, camDragY)
+uniform vec4 uGeoState;
+uniform vec4 uGeoShape;
 vec4 geometry(vec2 pos) {
   // The host can supply an unclipped HDR accumulator or a dim UNORM one.
   vec4 g = texture(uAccum, clamp(pos, 0.0, 1.0));
@@ -151,10 +156,11 @@ float energy(vec4 g) {
   return sum / (0.25 + sum);
 }
 // core is 1 on the centre of a stroke and 0 on its flanks and in open space.
-void source(out vec4 g, out vec2 gradient, out float halo, out float core) {
-  g = vec4(0); gradient = vec2(0); halo = 0.0; core = 0.0;
+// Also extracts channel polarity (A vs B vs Core S vs Periphery P) and crossing junctions.
+void source(out vec4 g, out vec2 gradient, out float halo, out float core, out float junction) {
+  g = vec4(0); gradient = vec2(0); halo = 0.0; core = 0.0; junction = 0.0;
   if (!uHasAccum) return;
-  vec2 radius = uCell * (uMode == 4 ? 2.5 : 1.0);
+  vec2 radius = uCell * (uMode == 4 ? 2.5 : 1.15);
   vec4 l = geometry(uv - vec2(radius.x, 0)), r = geometry(uv + vec2(radius.x, 0));
   vec4 b = geometry(uv - vec2(0, radius.y)), t = geometry(uv + vec2(0, radius.y));
   gradient = 0.5 * vec2(energy(r) - energy(l), energy(t) - energy(b));
@@ -165,6 +171,9 @@ void source(out vec4 g, out vec2 gradient, out float halo, out float core) {
   // A ridge test (brighter than its ring) works for both the HDR and the
   // dim UNORM accumulator, where absolute thresholds would not.
   core = clamp((lit - halo) * 5.0, 0.0, 1.0) * smoothstep(0.06, 0.24, lit);
+  // Crossing/junction detector: high multi-channel overlap or sharp peak intensity where strokes intersect!
+  float crossAB = sqrt(c.r * c.g) + 0.65 * sqrt(c.r * c.a) + 0.55 * sqrt((c.r + c.g) * c.b);
+  junction = clamp(crossAB * 1.45 + max(0.0, lit - 0.65) * 1.2, 0.0, 1.5);
   g = mix(c, surround, uMode == 4 ? 0.64 : 0.18);
 }
 float hash21(ivec2 p) {
@@ -248,9 +257,56 @@ float kumkumPlume(vec2 p) {
 
 const INJECT_VEL_FS = SOURCES + `
 uniform float uBuoyancy, uInjectVel;
+
+// Deep archetype-specific physics vector field: each geometry family fundamentally alters
+// how the Navier-Stokes fluid moves, shears, breathes, and organizes in space!
+vec2 archetypeField(vec2 pc, float rad, float theta, vec2 radDir, vec2 angDir, float sym, float t, float arch, float curv, float spin) {
+  // 0: Dhyanalinga / Sacred Stillness -> calm 7-chakra concentric horizontal standing waves & slow mirror drift
+  if (arch < 0.5) {
+    float chakra7 = sin((pc.y + 0.42) * 21.991 - t * 0.45);
+    float mirror = cos(rad * 18.0 - t * 0.55) * exp(-rad * 1.4);
+    return vec2(angDir.x * 0.32 + radDir.x * 0.24 * mirror, chakra7 * 0.16 + angDir.y * 0.22);
+  }
+  // 1: Linga Bhairavi / Fierce Shakti -> surging upward 3.5-chakra thermal updrafts & triangular shear plumes
+  if (arch < 1.5) {
+    float triAngle = cos(3.0 * theta + 1.5708);
+    float plume = 0.55 + 0.55 * sin(pc.x * 16.0 + sin(pc.y * 9.0 - t * 1.4) * 1.8);
+    float lower35 = smoothstep(0.28, -0.32, pc.y);
+    vec2 lift = vec2(-sin(pc.y * 12.0 - t * 1.6) * 0.48 * (0.5 + 0.5 * triAngle), 0.72 + 0.55 * plume * lower35);
+    return lift + angDir * (0.34 * triAngle);
+  }
+  // 2: Temples & Ironwork Architecture -> vertical cathedral drafting columns & vaulted arch circulation
+  if (arch < 2.5) {
+    float colFreq = max(4.0, floor(sym * 0.5) * 2.0);
+    float colWave = cos(pc.x * colFreq * 4.2);
+    float vault = sin(rad * 14.0 - t * 0.65);
+    return vec2(sin(pc.y * 8.0 + t * 0.4) * 0.26 + radDir.x * vault * 0.22,
+                (0.44 * colWave + 0.22) * (1.0 - smoothstep(0.35, 0.62, abs(pc.x))));
+  }
+  // 3: Infinite Dimensions & Hexeosis Tunnels -> shearing logarithmic N-fold counter-rotating tunnel vortices!
+  if (arch < 3.5) {
+    float ringBand = sin(log(rad + 0.04) * 9.5 - t * 1.85);
+    float shearDir = ringBand >= 0.0 ? 1.0 : -1.0;
+    float spoke = cos(sym * theta + log(rad + 0.05) * (2.5 + curv * 2.0) - t * 0.9);
+    return angDir * (shearDir * (0.75 + 0.35 * abs(spin)) + 0.30 * spoke)
+         + radDir * (0.52 * spoke + 0.28 * sin(t * 0.8 + rad * 12.0));
+  }
+  // 4: Sacred Flowers & Living Flora -> golden-angle (phyllotaxis) radial blooming curls!
+  if (arch < 4.5) {
+    float petalCurl = sin(sym * theta - rad * 10.0 + t * 0.55);
+    float bloomBreath = 0.42 + 0.38 * sin(t * 0.75 - rad * 7.0);
+    return radDir * (bloomBreath * (0.45 + 0.55 * petalCurl))
+         + angDir * (0.48 * cos(sym * theta + rad * 8.0 - t * 0.45));
+  }
+  // 5: Tibetan & Vedantic Deities -> radiant Prabhavali halo circulation + protective center stillness
+  float haloRing = exp(-pow((rad - 0.34) * 5.2, 2.0));
+  float flameLobe = sin(sym * theta - t * 1.15);
+  return angDir * (0.78 * haloRing + 0.24) + radDir * (0.42 * flameLobe * haloRing + 0.16 * sin(pc.y * 10.0 - t));
+}
+
 void main() {
-  vec4 g; vec2 grad; float halo, core;
-  source(g, grad, halo, core);
+  vec4 g; vec2 grad; float halo, core, junction;
+  source(g, grad, halo, core, junction);
   float slope = length(grad);
   float edge = min(1.0, 2.8 * slope);
   // Energy rises towards a stroke, so -grad points out into open space.
@@ -263,39 +319,64 @@ void main() {
   vec2 radDir = rad > 0.0001 ? pc / rad : vec2(1.0, 0.0);
   vec2 angDir = vec2(-radDir.y, radDir.x);
 
-  // Symmetry-locked harmonic field matching the active world's N-fold order.
+  float geoArch  = uGeoState.x;
+  float geoMorph = uGeoState.y;
+  float geoBreath = uGeoState.z;
+  float geoSpin  = uGeoState.w;
+  float geoCurv  = uGeoShape.x;
+  float geoTors  = uGeoShape.y;
+  vec2  camDrag  = uGeoShape.zw;
+
+  // Channel polarity directly from the live 3D projected geometry:
+  // Channel A (+1) vs Channel B (-1) create opposing shear jets along interlocking forms!
+  float chanTotal = max(g.r + g.g + g.b + g.a, 0.001);
+  float polarity = clamp((g.r - g.g) / chanTotal, -1.0, 1.0);
+  float coreChannel = g.b / chanTotal;
+  float perifChannel = g.a / chanTotal;
+
+  // Symmetry-locked harmonic field matching the active world's N-fold order & torsion.
   float sym = max(uSymOrder, 3.0);
-  float symWave = sin(sym * theta + uTime * 0.6);
-  float radWave = cos(rad * (16.0 + 0.7 * sym) - uTime * 1.0);
+  float symWave = sin(sym * theta + geoTors * rad * 2.4 + uTime * (0.55 + 0.25 * abs(geoSpin)));
+  float radWave = cos(rad * (15.0 + 0.75 * sym) - uTime * (0.95 + 0.4 * geoMorph));
   float harmonic = symWave * radWave;
   float spin = uMode == 3 ? 2.1 : uMode == 1 ? 1.5 : uMode == 4 ? 0.85 : 1.1;
   float peel = uMode == 3 ? 1.35 : uMode == 1 ? 1.1 : uMode == 2 ? 0.95 : uMode == 5 ? 0.75 : 0.55;
 
-  // Existing flow reacts physically to geometry: deflects off strokes and slips along tangents.
+  // Existing flow reacts physically to geometry: deflects off strokes, slips along tangents,
+  // and sheds live vortices whenever strokes intersect or morph!
   vec2 v = vel(cell());
   float density = (uMode < 6 || uBuoyancy != 0.0) ? filtered(uOther, uv).a * DYE_RANGE : 0.0;
-  float wall = clamp(edge * 0.92 + halo * 0.62, 0.0, 1.0);
+  float wall = clamp(edge * 0.94 + halo * 0.64, 0.0, 1.0);
   if (wall > 0.02 && slope > 0.001) {
     float vn = dot(v, outward);
     float vt = dot(v, tangent);
-    // Incoming flow hitting a yantra line bounces outward and channels strongly along the line tangent.
     if (vn < 0.0) {
-      v -= outward * vn * (1.55 * wall);
+      v -= outward * vn * (1.60 * wall);
       float slipSign = vt >= 0.0 ? 1.0 : -1.0;
-      v += tangent * slipSign * abs(vn) * (0.72 * wall);
+      v += tangent * slipSign * abs(vn) * (0.78 * wall);
     }
-    // Karman-style rhythmic vortex shedding where flow shears past stroke flanks and tips.
-    v += outward * (vt * symWave * 0.30 * edge) * uDt * 60.0;
-    // Gentle boundary-layer guide keeps currents tracing the contour of the geometry.
-    v += tangent * (0.18 * symWave * edge) * uDt * 60.0;
+    // Live junction vortex eddies + Karman shedding right at geometry crossing nodes!
+    float vortexDir = polarity >= 0.0 ? 1.0 : -1.0;
+    v += tangent * (vortexDir * (0.36 + 0.65 * junction) * edge) * uDt * 60.0;
+    v += outward * ((vt * symWave * 0.32 + geoBreath * 0.55 + geoMorph * 0.72) * edge) * uDt * 60.0;
   }
 
-  // Tangential slip + symmetry-modulated outward ripple peeled off every lit stroke.
-  vec2 impulse = tangent * slope * (3.1 + spin * 2.2 * harmonic);
+  // Geometry-coupled tangential jet streams: Channel A & B drive counter-flowing streams,
+  // Core (S) breathes radially, Periphery (P) circulates around the outer sanctum!
+  float tangSign = mix(1.0, polarity >= 0.0 ? 1.0 : -1.0, 0.72) * (geoSpin >= 0.0 ? 1.0 : -1.0);
+  vec2 impulse = tangent * slope * (2.9 * tangSign + spin * 2.1 * harmonic + geoMorph * 2.8);
   if (edge > 0.0) {
-    float filament = 0.68 * harmonic + 0.32 * (threads(gridPos, 0.085) - 0.46);
-    impulse += outward * edge * peel * 2.25 * filament;
+    float filament = 0.62 * harmonic + 0.28 * (threads(gridPos, 0.085) - 0.46) + 0.35 * geoBreath;
+    float pushMag = peel * (2.15 * filament + 1.45 * coreChannel * geoBreath + 1.25 * geoMorph);
+    impulse += outward * edge * pushMag;
+    impulse += angDir * (perifChannel * edge * 1.45 * (0.6 + 0.4 * sin(uTime * 0.5)));
   }
+
+  // Archetype-specific deep flow field so EVERY geometry family moves fluid in its own physical essence!
+  vec2 archVec = archetypeField(pc, rad, theta, radDir, angDir, sym, uTime, geoArch, geoCurv, geoSpin);
+  vec2 coriolis = angDir * (geoSpin * 0.42 * smoothstep(0.04, 0.55, rad))
+                + camDrag * (1.85 * (0.35 + 0.65 * wall));
+
   if (uMode >= 6) {
     vec2 shortP = pc * max(1.0, 1.0 / uAspect);
     vec2 current;
@@ -305,41 +386,37 @@ void main() {
       if (support > 0.0) {
         vec2 gradReal = hexPotential(shortP, true);
         vec2 gradImag = vec2(-gradReal.y, gradReal.x);
-        current = gradReal + HEX_CURL * gradImag;
-        // The analytic gradient is exact away from the pole core. Limit transport
-        // speed at the sinks and taper at the hexagon to keep tracing stable.
+        current = gradReal + (HEX_CURL + geoCurv * 0.25) * gradImag + archVec * 0.32;
         current *= 3.4 * support / (7.5 + length(current));
       }
     } else if (uMode == 7) {
-      current = chromaCurrent(shortP) * (1.0 - smoothstep(0.30, 0.54, length(shortP)));
+      current = (chromaCurrent(shortP) + archVec * 0.42) * (1.0 - smoothstep(0.30, 0.54, length(shortP)));
     } else if (uMode == 8) {
       float radius = length(shortP);
-      current = (0.18 * cos(jalaseemaPhase(radius)) * radDir + 0.16 * angDir)
+      current = (0.18 * cos(jalaseemaPhase(radius)) * radDir + 0.16 * angDir + archVec * 0.28)
               * smoothstep(0.011, 0.12, radius) * (1.0 - smoothstep(0.34, 0.63, radius));
     } else {
       float wave = kumkumPlume(shortP);
       float curl = cos(shortP.y * 16.0 - uTime * 1.15);
-      current = vec2(-0.54 * curl, 0.62 + 0.45 * cos(wave)) * (0.29 + density * 0.52)
+      current = (vec2(-0.54 * curl, 0.62 + 0.45 * cos(wave)) + archVec * 0.42) * (0.29 + density * 0.52)
               * (1.0 - smoothstep(0.22, 0.52, abs(shortP.x)));
     }
     current.x *= uCell.y / (uCell.x * uAspect);
-    // Redirect the imposed current at a line as well as deflecting the stored flow above.
     current -= outward * min(dot(current, outward), 0.0) * wall;
-    impulse = impulse * 0.52 + (current - v) * (0.62 * (1.0 - core));
+    impulse = impulse * 0.56 + (current - v) * (0.58 * (1.0 - core)) + coriolis * 0.45;
   } else {
-    // Chladni currents organize open-space dye into N-fold geometric channels.
-    float ringEnv = smoothstep(0.05, 0.16, rad) * (1.0 - smoothstep(0.50, 0.78, rad));
+    float ringEnv = smoothstep(0.03, 0.15, rad) * (1.0 - smoothstep(0.52, 0.84, rad));
     vec2 chlaDir = radDir * (sin(sym * theta - uTime * 0.45) * sin(rad * 22.0 - uTime * 0.9))
                  + angDir * (cos(sym * theta + uTime * 0.45) * cos(rad * 16.0 - uTime * 0.65));
-    impulse += chlaDir * (0.20 + 0.42 * density) * ringEnv * (1.0 - core);
+    vec2 coupledField = mix(chlaDir * 0.55, archVec * 1.15, 0.68);
+    impulse += (coupledField * (0.34 + 0.56 * density + 0.45 * halo) + coriolis) * ringEnv * (1.0 - 0.65 * core);
   }
-  impulse *= 1.0 - 0.75 * core;
+  impulse *= 1.0 - 0.72 * core;
   impulse += pointerWeight() * clamp(uPointer.zw / uCell, -8.0, 8.0);
 
   vec2 force = impulse * uInjectVel * uStrength;
-  force.y += uBuoyancy * density * 0.52;
-  // Calm core on stroke centres keeps the primary yantra crisp while its wake dances.
-  v *= exp(-uDt * 7.0 * core);
+  force.y += uBuoyancy * density * (geoArch > 0.5 && geoArch < 1.5 ? 0.82 : 0.52);
+  v *= exp(-uDt * 7.2 * core);
   result = velocityOut(v + uDt * 60.0 * force);
 }`;
 
@@ -356,8 +433,8 @@ void main() {
       return;
     }
   }
-  vec4 g; vec2 grad; float halo, core;
-  source(g, grad, halo, core);
+  vec4 g; vec2 grad; float halo, core, junction;
+  source(g, grad, halo, core, junction);
   float w = pointerWeight();
   float edge = min(1.0, 2.8 * length(grad));
   // Dye is born on the flanks of a stroke, never on its centre, so the flow
@@ -795,10 +872,10 @@ export function maakFluidSim(gl, { useFloat = true, maxTextureSize, restoreState
   }
 
   function rebuild(w, h, s, restoreState = false) {
-    // Fit both grids to the display aspect and bound total work on ultrawide screens.
+    // Fit both grids to the display aspect and bound total GPU fill-rate on HiDPI/ultrawide screens.
     const short = Math.min(w, h), long = Math.max(w, h);
-    const simRatio = Math.min(bounded(256*s, 256, 192, 384)/short, Math.min(576,limit)/long, 0.5);
-    const dyeRatio = Math.min(2*simRatio, Math.min(768,limit)/long);
+    const simRatio = Math.min(bounded(208*s, 208, 144, 288)/short, Math.min(448,limit)/long, 0.45);
+    const dyeRatio = Math.min(2*simRatio, Math.min(576,limit)/long);
     const size = (n, ratio) => Math.max(1, Math.round(n*ratio));
     const sw = size(w,simRatio), sh = size(h,simRatio);
     const dw = size(w,dyeRatio), dh = size(h,dyeRatio);
@@ -956,6 +1033,22 @@ export function maakFluidSim(gl, { useFloat = true, maxTextureSize, restoreState
     gl.uniform1f(u.uActive, active ? 1 : 0);
     gl.uniform4f(u.uPointer, bounded(pointer?.x, 0, 0, 1), bounded(pointer?.y, 0, 0, 1),
       bounded(pointer?.dx, 0, -1, 1), bounded(pointer?.dy, 0, -1, 1));
+    if (u.uGeoState) {
+      const gs = options.geoState;
+      gl.uniform4f(u.uGeoState,
+        bounded(gs?.archetype, 0, 0, 5),
+        bounded(gs?.morphRate, 0, 0, 1.5),
+        bounded(gs?.breath, 0, -1.5, 1.5),
+        bounded(gs?.spin, 0.4, -3, 3));
+    }
+    if (u.uGeoShape) {
+      const sh = options.geoShape;
+      gl.uniform4f(u.uGeoShape,
+        bounded(sh?.curvature, 0, -1.5, 1.5),
+        bounded(sh?.torsion, 0, -3, 3),
+        bounded(sh?.camDragX, 0, -2, 2),
+        bounded(sh?.camDragY, 0, -2, 2));
+    }
     return u;
   }
 
