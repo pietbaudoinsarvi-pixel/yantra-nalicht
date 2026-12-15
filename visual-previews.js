@@ -53,6 +53,7 @@ export const LINE_STYLE_META = [
   { id: 'linga-bhairavi',  label: 'Kumkum Fire',       sub: 'Vermilion and lamp gold' },
   { id: 'cobalt-trance',   label: 'Cobalt Trance',     sub: 'Electric cyan to royal violet' },
   { id: 'cathedral-glass', label: 'Cathedral Glass',   sub: 'Leaded bioluminescent jewel glass' },
+  { id: 'pxl-crt',         label: 'PXLPSHR FM / CRT',  sub: 'GlitchNodes scanlines & RGB phosphor' },
 ];
 
 export const FLUID_MODE_META = [
@@ -1901,6 +1902,35 @@ function lsCathedralGlass(ctx) {
   ctx.restore();
 }
 
+function lsPxlCrt(ctx) {
+  ctx.fillStyle = '#030308';
+  ctx.fillRect(0, 0, W, H);
+  // Curved FM CRT scanlines in hot magenta, phosphor emerald & electric cyan (pxlpshr.art og.jpg)
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let y = 4; y < H; y += 3.5) {
+    const ny = (y / H) * 2 - 1;
+    ctx.strokeStyle = (Math.floor(y / 3.5) % 3 === 0)
+      ? 'rgba(255, 36, 146, 0.56)'
+      : (Math.floor(y / 3.5) % 3 === 1 ? 'rgba(24, 245, 178, 0.44)' : 'rgba(20, 232, 255, 0.48)');
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 6) {
+      const nx = (x / W) * 2 - 1;
+      const r = Math.hypot(nx * 1.3, ny);
+      const lift = Math.max(0, 1 - r) * 9.5 * Math.sin(nx * 5.2 + ny * 3.0);
+      if (x === 0) ctx.moveTo(x, y - lift);
+      else ctx.lineTo(x, y - lift);
+    }
+    ctx.stroke();
+  }
+  const geo = sampleYantra(CX, CY, 26);
+  ctx.strokeStyle = 'rgba(255, 244, 252, 0.92)';
+  ctx.lineWidth = 1.1;
+  strokeLines(ctx, geo.lines);
+  ctx.restore();
+}
+
 const LINE_STYLES = {
   nalicht: lsNalicht,
   'sumi-inkt': lsSumi,
@@ -1916,6 +1946,7 @@ const LINE_STYLES = {
   'linga-bhairavi': lsLingaBhairavi,
   'cobalt-trance': lsCobaltTrance,
   'cathedral-glass': lsCathedralGlass,
+  'pxl-crt': lsPxlCrt,
 };
 
 // ===========================================================================
@@ -3373,6 +3404,12 @@ const HORIZONS = {
   'hex-dot-cathedral': (ctx, rnd) => drawHexeosisPreview(ctx, rnd, 3),
   'tri-vortex': (ctx, rnd) => drawHexeosisPreview(ctx, rnd, 4),
   'iso-diamond': (ctx, rnd) => drawHexeosisPreview(ctx, rnd, 5),
+  'pxl-strata': lsPxlCrt,
+  'pxl-fm-sculpt': lsPxlCrt,
+  'pxl-ferrofluid': lsPxlCrt,
+  'pxl-optical-flow': lsPxlCrt,
+  'pxl-lost-lands': lsPxlCrt,
+  'pxl-twirl-veins': lsPxlCrt,
 };
 
 // ===========================================================================

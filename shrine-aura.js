@@ -19,15 +19,15 @@ function ensureBloomsAtlas(onReady) {
   return iconicSprites;
 }
 
-// 7 matching Quantum Spirit Media Nocte bouquet themes for the Main Menu shrine blossoms
+// 7 matching Quantum Spirit fluorescent nocturnal bouquet themes for the Main Menu shrine blossoms
 const SHRINE_BOUQUETS = [
-  [1, 0, 3, 2, 6, 13, 15],        // Media Nocte Cobalt & Crimson
-  [12, 4, 7, 1, 10, 5, 3],        // Sidera Pluere Starlight Meadow
-  [14, 8, 11, 0, 5, 2, 10],       // Velvet Sanctum Lotus & Fire
-  [7, 12, 13, 6, 3, 9, 4],        // Seminibus Volantes Moonlit Drift
-  [1, 9, 13, 10, 4, 14, 3],       // Flores Turris Midnight Spires
-  [0, 5, 11, 8, 2, 10, 15],       // Dutch Master Chiaroscuro
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], // Full Quantum Spirit Garden
+  { forms: [1, 13, 6, 3, 2, 0, 15, 7],   vars: [1, 2, 1, 3, 0] }, // Media Nocte Fluorescent Cobalt & Orchid
+  { forms: [12, 7, 4, 1, 13, 10, 3, 15], vars: [1, 3, 1, 4, 0] }, // Sidera Pluere Bioluminescent Starlight
+  { forms: [14, 11, 5, 9, 6, 13, 2, 15], vars: [2, 1, 2, 4, 0] }, // Nox Fluorescens Neon Magenta & Violet
+  { forms: [15, 13, 12, 7, 4, 1, 8, 10], vars: [3, 1, 3, 4, 0] }, // Biolumina Viridis Phosphor Emerald
+  { forms: [1, 9, 13, 7, 12, 6, 3, 14],  vars: [1, 2, 3, 1, 0] }, // Flores Turris Electric Midnight Spires
+  { forms: [0, 14, 5, 2, 8, 11, 10, 15], vars: [4, 2, 4, 0, 1] }, // Ignis Noctis Incandescent Coral & Gold
+  { forms: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], vars: [1, 2, 3, 4, 0] }, // Full Fluorescent Garden
 ];
 
 // Fast deterministic integer hash for organic twinkling embers & blossom transitions.
@@ -39,24 +39,25 @@ function qHash(a, b) {
 
 function drawShrineIconicBouquet(ctx, w, h, t, weight, isBhairavi) {
   if (getHeroBloomReadyCount() < 1) return;
-  const bIdx = (Math.floor(t / 15.0) + (isBhairavi ? 2 : 0)) % SHRINE_BOUQUETS.length;
-  const pool = SHRINE_BOUQUETS[bIdx].filter((idx) => iconicSprites[idx]);
+  const bIdx = (Math.floor(t / 13.0) + (isBhairavi ? 2 : 0)) % SHRINE_BOUQUETS.length;
+  const theme = SHRINE_BOUQUETS[bIdx];
+  const pool = theme.forms.filter((idx) => iconicSprites[idx]);
   if (pool.length === 0) return;
 
   // Delicate Quantum Spirit "Sidera Pluere" falling starlight rain behind the shrine blossoms
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const rainCount = 26;
+  const rainCount = 30;
   for (let r = 0; r < rainCount; r++) {
     const rxBase = qHash(r * 19, isBhairavi ? 71 : 13);
     const ry = ((qHash(r * 31, 9) + t * (0.06 + qHash(r, 5) * 0.09)) % 1.15) - 0.1;
     const rx = ((rxBase - ry * 0.08) % 1 + 1) % 1;
     const sh = 0.45 + 0.55 * Math.sin(t * 2.4 + r * 1.7);
-    const a = (0.14 + 0.18 * qHash(r, 2)) * sh * Math.sin(clamp(ry, 0, 1) * Math.PI) * weight;
+    const a = (0.14 + 0.20 * qHash(r, 2)) * sh * Math.sin(clamp(ry, 0, 1) * Math.PI) * weight;
     if (a <= 0.015) continue;
     const x0 = rx * w, y0 = ry * h;
     const len = (0.08 + qHash(r, 4) * 0.14) * h;
-    const rgb = (isBhairavi && r % 2 === 0) || r % 3 === 0 ? '255,222,150' : '156,214,255';
+    const rgb = (isBhairavi && r % 2 === 0) ? '255,152,218' : (r % 3 === 0 ? '255,222,150' : '118,236,255');
     ctx.strokeStyle = `rgba(${rgb}, ${a.toFixed(3)})`;
     ctx.lineWidth = 0.72;
     ctx.beginPath();
@@ -66,82 +67,183 @@ function drawShrineIconicBouquet(ctx, w, h, t, weight, isBhairavi) {
   }
   ctx.restore();
 
-  const count = 11;
+  // Sculpted, tightly gathered offering BOUQUET radiating from ONE focal stem tie-point (nexusX = 0.50)
+  // seated gracefully above the shrine title text (zero wildgrowth edge-strip!).
+  const nexusX = w * 0.50;
+  const nexusY = h * 0.935;
+  const baseUnit = Math.min(w, h);
+
+  // 0. Standing Quantum Wave Function |psi|^2 shimmering beneath each gathered offering bouquet
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let ring = 0; ring < 4; ring++) {
+    const phase = ((ring / 4) + t * 0.14) % 1.0;
+    const rad = baseUnit * (0.10 + phase * 0.36);
+    const a = Math.sin(phase * Math.PI) * 0.20 * weight;
+    if (a <= 0.015) continue;
+    ctx.strokeStyle = (ring % 2 === 0)
+      ? (isBhairavi ? `rgba(255, 118, 212, ${a.toFixed(3)})` : `rgba(88, 236, 255, ${a.toFixed(3)})`)
+      : `rgba(255, 224, 146, ${(a * 0.78).toFixed(3)})`;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    const mHarm = 5 + (ring % 2) * 2;
+    for (let k = 0; k <= 32; k++) {
+      const th = (k / 32) * TAU;
+      const psi = 1.0 + 0.11 * Math.sin(mHarm * th - t * (1.5 + ring * 0.3));
+      const rx = nexusX + Math.cos(th) * rad * psi * 1.06;
+      const ry = (nexusY - baseUnit * 0.12) + Math.sin(th) * rad * psi * 0.72;
+      if (k === 0) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 1. Delicate fern collar fanned neatly from the single bouquet tie-point
+  const fern = iconicSprites[15];
+  if (fern) {
+    const fernFronds = 5;
+    for (let f = 0; f < fernFronds; f++) {
+      const u = (f / (fernFronds - 1)) * 2 - 1;
+      const ang = u * 1.08 + Math.sin(t * 0.65 + f * 1.3) * 0.035;
+      const drawH = baseUnit * 0.24 * (0.88 + 0.14 * (1 - Math.abs(u) * 0.3));
+      const asp = fern.w / Math.max(fern.h, 1);
+      const dw = asp >= 1 ? drawH : drawH * asp;
+      const dh = asp >= 1 ? drawH / asp : drawH;
+      const fVar = theme.vars[f % theme.vars.length];
+      const fImg = (fern.variants && fern.variants[fVar % fern.variants.length]) || fern.canvas;
+      const fGlow = (fern.glowVariants && fern.glowVariants[(fVar || 3) % fern.glowVariants.length]) || fImg;
+      ctx.save();
+      ctx.translate(nexusX, nexusY);
+      ctx.rotate(ang);
+      ctx.globalAlpha = clamp(weight * 0.78, 0, 1);
+      ctx.drawImage(fImg, -dw * 0.5, -dh * 0.88, dw, dh);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = clamp(weight * 0.26, 0, 1);
+      ctx.drawImage(fGlow, -dw * 0.5, -dh * 0.88, dw, dh);
+      ctx.restore();
+    }
+  }
+
+  // 2. 18 smaller, finely detailed fluorescent miniature flowers arranged in a tight 3-tier oval bouquet
+  const count = 18;
   for (let i = 0; i < count; i++) {
-    const uSlot = i / (count - 1);
+    const tier = i < 7 ? 0 : (i < 13 ? 1 : 2);
+    const uFan = (((i * 0.61803398875) % 1) * 2 - 1);
     const seed = (isBhairavi ? 900 : 200) + i * 37;
     const dur = 3.2 + qHash(seed, 3) * 2.4;
     const cyc = (t + qHash(seed, 7) * 24.0) / dur;
     const tick = Math.floor(cyc);
     const frac = cyc - tick;
-    const blend = clamp((frac - 0.18) / 0.70, 0, 1);
+    const blend = clamp((frac - 0.14) / 0.74, 0, 1);
     const morphEnergy = Math.sin(blend * Math.PI);
 
     const idxA = pool[Math.floor(qHash(tick * 29 + seed, 11) * pool.length)];
     const idxB = pool[Math.floor(qHash((tick + 1) * 29 + seed, 11) * pool.length)];
     const spA = iconicSprites[idxA];
     const spB = iconicSprites[idxB];
-    const imgA = spA?.canvas;
-    const imgB = spB?.canvas;
+    if (!spA) continue;
+
+    const varA = theme.vars[(tick + i) % theme.vars.length];
+    const varB = theme.vars[(tick + 1 + i) % theme.vars.length];
+    const imgA = (spA.variants && spA.variants[varA % spA.variants.length]) || spA.canvas;
+    const glowA = (spA.glowVariants && spA.glowVariants[(varA || 1) % spA.glowVariants.length]) || imgA;
+    const imgB = spB ? ((spB.variants && spB.variants[varB % spB.variants.length]) || spB.canvas) : null;
+    const glowB = spB ? ((spB.glowVariants && spB.glowVariants[(varB || 2) % spB.glowVariants.length]) || imgB) : null;
     if (!imgA) continue;
 
-    // Position breathes organically along the lower botanical cradle & sides of each Linga
-    const archSide = uSlot < 0.5 ? -1 : 1;
-    const wanderX = (qHash(tick * 41 + seed, 19) - 0.5) * 0.07;
-    const rootX = clamp(0.06 + uSlot * 0.88 + wanderX, 0.04, 0.96) * w;
-    const rootY = h * 1.02;
-    const hBase = (0.14 + Math.abs(uSlot - 0.5) * 0.42 + qHash(seed, 5) * 0.14) * h;
-    const hWave = 0.74 + 0.34 * Math.sin(frac * Math.PI);
-    const bend = archSide * 0.20 + Math.sin(t * (0.72 + (i % 4) * 0.22) + seed) * 0.22;
-    const tipX = rootX + Math.sin(bend) * hBase * hWave * 0.72;
-    const tipY = rootY - Math.cos(bend) * hBase * hWave;
+    const spread = tier === 0 ? 0.84 : (tier === 1 ? 0.98 : 1.08);
+    const sway = Math.sin(t * (0.58 + (i % 4) * 0.14) + seed) * 0.04;
+    const ang = uFan * spread + sway;
+    const rMin = tier === 0 ? 0.28 : (tier === 1 ? 0.18 : 0.10);
+    const rMax = tier === 0 ? 0.42 : (tier === 1 ? 0.30 : 0.20);
+    const dome = 0.80 + 0.24 * Math.cos(uFan * Math.PI * 0.5);
+    const rad = (rMin + (rMax - rMin) * qHash(seed, 5)) * dome * baseUnit;
 
-    // Curved chiaroscuro stem
+    const tipX = nexusX + Math.sin(ang) * rad * 0.96;
+    const tipY = nexusY - Math.cos(ang) * rad * 0.88;
+    const tierAlpha = tier === 0 ? 0.78 : (tier === 1 ? 0.92 : 1.0);
+    const archSide = uFan < 0 ? -1 : 1;
+
+    // Graceful curved bouquet stem radiating from the single gathered tie-point
     ctx.save();
-    ctx.globalAlpha = clamp(weight * 0.88, 0, 1);
-    ctx.strokeStyle = isBhairavi ? 'rgba(54, 34, 42, 0.85)' : 'rgba(24, 54, 48, 0.85)';
-    ctx.lineWidth = 1.4;
+    ctx.globalAlpha = clamp(weight * tierAlpha * 0.84, 0, 1);
+    ctx.strokeStyle = isBhairavi ? 'rgba(68, 30, 56, 0.86)' : 'rgba(20, 62, 74, 0.86)';
+    ctx.lineWidth = tier === 2 ? 1.2 : 0.95;
     ctx.beginPath();
-    ctx.moveTo(rootX, rootY);
-    ctx.quadraticCurveTo(rootX + Math.sin(bend * 0.5) * 16, (rootY + tipY) * 0.5, tipX, tipY);
+    ctx.moveTo(nexusX, nexusY);
+    ctx.quadraticCurveTo(nexusX + Math.sin(ang) * rad * 0.38, (nexusY + tipY) * 0.54, tipX, tipY);
     ctx.stroke();
 
-    // Continuously transforming 1-for-1 Dutch Master bloom (graceful sway, no garish neon smear)
-    const sz = Math.min(w, h) * (0.22 + 0.07 * Math.sin(frac * Math.PI));
+    // Smaller, jewel-like miniature flower rendered as a Quantum Superposition of 3 simultaneous
+    // states of the SAME flower (emerging echo -1, soul core 0, expanded fluorescent ghost +1)
+    const baseSz = tier === 0 ? 0.112 : (tier === 1 ? 0.128 : 0.104);
+    const sz = baseUnit * (baseSz + 0.018 * Math.sin(frac * Math.PI));
+    const fluorWave = 0.38 + 0.62 * (0.5 + 0.5 * Math.sin(t * 1.25 + seed));
+    const fluorAmt = clamp(morphEnergy * 0.68 + fluorWave * 0.38, 0.24, 0.94);
+
+    const drawQuantumShrineFlower = (sp, baseVar, baseScale, rot0, alpha0, ph) => {
+      const asp = sp.w / Math.max(sp.h, 1);
+      const dw = asp >= 1 ? baseScale : baseScale * asp;
+      const dh = asp >= 1 ? baseScale / asp : baseScale;
+      const disp = 3.2 + 2.8 * fluorAmt;
+      const echoes = [
+        { n: -1, sc: 0.84, dRot: -0.14, dx: -disp * archSide, dy: -1.2, vOff: 1, aMul: 0.44, glow: true },
+        { n:  1, sc: 1.18, dRot:  0.14, dx:  disp * archSide, dy:  1.2, vOff: 2, aMul: 0.38, glow: true },
+        { n:  0, sc: 1.00, dRot:  0.00, dx:  0,               dy:  0,   vOff: 0, aMul: 0.94, glow: false },
+      ];
+      for (let e = 0; e < echoes.length; e++) {
+        const ec = echoes[e];
+        const prob = ec.n === 0 ? 1.0 : (0.45 + 0.55 * Math.pow(Math.cos(t * 1.1 + ph + ec.n), 2));
+        const vIdx = ec.n === 0 ? baseVar : ((baseVar + ec.vOff) % 5 || ec.vOff);
+        const src = ec.glow
+          ? ((sp.glowVariants && sp.glowVariants[vIdx % sp.glowVariants.length]) || sp.canvas)
+          : ((sp.variants && sp.variants[vIdx % sp.variants.length]) || sp.canvas);
+        ctx.save();
+        ctx.translate(ec.dx, ec.dy);
+        ctx.rotate(rot0 + ec.dRot * archSide);
+        if (ec.glow) ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = clamp(alpha0 * ec.aMul * prob, 0, 1);
+        ctx.drawImage(src, -dw * ec.sc * 0.5, -dh * ec.sc * 0.65, dw * ec.sc, dh * ec.sc);
+        ctx.restore();
+      }
+    };
+
     ctx.translate(tipX, tipY);
     if (blend < 0.95) {
-      const aspA = spA.w / Math.max(spA.h, 1);
-      const dwA = aspA >= 1 ? sz : sz * aspA;
-      const dhA = aspA >= 1 ? sz / aspA : sz;
-      ctx.save();
-      ctx.globalAlpha = clamp(weight * (1 - blend * 0.92), 0, 1);
-      ctx.rotate(bend * 0.52 + blend * 0.14 * archSide);
-      ctx.drawImage(imgA, -dwA * 0.5, -dhA * 0.65, dwA, dhA);
-      ctx.restore();
+      const aA = clamp(weight * tierAlpha * (1 - blend * 0.92), 0, 1);
+      drawQuantumShrineFlower(spA, varA, sz, ang * 0.56 + blend * 0.08 * archSide, aA, seed);
     }
-    if (imgB && blend > 0.05) {
-      const scB = 0.78 + 0.24 * blend;
-      const aspB = spB.w / Math.max(spB.h, 1);
-      const dwB = (aspB >= 1 ? sz : sz * aspB) * scB;
-      const dhB = (aspB >= 1 ? sz / aspB : sz) * scB;
-      ctx.save();
-      ctx.globalAlpha = clamp(weight * blend, 0, 1);
-      ctx.rotate(bend * 0.52 - (1 - blend) * 0.14 * archSide);
-      ctx.drawImage(imgB, -dwB * 0.5, -dhB * 0.65, dwB, dhB);
-      ctx.restore();
+    if (spB && blend > 0.05) {
+      const aB = clamp(weight * tierAlpha * blend, 0, 1);
+      drawQuantumShrineFlower(spB, varB, sz * (0.84 + 0.18 * blend), ang * 0.56 - (1 - blend) * 0.08 * archSide, aB, seed + 1.7);
     }
-    // Subtle warm starlight dew pulse during metamorphosis
-    if (morphEnergy > 0.22) {
+
+    // Tripled quantum-entangled starlight flicker on petal tips
+    if (morphEnergy > 0.26 || fluorWave > 0.72) {
+      const sr = 2.2 + 3.0 * morphEnergy;
+      const sep = 3.8 + 2.6 * Math.sin(t * 2.4 + seed);
+      const col = varB === 2 ? '#ff8ae2' : (varB === 3 ? '#7bffd4' : (varB === 4 ? '#ffe28a' : '#80f4ff'));
+      ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const gr = sz * 0.44;
-      const g = ctx.createRadialGradient(0, -sz * 0.12, 1, 0, -sz * 0.12, gr);
-      const glowRgb = isBhairavi ? '255,204,142' : '188,224,255';
-      g.addColorStop(0, `rgba(${glowRgb}, ${0.22 * morphEnergy * weight})`);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(0, -sz * 0.12, gr, 0, TAU);
-      ctx.fill();
+      const pts = [
+        { dx: -sep, col: '#5af4ff', a: 0.55, s: 0.72 },
+        { dx:  sep, col: '#ff6ae2', a: 0.55, s: 0.72 },
+        { dx:  0,   col,            a: 0.92, s: 1.00 },
+      ];
+      for (let p = 0; p < pts.length; p++) {
+        const pt = pts[p];
+        const r = sr * pt.s;
+        ctx.globalAlpha = clamp((0.35 + 0.55 * morphEnergy) * pt.a * weight * tierAlpha, 0, 0.92);
+        ctx.strokeStyle = pt.col;
+        ctx.lineWidth = p === 2 ? 0.85 : 0.65;
+        ctx.beginPath();
+        ctx.moveTo(pt.dx - r, -sz * 0.18); ctx.lineTo(pt.dx + r, -sz * 0.18);
+        ctx.moveTo(pt.dx, -sz * 0.18 - r * 1.2); ctx.lineTo(pt.dx, -sz * 0.18 + r * 1.2);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
     ctx.restore();
   }

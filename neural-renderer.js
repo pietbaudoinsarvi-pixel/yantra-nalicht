@@ -11,7 +11,7 @@ const LINE_STYLE_ID = new Map([
   ['neon-laser', 4], ['sterrenstof', 5], ['kalligrafie', 6],
   ['sterrentuin', 7], ['hexapool', 8], ['chroma-sfeer', 9],
   ['dhyanalinga', 10], ['linga-bhairavi', 11],
-  ['cobalt-trance', 12], ['cathedral-glass', 13],
+  ['cobalt-trance', 12], ['cathedral-glass', 13], ['pxl-crt', 14],
 ]);
 const DEFAULT_LINES = { style: 0, width: 1, flex: 0, grain: 0, flow: 0, time: 0 };
 const DEFAULT_BASE_COLOR = new Float32Array([0.00182, 0.00212, 0.00304]);
@@ -20,7 +20,7 @@ const DEFAULT_COLOR_B = new Float32Array([0.16, 0.44, 0.62]);
 const DEFAULT_COLOR_S = new Float32Array([0.55, 0.46, 0.28]);
 const DEFAULT_COLOR_CROSS = new Float32Array([0.95, 0.86, 0.62]);
 const ZERO_PARALLAX = new Float32Array(2);
-const BLOOM_GAINS = [1.0, 0.0, 0.20, 0.36, 1.75, 0.60, 0.42, 0.72, 0.28, 0.48, 0.34, 0.74, 0.64, 0.58];
+const BLOOM_GAINS = [1.0, 0.0, 0.20, 0.36, 1.75, 0.60, 0.42, 0.72, 0.28, 0.48, 0.34, 0.74, 0.64, 0.58, 0.78];
 const FLUID_SCENE_MODES = [0, 1, 1, 1, 1, 2, 3, 4, 5, 6];
 const COMPOSITE_TEXTURE_UNITS = [0, 1, 2, 3, 4, 5, 6, 7];
 // Render-scale steps of the frame-time governor (tier 'helder' only, never below 1 CSS pixel).
@@ -39,6 +39,8 @@ const HORIZON_ID = new Map([
   ['stained-tunnel', 11], ['plasma-vortex', 12], ['kaleido-wormhole', 13],
   ['hex-prism', 14], ['spiral-shard', 15], ['op-art-quad', 16],
   ['hex-dot-cathedral', 17], ['tri-vortex', 18], ['iso-diamond', 19],
+  ['pxl-strata', 20], ['pxl-fm-sculpt', 21], ['pxl-ferrofluid', 22],
+  ['pxl-optical-flow', 23], ['pxl-lost-lands', 24], ['pxl-twirl-veins', 25],
 ]);
 const METAL_TEXTURES = new Map([
   ['geborsteld', 0], ['gehamerd', 1], ['damast', 2], ['kwik', 3], ['oxide', 4],
@@ -217,6 +219,14 @@ float strokeCharacter(float k, float d, float core, float t, float lengthPx, flo
     float lead = 1.0 - smoothstep(max(0.0, 0.85 - aa), 0.85 + aa, radius);
     float bevel = (1.0 - smoothstep(0.18, 0.18 + aa, abs(radius - 1.75))) * 0.72;
     return lead * 1.05 + bevel;
+  } else if (uLineStyle == 14) {
+    // PXLPSHR FM / CRT GlitchNodes: crisp scanline-chopped signal core + phase-modulated echo ribbons.
+    float radius = abs(d) / core;
+    float aa = clamp(0.32 * uPixelRatio / core, 0.05, 0.54);
+    float fmMod = 0.78 + 0.32 * sin(gl_FragCoord.y * 1.65 + t * STROKE_TAU * 3.0 - uTime * 6.0);
+    float coreRib = 1.0 - smoothstep(max(0.0, 0.76 - aa), 0.76 + aa, radius);
+    float echoRib = (1.0 - smoothstep(0.12, 0.12 + aa, abs(radius - 2.15))) * 0.52;
+    return (coreRib * 1.15 + echoRib) * fmMod;
   }
 
   if (grainAmount > 0.0) {
@@ -1064,6 +1074,20 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, vec4 raster, float sample
     float leadEdge = smoothstep(0.05, 0.55, core);
     float brightSpine = smoothstep(0.52, 1.25, core);
     color = bg + glassCol * leadEdge * 1.10 + vec3(0.85, 0.98, 1.0) * (brightSpine * 0.58 + bindu * 0.30);
+  } else if (uLineStyle == 14) {
+    // PXLPSHR FM / CRT GlitchNodes: pure obsidian CRT + RGB phosphor scanlines + FM frequency interference.
+    vec3 bg = blendMetalBackground(vec3(0.001, 0.001, 0.003), metalLin, metalAmt, metalDelta);
+    float scan = 0.72 + 0.28 * sin(px.y * 2.4 + uTime * 3.5);
+    float fm = sin(uv.y * 42.0 - uTime * 2.8 + sin(uv.x * 16.0 + uTime) * 1.4);
+    vec3 pxlCol = vec3(
+      0.55 + 0.45 * sin(fm + 0.0),
+      0.55 + 0.45 * sin(fm + 2.094),
+      0.55 + 0.45 * sin(fm + 4.188)
+    );
+    pxlCol = mix(vec3(1.0, 0.14, 0.58), vec3(0.04, 0.96, 1.0), 0.5 + 0.5 * cos(r * 4.5 - uTime * 0.8)) * 0.68 + pxlCol * 0.55;
+    float crisp = smoothstep(0.05, 0.72, core);
+    float spark = smoothstep(0.48, 1.35, crossE + acc.b * 0.45);
+    color = bg + pxlCol * crisp * scan * 1.22 + vec3(0.95, 1.0, 0.92) * (spark * 0.68 + bindu * 0.34);
   } else {
     float paper = paperNoise(px * 0.043) * 0.32 + tooth * (0.67 + uLineGrain * 0.4);
     vec3 charcoal = vec3(0.018, 0.010, 0.009) * (0.92 + paper);
@@ -2337,6 +2361,174 @@ vec2 rot2Bg(vec2 v, float a) {
 }
 
 // =========================================================================
+// PXLPSHR (JΞRU) COMPREHENSIVE VISUAL SYNTHESIS SUITE (60fps Analytical WebGL2)
+// Reflects the full breadth of pxlpshr.art & github.com/pxl-pshr:
+//   0 = STRATA Topographic Wave Contours (pxl-pshr/strata)
+//   1 = FM Scanline & CRT Interference Sculpture (og.jpg & GlitchNodes)
+//   2 = Obsidian Magnetic Ferrofluid Spikes (untitled-2025-10-06)
+//   3 = Optical Flow Prismatic Particle Veil (optical-flow & LuminousFlow)
+//   4 = Lost Lands Onstage Topographic Monoliths (LSZEE live visuals)
+//   5 = Bioluminescent Organic Twirl Veins (twirl)
+// =========================================================================
+float pxlHash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float pxlFbm(vec2 q) {
+  float v = 0.0;
+  float a = 0.5;
+  mat2 m = mat2(0.80, -0.60, 0.60, 0.80);
+  for (int i = 0; i < 4; i++) {
+    v += a * (paperNoise(q) * 2.0 - 1.0);
+    q = m * q * 2.04 + vec2(1.7, 9.2);
+    a *= 0.5;
+  }
+  return v;
+}
+
+vec3 pxlpshrHorizon(vec2 p, vec2 uv, float t, float kind, float geomEnergy) {
+  vec3 col = vec3(0.0);
+  float legibility = mix(1.0, 0.56, smoothstep(0.14, 0.90, geomEnergy));
+
+  if (kind < 0.5) {
+    // 0. STRATA: Audio-reactive directional wave fan + domain-warped fBm topographic isolines
+    vec2 w = p * 1.45;
+    vec2 warp = vec2(pxlFbm(w + vec2(t * 0.14, -t * 0.11)), pxlFbm(w * 1.15 - vec2(t * 0.12, t * 0.15)));
+    vec2 q = w + warp * 0.68;
+    float h = 0.0;
+    h += sin(dot(q, vec2(1.85, 0.72)) - t * 0.95) * 0.34;
+    h += sin(dot(q, vec2(-1.12, 1.65)) + t * 0.78) * 0.28;
+    h += sin(dot(q, vec2(0.45, -2.10)) - t * 1.12) * 0.22;
+    h += pxlFbm(q * 1.35 + t * 0.08) * 0.58;
+
+    float levels = h * 9.5;
+    float f = abs(fract(levels + 0.5) - 0.5);
+    float df = max(fwidth(levels), 0.012);
+    float minorLine = 1.0 - smoothstep(0.04, 0.04 + df * 1.35, f);
+
+    float idxLevels = h * 1.9;
+    float fi = abs(fract(idxLevels + 0.5) - 0.5);
+    float dfi = max(fwidth(idxLevels), 0.01);
+    float indexLine = 1.0 - smoothstep(0.035, 0.035 + dfi * 1.6, fi);
+
+    vec3 palA = vec3(0.04, 0.94, 1.00);
+    vec3 palB = vec3(0.98, 0.20, 0.72);
+    vec3 palC = vec3(1.00, 0.78, 0.16);
+    float hueT = 0.5 + 0.5 * sin(h * 2.2 - t * 0.45);
+    vec3 lineCol = mix(palA, palB, hueT);
+    lineCol = mix(lineCol, palC, 0.35 * (0.5 + 0.5 * cos(h * 3.4 + p.x)));
+    col = vec3(0.002, 0.004, 0.010) + lineCol * (minorLine * 0.46 + indexLine * 1.15);
+    col += lineCol * exp(-f * 9.0) * 0.14;
+  } else if (kind < 1.5) {
+    // 1. FM SCANLINE SCULPTURE (pxlpshr.art og.jpg + GlitchNodes FrequencyModulation & LineScreen)
+    float r = length(p);
+    float sphereMask = smoothstep(0.98, 0.86, r);
+    float z = sqrt(max(0.0, 0.94 * 0.94 - r * r));
+    vec3 nrm = normalize(vec3(p, max(z, 0.08)));
+    float relief = z * 2.2 + 0.42 * sin(p.y * 5.0 - t * 1.2 + pxlFbm(p * 2.4 + t * 0.18) * 2.6);
+    float yScan = p.y * 74.0 + relief * 11.5 + sin(p.x * 9.0 - t * 1.6) * 2.4;
+    // Authentic RGB CRT phosphor channel phase separation
+    float rCh = 0.5 + 0.5 * sin(yScan + 0.55 + p.x * 2.8);
+    float gCh = 0.5 + 0.5 * sin(yScan + 0.00 - p.x * 1.4);
+    float bCh = 0.5 + 0.5 * sin(yScan - 0.55 + p.x * 2.2);
+    vec3 crt = vec3(pow(rCh, 2.2), pow(gCh, 2.4), pow(bCh, 2.2));
+    // Sculptural magenta-left / emerald-cyan-right directional lighting just like og.jpg
+    float keyL = clamp(dot(nrm, normalize(vec3(-0.72, 0.35, 0.60))), 0.0, 1.0);
+    float rimR = clamp(dot(nrm, normalize(vec3(0.78, 0.15, 0.45))), 0.0, 1.0);
+    vec3 sculptTint = vec3(1.0, 0.14, 0.54) * (0.28 + 0.95 * keyL) + vec3(0.08, 0.95, 0.68) * rimR * 0.88;
+    float bgInterf = (0.5 + 0.5 * sin(p.y * 62.0 + sin(p.x * 12.0 + t) * 4.0)) * 0.14 * (1.0 - sphereMask);
+    col = crt * sculptTint * sphereMask * 1.15 + crt * vec3(0.28, 0.32, 0.92) * bgInterf;
+  } else if (kind < 2.5) {
+    // 2. OBSIDIAN MAGNETIC FERROFLUID (pxlpshr.art untitled-2025-10-06)
+    vec2 q = vec2(p.x, p.y + 0.10);
+    float r = length(q);
+    float a = atan(q.y, q.x);
+    // Concentric magnetic liquid rings around the dark spiky ferrofluid crown
+    float ripple = 0.5 + 0.5 * sin(r * 46.0 - t * 2.2);
+    float dish = smoothstep(1.35, 0.42, r) * smoothstep(0.28, 0.58, r);
+    // Spiky ferrofluid interference field
+    float spikes = 0.0;
+    spikes += pow(0.5 + 0.5 * cos(a * 11.0 + t * 0.55 + r * 6.0), 3.0);
+    spikes += pow(0.5 + 0.5 * cos(a * 17.0 - t * 0.42 - r * 9.0), 3.0) * 0.72;
+    float crown = smoothstep(0.78, 0.18, r) * spikes;
+    float ridge = smoothstep(0.52, 0.92, crown) - smoothstep(0.92, 1.25, crown) * 0.6;
+    // Dual studio rim reflection: molten amber-gold left + electric cyan right!
+    float cyanSide = smoothstep(-0.25, 0.65, p.x);
+    float amberSide = smoothstep(0.25, -0.65, p.x);
+    vec3 rimCol = vec3(0.02, 0.96, 1.00) * cyanSide + vec3(1.00, 0.62, 0.08) * amberSide;
+    vec3 studioHalo = rimCol * exp(-abs(p.y - 0.18) * 3.8) * smoothstep(0.32, 1.15, r) * 0.56;
+    vec3 spikeSpec = rimCol * pow(max(ridge, 0.0), 1.45) * 1.45;
+    vec3 dishGlint = mix(vec3(0.85, 0.52, 0.18), vec3(0.12, 0.88, 0.98), cyanSide) * ripple * dish * 0.34;
+    // Pitch-black glossy ferrofluid body occluding center slightly for authentic macro contrast
+    float body = smoothstep(0.68, 0.24, r);
+    col = studioHalo * (1.0 - body * 0.82) + dishGlint + spikeSpec;
+  } else if (kind < 3.5) {
+    // 3. OPTICAL FLOW PRISMATIC PARTICLE VEIL (pxlpshr.art optical-flow + GlitchNodes LuminousFlow)
+    vec2 flow = p;
+    float f1 = pxlFbm(flow * 1.6 + vec2(-t * 0.22, t * 0.14));
+    float f2 = pxlFbm(flow * 2.8 + vec2(f1 * 1.6 + t * 0.18, -t * 0.20));
+    float ribbon1 = exp(-abs(p.y + 0.22 * sin(p.x * 2.4 - t * 0.8) - f1 * 0.48) * 4.2);
+    float ribbon2 = exp(-abs(p.y - 0.30 * cos(p.x * 1.9 + t * 0.65) + f2 * 0.42) * 5.2);
+    float flowX = clamp((p.x + 1.2) * 0.42 + f1 * 0.25, 0.0, 1.0);
+    // Warm crimson-gold -> emerald-cyan -> electric sapphire spectrum exactly like optical-flow.webp
+    vec3 spec = flowX < 0.38
+      ? mix(vec3(1.0, 0.18, 0.12), vec3(1.0, 0.78, 0.14), flowX / 0.38)
+      : (flowX < 0.68
+          ? mix(vec3(1.0, 0.78, 0.14), vec3(0.08, 0.94, 0.62), (flowX - 0.38) / 0.30)
+          : mix(vec3(0.08, 0.94, 0.62), vec3(0.08, 0.42, 1.00), (flowX - 0.68) / 0.32));
+    // Fine optical-flow stardust particle grid drifting along flow vector
+    vec2 starCell = floor((p * 26.0) + vec2(f1, f2) * 2.8 - vec2(t * 0.6, t * 0.35));
+    vec2 starFrac = fract((p * 26.0) + vec2(f1, f2) * 2.8 - vec2(t * 0.6, t * 0.35)) - 0.5;
+    float sh = pxlHash21(starCell);
+    float star = smoothstep(0.24, 0.02, length(starFrac)) * step(0.84, sh) * (0.55 + 0.45 * sin(t * 3.5 + sh * 40.0));
+    col = spec * (ribbon1 * 0.68 + ribbon2 * 0.48) * (0.65 + 0.55 * f2)
+        + mix(vec3(1.0, 0.96, 0.88), spec, 0.55) * star * 1.35;
+  } else if (kind < 4.5) {
+    // 4. LOST LANDS ONSTAGE TOPOGRAPHIC MONOLITHS (pxlpshr.art lost-lands-2025 / LSZEE live visuals)
+    vec2 sp = vec2(abs(p.x), p.y);
+    // Central vertical chevron totem column
+    float colMask = smoothstep(0.24, 0.16, sp.x);
+    float chev = fract((p.y * 5.2 - sp.x * 6.8) - t * 0.85);
+    float chevBand = smoothstep(0.10, 0.24, chev) * (1.0 - smoothstep(0.55, 0.72, chev));
+    vec3 totemCol = mix(vec3(0.14, 0.98, 0.76), vec3(1.0, 0.32, 0.68), 0.5 + 0.5 * sin(p.y * 5.0 - t * 1.4));
+    totemCol = mix(totemCol, vec3(1.0, 0.86, 0.24), 0.35 * chevBand);
+
+    // Symmetrical flanking organic stage wing portals with glowing contour ribs
+    vec2 wingP = (sp - vec2(0.76, 0.04)) * vec2(1.45, 1.10);
+    float wr = length(wingP + 0.18 * vec2(sin(wingP.y * 3.2 + t), cos(wingP.x * 2.8 - t)));
+    float wingOutline = 1.0 - smoothstep(0.02, 0.055, abs(wr - 0.54));
+    float wingMask = smoothstep(0.56, 0.46, wr);
+    float wingRibs = 1.0 - smoothstep(0.08, 0.22, abs(fract(wr * 12.0 - t * 0.65) - 0.5));
+    vec3 wingCol = mix(vec3(1.0, 0.36, 0.18), vec3(0.24, 0.96, 0.88), clamp(wingP.y + 0.5, 0.0, 1.0));
+
+    // Volumetric concert beam rays descending from top
+    float beam = pow(max(0.0, 0.5 + 0.5 * sin(p.x * 11.0 + sin(t * 0.7) * 1.5)), 6.0) * smoothstep(-0.8, 0.95, p.y);
+    col = totemCol * colMask * (0.28 + 0.92 * chevBand)
+        + wingCol * (wingMask * wingRibs * 0.62 + wingOutline * 1.35)
+        + vec3(0.92, 0.94, 1.0) * beam * 0.26;
+  } else {
+    // 5. BIOLUMINESCENT TWIRL VEINS (pxlpshr.art twirl: translucent swirling organic folds & subsurface veins)
+    float r = length(p);
+    float a = atan(p.y, p.x);
+    vec2 tw = rot2Bg(p, r * 1.45 - t * 0.24);
+    float fold1 = pxlFbm(tw * 2.4 + vec2(t * 0.12, -t * 0.09));
+    float fold2 = pxlFbm(tw * 4.6 + fold1 * 1.85 - vec2(t * 0.15, t * 0.11));
+    float ridge = 1.0 - smoothstep(0.03, 0.20, abs(fold2));
+    float vein = pow(1.0 - smoothstep(0.0, 0.12, abs(sin(fold1 * 9.0 + a * 3.0 - t * 0.7))), 2.0);
+    float edgeGlow = smoothstep(0.25, 0.85, abs(fold1 - fold2));
+    vec3 warmAmber = vec3(1.00, 0.58, 0.28);
+    vec3 coolTeal = vec3(0.14, 0.52, 0.62);
+    vec3 subsurface = mix(coolTeal, warmAmber, smoothstep(-0.35, 0.45, fold1));
+    col = subsurface * (0.26 + 0.58 * edgeGlow) + vec3(1.0, 0.82, 0.54) * (ridge * 0.62 + vein * 0.78);
+    col *= smoothstep(1.65, 0.20, r);
+  }
+
+  return col * legibility;
+}
+
+// =========================================================================
 // NEON x HEXEOSIS KINETIC OP-ART TUNNEL ENGINE (60fps analytical GLSL SDFs)
 // Razor-sharp graphic precision on pure pitch-black with phase-shifted
 // logarithmic depth, counter-rotating symmetry, and Neon Sacred-Chroma bands.
@@ -2548,10 +2740,15 @@ vec3 evalSingleHorizon(
     float tunnelKind = mode < 11.5 ? 0.0 : (mode < 12.5 ? 1.0 : 2.0);
     horizon = visioneerTunnelHorizon(hp, uTime, tunnelKind, strokeEnergy) * min(gain, 1.25) * mix(0.36, 1.0, fluidMask);
     if (paper) horizon = min(luma(horizon), 0.36) * vec3(0.36, 0.52, 0.92);
-  } else {
+  } else if (mode < 19.5) {
     vec2 hp = mix(p, bgP, 0.20);
     float hexKind = clamp(floor(mode - 14.0 + 0.5), 0.0, 5.0);
     horizon = hexeosisNeonTunnel(hp, uTime, hexKind, strokeEnergy) * min(gain, 1.25) * mix(0.42, 1.0, fluidMask);
+    if (paper) horizon = min(luma(horizon), 0.36) * vec3(0.28, 0.44, 0.88);
+  } else {
+    vec2 hp = mix(p, bgP, 0.22);
+    float pxlKind = clamp(floor(mode - 20.0 + 0.5), 0.0, 5.0);
+    horizon = pxlpshrHorizon(hp, uv, uTime, pxlKind, strokeEnergy) * min(gain, 1.25) * mix(0.44, 1.0, fluidMask);
     if (paper) horizon = min(luma(horizon), 0.36) * vec3(0.28, 0.44, 0.88);
   }
   return horizon;
@@ -3913,7 +4110,7 @@ export function maakNeuralRenderer(canvas) {
     const fluidPreset = Object.hasOwn(FLUID_PRESETS, fluidMode) ? FLUID_PRESETS[fluidMode] : FLUID_PRESETS.uit;
     const requestedFluidPass = FLUID_SCENE_MODES[fluidPreset.dyeMode] ?? 0;
     const opticalFluid = requestedFluidPass >= 3;
-    const horizonMode = HORIZON_ID.get(opts.horizonMode) ?? bounded(opts.horizonMode, 0, 0, 19);
+    const horizonMode = HORIZON_ID.get(opts.horizonMode) ?? bounded(opts.horizonMode, 0, 0, 25);
     const hexapool = requestedFluidPass === 3 || lines.style === 8 || horizonMode === 6;
     const dhyanaAmt = bounded(opts.dhyanaAmt, 0, 0, 1);
     const bhairaviAmt = bounded(opts.bhairaviAmt, 0, 0, 1);
@@ -4052,7 +4249,7 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uScene.uThangkaStrength, activeThangka ? (opts.thangkaStrength ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaEdgeFire, activeThangka ? (opts.thangkaEdgeFire ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaPeriphery, opts.thangkaPeriphery ?? 0);
-    const horizonModePrev = bounded(opts.horizonModePrev, horizonMode, 0, 19);
+    const horizonModePrev = bounded(opts.horizonModePrev, horizonMode, 0, 25);
     const horizonGainPrev = Number.isFinite(opts.horizonGainPrev) ? opts.horizonGainPrev : 0;
     const horizonMorph = bounded(opts.horizonMorph, 1, 0, 1);
     gl.uniform1f(uScene.uHorizonMode, horizonMode);

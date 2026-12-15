@@ -154,10 +154,10 @@ const METAL_PRESETS = {
 const VALID_LINE_STYLES = new Set([
   'nalicht', 'sumi-inkt', 'blauwdruk', 'goudgravure', 'neon-laser', 'sterrenstof', 'kalligrafie',
   'sterrentuin', 'hexapool', 'chroma-sfeer', 'dhyanalinga', 'linga-bhairavi',
-  'cobalt-trance', 'cathedral-glass',
+  'cobalt-trance', 'cathedral-glass', 'pxl-crt',
 ]);
 // Line styles whose preset also sets "Energy Along Line"; leaving them returns that energy to 0
-const FLOW_LINE_STYLES = new Set(['sterrentuin', 'hexapool', 'chroma-sfeer', 'cobalt-trance', 'cathedral-glass']);
+const FLOW_LINE_STYLES = new Set(['sterrentuin', 'hexapool', 'chroma-sfeer', 'cobalt-trance', 'cathedral-glass', 'pxl-crt']);
 
 const STYLE_DEFAULTS = {
   lineStyle: 'nalicht',
@@ -325,6 +325,8 @@ const HORIZON_MODE_MAP = {
   'stained-tunnel': 11.0, 'plasma-vortex': 12.0, 'kaleido-wormhole': 13.0,
   'hex-prism': 14.0, 'spiral-shard': 15.0, 'op-art-quad': 16.0,
   'hex-dot-cathedral': 17.0, 'tri-vortex': 18.0, 'iso-diamond': 19.0,
+  'pxl-strata': 20.0, 'pxl-fm-sculpt': 21.0, 'pxl-ferrofluid': 22.0,
+  'pxl-optical-flow': 23.0, 'pxl-lost-lands': 24.0, 'pxl-twirl-veins': 25.0,
 };
 const bgMorph = {
   initialized: false,
@@ -749,6 +751,12 @@ const HORIZON_LABELS = {
   'hex-dot-cathedral': 'HEX DOT CATHEDRAL',
   'tri-vortex': 'TRI-FOLD RIBBON PORTAL',
   'iso-diamond': 'ISOMETRIC DIAMOND PULSE',
+  'pxl-strata': 'PXLPSHR · STRATA CONTOURS',
+  'pxl-fm-sculpt': 'PXLPSHR · FM SCANLINE SCULPTURE',
+  'pxl-ferrofluid': 'PXLPSHR · OBSIDIAN FERROFLUID',
+  'pxl-optical-flow': 'PXLPSHR · OPTICAL FLOW VEIL',
+  'pxl-lost-lands': 'PXLPSHR · LOST LANDS STAGE',
+  'pxl-twirl-veins': 'PXLPSHR · BIOLUMINESCENT TWIRL',
   uit: 'NIGHT FIELD',
 };
 
@@ -839,6 +847,7 @@ function applyLineStylePreset(styleId, { fromUser = false } = {}) {
   else if (style.lineStyle === 'chroma-sfeer') { style.lineWidth = 1.10; style.lineGrain = 0.12; style.lineFlow = 0.35; }
   else if (style.lineStyle === 'cobalt-trance') { style.lineWidth = 1.25; style.lineGrain = 0.08; style.lineFlow = 0.58; }
   else if (style.lineStyle === 'cathedral-glass') { style.lineWidth = 1.45; style.lineGrain = 0.22; style.lineFlow = 0.42; }
+  else if (style.lineStyle === 'pxl-crt') { style.lineWidth = 1.32; style.lineGrain = 0.24; style.lineFlow = 0.62; }
   if (FLOW_LINE_STYLES.has(prev) && !FLOW_LINE_STYLES.has(style.lineStyle)) style.lineFlow = 0.0;
   updateFxUI();
   requestRender();
@@ -1363,7 +1372,7 @@ function fluidArchetypeFor(v) {
   if (v.vorm === 'linga-bhairavi') return 1;
   if (v.vorm === 'dhyana-bhairavi-sangam') return 0.5;
   if (v.cat === 'tempels' || v.kind === 'tempel' || v.kind === 'ijzerwerk') return 2;
-  if (v.cat === 'hexeosis' || v.cat === 'dimensies' || v.cat === 'lichtsmidse' || v.kind === 'dimensie') return 3;
+  if (v.cat === 'hexeosis' || v.cat === 'pxlpshr' || v.cat === 'dimensies' || v.cat === 'lichtsmidse' || v.kind === 'dimensie') return 3;
   if (v.cat === 'bloemen' || v.kind === 'bloem') return 4;
   return 5;
 }
@@ -3810,7 +3819,7 @@ function initStudioUI() {
   // =========================================================================
   const VALID_KERN = new Set(['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)]);
   const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring', 'avudaiyar', 'bhairavi-yantra']);
-  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole', 'hex-prism', 'spiral-shard', 'op-art-quad', 'hex-dot-cathedral', 'tri-vortex', 'iso-diamond']);
+  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole', 'hex-prism', 'spiral-shard', 'op-art-quad', 'hex-dot-cathedral', 'tri-vortex', 'iso-diamond', 'pxl-strata', 'pxl-fm-sculpt', 'pxl-ferrofluid', 'pxl-optical-flow', 'pxl-lost-lands', 'pxl-twirl-veins']);
   const VALID_MIX_MODES = new Set(['superpositie', 'morph', 'duoprisma', 'harmonie']);
   const VALID_MOTION = new Set(BEWEGINGSWETTEN.map(b => b.id));
   // VALID_LINE_STYLES lives at module level (all 10 drawing styles), shared with the world defaults
