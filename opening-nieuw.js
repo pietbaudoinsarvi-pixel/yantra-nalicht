@@ -154,10 +154,10 @@ const METAL_PRESETS = {
 const VALID_LINE_STYLES = new Set([
   'nalicht', 'sumi-inkt', 'blauwdruk', 'goudgravure', 'neon-laser', 'sterrenstof', 'kalligrafie',
   'sterrentuin', 'hexapool', 'chroma-sfeer', 'dhyanalinga', 'linga-bhairavi',
-  'cobalt-trance', 'cathedral-glass', 'pxl-crt',
+  'cobalt-trance', 'cathedral-glass', 'pxl-crt', 'dichroic-crystal', 'color-braid',
 ]);
 // Line styles whose preset also sets "Energy Along Line"; leaving them returns that energy to 0
-const FLOW_LINE_STYLES = new Set(['sterrentuin', 'hexapool', 'chroma-sfeer', 'cobalt-trance', 'cathedral-glass', 'pxl-crt']);
+const FLOW_LINE_STYLES = new Set(['sterrentuin', 'hexapool', 'chroma-sfeer', 'cobalt-trance', 'cathedral-glass', 'pxl-crt', 'dichroic-crystal', 'color-braid']);
 
 const STYLE_DEFAULTS = {
   lineStyle: 'nalicht',
@@ -327,6 +327,8 @@ const HORIZON_MODE_MAP = {
   'hex-dot-cathedral': 17.0, 'tri-vortex': 18.0, 'iso-diamond': 19.0,
   'pxl-strata': 20.0, 'pxl-fm-sculpt': 21.0, 'pxl-ferrofluid': 22.0,
   'pxl-optical-flow': 23.0, 'pxl-lost-lands': 24.0, 'pxl-twirl-veins': 25.0,
+  'dichroic-cube': 26.0, 'dichroic-vault': 27.0,
+  'color-braid-ring': 28.0, 'color-braid-yantra': 29.0,
 };
 const bgMorph = {
   initialized: false,
@@ -757,6 +759,10 @@ const HORIZON_LABELS = {
   'pxl-optical-flow': 'PXLPSHR · OPTICAL FLOW VEIL',
   'pxl-lost-lands': 'PXLPSHR · LOST LANDS STAGE',
   'pxl-twirl-veins': 'PXLPSHR · BIOLUMINESCENT TWIRL',
+  'dichroic-cube': 'DICHROIC CRYSTAL CUBE',
+  'dichroic-vault': 'STEPPED DICHROIC VAULT',
+  'color-braid-ring': 'COLOR BRAID · SIMPLICITY → COMPLEXITY',
+  'color-braid-yantra': 'CHROMATIC BRAID CATHEDRAL',
   uit: 'NIGHT FIELD',
 };
 
@@ -848,6 +854,8 @@ function applyLineStylePreset(styleId, { fromUser = false } = {}) {
   else if (style.lineStyle === 'cobalt-trance') { style.lineWidth = 1.25; style.lineGrain = 0.08; style.lineFlow = 0.58; }
   else if (style.lineStyle === 'cathedral-glass') { style.lineWidth = 1.45; style.lineGrain = 0.22; style.lineFlow = 0.42; }
   else if (style.lineStyle === 'pxl-crt') { style.lineWidth = 1.32; style.lineGrain = 0.24; style.lineFlow = 0.62; }
+  else if (style.lineStyle === 'dichroic-crystal') { style.lineWidth = 1.48; style.lineGrain = 0.06; style.lineFlow = 0.36; }
+  else if (style.lineStyle === 'color-braid') { style.lineWidth = 1.56; style.lineGrain = 0.0; style.lineFlow = 0.0; }
   if (FLOW_LINE_STYLES.has(prev) && !FLOW_LINE_STYLES.has(style.lineStyle)) style.lineFlow = 0.0;
   updateFxUI();
   requestRender();
@@ -1674,6 +1682,35 @@ function tekenFrame(t, dt = 0.016) {
         wasm.harmonieMod(SLOT_A, SLOT_MIX_B, SLOT_MIX_OUT, mw, simT);
         wasm.copySlot(SLOT_MIX_OUT, SLOT_A);
       }
+    }
+
+    // -----------------------------------------------------------------
+    // SIMPLICITY -> COMPLEXITY YANTRA WARP (Ramin Color Braid philosophy):
+    // Smoothly unfolds every Yantra out of a single pure primordial ring into full
+    // multi-harmonic geometric complexity and back into austere stillness!
+    // -----------------------------------------------------------------
+    if ((v.simplicityWarp || style.lineStyle === 'color-braid') && !tibetBuilt && v.vorm !== 'dhyanalinga' && v.vorm !== 'linga-bhairavi' && v.vorm !== 'dhyana-bhairavi-sangam') {
+      const compCycle = 0.5 - 0.5 * Math.cos(simT * 0.52);
+      const compFactor = smooth(clamp(compCycle * 1.15 - 0.05, 0, 1));
+      clear2DBuf(bufTmp2D);
+      // Build a pure primordial minimalist circle (64 crisp ring segments, r = 0.66)
+      const ringSegs = 64;
+      const rPrim = 0.66;
+      for (let i = 0; i < ringSegs; i++) {
+        const a0 = (i / ringSegs) * Math.PI * 2;
+        const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
+        const off = bufTmp2D.segCount * 5;
+        bufTmp2D.segBuf[off] = Math.cos(a0) * rPrim;
+        bufTmp2D.segBuf[off + 1] = Math.sin(a0) * rPrim;
+        bufTmp2D.segBuf[off + 2] = Math.cos(a1) * rPrim;
+        bufTmp2D.segBuf[off + 3] = Math.sin(a1) * rPrim;
+        bufTmp2D.segBuf[off + 4] = 1.05 * wH * weightA;
+        bufTmp2D.segCount++;
+      }
+      wasm.lift2DToSlot(bufTmp2D, SLOT_MIX_B, liftOpts(0, 0.02, 0, 0));
+      wasm.morph3D(SLOT_MIX_B, SLOT_A, SLOT_MIX_OUT, compFactor);
+      wasm.copySlot(SLOT_MIX_OUT, SLOT_A);
+      wasm.scaleSlotWeight(SLOT_B, compFactor * 0.92);
     }
 
     // -----------------------------------------------------------------
@@ -3819,7 +3856,7 @@ function initStudioUI() {
   // =========================================================================
   const VALID_KERN = new Set(['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)]);
   const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring', 'avudaiyar', 'bhairavi-yantra']);
-  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole', 'hex-prism', 'spiral-shard', 'op-art-quad', 'hex-dot-cathedral', 'tri-vortex', 'iso-diamond', 'pxl-strata', 'pxl-fm-sculpt', 'pxl-ferrofluid', 'pxl-optical-flow', 'pxl-lost-lands', 'pxl-twirl-veins']);
+  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole', 'hex-prism', 'spiral-shard', 'op-art-quad', 'hex-dot-cathedral', 'tri-vortex', 'iso-diamond', 'pxl-strata', 'pxl-fm-sculpt', 'pxl-ferrofluid', 'pxl-optical-flow', 'pxl-lost-lands', 'pxl-twirl-veins', 'dichroic-cube', 'dichroic-vault', 'color-braid-ring', 'color-braid-yantra']);
   const VALID_MIX_MODES = new Set(['superpositie', 'morph', 'duoprisma', 'harmonie']);
   const VALID_MOTION = new Set(BEWEGINGSWETTEN.map(b => b.id));
   // VALID_LINE_STYLES lives at module level (all 10 drawing styles), shared with the world defaults

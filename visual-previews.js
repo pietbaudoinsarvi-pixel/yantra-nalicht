@@ -54,6 +54,8 @@ export const LINE_STYLE_META = [
   { id: 'cobalt-trance',   label: 'Cobalt Trance',     sub: 'Electric cyan to royal violet' },
   { id: 'cathedral-glass', label: 'Cathedral Glass',   sub: 'Leaded bioluminescent jewel glass' },
   { id: 'pxl-crt',         label: 'PXLPSHR FM / CRT',  sub: 'GlitchNodes scanlines & RGB phosphor' },
+  { id: 'dichroic-crystal',label: 'Dichroic Crystal',  sub: 'TatsuyaM glossy glass & prism luster' },
+  { id: 'color-braid',     label: 'Color Braid Warp',  sub: 'Ramin simplicity to CMY complexity' },
 ];
 
 export const FLUID_MODE_META = [
@@ -1931,6 +1933,74 @@ function lsPxlCrt(ctx) {
   ctx.restore();
 }
 
+function lsDichroicCrystal(ctx) {
+  ctx.fillStyle = '#070709';
+  ctx.fillRect(0, 0, W, H);
+  // Isometric stepped hopper-crystal cube with ruby/cobalt/cyan/gold Fresnel facets
+  ctx.save();
+  ctx.translate(CX, CY);
+  const cols = ['#e6193c', '#1c5cff', '#00f0ff', '#16e868', '#ffb418', '#ffffff'];
+  for (let i = 0; i < 6; i++) {
+    const r = 34 - i * 4.8;
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 - Math.PI / 2;
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = cols[i % cols.length];
+    ctx.lineWidth = i === 0 ? 2.4 : 1.5;
+    ctx.stroke();
+  }
+  // Crisp white specular Fresnel chamfer lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, -34); ctx.lineTo(0, 0); ctx.lineTo(29.4, 17);
+  ctx.moveTo(0, 0); ctx.lineTo(-29.4, 17);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function lsColorBraid(ctx) {
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.translate(CX, CY);
+  const R = 30;
+  // Pure warm cream-white minimalist ring
+  ctx.strokeStyle = '#f2f0d8';
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.arc(0, 0, R, 0.25, Math.PI * 2 - 0.85);
+  ctx.stroke();
+  // Woven CMY sinusoidal color braid along the top arc
+  const strands = [
+    { col: '#00f2ff', ph: 0.0 },
+    { col: '#ff08e6', ph: 2.094 },
+    { col: '#ffe808', ph: 4.188 },
+  ];
+  ctx.globalCompositeOperation = 'lighter';
+  for (const s of strands) {
+    ctx.strokeStyle = s.col;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    for (let i = 0; i <= 36; i++) {
+      const u = i / 36;
+      const ang = -Math.PI * 0.85 + u * 1.10;
+      const env = Math.sin(u * Math.PI);
+      const r = R + Math.sin(u * Math.PI * 6 + s.ph) * 6.5 * env;
+      const x = Math.cos(ang) * r;
+      const y = Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 const LINE_STYLES = {
   nalicht: lsNalicht,
   'sumi-inkt': lsSumi,
@@ -1947,6 +2017,8 @@ const LINE_STYLES = {
   'cobalt-trance': lsCobaltTrance,
   'cathedral-glass': lsCathedralGlass,
   'pxl-crt': lsPxlCrt,
+  'dichroic-crystal': lsDichroicCrystal,
+  'color-braid': lsColorBraid,
 };
 
 // ===========================================================================
@@ -3410,6 +3482,10 @@ const HORIZONS = {
   'pxl-optical-flow': lsPxlCrt,
   'pxl-lost-lands': lsPxlCrt,
   'pxl-twirl-veins': lsPxlCrt,
+  'dichroic-cube': lsDichroicCrystal,
+  'dichroic-vault': lsDichroicCrystal,
+  'color-braid-ring': lsColorBraid,
+  'color-braid-yantra': lsColorBraid,
 };
 
 // ===========================================================================

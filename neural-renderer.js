@@ -12,6 +12,7 @@ const LINE_STYLE_ID = new Map([
   ['sterrentuin', 7], ['hexapool', 8], ['chroma-sfeer', 9],
   ['dhyanalinga', 10], ['linga-bhairavi', 11],
   ['cobalt-trance', 12], ['cathedral-glass', 13], ['pxl-crt', 14],
+  ['dichroic-crystal', 15], ['color-braid', 16],
 ]);
 const DEFAULT_LINES = { style: 0, width: 1, flex: 0, grain: 0, flow: 0, time: 0 };
 const DEFAULT_BASE_COLOR = new Float32Array([0.00182, 0.00212, 0.00304]);
@@ -20,7 +21,7 @@ const DEFAULT_COLOR_B = new Float32Array([0.16, 0.44, 0.62]);
 const DEFAULT_COLOR_S = new Float32Array([0.55, 0.46, 0.28]);
 const DEFAULT_COLOR_CROSS = new Float32Array([0.95, 0.86, 0.62]);
 const ZERO_PARALLAX = new Float32Array(2);
-const BLOOM_GAINS = [1.0, 0.0, 0.20, 0.36, 1.75, 0.60, 0.42, 0.72, 0.28, 0.48, 0.34, 0.74, 0.64, 0.58, 0.78];
+const BLOOM_GAINS = [1.0, 0.0, 0.20, 0.36, 1.75, 0.60, 0.42, 0.72, 0.28, 0.48, 0.34, 0.74, 0.64, 0.58, 0.78, 0.68, 0.24];
 const FLUID_SCENE_MODES = [0, 1, 1, 1, 1, 2, 3, 4, 5, 6];
 const COMPOSITE_TEXTURE_UNITS = [0, 1, 2, 3, 4, 5, 6, 7];
 // Render-scale steps of the frame-time governor (tier 'helder' only, never below 1 CSS pixel).
@@ -41,6 +42,8 @@ const HORIZON_ID = new Map([
   ['hex-dot-cathedral', 17], ['tri-vortex', 18], ['iso-diamond', 19],
   ['pxl-strata', 20], ['pxl-fm-sculpt', 21], ['pxl-ferrofluid', 22],
   ['pxl-optical-flow', 23], ['pxl-lost-lands', 24], ['pxl-twirl-veins', 25],
+  ['dichroic-cube', 26], ['dichroic-vault', 27],
+  ['color-braid-ring', 28], ['color-braid-yantra', 29],
 ]);
 const METAL_TEXTURES = new Map([
   ['geborsteld', 0], ['gehamerd', 1], ['damast', 2], ['kwik', 3], ['oxide', 4],
@@ -227,6 +230,18 @@ float strokeCharacter(float k, float d, float core, float t, float lengthPx, flo
     float coreRib = 1.0 - smoothstep(max(0.0, 0.76 - aa), 0.76 + aa, radius);
     float echoRib = (1.0 - smoothstep(0.12, 0.12 + aa, abs(radius - 2.15))) * 0.52;
     return (coreRib * 1.15 + echoRib) * fmMod;
+  } else if (uLineStyle == 15) {
+    // TatsuyaM Dichroic Crystal: glossy beveled double-chamfer glass rib with crisp specular spine.
+    float radius = abs(d) / core;
+    float aa = clamp(0.30 * uPixelRatio / core, 0.04, 0.50);
+    float bevelCore = 1.0 - smoothstep(max(0.0, 0.88 - aa), 0.88 + aa, radius);
+    float chamfer = (1.0 - smoothstep(0.10, 0.10 + aa, abs(radius - 1.62))) * 0.82;
+    return bevelCore * 1.18 + chamfer;
+  } else if (uLineStyle == 16) {
+    // Ramin Nasibov Color Braid: pure, crisp uniform minimalist vector ribbon (unraveled in composite!).
+    float radius = abs(d) / (core * 1.18);
+    float aa = clamp(0.32 * uPixelRatio / core, 0.04, 0.48);
+    return (1.0 - smoothstep(max(0.0, 0.92 - aa), 0.92 + aa, radius)) * 1.15;
   }
 
   if (grainAmount > 0.0) {
@@ -1088,6 +1103,75 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, vec4 raster, float sample
     float crisp = smoothstep(0.05, 0.72, core);
     float spark = smoothstep(0.48, 1.35, crossE + acc.b * 0.45);
     color = bg + pxlCol * crisp * scan * 1.22 + vec3(0.95, 1.0, 0.92) * (spark * 0.68 + bindu * 0.34);
+  } else if (uLineStyle == 15) {
+    // TatsuyaM Dichroic Crystal: glossy beveled glass luster, thin-film ruby/cobalt/cyan/emerald/gold facets & blinding white Fresnel spec.
+    vec3 bg = blendMetalBackground(vec3(0.0022, 0.0024, 0.0032), metalLin, metalAmt, metalDelta);
+    float ang = atan(uv.y - 0.5, uv.x - 0.5);
+    float fresnel = pow(clamp(1.0 - abs(sin(ang * 3.0 + r * 4.2 - uTime * 0.75)), 0.0, 1.0), 2.4);
+    float film = fract(r * 1.45 + ang * 0.48 - uTime * 0.14);
+    vec3 cRuby = vec3(0.98, 0.08, 0.22);
+    vec3 cCobalt = vec3(0.12, 0.42, 0.98);
+    vec3 cCyan = vec3(0.02, 0.96, 1.02);
+    vec3 cEmerald = vec3(0.08, 0.92, 0.42);
+    vec3 cAmber = vec3(1.02, 0.68, 0.08);
+    vec3 dichroic = film < 0.25
+      ? mix(cRuby, cCobalt, film * 4.0)
+      : (film < 0.50
+          ? mix(cCobalt, cCyan, (film - 0.25) * 4.0)
+          : (film < 0.75 ? mix(cCyan, cEmerald, (film - 0.50) * 4.0) : mix(cEmerald, cAmber, (film - 0.75) * 4.0)));
+    float facet = smoothstep(0.08, 0.78, core);
+    float specWhite = smoothstep(0.68, 1.48, core + fresnel * 0.52 + crossE * 0.35);
+    color = bg + dichroic * facet * (0.96 + 0.58 * fresnel)
+          + vec3(1.04, 1.08, 1.16) * (specWhite * 0.72 + bindu * 0.32);
+  } else if (uLineStyle == 16) {
+    // Ramin Nasibov Color Braid: pure minimalist cream-white yantra unraveling along an orbiting complexity wave
+    // into 3 sinusoidally braided CMY strands whose intersections flash Red, Emerald Green, and Electric Blue!
+    vec3 bg = blendMetalBackground(vec3(0.0004, 0.0004, 0.0005), metalLin, metalAmt, metalDelta);
+    vec2 aspectB = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
+    vec2 bp = (uv - 0.5) * aspectB * 2.0;
+    float br = max(length(bp), 1e-4);
+    float bAng = atan(bp.y, bp.x);
+    // Orbiting wave window smoothly sweeps Simplicity -> Complexity -> Simplicity around the Yantra
+    float waveCenter = mod(uTime * 0.68, 6.2831853) - 3.1415926;
+    float dAng = abs(atan(sin(bAng - waveCenter), cos(bAng - waveCenter)));
+    float breatheSpan = 0.78 + 0.42 * sin(uTime * 0.42);
+    float env = smoothstep(breatheSpan, 0.06, dAng);
+    // Perpendicular radial wave vector for physical 3-strand sinusoidal braiding
+    vec2 radUv = (bp / br) / aspectB;
+    float braidPhase = bAng * 10.0 + br * 14.0 - uTime * 3.8;
+    float amp = 0.022 * env * (0.65 + 0.35 * clamp(br, 0.25, 1.2));
+    vec2 offC = radUv * (amp * sin(braidPhase + 0.0));
+    vec2 offM = radUv * (amp * sin(braidPhase + 2.0943951));
+    vec2 offY = radUv * (amp * sin(braidPhase + 4.1887902));
+
+    vec4 sC = texture(uAccum, clamp(uv + offC, 0.001, 0.999)) * uInvHdr * uExposure;
+    vec4 sM = texture(uAccum, clamp(uv + offM, 0.001, 0.999)) * uInvHdr * uExposure;
+    vec4 sY = texture(uAccum, clamp(uv + offY, 0.001, 0.999)) * uInvHdr * uExposure;
+    float eC = smoothstep(0.08, 0.52, sC.r + sC.g + sC.b + sC.a);
+    float eM = smoothstep(0.08, 0.52, sM.r + sM.g + sM.b + sM.a);
+    float eY = smoothstep(0.08, 0.52, sY.r + sY.g + sY.b + sY.a);
+
+    // Exact Ramin optical CMY -> RGB braid overlap color mixing:
+    // Single strands: Cyan, Magenta, Yellow; Overlaps: C+Y=Green, C+M=Blue, M+Y=Red; All 3 = Warm White!
+    float cov = clamp(max(eC, max(eM, eY)), 0.0, 1.0);
+    vec3 creamWhite = vec3(0.95, 0.93, 0.80);
+    // Start with white where any strand exists, then subtractively filter by each strand's CMY ink!
+    vec3 braidInk = vec3(
+      (1.0 - eC * 0.98) * (1.0 - (eC * eM) * 0.02) + eM * 0.96 + eY * 0.96,
+      (1.0 - eM * 0.98) + eC * 0.94 + eY * 0.92,
+      (1.0 - eY * 0.98) + eC * 0.96 + eM * 0.94
+    );
+    // Clean exact subtractive CMY mixing inside the active ribbon mask:
+    vec3 subCol = vec3(1.0);
+    subCol *= mix(vec3(1.0), vec3(0.02, 0.96, 1.00), eC);
+    subCol *= mix(vec3(1.0), vec3(1.00, 0.04, 0.92), eM);
+    subCol *= mix(vec3(1.0), vec3(1.00, 0.94, 0.04), eY);
+    // When all 3 overlap completely (outside wave where offC=offM=offY=0), restore pure warm cream-white!
+    float allThree = eC * eM * eY;
+    vec3 finalBraid = mix(subCol, creamWhite, smoothstep(0.35, 0.85, allThree * (1.0 - env * 0.55)));
+    float simpleMask = smoothstep(0.14, 0.68, energy * 0.78);
+    vec3 crispCol = mix(creamWhite * simpleMask, finalBraid * cov * 1.15, smoothstep(0.02, 0.25, env));
+    color = bg + crispCol;
   } else {
     float paper = paperNoise(px * 0.043) * 0.32 + tooth * (0.67 + uLineGrain * 0.4);
     vec3 charcoal = vec3(0.018, 0.010, 0.009) * (0.92 + paper);
@@ -2361,6 +2445,195 @@ vec2 rot2Bg(vec2 v, float a) {
 }
 
 // =========================================================================
+// TATSUYAM DICHROIC HOPPER-CRYSTAL CUBE & RAMIN COLOR BRAID ENGINE (60fps WebGL2)
+//   26 = Dichroic Hopper-Crystal Cube (3D raymarched beveled stepped glass cube)
+//   27 = Dichroic Stepped Prism Yantra Vault (interlocked crystal terraces)
+//   28 = Color Braid Simplicity -> Complexity Ring (pure cream-white -> CMY/RGB braid)
+//   29 = Color Braid Multi-Ring Warp Cathedral
+// =========================================================================
+float sdRoundBox(vec3 p, vec3 b, float r) {
+  vec3 q = abs(p) - b;
+  return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+}
+
+// Beveled stepped hopper-crystal cube with concentric terraced cavities carved on all 6 faces
+float sdDichroicCube(vec3 p, float kind) {
+  float outer = sdRoundBox(p, vec3(0.68), 0.045);
+  vec3 a = abs(p);
+  // Carve 5 nested stepped square terraces into all 3 cardinal axis pairs (6 faces)
+  float cav = -1e5;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float w = 0.56 - fi * 0.095;
+    float depth = 0.74 - fi * 0.105;
+    float cx = max(max(a.y, a.z) - w, depth - a.x);
+    float cy = max(max(a.x, a.z) - w, depth - a.y);
+    float cz = max(max(a.x, a.y) - w, depth - a.z);
+    cav = max(cav, -min(cx, min(cy, cz)));
+  }
+  float d = max(outer, cav);
+  if (kind > 0.5) {
+    // Interlocked diagonal octahedral crystal vault (Dichroic Yantra Vault)
+    vec3 q = p;
+    q.xz = rot2Bg(q.xz, 0.785398);
+    q.xy = rot2Bg(q.xy, 0.785398);
+    float oct = (abs(q.x) + abs(q.y) + abs(q.z) - 0.92) * 0.57735;
+    float coreCube = sdRoundBox(q, vec3(0.36), 0.03);
+    d = min(d, max(oct, -coreCube));
+  }
+  return d;
+}
+
+vec3 calcDichroicNormal(vec3 p, float kind) {
+  const vec2 e = vec2(0.0022, -0.0022);
+  return normalize(
+    e.xyy * sdDichroicCube(p + e.xyy, kind) +
+    e.yyx * sdDichroicCube(p + e.yyx, kind) +
+    e.yxy * sdDichroicCube(p + e.yxy, kind) +
+    e.xxx * sdDichroicCube(p + e.xxx, kind)
+  );
+}
+
+vec3 dichroicEnv(vec3 rd, float stepBand) {
+  // Crisp TatsuyaM studio environment: razor-sharp bright white softbox strips + saturated ruby/cobalt/cyan/emerald/amber dichroic bands
+  float strip1 = smoothstep(0.62, 0.94, abs(sin(rd.x * 7.5 + rd.y * 4.2)));
+  float strip2 = smoothstep(0.76, 0.97, abs(cos(rd.y * 11.0 - rd.z * 5.0)));
+  float film = fract(rd.x * 0.62 + rd.y * 0.48 + stepBand * 0.22);
+  vec3 cRuby = vec3(1.02, 0.06, 0.18);
+  vec3 cCobalt = vec3(0.14, 0.44, 1.00);
+  vec3 cCyan = vec3(0.02, 0.98, 1.04);
+  vec3 cGreen = vec3(0.08, 0.96, 0.36);
+  vec3 cGold = vec3(1.04, 0.72, 0.06);
+  vec3 cMag = vec3(1.00, 0.10, 0.76);
+  vec3 band = film < 0.20 ? mix(cRuby, cCobalt, film * 5.0)
+            : (film < 0.40 ? mix(cCobalt, cCyan, (film - 0.20) * 5.0)
+            : (film < 0.60 ? mix(cCyan, cGreen, (film - 0.40) * 5.0)
+            : (film < 0.80 ? mix(cGreen, cGold, (film - 0.60) * 5.0)
+            : mix(cGold, cMag, (film - 0.80) * 5.0))));
+  // Pure dark cavity bands between glossy white/dichroic reflections for crisp glassy contrast
+  vec3 col = band * (0.28 + 0.95 * strip1) + vec3(1.25, 1.28, 1.35) * strip2 * 0.95;
+  return col;
+}
+
+vec3 dichroicCrystalHorizon(vec2 p, float t, float kind, float geomEnergy) {
+  // Gentle 3D isometric tumbling rotation just like TatsuyaM's glossy crystal block
+  vec3 ro = vec3(0.0, 0.0, 2.55);
+  vec3 rd = normalize(vec3(p * 0.82, -1.65));
+  float ax = 0.615 + sin(t * 0.48) * 0.32;
+  float ay = t * 0.56 + 0.785;
+  float az = sin(t * 0.32) * 0.24;
+
+  float dist = 0.0;
+  bool hit = false;
+  vec3 hp = ro;
+  for (int i = 0; i < 52; i++) {
+    vec3 q = ro + rd * dist;
+    q.xy = rot2Bg(q.xy, az);
+    q.xz = rot2Bg(q.xz, ay);
+    q.yz = rot2Bg(q.yz, ax);
+    float d = sdDichroicCube(q, kind);
+    if (d < 0.0025) {
+      hit = true;
+      hp = q;
+      break;
+    }
+    dist += d * 0.88;
+    if (dist > 5.2) break;
+  }
+
+  vec3 col = vec3(0.003, 0.003, 0.004);
+  if (hit) {
+    vec3 n = calcDichroicNormal(hp, kind);
+    // Transform view ray into cube local space for crisp lighting
+    vec3 vLocal = -rd;
+    vLocal.xy = rot2Bg(vLocal.xy, az);
+    vLocal.xz = rot2Bg(vLocal.xz, ay);
+    vLocal.yz = rot2Bg(vLocal.yz, ax);
+    vLocal = normalize(vLocal);
+
+    float ndv = clamp(dot(n, vLocal), 0.0, 1.0);
+    float fresnel = pow(1.0 - ndv, 3.4);
+    float maxCoord = max(abs(hp.x), max(abs(hp.y), abs(hp.z)));
+    float cavityDepth = clamp((0.68 - maxCoord) * 2.6, 0.0, 1.0);
+    float terraceIdx = floor(maxCoord * 11.0);
+
+    // 3-channel Cauchy refractive dispersion + glossy mirror reflection
+    vec3 refl = reflect(-vLocal, n);
+    vec3 refrR = refract(-vLocal, n, 1.0 / 1.46);
+    vec3 refrG = refract(-vLocal, n, 1.0 / 1.54);
+    vec3 refrB = refract(-vLocal, n, 1.0 / 1.63);
+    vec3 dispCol = vec3(
+      dichroicEnv(refrR, terraceIdx + 0.0).r,
+      dichroicEnv(refrG, terraceIdx + 0.4).g,
+      dichroicEnv(refrB, terraceIdx + 0.8).b
+    );
+    vec3 mirCol = dichroicEnv(refl, terraceIdx * 0.5);
+
+    // Sharp beveled edge detection for blinding white & chromatic corner glints
+    vec3 edgeCheck = abs(n);
+    float chamfer = smoothstep(0.05, 0.52, 1.0 - max(edgeCheck.x, max(edgeCheck.y, edgeCheck.z)));
+    // Deep pitch-black internal shadow absorption inside recessed terraces (TatsuyaM signature!)
+    float cavityShadow = mix(1.0, 0.06, smoothstep(0.18, 0.82, cavityDepth));
+
+    vec3 keySpec = vec3(1.28, 1.32, 1.38) * pow(max(dot(refl, normalize(vec3(-0.65, 0.72, 0.55))), 0.0), 28.0);
+    vec3 rimSpec = vec3(0.28, 0.96, 1.16) * pow(max(dot(refl, normalize(vec3(0.75, -0.45, 0.50))), 0.0), 18.0);
+
+    col = mix(dispCol * 0.92, mirCol * 1.24, 0.30 + 0.64 * fresnel) * cavityShadow;
+    col += (keySpec * 1.55 + rimSpec * 0.92) * (0.40 + 0.90 * chamfer + 0.52 * fresnel);
+    // Crisp white specular outline on beveled corners
+    col += vec3(1.08, 1.12, 1.18) * chamfer * (0.30 + 0.68 * fresnel);
+  }
+  float legibility = mix(1.0, 0.62, smoothstep(0.18, 0.92, geomEnergy));
+  return col * legibility;
+}
+
+// Ramin Nasibov "Color Braid" Simplicity -> Complexity Horizon (pure cream-white circle unraveling into CMY/RGB braid)
+vec3 colorBraidSingleRing(vec2 p, float t, float ringR, float halfW, float speed, float freq) {
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+  float wavePos = mod(t * speed, 6.2831853) - 3.1415926;
+  float dAng = abs(atan(sin(ang - wavePos), cos(ang - wavePos)));
+  // Smooth Gaussian-like unraveling arc exactly like Ramin's video
+  float env = smoothstep(0.88, 0.12, dAng);
+  float amp = 0.068 * env * env;
+  float phase = (ang - wavePos) * freq;
+
+  // 3 interwoven sinusoidal strands (Cyan, Magenta, Yellow)
+  float rC = ringR + amp * sin(phase + 0.0);
+  float rM = ringR + amp * sin(phase + 2.0943951);
+  float rY = ringR + amp * sin(phase + 4.1887902);
+  float aa = max(fwidth(r), 0.0025);
+  float wStrand = halfW * mix(1.0, 0.72, env);
+
+  float eC = 1.0 - smoothstep(wStrand - aa, wStrand + aa, abs(r - rC));
+  float eM = 1.0 - smoothstep(wStrand - aa, wStrand + aa, abs(r - rM));
+  float eY = 1.0 - smoothstep(wStrand - aa, wStrand + aa, abs(r - rY));
+
+  float cov = max(eC, max(eM, eY));
+  if (cov <= 0.001) return vec3(0.0);
+
+  // Exact subtractive CMY optical intersection mixing -> C+Y=Green, C+M=Blue, M+Y=Red, All 3=Warm Cream-White!
+  vec3 subCol = vec3(1.0);
+  subCol *= mix(vec3(1.0), vec3(0.00, 0.94, 0.98), eC);
+  subCol *= mix(vec3(1.0), vec3(0.98, 0.02, 0.88), eM);
+  subCol *= mix(vec3(1.0), vec3(0.98, 0.92, 0.02), eY);
+  vec3 cream = vec3(0.94, 0.92, 0.78);
+  float all3 = eC * eM * eY;
+  vec3 col = mix(subCol, cream, smoothstep(0.25, 0.85, all3 * (1.0 - env * 0.45)));
+  return col * cov;
+}
+
+vec3 colorBraidHorizon(vec2 p, float t, float kind, float geomEnergy) {
+  vec3 col = colorBraidSingleRing(p, t, 0.66, 0.026, 0.65, 11.0);
+  if (kind > 0.5) {
+    // Multi-Ring Simplicity -> Complexity Cathedral (3 counter-orbiting braided rings)
+    col = max(col, colorBraidSingleRing(p, -t * 0.82 + 2.1, 0.42, 0.018, 0.75, 9.0) * 0.92);
+    col = max(col, colorBraidSingleRing(p, t * 0.52 + 4.2, 0.90, 0.020, 0.58, 15.0) * 0.86);
+  }
+  return col * mix(1.0, 0.72, smoothstep(0.25, 0.95, geomEnergy));
+}
+
+// =========================================================================
 // PXLPSHR (JΞRU) COMPREHENSIVE VISUAL SYNTHESIS SUITE (60fps Analytical WebGL2)
 // Reflects the full breadth of pxlpshr.art & github.com/pxl-pshr:
 //   0 = STRATA Topographic Wave Contours (pxl-pshr/strata)
@@ -2745,11 +3018,19 @@ vec3 evalSingleHorizon(
     float hexKind = clamp(floor(mode - 14.0 + 0.5), 0.0, 5.0);
     horizon = hexeosisNeonTunnel(hp, uTime, hexKind, strokeEnergy) * min(gain, 1.25) * mix(0.42, 1.0, fluidMask);
     if (paper) horizon = min(luma(horizon), 0.36) * vec3(0.28, 0.44, 0.88);
-  } else {
+  } else if (mode < 25.5) {
     vec2 hp = mix(p, bgP, 0.22);
     float pxlKind = clamp(floor(mode - 20.0 + 0.5), 0.0, 5.0);
     horizon = pxlpshrHorizon(hp, uv, uTime, pxlKind, strokeEnergy) * min(gain, 1.25) * mix(0.44, 1.0, fluidMask);
     if (paper) horizon = min(luma(horizon), 0.36) * vec3(0.28, 0.44, 0.88);
+  } else if (mode < 27.5) {
+    vec2 hp = mix(p, bgP, 0.16);
+    float dicKind = mode < 26.5 ? 0.0 : 1.0;
+    horizon = dichroicCrystalHorizon(hp, uTime, dicKind, strokeEnergy) * min(gain, 1.25) * mix(0.48, 1.0, fluidMask);
+  } else {
+    vec2 hp = mix(p, bgP, 0.12);
+    float brKind = mode < 28.5 ? 0.0 : 1.0;
+    horizon = colorBraidHorizon(hp, uTime, brKind, strokeEnergy) * min(gain, 1.25) * mix(0.55, 1.0, fluidMask);
   }
   return horizon;
 }
@@ -4110,7 +4391,7 @@ export function maakNeuralRenderer(canvas) {
     const fluidPreset = Object.hasOwn(FLUID_PRESETS, fluidMode) ? FLUID_PRESETS[fluidMode] : FLUID_PRESETS.uit;
     const requestedFluidPass = FLUID_SCENE_MODES[fluidPreset.dyeMode] ?? 0;
     const opticalFluid = requestedFluidPass >= 3;
-    const horizonMode = HORIZON_ID.get(opts.horizonMode) ?? bounded(opts.horizonMode, 0, 0, 25);
+    const horizonMode = HORIZON_ID.get(opts.horizonMode) ?? bounded(opts.horizonMode, 0, 0, 29);
     const hexapool = requestedFluidPass === 3 || lines.style === 8 || horizonMode === 6;
     const dhyanaAmt = bounded(opts.dhyanaAmt, 0, 0, 1);
     const bhairaviAmt = bounded(opts.bhairaviAmt, 0, 0, 1);
@@ -4249,7 +4530,7 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1f(uScene.uThangkaStrength, activeThangka ? (opts.thangkaStrength ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaEdgeFire, activeThangka ? (opts.thangkaEdgeFire ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaPeriphery, opts.thangkaPeriphery ?? 0);
-    const horizonModePrev = bounded(opts.horizonModePrev, horizonMode, 0, 25);
+    const horizonModePrev = bounded(opts.horizonModePrev, horizonMode, 0, 29);
     const horizonGainPrev = Number.isFinite(opts.horizonGainPrev) ? opts.horizonGainPrev : 0;
     const horizonMorph = bounded(opts.horizonMorph, 1, 0, 1);
     gl.uniform1f(uScene.uHorizonMode, horizonMode);
