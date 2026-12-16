@@ -295,8 +295,8 @@ let showStutiWhisper = true;
 let manualStutiStep = -1;
 let shrineAuras = null;
 let lingaExhibition = null;
-const bufLingaA = maakLingaBuf(11000, 1800);
-const bufLingaB = maakLingaBuf(11000, 1800);
+const bufLingaA = maakLingaBuf(14500, 1800);
+const bufLingaB = maakLingaBuf(14500, 1800);
 const bufLingaPerif = maakLingaBuf(4800, 600);
 // Nada Shesha audio engine: created once, opens its AudioContext only on the first user gesture
 let nada = null;
@@ -650,7 +650,6 @@ const lenIris = prepStroke(irisRing);
 
 // WebGL2 Renderer + Rust WebAssembly 3D/4D/∞D Engine (lazy-loaded on demand / idle warm-up)
 let renderer = null;
-let rendererAttempted = false;
 let wasm = null;
 let wasmPromise = null;
 let neuralRendererMod = null;
@@ -679,34 +678,61 @@ function loadNeuralRendererMod() {
   return neuralRendererModPromise;
 }
 
-function ensureRenderer() {
-  if (renderer || rendererAttempted) return renderer;
-  if (!neuralRendererMod) {
-    loadNeuralRendererMod().then(() => {
-      ensureRenderer();
-      if (!homeMenuEl || homeMenuEl.classList.contains('hidden')) {
-        resumeFromHidden();
-        ensureLoopRunning();
-        requestRender();
-      }
-    });
-    return null;
-  }
-  rendererAttempted = true;
-  try {
-    renderer = neuralRendererMod.maakNeuralRenderer(canvas);
-    updateGpuBadges();
-    if (actieveVersie && wasm) configureerVersie(actieveVersie, { reset: true, applyWorldDefaults: false });
-  } catch (err) {
-    console.error('WebGL2 renderer init failed:', err);
-  }
-  return renderer;
+let rendererPromise = null;
+let driverReady = null;
+
+// On hybrid Windows laptops the first high-performance WebGL context can spend
+// over a second waking the discrete GPU. Pay that once outside the UI thread.
+// Programs still belong to the viewer canvas. The worker never compiles shaders.
+function wakeGraphicsDriver() {
+  if (driverReady) return driverReady;
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return Promise.resolve(false);
+  driverReady = new Promise(resolve => {
+    let worker, url, timer;
+    function finish(ok) {
+      clearTimeout(timer);
+      // Keep the device alive until the main context has acquired it.
+      if (ok) setTimeout(() => worker.terminate(), 1000);
+      else worker?.terminate();
+      if (url) URL.revokeObjectURL(url);
+      resolve(ok);
+    }
+    try {
+      const probe = `
+        const gl = new OffscreenCanvas(1, 1).getContext('webgl2', {
+          antialias: false, alpha: false, depth: false, powerPreference: 'high-performance'
+        });
+        postMessage(Boolean(gl && gl.getExtension('KHR_parallel_shader_compile')));
+      `;
+      url = URL.createObjectURL(new Blob([probe], { type: 'text/javascript' }));
+      worker = new Worker(url);
+      worker.onmessage = event => finish(event.data);
+      worker.onerror = event => { event.preventDefault(); finish(false); };
+      timer = setTimeout(() => finish(false), 4000);
+    } catch {
+      finish(false);
+    }
+  });
+  return driverReady;
 }
 
-async function ensureEngineReady() {
-  const [, w] = await Promise.all([loadNeuralRendererMod(), ensureWasm()]);
-  wasm = w;
-  ensureRenderer();
+async function ensureEngineReady(contextReady = driverReady) {
+  const wasmReady = ensureWasm();
+  rendererPromise ??= Promise.all([loadNeuralRendererMod(), contextReady]).then(async ([mod]) => {
+    try {
+      await mod.prepareNeuralRenderer(canvas);
+      await wasmReady;
+      const singleFrame = Number.isFinite(parseFloat(params.get('t'))) || (reduced && !isStudio);
+      renderer = mod.maakNeuralRenderer(canvas, { singleFrame });
+      if (!renderer) { rendererPromise = null; return; }
+      updateGpuBadges();
+      if (actieveVersie && wasm) configureerVersie(actieveVersie, { reset: true, applyWorldDefaults: false });
+    } catch (err) {
+      rendererPromise = null;
+      console.error('WebGL2 renderer init failed:', err);
+    }
+  });
+  await Promise.all([rendererPromise, wasmReady]);
   metrics.mode = renderer && wasm ? 'rust-wasm+webgl2' : 'fallback';
   if (!engineBooted && actieveVersie) {
     engineBooted = true;
@@ -3677,6 +3703,8 @@ const saveStatus = document.getElementById('save-status');
 
 function setHomeMenuOpen(open) {
   if (!homeMenuEl) return;
+  // Skip the half-second exit transition and its full-screen backdrop blur.
+  homeMenuEl.style.transition = open ? '' : 'none';
   homeMenuEl.classList.toggle('hidden', !open);
   if (!open) {
     hasOpenedForm = true;
@@ -3691,7 +3719,9 @@ function setHomeMenuOpen(open) {
       ensureLoopRunning();
       requestRender();
     } else {
-      ensureEngineReady().then(() => {
+      // Let the browser paint the hidden menu before a cold WebGL context is acquired.
+      const afterPaint = driverReady ?? new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+      ensureEngineReady(afterPaint).then(() => {
         if (!homeMenuEl || homeMenuEl.classList.contains('hidden')) {
           resumeFromHidden();
           ensureLoopRunning();
@@ -4313,8 +4343,6 @@ function initStudioUI() {
     paused = false;
     btnPause.textContent = 'Pause';
     setHomeMenuOpen(false);
-    ensureLoopRunning();
-    requestRender();
   };
   if (btnShrineDhyana) btnShrineDhyana.onclick = () => openSacredWorld('dhyanalinga');
   if (btnShrineBhairavi) btnShrineBhairavi.onclick = () => openSacredWorld('linga-bhairavi');
@@ -6519,6 +6547,7 @@ function updateStudioUI() {
 // =========================================================================
 let renderPending = false;
 function requestRender() {
+  if (!renderer && !engineBooted) return;
   if (singleFrameMode || !loopRunning) {
     if (!renderPending) {
       renderPending = true;
@@ -6534,7 +6563,9 @@ function requestRender() {
 }
 
 function ensureLoopRunning() {
-  if (singleFrameMode || loopRunning) return;
+  // A click can configure the world while its programs are still linking. Do not
+  // advance the simulation or signal opening_beeld before the viewer is ready.
+  if ((!renderer && !engineBooted) || singleFrameMode || loopRunning) return;
   loopRunning = true;
   lastNow = 0;
   raf = requestAnimationFrame(loop);
@@ -6638,25 +6669,17 @@ async function start() {
   const fixedT = params.has('t') ? parseFloat(params.get('t')) : NaN;
   const menuShowing = !!(homeMenuEl && !homeMenuEl.classList.contains('hidden'));
 
-  // Fast Main Menu path: skip blocking on WASM + 4800-line WebGL2 renderer until needed!
-  // Gently warm them on idle (~1.2s later) or immediately when the user hovers/clicks a world.
+  // Start only after the menu has painted. Reuse this exact canvas and batch on entry.
   if (menuShowing && !Number.isFinite(fixedT) && !params.has('c') && !(reduced && !isStudio)) {
-    let warmed = false;
-    const warmOnce = () => {
-      if (warmed) return;
-      warmed = true;
-      loadNeuralRendererMod();
-      ensureWasm();
+    const onMenu = () => !rendererPromise && !homeMenuEl.classList.contains('hidden');
+    const warm = () => {
+      if (!onMenu()) return;
+      ensureWasm().catch(() => { wasmPromise = null; });
+      Promise.all([loadNeuralRendererMod(), wakeGraphicsDriver()]).then(([mod, ready]) => {
+        if (ready && onMenu()) mod.warmNeuralRenderer(canvas);
+      }).catch(() => { neuralRendererModPromise = null; });
     };
-    homeMenuEl?.addEventListener('pointerdown', warmOnce, { once: true, passive: true });
-    const idleWarm = () => {
-      if (typeof requestIdleCallback === 'function') {
-        requestIdleCallback(warmOnce, { timeout: 2500 });
-      } else {
-        warmOnce();
-      }
-    };
-    setTimeout(idleWarm, 1100);
+    setTimeout(warm, 900);
     return;
   }
 

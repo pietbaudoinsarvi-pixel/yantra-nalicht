@@ -15,6 +15,13 @@ const LINE_STYLE_ID = new Map([
   ['cobalt-trance', 12], ['cathedral-glass', 13], ['pxl-crt', 14],
   ['dichroic-crystal', 15], ['color-braid', 16],
 ]);
+const LINE_QUANT_MAP = { smooth: 0.0, hybrid: 0.5, digital: 1.0 };
+const LINE_COLOR_ALGO_IDS = {
+  uit: 0, 'siren-chroma': 1, 'panini-sandhi': 2, 'quantum-newton': 3, 'hopf-prism': 4,
+  'neural-biolum': 5, 'cellular-automata': 6, 'blackbody-forge': 7, 'voronoi-kintsugi': 8,
+  'fm-crt-glitch': 9, 'cymatic-chladni': 10, 'bismuth-terrace': 11, 'hyperbolic-escher': 12,
+  'dna-braid': 13, 'hilbert-bitfield': 14, 'akasha-sonar': 15,
+};
 const DEFAULT_LINES = { style: 0, width: 1, flex: 0, grain: 0, flow: 0, time: 0 };
 const DEFAULT_BASE_COLOR = new Float32Array([0.00182, 0.00212, 0.00304]);
 const DEFAULT_COLOR_A = new Float32Array([0.60, 0.28, 0.08]);
@@ -70,15 +77,10 @@ function compile(gl, type, src) {
   const s = gl.createShader(type);
   gl.shaderSource(s, src);
   gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(s) || 'Shader compile error';
-    gl.deleteShader(s);
-    throw new Error(log);
-  }
   return s;
 }
 
-function makeProg(gl, vs, fs) {
+function linkProg(gl, vs, fs) {
   const p = gl.createProgram();
   const s1 = compile(gl, gl.VERTEX_SHADER, vs);
   const s2 = compile(gl, gl.FRAGMENT_SHADER, fs);
@@ -87,12 +89,29 @@ function makeProg(gl, vs, fs) {
   gl.linkProgram(p);
   gl.deleteShader(s1);
   gl.deleteShader(s2);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-    const log = gl.getProgramInfoLog(p) || 'Program link error';
-    gl.deleteProgram(p);
-    throw new Error(log);
-  }
   return p;
+}
+
+// Query only after submitting the whole batch. Shader logs are needed only on failure.
+function checkLink(gl, p) {
+  if (gl.getProgramParameter(p, gl.LINK_STATUS)) return;
+  const logs = gl.getAttachedShaders(p)?.map(s => gl.getShaderInfoLog(s)).filter(Boolean);
+  throw new Error(logs?.join('\n') || gl.getProgramInfoLog(p) || 'Program link error');
+}
+
+const METALS = 1, LINE_ALGOS = 2, FLUID_SCENE = 4, SPECIAL_STYLES = 8, RAIN = 16, OPTICS = 32;
+function specialStyle(id) {
+  return id !== 0 && id !== 10 && id !== 11;
+}
+
+function variantSource(source, key) {
+  const flags = (key & METALS ? '#define ENABLE_METALS\n' : '')
+    + (key & LINE_ALGOS ? '#define ENABLE_LINE_ALGOS\n' : '')
+    + (key & FLUID_SCENE ? '#define ENABLE_FLUID_SCENE\n' : '')
+    + (key & SPECIAL_STYLES ? '#define ENABLE_SPECIAL_STYLES\n' : '')
+    + (key & OPTICS ? '#define ENABLE_OPTICS\n' : '')
+    + (key & RAIN ? '#define ENABLE_RAIN\n' : '');
+  return source.replace('#version 300 es\n', '#version 300 es\n' + flags);
 }
 
 // =========================================================================
@@ -126,11 +145,13 @@ float strokeBell(float distancePx, float sigma) {
 }
 
 float strokeWidth(float t, float phase) {
+#ifdef ENABLE_SPECIAL_STYLES
   if (uLineStyle == 1) return 0.58 + 0.94 * pow(max(sin(t * 3.14159265), 0.0), 0.8);
   if (uLineStyle == 6) return (0.55 + 0.85 * sin(t * 3.14159265)) * (0.91 + 0.09 * cos(phase));
   if (uLineStyle == 2) return 0.73;
   if (uLineStyle == 3) return 0.68;
   if (uLineStyle == 4) return 0.81;
+#endif
   return 1.0;
 }
 
@@ -142,6 +163,7 @@ vec2 strokePixelOffset() {
 float strokeCharacter(float k, float d, float core, float t, float lengthPx, float seed, bool closed,
                       vec2 offStroke, vec2 tangent) {
   float grainAmount = uLineGrain;
+#ifdef ENABLE_SPECIAL_STYLES
   if (uLineStyle == 1) {
     float wash = strokeBell(d, core * 2.7 + 0.33 * uPixelRatio);
     k = k * 1.14 + wash * 0.20;
@@ -247,6 +269,7 @@ float strokeCharacter(float k, float d, float core, float t, float lengthPx, flo
     float aa = clamp(0.32 * uPixelRatio / core, 0.04, 0.48);
     return (1.0 - smoothstep(max(0.0, 0.92 - aa), 0.92 + aa, radius)) * 1.15;
   }
+#endif
 
   if (grainAmount > 0.0) {
     vec2 pixel = gl_FragCoord.xy / uPixelRatio;
@@ -328,7 +351,9 @@ ${STROKE_GLSL}
 void main() {
   vec2 ab = vB - vA;
   vec2 rel = vP - vA;
+#ifdef ENABLE_SPECIAL_STYLES
   if (uLineStyle == 8) rel += strokePixelOffset();
+#endif
   float l2 = dot(ab, ab);
   float t = l2 > 1e-6 ? clamp(dot(rel, ab) / l2, 0.0, 1.0) : 0.0;
   vec2 e = rel - t * ab;
@@ -350,11 +375,13 @@ void main() {
       float breath = 1.0 + 0.52 * sin(t * STROKE_TAU - uTime * 2.5 + seed);
       profile *= mix(1.0, max(0.12, taper * breath), uLineFlex);
     }
+#ifdef ENABLE_SPECIAL_STYLES
     if (uLineStyle == 6) {
       vec2 normal = l2 > 1e-6 ? vec2(-ab.y, ab.x) * inversesqrt(l2) : vec2(0.0, 1.0);
       e -= normal * sin(phase) * sin(t * 3.14159265) * uS1 * 1.55;
       d2 = dot(e, e);
     }
+#endif
   }
 
   // Per-fragment interpolated 3D depth + energy-preserving optical DoF + 1/12 subpixel integration
@@ -436,7 +463,9 @@ out vec4 fragColor;
 ${STROKE_GLSL}
 void main() {
   vec2 radial = vP - vC;
+#ifdef ENABLE_SPECIAL_STYLES
   if (uLineStyle == 8) radial += strokePixelOffset();
+#endif
   float radialLength = length(radial);
   float radialOffset = radialLength - vR;
   float d = abs(radialOffset);
@@ -453,6 +482,7 @@ void main() {
     t = fract(atan(radial.y, radial.x == 0.0 ? 1e-8 : radial.x) / STROKE_TAU + 1.0);
     seed = strokeHash(vec2(float(vStrokeId), 31.0)) * STROKE_TAU;
     float phase = STROKE_TAU * t * 3.0 + seed;
+#ifdef ENABLE_SPECIAL_STYLES
     if (uLineStyle == 6) {
       d = radialOffset - sin(phase) * uS1 * 1.35;
       d2 = d * d;
@@ -462,6 +492,7 @@ void main() {
     } else {
       profile = strokeWidth(t, phase);
     }
+#endif
     if (uLineFlex > 0.0) {
       float swell = 0.62 + 0.62 * cos(phase - uTime * 1.9);
       profile *= mix(1.0, max(0.24, swell), uLineFlex);
@@ -534,7 +565,167 @@ flat out vec3 vCausticCos, vCausticSin;
 // =========================================================================
 // 2. HDR scene shader with SIREN, four channels, optical effects, and horizons.
 // =========================================================================
-const SCENE_FS = `#version 300 es
+// Inserted into the glowing-stroke path only when recolouring is requested.
+const LINE_ALGO_FS = `
+    // Selectable GPU Neural & Mathematical Color-Pattern Algorithms painted directly inside the 3D form's lines!
+    // Supports Smooth (0.0), Hybrid Combi (0.5), and Digital Blocky (1.0) quantization!
+    if (uLineColorAlgo > 0) {
+      float lum = max(luma(geomLin), 1e-4);
+      float chDiff = (EA - EB) / max(EA + EB + 0.08, 0.08);
+      float quant = clamp(uLineColorQuant, 0.0, 1.0);
+      // Coordinate sampling: smooth q vs digital voxelized qBlock (or hybrid blend!)
+      float gridRes = mix(22.0, 14.0, quant);
+      vec2 qBlock = (floor(q * gridRes) + 0.5) / gridRes;
+      float rBlock = length(qBlock);
+      float thBlock = atan(qBlock.y, qBlock.x + 1e-5);
+      // Hybrid (0.5) uses a spatial alternating band mask so smooth silk and sharp digital blocks weave together!
+      float hybMask = smoothstep(0.15, 0.85, quant);
+      if (quant > 0.25 && quant < 0.75) {
+        float checker = step(0.0, sin(q.x * 16.0 + uTime * 0.6) * cos(q.y * 16.0 - uTime * 0.45) + 0.15 * sin(r * 14.0));
+        hybMask = mix(0.22, 0.96, checker);
+      }
+      vec2 qp = mix(q, qBlock, hybMask);
+      float rp = mix(r, rBlock, hybMask);
+      float thp = mix(theta, thBlock, hybMask);
+      float tp = quant > 0.75 ? floor(uTime * 7.0) / 7.0 : (quant > 0.25 ? mix(uTime, floor(uTime * 9.0) / 9.0, hybMask * 0.65) : uTime);
+
+      vec3 algCol = vec3(1.0);
+      if (uLineColorAlgo == 1) {
+        // 1: Neural SIREN Chroma (2-layer GPU sinusoidal neural network on 3D lines + live 8-D latent z)
+        vec2 w1 = vec2(2.8 + uLineZ0.x * 1.4, 3.1 + uLineZ0.y * 1.4);
+        vec3 h1 = sin(vec3(dot(qp, w1), dot(qp.yx, w1 * 1.35) + rp * 3.4, thp * 3.0 - tp * 0.75) + tp * 0.45 + uLineZ0.xyz * 1.6);
+        vec3 h2 = sin(vec3(h1.x * 2.1 - h1.y * 1.4 + uLineZ1.x, h1.y * 2.2 + h1.z * 1.3 + uLineZ1.y, h1.z * 2.0 - h1.x * 1.5 + uLineZ1.z) + vec3(0.0, 2.094, 4.188));
+        algCol = clamp(0.56 + 0.48 * h2, 0.08, 1.15);
+      } else if (uLineColorAlgo == 2) {
+        // 2: Panini Sandhi Spectrum (live Pratyahara masks + Lopa symmetry phase)
+        float fold = max(3.0, uLopaVec.z);
+        float ph = rp * (4.2 + uSirenW2.y * 3.2) + sin(thp * fold + uLopaVec.x - tp * 0.55) * (1.2 + uSirenW2.z) + chDiff * 1.8;
+        vec3 sandhiRgb = 0.54 + 0.46 * cos(ph * vec3(1.0, 1.16, 1.38) + vec3(0.2, 1.7 + uSirenW2.w, 3.4 + uSirenW2.x));
+        algCol = mix(sandhiRgb, vec3(1.0, 0.88, 0.62), smoothstep(0.45, 1.5, crossFire + ES));
+      } else if (uLineColorAlgo == 3) {
+        // 3: Newton Phase Optics (first-order thin-film optical path length interference)
+        float opd = clamp(rp * 2.6 + 0.45 * sin(thp * 4.0 + tp * 0.42) + chDiff * 0.75 + uLineZ0.w * 0.4, 0.15, 5.8);
+        vec3 newton = 0.52 + 0.48 * cos(opd * vec3(1.0, 1.18, 1.44) - tp * 0.35);
+        algCol = pow(max(newton, vec3(0.06)), vec3(0.85)) * 1.25;
+      } else if (uLineColorAlgo == 4) {
+        // 4: 4D Hopf Chromatic Flow (S^3 stereographic Hopf fiber phase ribbon)
+        float invD = 1.0 / (1.0 + dot(qp, qp));
+        vec4 s3 = vec4(2.0 * qp * invD, (1.0 - dot(qp, qp)) * invD, sin(tp * 0.38 + rp * 2.2) * 0.65);
+        float xi = atan(s3.y, s3.x + 1e-5) + atan(s3.w, s3.z + 1e-5) + tp * 0.55 + uLineZ1.w * 1.4;
+        algCol = 0.54 + 0.46 * cos(xi * 2.0 + vec3(0.0, 2.094, 4.188));
+      } else if (uLineColorAlgo == 5) {
+        // 5: Neural Bioluminescence (deep velvet sapphire veins igniting into emerald/gold at vertices)
+        float spark = smoothstep(0.18, 1.35, crossFire * 1.3 + ES * 0.85 + abs(chDiff) * 0.45);
+        vec3 deepBio = mix(vec3(0.10, 0.42, 0.96), vec3(0.54, 0.20, 0.92), 0.5 + 0.5 * sin(thp * 3.0 + rp * 3.8 - tp * 0.6 + uLineZ0.x));
+        vec3 peakBio = mix(vec3(0.24, 0.96, 0.82), vec3(1.0, 0.84, 0.40), 0.5 + 0.5 * cos(rp * 5.0 - tp * 0.8 + uLineZ1.x));
+        algCol = mix(deepBio, peakBio, spark);
+      } else if (uLineColorAlgo == 6) {
+        // 6: Quantum Cellular Automata (bitwise XOR / fractal parity cells dancing across the strokes)
+        ivec2 ci = ivec2(floor((qp + 2.5) * 18.0));
+        int tick = int(floor(tp * 4.5));
+        int xCell = (ci.x + tick) ^ (ci.y - tick) ^ ((ci.x * 3) & (ci.y * 5));
+        float p0 = float((xCell) & 7) / 7.0;
+        float p1 = float(((xCell >> 2) ^ ci.x) & 3) / 3.0;
+        algCol = mix(vec3(0.08, 0.85, 1.0), vec3(1.0, 0.24, 0.62), p0);
+        algCol = mix(algCol, vec3(1.0, 0.92, 0.42), step(0.72, p1) * 0.85);
+      } else if (uLineColorAlgo == 7) {
+        // 7: Planck Blackbody Forge (1800K ember crimson -> 4500K molten gold -> 9000K stellar cyan-white)
+        float heat = clamp(0.18 + (sumE + ES) * 0.42 + crossFire * 0.55 + 0.22 * sin(rp * 4.0 - tp * 1.1 + uLineZ0.x), 0.0, 1.0);
+        vec3 c1 = vec3(0.72, 0.08, 0.03);
+        vec3 c2 = vec3(1.00, 0.56, 0.10);
+        vec3 c3 = vec3(1.00, 0.94, 0.76);
+        vec3 c4 = vec3(0.62, 0.88, 1.00);
+        algCol = heat < 0.35 ? mix(c1, c2, heat / 0.35) : (heat < 0.72 ? mix(c2, c3, (heat - 0.35) / 0.37) : mix(c3, c4, (heat - 0.72) / 0.28));
+      } else if (uLineColorAlgo == 8) {
+        // 8: Voronoi Kintsugi Cells (deep sapphire/lacquer crystal cells stitched by 24k molten gold seams)
+        vec2 vg = qp * 5.2;
+        vec2 vi = floor(vg), vf = fract(vg);
+        float d1 = 8.0, d2 = 8.0, cid = 0.0;
+        for (int ky = -1; ky <= 1; ky++) {
+          for (int kx = -1; kx <= 1; kx++) {
+            vec2 nb = vec2(float(kx), float(ky));
+            vec2 rnd = fract(sin(vec2(dot(vi + nb, vec2(127.1, 311.7)), dot(vi + nb, vec2(269.5, 183.3)))) * 43758.5453);
+            vec2 pt = nb + 0.5 + 0.38 * sin(tp * 0.55 + 6.283 * rnd) - vf;
+            float dd = dot(pt, pt);
+            if (dd < d1) { d2 = d1; d1 = dd; cid = rnd.x; }
+            else if (dd < d2) { d2 = dd; }
+          }
+        }
+        float seam = 1.0 - smoothstep(0.02, 0.14, sqrt(d2) - sqrt(d1));
+        vec3 tile = mix(vec3(0.10, 0.24, 0.62), vec3(0.38, 0.14, 0.52), cid);
+        algCol = mix(tile, vec3(1.0, 0.84, 0.36) * 1.35, seam);
+      } else if (uLineColorAlgo == 9) {
+        // 9: PXLPSHR FM / CRT Glitch (frequency-modulated scanline jitter & RGB phosphor subpixel split)
+        float scan = floor((qp.y + 1.5) * 42.0);
+        float fm = sin(qp.x * 9.0 + sin(scan * 0.7 + tp * 3.8) * 3.6 + uLineZ0.z * 2.0);
+        float rCh = 0.55 + 0.45 * sin(fm * 2.4 + 0.0);
+        float gCh = 0.55 + 0.45 * sin(fm * 2.4 + 2.1 + qp.x * 2.5);
+        float bCh = 0.55 + 0.45 * sin(fm * 2.4 + 4.2 - qp.x * 2.5);
+        float band = 0.78 + 0.22 * step(0.5, fract(scan * 0.5));
+        algCol = vec3(rCh, gCh * 0.88, bCh * 1.12) * band;
+      } else if (uLineColorAlgo == 10) {
+        // 10: Chladni Nodal Harmonics (standing wave antinodes in crimson-gold vs icy cyan silence nodes)
+        float nM = 3.0 + floor(clamp(uLineZ0.x * 2.0 + 3.0, 1.0, 6.0));
+        float mM = 5.0 + floor(clamp(uLineZ0.y * 2.0 + 3.0, 2.0, 7.0));
+        float chW = cos(nM * 3.14159 * qp.x + tp * 0.3) * cos(mM * 3.14159 * qp.y)
+                  - cos(mM * 3.14159 * qp.x) * cos(nM * 3.14159 * qp.y - tp * 0.3);
+        float node = 1.0 - smoothstep(0.0, 0.24, abs(chW));
+        vec3 anti = chW > 0.0 ? vec3(0.98, 0.34, 0.26) : vec3(0.22, 0.44, 0.96);
+        algCol = mix(anti, vec3(0.84, 0.98, 1.0) * 1.25, node);
+      } else if (uLineColorAlgo == 11) {
+        // 11: Bismuth Oxide Terraces (stepped crystal hopper height levels with rainbow oxide film)
+        float h = max(abs(qp.x), abs(qp.y)) * 5.0 + rp * 2.2 - tp * 0.4;
+        float stepH = floor(h * 2.4) / 2.4;
+        algCol = 0.52 + 0.48 * cos(stepH * 3.8 + vec3(0.2, 2.2, 4.1));
+        algCol = mix(algCol, vec3(1.0, 0.88, 0.54), smoothstep(0.82, 0.98, fract(h * 2.4)) * 0.65);
+      } else if (uLineColorAlgo == 12) {
+        // 12: Hyperbolic Poincare Geodesics (conformal Mobius circle inversion tiles)
+        vec2 invQ = qp / max(dot(qp, qp), 0.08);
+        vec2 tile = sin(invQ * 2.4 + vec2(tp * 0.45, -tp * 0.35));
+        float pat = tile.x * tile.y;
+        algCol = mix(vec3(0.10, 0.72, 0.66), vec3(0.96, 0.74, 0.28), smoothstep(-0.6, 0.6, pat));
+        algCol = mix(algCol, vec3(0.36, 0.22, 0.88), smoothstep(0.55, 0.95, abs(tile.x - tile.y)) * 0.6);
+      } else if (uLineColorAlgo == 13) {
+        // 13: Double-Helix Phase Braid (twin chiral opposing spectral strands spiraling through lines)
+        float sA = sin(rp * 7.5 + thp * 4.0 - tp * 1.1);
+        float sB = sin(rp * 7.5 - thp * 4.0 + tp * 1.1);
+        vec3 strandA = vec3(1.0, 0.66, 0.20) * smoothstep(-0.2, 0.85, sA);
+        vec3 strandB = vec3(0.28, 0.62, 1.0) * smoothstep(-0.2, 0.85, sB);
+        vec3 crossBraid = vec3(0.96, 0.36, 0.84) * smoothstep(0.45, 0.95, sA * sB);
+        algCol = max(strandA + strandB + crossBraid, vec3(0.16, 0.14, 0.28));
+      } else if (uLineColorAlgo == 14) {
+        // 14: Morton Z-Order Bitfield (recursive space-filling digital bit-interleave mosaic)
+        int mx = int(floor((qp.x + 2.0) * 16.0)) & 63;
+        int my = int(floor((qp.y + 2.0) * 16.0)) & 63;
+        int zBits = ((mx & 1) | ((my & 1) << 1) | ((mx & 2) << 1) | ((my & 2) << 2) | ((mx & 4) << 2) | ((my & 4) << 3)) ^ int(floor(tp * 3.0));
+        float zh = float(zBits & 63) / 63.0;
+        algCol = 0.54 + 0.46 * cos(zh * 6.283 + vec3(0.0, 1.9, 3.9));
+      } else {
+        // 15: Akasha Wave Tomography (reads live uAkasha wave-equation ripples + concentric sonar rings)
+        vec4 ak = akashaField(vUv);
+        float wavePh = ak.r * 5.2 + length(ak.ba) * 6.0 + rp * 4.8 - tp * 0.9;
+        vec3 deepSea = vec3(0.08, 0.34, 0.68);
+        vec3 aqua = vec3(0.18, 0.92, 0.84);
+        vec3 goldCrest = vec3(1.0, 0.88, 0.56);
+        float wSin = 0.5 + 0.5 * sin(wavePh);
+        algCol = wSin < 0.65 ? mix(deepSea, aqua, wSin / 0.65) : mix(aqua, goldCrest, (wSin - 0.65) / 0.35);
+      }
+
+      // Digital quantization / bit-crushed color stepping when quant > 0 (smooth=0, hybrid=0.5, blocky=1.0)
+      if (quant > 0.05) {
+        float levels = mix(10.0, 4.0, quant);
+        vec3 poster = floor(clamp(algCol, 0.0, 1.2) * levels + 0.5) / levels;
+        // Crisp digital edge glint on block boundaries
+        vec2 cellUv = fract(q * gridRes);
+        float blockEdge = step(0.88, max(cellUv.x, cellUv.y)) * quant * 0.16;
+        algCol = mix(algCol, poster + vec3(blockEdge), hybMask);
+      }
+      vec3 recolored = algCol * (lum * 1.22) + algCol * (hotCore * 0.20 + spine * 0.85);
+      geomLin = mix(geomLin, recolored, 0.88);
+    }
+`;
+
+const SCENE_FS = key => `#version 300 es
 precision highp float;
 precision highp int;
 in vec2 vUv;
@@ -555,12 +746,17 @@ uniform float uBgActive;
 uniform highp sampler2D uAkasha;
 uniform float uHasAkasha;
 uniform float uVak;
+#ifdef ENABLE_FLUID_SCENE
 uniform highp sampler2D uFluidDye;
 uniform highp sampler2D uFluidVel;
 uniform int uFluidMode;        // Off, standard, liquid gold, hexapool, chroma, Jalaseema, Kumkum Ember
 uniform bool uFluidPacked;
 uniform float uFluidStrength;
 uniform float uFluidRefract;
+#else
+const int uFluidMode = 0;
+const float uFluidStrength = 0.0;
+#endif
 uniform int uLineStyle;
 uniform float uLineWidth;
 uniform float uLineGrain;
@@ -604,6 +800,7 @@ uniform vec4 uSirenW2, uLopaVec, uLineZ0, uLineZ1;
 uniform int uLineColorAlgo;
 uniform float uLineColorQuant; // 0.0 = smooth fluid, 0.5 = hybrid combi, 1.0 = digital blocky
 ${LOPA_GLSL}
+#ifdef ENABLE_METALS
 uniform int uMetalMode;
 uniform int uMetalTex;
 uniform float uMetalAmt;
@@ -614,6 +811,9 @@ uniform float uMetalSpan;
 uniform float uMetalGeomLink;
 uniform float uMetalScale;
 uniform float uMetalPhase;
+#else
+const int uMetalMode = 0;
+#endif
 // Optical effects have no influence at zero.
 uniform float uVortexAmt;
 uniform float uInversionAmt;
@@ -628,7 +828,9 @@ uniform float uFloraAmt;
 // fragBare is the same image without the metal plate. The phosphor history reads it, so the
 // plate never leaves a trail and the scene is shaded once instead of twice.
 layout(location = 0) out vec4 fragColor;
+#ifdef ENABLE_METALS
 layout(location = 1) out vec4 fragBare;
+#endif
 
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;
@@ -663,6 +865,7 @@ float dewPoints(vec2 pixel, float spacing, float rarity, float t) {
   return (0.31 + 0.69 * wave * wave) * (1.0 - smoothstep(0.24, 0.94 + h * 0.43, d));
 }
 
+#ifdef ENABLE_RAIN
 vec3 starlightRain(vec2 px, float t) {
   // True @JenPanepinto nocturnal sky (studied from 2131807069359796499 & 2131540915932025210):
   // 1) Layered vertical Aurora Borealis light curtains (deep teal, sapphire, violet & warm golden mist),
@@ -821,6 +1024,7 @@ vec4 floraSpark(vec2 px, float t) {
     : mix(vec3(1.0, 0.86, 0.44), vec3(0.74, 0.90, 1.0), (huePick - 0.55) * 2.2);
   return pulse * vec4(vec3(1.0, 0.96, 0.84) * core * 0.98 + tint * halo * 0.64, core);
 }
+#endif
 
 float rasterBlock() {
   return max(1.0, floor((1.0 + 2.5 * uLineGrain) * uPixelRatio + 0.5));
@@ -863,6 +1067,7 @@ float lampFlicker(float seed) {
   return 0.83 + 0.11 * sin(t * 5.3) + 0.06 * sin(t * 11.7 + seed);
 }
 
+#ifdef ENABLE_FLUID_SCENE
 // The fluid textures have a single level, so an explicit LOD reads the same texel and keeps
 // these lookups legal inside per-pixel branches.
 vec4 fluidDye(vec2 uv) {
@@ -893,6 +1098,7 @@ vec3 goldReflection(vec2 uv, float density) {
                + vec3(1.6, 1.31, 0.70) * key);
 }
 
+#endif
 // 'added' is exactly what the metal plate contributes on top of the bare background.
 vec3 blendMetalBackground(vec3 base, vec3 metalLin, float amount, out vec3 added) {
   added = amount > 0.0 ? (metalLin - base) * amount : vec3(0.0);
@@ -905,11 +1111,14 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, vec4 raster, float sample
   // Washi (style 1) never feeds the phosphor history, so its gold leaf needs no tracking.
   metalDelta = vec3(0.0);
   float core = 1.0 - exp(-energy * 1.3);
+#ifdef ENABLE_SPECIAL_STYLES
   float tooth = 0.0;
   if (uLineStyle == 1 || uLineStyle == 3 || uLineStyle == 6) {
     tooth = paperNoise(px * vec2(0.25, 0.76)) - 0.5;
   }
-  vec3 color;
+#endif
+  vec3 color = vec3(0.0);
+#ifdef ENABLE_SPECIAL_STYLES
   if (uLineStyle == 1) {
     float warp = paperNoise(px * vec2(0.071, 0.19)) - 0.5;
     float weft = paperNoise(px * vec2(0.50, 0.087)) - 0.5;
@@ -1032,7 +1241,9 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, vec4 raster, float sample
     color = base * behind + vec3(1.15) * (white + glint + bindu * 0.18)
           + max(0.0, red - white) * vec3(1.08, 0.005, 0.085)
           + max(0.0, blue - white) * vec3(0.049, 0.32, 1.17);
-  } else if (uLineStyle == 10) {
+  } else
+#endif
+  if (uLineStyle == 10) {
     float grainScale = 0.55 + 0.40 * uLineGrain;
     float slope = uv.x - 0.29 - 0.17 * uv.y;
     float rake = exp(-11.0 * slope * slope);
@@ -1059,7 +1270,9 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, vec4 raster, float sample
     }
     color = stone + vec3(0.92, 0.018, 0.046) * fire
           + vec3(1.48, 0.67, 0.061) * (gold * 0.88 + spark * 0.72 + bindu * 0.31);
-  } else if (uLineStyle == 12) {
+  }
+#ifdef ENABLE_SPECIAL_STYLES
+  else if (uLineStyle == 12) {
     // Cobalt Trance (@majimagart): pure obsidian ground + outward-pulsing cyan -> royal cobalt -> ultraviolet-magenta trance wave.
     vec3 bg = blendMetalBackground(vec3(0.0012, 0.0018, 0.006), metalLin, metalAmt, metalDelta);
     float wave = fract(r * 1.65 - uTime * 0.24);
@@ -1173,6 +1386,7 @@ vec3 drawMaterial(vec2 px, vec2 uv, float r, vec4 acc, vec4 raster, float sample
     color = charcoal + pigment * core * (0.86 + paper * 0.45)
           + vec3(1.46, 0.68, 0.13) * (ember * 0.48 + bindu * 0.31);
   }
+#endif
   return color;
 }
 
@@ -1240,6 +1454,7 @@ vec2 evalSiren(vec4 x0, vec4 x1) {
   return vec2(m, phi);
 }
 
+#ifdef ENABLE_OPTICS
 // Fixed UV transform order: vortex, conformal inversion, kaleidoscope, gravitational lens.
 vec2 warpCoord(vec2 p, out float lensRing) {
   lensRing = 0.0;
@@ -1299,7 +1514,8 @@ vec3 thinFilmSpectrum(float thickness, float energy) {
   vec3 spec = 0.5 + 0.5 * cos(TAU * phase + vec3(0.0, 2.094, 4.188));
   return mix(vec3(1.0), spec * 1.35 + 0.15, 0.82);
 }
-
+#endif
+#ifdef ENABLE_METALS
 // Height, slope, roughness variation, and brushing direction of the metal surface.
 struct MetalSurface {
   float h;
@@ -1519,6 +1735,7 @@ vec3 evalChromaSphere(vec2 p, float r, float theta, float clock, float strokeEne
   float holdBack = 1.0 - uMetalGeomLink * smoothstep(0.02, 0.69, strokeEnergy) * 0.56;
   return limb * holdBack * (bands * (1.14 + gloss * 0.23) + vec3(0.65, 0.83, 1.0) * stars * 0.63);
 }
+#endif
 
 vec4 akashaField(vec2 uv) {
   return uHasAkasha > 0.5 ? textureLod(uAkasha, uv, 0.0) : vec4(0.0);
@@ -1528,16 +1745,19 @@ vec3 yantraLight(vec4 acc) {
   return (acc.r * uColA + acc.g * uColB + acc.b * uColS + acc.a * uColP) * uInvHdr * uExposure;
 }
 
+#ifdef ENABLE_METALS
 vec3 evalStudioMetalEnv(vec3 R, vec2 sampleUv, float rough) {
   rough *= 1.0 - 0.075 * uSirenW2.y;
   vec3 reflected = vec3(0.0);
   if (uBgActive > 0.5) {
     reflected += textureLod(uBgTex, clamp(sampleUv + R.xy * 0.22, 0.01, 0.99), 0.0).rgb;
   }
+#ifdef ENABLE_FLUID_SCENE
   if (uFluidMode != 0) {
     vec4 ink = fluidDye(clamp(sampleUv + R.xy * 0.14, 0.01, 0.99));
     reflected += ink.rgb * min(uFluidStrength, 1.5);
   }
+#endif
   if (uMetalGeomLink > 0.0) {
     vec2 uv = clamp(sampleUv + R.xy * 0.048, 0.01, 0.99);
     vec2 px = (0.65 + rough * 4.0) / uRes;
@@ -1651,7 +1871,11 @@ vec3 evalMetallicBackground(vec2 p, float r, float theta, vec2 sampleUv, vec2 nn
     gGrad /= 9.0 + length(gGrad);
   }
 
+#ifdef ENABLE_FLUID_SCENE
   vec2 flow = uFluidMode != 0 ? clamp(fluidVelocity(sampleUv), -1.5, 1.5) : vec2(0.0);
+#else
+  vec2 flow = vec2(0.0);
+#endif
   vec2 wave = clamp(akashaField(sampleUv).ba, -0.5, 0.5);
   vec2 domain = p;
   if (uMetalMode == 4) {
@@ -1736,6 +1960,7 @@ vec3 evalMetallicBackground(vec2 p, float r, float theta, vec2 sampleUv, vec2 nn
   vec3 plate = attenuation * (env * F + direct) + thermalCrest(crest, strokeEnergy);
   return finishMetal(plate, strokeEnergy);
 }
+#endif
 
 // Six stratified steps towards the Bindu. The geometry is the occluded light source.
 vec3 binduScatter(vec2 uv, float radius, float strokeEnergy) {
@@ -1753,6 +1978,7 @@ vec3 binduScatter(vec2 uv, float radius, float strokeEnergy) {
   return (light / (1.0 + light)) * (wave * density * falloff);
 }
 
+#ifdef ENABLE_OPTICS
 // Analytic liquid-gold caustics from three overlapping wave fields.
 float evalCaustics(vec2 p, float t) {
   vec2 q = p * 3.2;
@@ -1767,126 +1993,7 @@ float evalCaustics(vec2 p, float t) {
   }
   return clamp((c - 1.2) * 0.26, 0.0, 2.2);
 }
-
-// Nakshatra. The 27 lunar mansions form an antialiased astrolabe with four-point diffraction stars.
-// Sacred horizons moved to horizon-shaders.js
-vec3 gardenLayer(vec2 screen, float height, float layer, float t) {
-  float width = 0.073 + 0.037 * layer;
-  float x = screen.x / width + layer * 0.41;
-  float cell = floor(x);
-  float h = paperHash(vec2(cell, layer + 14.0));
-  float kind = paperHash(vec2(cell + 73.0, layer));
-  float top = height * (0.32 - layer * 0.067 + (h - 0.5) * 0.143);
-  float stalk = fract(x) - 0.5 - (kind - 0.5) * 0.20;
-  float sway = sin(t * 0.48 + h * 13.0 + screen.y * 8.0) * 0.065 * smoothstep(0.0, top, screen.y);
-  float dx = stalk - sway;
-  float y = (screen.y - top) / width;
-  float aa = max(0.013, 1.0 / (min(uRes.x, uRes.y) * width));
-  if (y > 0.37 + aa || abs(dx) > 0.43 + aa) return vec3(0.0);
-  float stem = (1.0 - smoothstep(0.014, 0.025 + aa, abs(dx))) * (1.0 - smoothstep(-0.15, 0.02, y));
-  float leafLane = screen.y / top * 3.9 + kind * 0.56;
-  float side = mod(floor(leafLane), 2.0) * 2.0 - 1.0;
-  vec2 leafP = vec2(side * dx, fract(leafLane) - 0.5);
-  float leafD = length(vec2((leafP.x - 0.16) * 4.1, (leafP.y - leafP.x * 0.84) * 3.7));
-  float leaf = (1.0 - smoothstep(0.70, 0.81 + aa, leafD)) * (1.0 - smoothstep(-0.26, 0.02, y));
-  float vein = (1.0 - smoothstep(0.025, 0.07 + aa, abs(leafP.y - leafP.x * 0.84))) * leaf;
-  vec3 foliage = vec3(0.002, 0.036, 0.018) * stem
-               + mix(vec3(0.003, 0.020, 0.017), vec3(0.004, 0.084, 0.039), h) * leaf
-               + vec3(0.009, 0.096, 0.055) * (vein * 0.47);
-
-  // Only the blossom and its immediate fringe need the petal shading.
-  if (y < -1.14 - aa) return foliage;
-  vec2 petal = vec2(dx, y);
-  float outline;
-  float interior;
-  float heart;
-  vec3 pigment;
-  vec3 rimTint;
-  if (kind < 0.31) {
-    float row = clamp(floor(-y * 5.2 + 0.5), 0.0, 5.0);
-    float taper = row / 5.0;
-    float shift = (mod(row, 2.0) - 0.5) * 0.13;
-    vec2 lobe = vec2((dx - shift) / (0.081 + taper * 0.12), (y + row / 5.2) / 0.13);
-    float bell = length(lobe);
-    outline = bell - (0.91 + 0.14 * cos(hexAngle(lobe) * 5.0 + row));
-    interior = 0.5 + 0.5 * cos(lobe.x * 6.0 + row * 2.0 + lobe.y * 1.2);
-    heart = exp(-bell * bell * 8.0);
-    pigment = vec3(0.014, 0.041, 0.29);
-    rimTint = vec3(0.18, 0.40, 0.88);
-  } else if (kind < 0.62) {
-    vec2 cup = vec2(dx, y + 0.065);
-    float cusp = cos(cup.x * 30.0 + 0.8) * (0.027 + 0.048 * smoothstep(-0.06, 0.1, cup.y));
-    float bell = length(vec2(cup.x * mix(5.4, 3.3, smoothstep(-0.26, 0.14, cup.y)), (cup.y - cusp) * 3.55));
-    outline = (bell - 1.0) * 0.24;
-    interior = smoothstep(-0.18, 0.24, cup.y) * (0.55 + 0.45 * cos(cup.x * 29.0 - cup.y * 4.0));
-    heart = exp(-dot(cup * vec2(9.0, 17.0), cup * vec2(9.0, 17.0)));
-    pigment = mix(vec3(0.14, 0.005, 0.071), vec3(0.47, 0.011, 0.10), h);
-    rimTint = vec3(0.74, 0.13, 0.26);
-  } else {
-    float rad = length(petal);
-    float angle = hexAngle(petal);
-    float lobe = 0.254 + 0.047 * cos(7.0 * angle + h * 6.0) + 0.023 * cos(11.0 * angle - h * 7.0);
-    outline = rad - lobe;
-    interior = 0.5 + 0.5 * cos(rad * 39.0 + 2.1 * cos(6.0 * angle - rad * 11.0));
-    heart = exp(-rad * rad * 175.0);
-    pigment = mix(vec3(0.19, 0.024, 0.14), vec3(0.56, 0.15, 0.072), h);
-    rimTint = mix(vec3(0.69, 0.15, 0.41), vec3(0.97, 0.47, 0.24), h);
-  }
-  float flower = 1.0 - smoothstep(-aa, aa, outline);
-  float lace = smoothstep(-0.095, -0.003, outline) * flower;
-  float dew = dewPoints(gl_FragCoord.xy / uPixelRatio + layer * 18.0, 4.9, 0.51, t);
-  vec3 petals = pigment * flower * (0.30 + 0.71 * interior)
-              + rimTint * (lace * 0.28 + 0.17 * dew * flower)
-              + vec3(1.0, 0.67, 0.25) * (0.26 * heart * flower + dew * (heart + foliage.g) * 0.72);
-  return petals + foliage * (1.0 - flower * 0.73);
-}
-
-vec3 gardenBlossoms(vec2 px, float t) {
-  if (vUv.y >= 0.45) return vec3(0.0);
-  float shortEdge = min(uRes.x, uRes.y);
-  vec2 ground = gl_FragCoord.xy / shortEdge;
-  float height = uRes.y / shortEdge;
-  vec3 garden = gardenLayer(ground, height, 0.0, t) * 0.47
-              + gardenLayer(ground, height, 1.0, t) * 0.75
-              + gardenLayer(ground, height, 2.0, t) * 0.94;
-  // Low clusters fill the gaps beneath the taller silhouettes.
-  if (vUv.y < 0.24) {
-    vec2 grid = vec2(ground.x + ground.y * 0.22, ground.y) * vec2(34.0, 29.0);
-    float h = paperHash(floor(grid));
-    vec2 clump = fract(grid) - vec2(0.26 + h * 0.43, 0.48);
-    float shape = length(clump * vec2(1.4, 0.86));
-    float cover = (1.0 - smoothstep(0.15, 0.38 + h * 0.10, shape)) * (1.0 - smoothstep(0.03, 0.24, vUv.y));
-    vec3 understory = mix(vec3(0.002, 0.035, 0.019), vec3(0.018, 0.026, 0.12), h);
-    garden += cover * (understory + vec3(0.42, 0.29, 0.10) * dewPoints(px, 4.1, 0.62, t) * h);
-  }
-  return garden;
-}
-
-// Seamless mirrored UV wrap for extending the 16:9 quantum meadow across 21:9 / 32:9 ultrawide displays.
-float floraMirrorU(float u) {
-  float m = mod(abs(u), 2.0);
-  return m > 1.0 ? 2.0 - m : m;
-}
-
-// Map normalized local UV [0..1] into one of the 12 hand-crafted frames in our 4x3 atlas (flora-crafted-12f.webp).
-vec2 floraAtlasUv(vec2 localUv, int frameIdx) {
-  int f = frameIdx - 12 * (frameIdx / 12);
-  if (f < 0) f += 12;
-  vec2 c = clamp(localUv, vec2(0.006), vec2(0.994));
-  vec2 tile = vec2(float(f & 3), float(f >> 2));
-  return (tile + c) * vec2(0.25, 0.33333333);
-}
-
-// Living articulated flowers, bending stems, curling leaves, garlands, and songbird are rendered
-// as true independent organisms in living-garden.js; WebGL2 keeps the pure starlit night sky,
-// vertical rain striations, and sacred geometry completely crisp with zero static meadow ghosting.
-vec4 hyperFlora(vec2 uv, vec2 px, float t, vec3 lightCol) {
-  return vec4(0.0);
-}
-
-// @majimagart-inspired Cobalt Trance Kinetic Mandala: concentric 12/24-fold cloisonne jewel rings,
-// triple parallel filigree contours on pure obsidian black, and an outward-pulsing cyan -> cobalt -> violet wave.
-// Trance, tunnels & sanctum horizons moved to horizon-shaders.js
+#endif
 float tibDot(vec2 q, float aa, float density) {
   vec2 id = floor(q);
   vec2 jitter = vec2(paperHash(id + 19.0), paperHash(id + 73.0)) - 0.5;
@@ -1940,6 +2047,7 @@ vec3 bhairaviAtmosphere(vec2 uv, vec2 p, float energy) {
        + vec3(0.091, 0.019, 0.0038) * ember * lampFlicker(0.57);
 }
 
+#ifdef ENABLE_FLUID_SCENE
 vec3 hexapoolWake(vec2 p, vec4 dye) {
   float density = dye.a;
   float boundary = hexBoundary(p);
@@ -2002,20 +2110,7 @@ vec3 sanctumWake(vec2 p, vec4 dye) {
   vec3 core = mix(vec3(0.86, 0.11, 0.025), vec3(1.18, 0.56, 0.065), heat);
   return dye.rgb * vec3(0.45, 0.20, 0.24) + core * haze * (0.15 + 0.60 * contour);
 }
-
-vec2 rot2Bg(vec2 v, float a) {
-  float c = cos(a), s = sin(a);
-  return vec2(v.x * c - v.y * s, v.x * s + v.y * c);
-}
-
-// =========================================================================
-// TATSUYAM DICHROIC HOPPER-CRYSTAL CUBE & RAMIN COLOR BRAID ENGINE (60fps WebGL2)
-//   26 = Dichroic Hopper-Crystal Cube (3D raymarched beveled stepped glass cube)
-//   27 = Dichroic Stepped Prism Yantra Vault (interlocked crystal terraces)
-//   28 = Color Braid Simplicity -> Complexity Ring (pure cream-white -> CMY/RGB braid)
-//   29 = Color Braid Multi-Ring Warp Cathedral
-// =========================================================================
-// Modular horizons moved to horizon-shaders.js (lazy-compiled per family for instant startup!)
+#endif
 
 void main() {
   vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
@@ -2026,6 +2121,7 @@ void main() {
   vec2 backgroundUv = vUv;
   vec2 backgroundP = p;
   float backgroundR = rOrig;
+#ifdef ENABLE_FLUID_SCENE
   vec4 dye = vec4(0.0);
   vec2 rasterUv = vUv;
   if (uFluidMode != 0) {
@@ -2050,18 +2146,28 @@ void main() {
     }
     dye = fluidDye(rasterUv);
   }
+#endif
 
   // Keep sacred geometry razor-sharp and undistorted (only ultra-subtle 2% liquid breath),
   // while Fluid Dynamics refracts the background and flows vividly around & along the crisp lines!
   float lensRing = 0.0;
+#ifdef ENABLE_FLUID_SCENE
   float geomWarpMix = uFluidMode != 0 ? clamp(0.03 * min(uFluidRefract, 1.0), 0.0, 0.04) : 0.0;
   vec2 geomP = mix(p, backgroundP, geomWarpMix);
+#else
+  vec2 geomP = p;
+#endif
+#ifdef ENABLE_OPTICS
   vec2 q = warpCoord(geomP, lensRing);
+#else
+  vec2 q = geomP;
+#endif
   vec2 sampleUv = (q / (aspect * 2.0)) + 0.5;
   float inBounds = step(0.0, sampleUv.x) * step(sampleUv.x, 1.0) * step(0.0, sampleUv.y) * step(sampleUv.y, 1.0);
 
   // Optional prism dispersion with a radial Cauchy offset per color channel.
   vec4 acc;
+#ifdef ENABLE_OPTICS
   vec3 dispBoost = vec3(1.0);
   if (uDispersion > 0.001) {
     vec2 radDir = (rOrig > 1e-4 ? p / rOrig : vec2(1.0, 0.0)) / aspect;
@@ -2079,7 +2185,9 @@ void main() {
   } else {
     acc = texture(uAccum, clamp(sampleUv, 0.001, 0.999)) * uInvHdr * uExposure * inBounds;
   }
-
+#else
+  acc = texture(uAccum, clamp(sampleUv, 0.001, 0.999)) * uInvHdr * uExposure * inBounds;
+#endif
   float EA = max(acc.r, 0.0);
   float EB = max(acc.g, 0.0);
   float ES = max(acc.b, 0.0);
@@ -2087,8 +2195,16 @@ void main() {
 
   float r = length(q);
   bool neuralActive = uNeuralAmt > 0.002;
+#ifdef ENABLE_OPTICS
   bool iridescenceActive = uIridescence > 0.001;
+#else
+  const bool iridescenceActive = false;
+#endif
+#ifdef ENABLE_METALS
   bool metalActive = uMetalMode != 0 && uMetalAmt > 0.002;
+#else
+  const bool metalActive = false;
+#endif
   bool thangkaActive = uThangkaReveal > 0.001 && uThangkaStrength > 0.001;
   // Most of the frame holds no line light at all. There the neural field only matters when the
   // metal plate or the thangka reads it, and every channel colour below is exactly zero.
@@ -2123,6 +2239,7 @@ void main() {
 
   // Cymatic standing-wave resonance (Chladni nodal lines).
   float cymaticEnergy = 0.0;
+#ifdef ENABLE_OPTICS
   if (uCymaticAmt > 0.001) {
     float m = floor(uCymaticMode + 0.5);
     float n = m + 2.0 + mod(m, 3.0);
@@ -2135,7 +2252,7 @@ void main() {
     float env = (1.0 - smoothstep(0.18, 1.45, r)) * (0.28 + 0.95 * smoothstep(0.02, 0.42, sumE + ES));
     cymaticEnergy = nodal * env * uCymaticAmt * 1.25;
   }
-
+#endif
   // Radiance per channel, including intersections and cymatics.
   float crossFire = 0.0;
   vec3 geomLin = vec3(0.0);
@@ -2156,163 +2273,11 @@ void main() {
     float spine = smoothstep(0.32, 1.65, sumE + ES) * 0.18 * clamp(uExposure, 0.8, 2.2);
     geomLin = (screenMix + uColCross * (hotCore * 0.22 + spine)) * clarityGain;
 
-    // Selectable GPU Neural & Mathematical Color-Pattern Algorithms painted directly inside the 3D form's lines!
-    // Supports Smooth (0.0), Hybrid Combi (0.5), and Digital Blocky (1.0) quantization!
-    if (uLineColorAlgo > 0) {
-      float lum = max(luma(geomLin), 1e-4);
-      float chDiff = (EA - EB) / max(EA + EB + 0.08, 0.08);
-      float quant = clamp(uLineColorQuant, 0.0, 1.0);
-      // Coordinate sampling: smooth q vs digital voxelized qBlock (or hybrid blend!)
-      float gridRes = mix(22.0, 14.0, quant);
-      vec2 qBlock = (floor(q * gridRes) + 0.5) / gridRes;
-      float rBlock = length(qBlock);
-      float thBlock = atan(qBlock.y, qBlock.x + 1e-5);
-      // Hybrid (0.5) uses a spatial alternating band mask so smooth silk and sharp digital blocks weave together!
-      float hybMask = smoothstep(0.15, 0.85, quant);
-      if (quant > 0.25 && quant < 0.75) {
-        float checker = step(0.0, sin(q.x * 16.0 + uTime * 0.6) * cos(q.y * 16.0 - uTime * 0.45) + 0.15 * sin(r * 14.0));
-        hybMask = mix(0.22, 0.96, checker);
-      }
-      vec2 qp = mix(q, qBlock, hybMask);
-      float rp = mix(r, rBlock, hybMask);
-      float thp = mix(theta, thBlock, hybMask);
-      float tp = quant > 0.75 ? floor(uTime * 7.0) / 7.0 : (quant > 0.25 ? mix(uTime, floor(uTime * 9.0) / 9.0, hybMask * 0.65) : uTime);
+#ifdef ENABLE_LINE_ALGOS
+${key & LINE_ALGOS ? LINE_ALGO_FS : ''}
+#endif
 
-      vec3 algCol = vec3(1.0);
-      if (uLineColorAlgo == 1) {
-        // 1: Neural SIREN Chroma (2-layer GPU sinusoidal neural network on 3D lines + live 8-D latent z)
-        vec2 w1 = vec2(2.8 + uLineZ0.x * 1.4, 3.1 + uLineZ0.y * 1.4);
-        vec3 h1 = sin(vec3(dot(qp, w1), dot(qp.yx, w1 * 1.35) + rp * 3.4, thp * 3.0 - tp * 0.75) + tp * 0.45 + uLineZ0.xyz * 1.6);
-        vec3 h2 = sin(vec3(h1.x * 2.1 - h1.y * 1.4 + uLineZ1.x, h1.y * 2.2 + h1.z * 1.3 + uLineZ1.y, h1.z * 2.0 - h1.x * 1.5 + uLineZ1.z) + vec3(0.0, 2.094, 4.188));
-        algCol = clamp(0.56 + 0.48 * h2, 0.08, 1.15);
-      } else if (uLineColorAlgo == 2) {
-        // 2: Panini Sandhi Spectrum (live Pratyahara masks + Lopa symmetry phase)
-        float fold = max(3.0, uLopaVec.z);
-        float ph = rp * (4.2 + uSirenW2.y * 3.2) + sin(thp * fold + uLopaVec.x - tp * 0.55) * (1.2 + uSirenW2.z) + chDiff * 1.8;
-        vec3 sandhiRgb = 0.54 + 0.46 * cos(ph * vec3(1.0, 1.16, 1.38) + vec3(0.2, 1.7 + uSirenW2.w, 3.4 + uSirenW2.x));
-        algCol = mix(sandhiRgb, vec3(1.0, 0.88, 0.62), smoothstep(0.45, 1.5, crossFire + ES));
-      } else if (uLineColorAlgo == 3) {
-        // 3: Newton Phase Optics (first-order thin-film optical path length interference)
-        float opd = clamp(rp * 2.6 + 0.45 * sin(thp * 4.0 + tp * 0.42) + chDiff * 0.75 + uLineZ0.w * 0.4, 0.15, 5.8);
-        vec3 newton = 0.52 + 0.48 * cos(opd * vec3(1.0, 1.18, 1.44) - tp * 0.35);
-        algCol = pow(max(newton, vec3(0.06)), vec3(0.85)) * 1.25;
-      } else if (uLineColorAlgo == 4) {
-        // 4: 4D Hopf Chromatic Flow (S^3 stereographic Hopf fiber phase ribbon)
-        float invD = 1.0 / (1.0 + dot(qp, qp));
-        vec4 s3 = vec4(2.0 * qp * invD, (1.0 - dot(qp, qp)) * invD, sin(tp * 0.38 + rp * 2.2) * 0.65);
-        float xi = atan(s3.y, s3.x + 1e-5) + atan(s3.w, s3.z + 1e-5) + tp * 0.55 + uLineZ1.w * 1.4;
-        algCol = 0.54 + 0.46 * cos(xi * 2.0 + vec3(0.0, 2.094, 4.188));
-      } else if (uLineColorAlgo == 5) {
-        // 5: Neural Bioluminescence (deep velvet sapphire veins igniting into emerald/gold at vertices)
-        float spark = smoothstep(0.18, 1.35, crossFire * 1.3 + ES * 0.85 + abs(chDiff) * 0.45);
-        vec3 deepBio = mix(vec3(0.10, 0.42, 0.96), vec3(0.54, 0.20, 0.92), 0.5 + 0.5 * sin(thp * 3.0 + rp * 3.8 - tp * 0.6 + uLineZ0.x));
-        vec3 peakBio = mix(vec3(0.24, 0.96, 0.82), vec3(1.0, 0.84, 0.40), 0.5 + 0.5 * cos(rp * 5.0 - tp * 0.8 + uLineZ1.x));
-        algCol = mix(deepBio, peakBio, spark);
-      } else if (uLineColorAlgo == 6) {
-        // 6: Quantum Cellular Automata (bitwise XOR / fractal parity cells dancing across the strokes)
-        ivec2 ci = ivec2(floor((qp + 2.5) * 18.0));
-        int tick = int(floor(tp * 4.5));
-        int xCell = (ci.x + tick) ^ (ci.y - tick) ^ ((ci.x * 3) & (ci.y * 5));
-        float p0 = float((xCell) & 7) / 7.0;
-        float p1 = float(((xCell >> 2) ^ ci.x) & 3) / 3.0;
-        algCol = mix(vec3(0.08, 0.85, 1.0), vec3(1.0, 0.24, 0.62), p0);
-        algCol = mix(algCol, vec3(1.0, 0.92, 0.42), step(0.72, p1) * 0.85);
-      } else if (uLineColorAlgo == 7) {
-        // 7: Planck Blackbody Forge (1800K ember crimson -> 4500K molten gold -> 9000K stellar cyan-white)
-        float heat = clamp(0.18 + (sumE + ES) * 0.42 + crossFire * 0.55 + 0.22 * sin(rp * 4.0 - tp * 1.1 + uLineZ0.x), 0.0, 1.0);
-        vec3 c1 = vec3(0.72, 0.08, 0.03);
-        vec3 c2 = vec3(1.00, 0.56, 0.10);
-        vec3 c3 = vec3(1.00, 0.94, 0.76);
-        vec3 c4 = vec3(0.62, 0.88, 1.00);
-        algCol = heat < 0.35 ? mix(c1, c2, heat / 0.35) : (heat < 0.72 ? mix(c2, c3, (heat - 0.35) / 0.37) : mix(c3, c4, (heat - 0.72) / 0.28));
-      } else if (uLineColorAlgo == 8) {
-        // 8: Voronoi Kintsugi Cells (deep sapphire/lacquer crystal cells stitched by 24k molten gold seams)
-        vec2 vg = qp * 5.2;
-        vec2 vi = floor(vg), vf = fract(vg);
-        float d1 = 8.0, d2 = 8.0, cid = 0.0;
-        for (int ky = -1; ky <= 1; ky++) {
-          for (int kx = -1; kx <= 1; kx++) {
-            vec2 nb = vec2(float(kx), float(ky));
-            vec2 rnd = fract(sin(vec2(dot(vi + nb, vec2(127.1, 311.7)), dot(vi + nb, vec2(269.5, 183.3)))) * 43758.5453);
-            vec2 pt = nb + 0.5 + 0.38 * sin(tp * 0.55 + 6.283 * rnd) - vf;
-            float dd = dot(pt, pt);
-            if (dd < d1) { d2 = d1; d1 = dd; cid = rnd.x; }
-            else if (dd < d2) { d2 = dd; }
-          }
-        }
-        float seam = 1.0 - smoothstep(0.02, 0.14, sqrt(d2) - sqrt(d1));
-        vec3 tile = mix(vec3(0.10, 0.24, 0.62), vec3(0.38, 0.14, 0.52), cid);
-        algCol = mix(tile, vec3(1.0, 0.84, 0.36) * 1.35, seam);
-      } else if (uLineColorAlgo == 9) {
-        // 9: PXLPSHR FM / CRT Glitch (frequency-modulated scanline jitter & RGB phosphor subpixel split)
-        float scan = floor((qp.y + 1.5) * 42.0);
-        float fm = sin(qp.x * 9.0 + sin(scan * 0.7 + tp * 3.8) * 3.6 + uLineZ0.z * 2.0);
-        float rCh = 0.55 + 0.45 * sin(fm * 2.4 + 0.0);
-        float gCh = 0.55 + 0.45 * sin(fm * 2.4 + 2.1 + qp.x * 2.5);
-        float bCh = 0.55 + 0.45 * sin(fm * 2.4 + 4.2 - qp.x * 2.5);
-        float band = 0.78 + 0.22 * step(0.5, fract(scan * 0.5));
-        algCol = vec3(rCh, gCh * 0.88, bCh * 1.12) * band;
-      } else if (uLineColorAlgo == 10) {
-        // 10: Chladni Nodal Harmonics (standing wave antinodes in crimson-gold vs icy cyan silence nodes)
-        float nM = 3.0 + floor(clamp(uLineZ0.x * 2.0 + 3.0, 1.0, 6.0));
-        float mM = 5.0 + floor(clamp(uLineZ0.y * 2.0 + 3.0, 2.0, 7.0));
-        float chW = cos(nM * 3.14159 * qp.x + tp * 0.3) * cos(mM * 3.14159 * qp.y)
-                  - cos(mM * 3.14159 * qp.x) * cos(nM * 3.14159 * qp.y - tp * 0.3);
-        float node = 1.0 - smoothstep(0.0, 0.24, abs(chW));
-        vec3 anti = chW > 0.0 ? vec3(0.98, 0.34, 0.26) : vec3(0.22, 0.44, 0.96);
-        algCol = mix(anti, vec3(0.84, 0.98, 1.0) * 1.25, node);
-      } else if (uLineColorAlgo == 11) {
-        // 11: Bismuth Oxide Terraces (stepped crystal hopper height levels with rainbow oxide film)
-        float h = max(abs(qp.x), abs(qp.y)) * 5.0 + rp * 2.2 - tp * 0.4;
-        float stepH = floor(h * 2.4) / 2.4;
-        algCol = 0.52 + 0.48 * cos(stepH * 3.8 + vec3(0.2, 2.2, 4.1));
-        algCol = mix(algCol, vec3(1.0, 0.88, 0.54), smoothstep(0.82, 0.98, fract(h * 2.4)) * 0.65);
-      } else if (uLineColorAlgo == 12) {
-        // 12: Hyperbolic Poincare Geodesics (conformal Mobius circle inversion tiles)
-        vec2 invQ = qp / max(dot(qp, qp), 0.08);
-        vec2 tile = sin(invQ * 2.4 + vec2(tp * 0.45, -tp * 0.35));
-        float pat = tile.x * tile.y;
-        algCol = mix(vec3(0.10, 0.72, 0.66), vec3(0.96, 0.74, 0.28), smoothstep(-0.6, 0.6, pat));
-        algCol = mix(algCol, vec3(0.36, 0.22, 0.88), smoothstep(0.55, 0.95, abs(tile.x - tile.y)) * 0.6);
-      } else if (uLineColorAlgo == 13) {
-        // 13: Double-Helix Phase Braid (twin chiral opposing spectral strands spiraling through lines)
-        float sA = sin(rp * 7.5 + thp * 4.0 - tp * 1.1);
-        float sB = sin(rp * 7.5 - thp * 4.0 + tp * 1.1);
-        vec3 strandA = vec3(1.0, 0.66, 0.20) * smoothstep(-0.2, 0.85, sA);
-        vec3 strandB = vec3(0.28, 0.62, 1.0) * smoothstep(-0.2, 0.85, sB);
-        vec3 crossBraid = vec3(0.96, 0.36, 0.84) * smoothstep(0.45, 0.95, sA * sB);
-        algCol = max(strandA + strandB + crossBraid, vec3(0.16, 0.14, 0.28));
-      } else if (uLineColorAlgo == 14) {
-        // 14: Morton Z-Order Bitfield (recursive space-filling digital bit-interleave mosaic)
-        int mx = int(floor((qp.x + 2.0) * 16.0)) & 63;
-        int my = int(floor((qp.y + 2.0) * 16.0)) & 63;
-        int zBits = ((mx & 1) | ((my & 1) << 1) | ((mx & 2) << 1) | ((my & 2) << 2) | ((mx & 4) << 2) | ((my & 4) << 3)) ^ int(floor(tp * 3.0));
-        float zh = float(zBits & 63) / 63.0;
-        algCol = 0.54 + 0.46 * cos(zh * 6.283 + vec3(0.0, 1.9, 3.9));
-      } else {
-        // 15: Akasha Wave Tomography (reads live uAkasha wave-equation ripples + concentric sonar rings)
-        vec4 ak = akashaField(vUv);
-        float wavePh = ak.r * 5.2 + length(ak.ba) * 6.0 + rp * 4.8 - tp * 0.9;
-        vec3 deepSea = vec3(0.08, 0.34, 0.68);
-        vec3 aqua = vec3(0.18, 0.92, 0.84);
-        vec3 goldCrest = vec3(1.0, 0.88, 0.56);
-        float wSin = 0.5 + 0.5 * sin(wavePh);
-        algCol = wSin < 0.65 ? mix(deepSea, aqua, wSin / 0.65) : mix(aqua, goldCrest, (wSin - 0.65) / 0.35);
-      }
-
-      // Digital quantization / bit-crushed color stepping when quant > 0 (smooth=0, hybrid=0.5, blocky=1.0)
-      if (quant > 0.05) {
-        float levels = mix(10.0, 4.0, quant);
-        vec3 poster = floor(clamp(algCol, 0.0, 1.2) * levels + 0.5) / levels;
-        // Crisp digital edge glint on block boundaries
-        vec2 cellUv = fract(q * gridRes);
-        float blockEdge = step(0.88, max(cellUv.x, cellUv.y)) * quant * 0.16;
-        algCol = mix(algCol, poster + vec3(blockEdge), hybMask);
-      }
-      vec3 recolored = algCol * (lum * 1.22) + algCol * (hotCore * 0.20 + spine * 0.85);
-      geomLin = mix(geomLin, recolored, 0.88);
-    }
-
+#ifdef ENABLE_OPTICS
     // Thin-film iridescence and prism dispersion.
     if (uDispersion > 0.001) {
       geomLin *= mix(vec3(1.0), dispBoost, clamp(uDispersion, 0.0, 1.0));
@@ -2323,8 +2288,10 @@ void main() {
       vec3 vividFilm = pow(max(film, vec3(0.02)), vec3(0.85)) * 1.85;
       geomLin = mix(geomLin, geomLin * vividFilm + film * luma(geomLin) * 0.55, uIridescence * 0.96);
     }
+#endif
   }
 
+#ifdef ENABLE_OPTICS
   // Accretion glow around the Einstein ring.
   if (lensRing > 0.001) {
     float ringEnergy = 0.28 + 0.85 * clamp(sumE + ES, 0.0, 1.5);
@@ -2339,7 +2306,7 @@ void main() {
       geomLin += caustCol * evalCaustics(q, uTime) * cMask * uCausticsAmt * 0.58;
     }
   }
-
+#endif
   // Soft pulse at the bindu.
   float bindu = exp(-rOrig * rOrig * 180.0) * uBinduGlow * 1.15 + exp(-rOrig * rOrig * 24.0) * uBinduGlow * 0.22;
   float strokeEnergy = sumE + ES;
@@ -2348,15 +2315,19 @@ void main() {
   bool horizonActive = uHorizonGain > 0.001 && uHorizonMode > 0.5;
   bool prevHorizonActive = uHorizonMorph < 0.995 && uHorizonGainPrev > 0.001 && uHorizonModePrev > 0.5;
   bool anyHorizonActive = horizonActive || prevHorizonActive;
+#ifdef ENABLE_RAIN
   bool gardenHorizon = (horizonActive && uHorizonMode >= 4.5 && uHorizonMode < 5.5)
                     || (prevHorizonActive && uHorizonModePrev >= 4.5 && uHorizonModePrev < 5.5);
   bool nativeRain = gardenHorizon || uLineStyle == 7;
+#endif
+#ifdef ENABLE_METALS
   float backgroundTheta = (metalActive && uMetalMode < 7) || anyHorizonActive
     ? hexAngle(backgroundP) : 0.0;
   if (metalActive) {
     metalAmt = uMetalAmt;
     metalLin = evalMetallicBackground(backgroundP, backgroundR, backgroundTheta, sampleUv, nn, strokeEnergy);
   }
+#endif
   // metalDelta is the plate's share of lin and bareGain every later multiplication of lin, so
   // lin - metalDelta * bareGain is the frame as it would look with the metal switched off.
   vec3 metalDelta;
@@ -2370,6 +2341,7 @@ void main() {
   }
   vec3 lin = baseBg + (1.0 - baseBg) * geomLin + uColCross * bindu;
   metalDelta *= 1.0 - geomLin;
+#ifdef ENABLE_FLUID_SCENE
   vec3 metal = vec3(0.0);
   if (uFluidMode == 2 && dye.a > 0.002) metal = goldReflection(vUv, dye.a * 1.85);
   // Extract analog marbled/Suminagashi iso-contour ridges from the fluid wake so trails
@@ -2388,21 +2360,35 @@ void main() {
     float isoMask = smoothstep(0.03, 0.18, dye.a);
     fluidFiligree = clamp(dGrad * 3.6 + (iso1 + iso2) * isoMask * 0.85, 0.0, 1.55);
   }
+#endif
+#ifdef ENABLE_SPECIAL_STYLES
   vec4 raster = uLineStyle == 8 && inBounds > 0.0 ? max(readRasterAccum(sampleUv), 0.0) : vec4(0.0);
+#else
+  vec4 raster = vec4(0.0);
+#endif
   float maskEnergy = max(strokeEnergy, dot(raster, vec4(1.0)));
   float fluidMask = mix(1.0, 0.03, smoothstep(0.015, 0.28, maskEnergy));
   if (uLineStyle != 0) {
     vec2 materialPx = backgroundUv * uRes / uPixelRatio;
+#ifdef ENABLE_FLUID_SCENE
     vec3 inkOpticalDepth = uFluidMode >= 5 ? vec3(0.0) : min(
       vec3(1.24, 1.15, 1.05) * (dye.a * 0.48 + luma(dye.rgb) * 0.34 + fluidFiligree * 0.72) * uFluidStrength * fluidMask,
       vec3(0.92)
     );
     // Gold reflections let more washi show through.
     inkOpticalDepth *= 1.0 - clamp(metal * 0.52, 0.0, 0.65);
+#else
+    vec3 inkOpticalDepth = vec3(0.0);
+#endif
     lin = drawMaterial(materialPx, sampleUv, backgroundR, acc, raster, inBounds, strokeEnergy, crossE,
                        bindu, geomLin, inkOpticalDepth, metalLin, metalAmt, metalDelta);
   }
 
+#ifdef ENABLE_SPECIAL_STYLES
+  bool paperStyle = uLineStyle == 1;
+#else
+  const bool paperStyle = false;
+#endif
   // Uniform branches skip the sanctuary shading in worlds that leave these controls off.
   if (uDhyanaAmt > 0.001 || uBhairaviAmt > 0.001) {
     float dhyana = uDhyanaAmt > 0.001 ? uDhyanaAmt : 0.0;
@@ -2412,7 +2398,7 @@ void main() {
     vec3 atmosphere = vec3(0.0);
     if (dhyana > 0.0) atmosphere += dhyanaAtmosphere(backgroundUv, backgroundP) * dhyana;
     if (bhairavi > 0.0) atmosphere += bhairaviAtmosphere(backgroundUv, backgroundP, strokeEnergy) * bhairavi;
-    if (uLineStyle == 1) {
+    if (paperStyle) {
       lin *= exp(-clamp(luma(atmosphere), 0.0, 0.33) * vec3(0.47, 0.87, 1.09) * fluidMask);
     } else {
       float weight = 1.0 - (1.0 - dhyana) * (1.0 - bhairavi);
@@ -2422,19 +2408,17 @@ void main() {
     }
   }
 
+#ifdef ENABLE_RAIN
   vec2 screenPx = gl_FragCoord.xy / uPixelRatio;
   vec3 rain = nativeRain ? starlightRain(screenPx, uTime) : vec3(0.0);
-  vec4 garden = vec4(0.0);
-  vec3 floraLight = mix(uColA * 0.72 + uColB * 0.42 + uColCross * 0.22,
-                        vec3(1.0, 0.52, 0.28), clamp(uBhairaviAmt * 0.65, 0.0, 0.65));
-  floraLight = mix(floraLight, vec3(0.96, 0.78, 0.48), clamp(uDhyanaAmt * 0.55, 0.0, 0.55));
+#endif
   // Sample the modular, lazy-compiled & GPU neurally fused HDR background texture (fluid-refracted!)
   if (uBgActive > 0.5) {
     vec2 bgSampleUv = mix(vUv, backgroundUv, 0.24);
     float vakBgScale = mix(0.20, 1.0, smoothstep(0.08, 0.68, uVak));
     vec3 rawBg = max(texture(uBgTex, bgSampleUv).rgb, vec3(0.0));
     vec3 bgCol = (rawBg / (1.0 + rawBg * 0.42)) * mix(0.32, 1.0, fluidMask) * vakBgScale;
-    if (uLineStyle == 1) {
+    if (paperStyle) {
       lin *= exp(-min(bgCol, vec3(0.55)));
     } else {
       // The plate already reflects the sky. Account for the occluded background
@@ -2445,9 +2429,12 @@ void main() {
       bareGain = vec3(1.0);
     }
   }
+#ifdef ENABLE_RAIN
   if (uLineStyle == 7) lin += rain * (gardenHorizon ? 0.14 : 0.65) * fluidMask;
+#endif
 
-  if ((uFluidMode == 1 || uFluidMode == 2) && uLineStyle != 1) {
+#ifdef ENABLE_FLUID_SCENE
+  if ((uFluidMode == 1 || uFluidMode == 2) && !paperStyle) {
     // Keep the yantra crisp on top while geometric analog filigree & Suminagashi ripples echo around it.
     vec3 atmosphere = (1.0 - exp(-max(dye.rgb, vec3(0.0)) * 1.10)) * 0.16;
     vec3 filigreeTint = mix(dye.rgb * 1.65 + uColB * 0.20, uColCross, 0.38);
@@ -2464,7 +2451,7 @@ void main() {
     // Subtle luminous edge kiss where fluid wakes deflect along geometry contours.
     float kiss = smoothstep(0.03, 0.38, dye.a + fluidFiligree * 0.25) * smoothstep(0.05, 0.55, strokeEnergy) * uFluidStrength;
     lin += geomLin * kiss * 0.16;
-  } else if (uLineStyle != 1 && (uFluidMode == 3 || uFluidMode == 4)) {
+  } else if (!paperStyle && (uFluidMode == 3 || uFluidMode == 4)) {
     float shortEdge = min(uRes.x, uRes.y);
     vec2 fluidP = (rasterUv - 0.5) * uRes / shortEdge;
     vec3 wake = uFluidMode == 3 ? hexapoolWake(fluidP, dye) : chromaWake(vUv, fluidP, dye);
@@ -2473,12 +2460,13 @@ void main() {
   } else if (uFluidMode >= 5) {
     vec2 fluidP = (backgroundUv - 0.5) * uRes / min(uRes.x, uRes.y);
     vec3 wake = sanctumWake(fluidP, dye) * min(uFluidStrength, 1.25) * fluidMask;
-    if (uLineStyle == 1) {
+    if (paperStyle) {
       lin *= exp(-min(luma(wake), 0.32) * vec3(0.57, 0.91, 1.13));
     } else {
       lin += wake;
     }
   }
+#endif
 
   // Piet's painting and its 16-bit growth map.
   if (uPaintReveal > 0.001 && uPaintStrength > 0.001) {
@@ -2544,7 +2532,7 @@ void main() {
                * (veins * mix(0.14, 1.0, rim) + 0.17 * ash * rim * reveal);
     float breath = 1.0 + 0.022 * (1.0 - rim) * sin(0.55 * uTime);
 
-    if (uLineStyle == 1) {
+    if (paperStyle) {
       vec3 ink = 0.76 * (1.0 - pigment * breath);
       lin *= exp(-opacity * ink - 0.25 * ember.bgr);
     } else {
@@ -2552,43 +2540,31 @@ void main() {
     }
   }
 
+#ifdef ENABLE_RAIN
   if (uFloraAmt > 0.001) {
     float strokeQuiet = 1.0 - smoothstep(0.02, 0.42, maskEnergy);
     float amount = uFloraAmt * mix(0.22, 1.0, strokeQuiet);
-    vec4 floraSample = gardenHorizon ? garden : hyperFlora(vUv, screenPx, uTime, floraLight);
-    float horizonRemain = gardenHorizon ? (1.0 - clamp(uHorizonGain, 0.0, 1.0)) : 1.0;
-    vec3 flowers = floraSample.rgb * horizonRemain;
-    float flowerAlpha = floraSample.a * horizonRemain;
     float frameRadius = length((vUv - 0.5) * uRes / min(uRes.x, uRes.y));
     float skyPeriphery = mix(0.22, 1.0, smoothstep(0.18, 0.46, frameRadius));
     vec3 showers = (nativeRain ? rain * 0.25 : starlightRain(screenPx, uTime) * 0.72) * skyPeriphery;
     vec4 glint = floraSpark(screenPx, uTime);
-    // Concentrate optical diamond diffraction crosses right on the real botanicals & upper starlight sky.
-    float glintMask = max(floraSample.a * 1.15, skyPeriphery * 0.42);
-    glint *= glintMask;
-    if (uLineStyle == 1) {
-      float flowerMix = clamp(flowerAlpha * amount * 0.58, 0.0, 0.65);
-      vec3 botanicalPigment = mix(vec3(0.18, 0.14, 0.13), pow(max(flowers, vec3(0.0)), vec3(0.55)), 0.72);
-      lin = mix(lin, botanicalPigment, flowerMix);
+    glint *= skyPeriphery * 0.42;
+    if (paperStyle) {
       float stain = amount * min(luma(showers) * 0.85, 0.20);
       float leaf = amount * min(max(glint.r, max(glint.g, glint.b)), 0.52);
       float glintCore = amount * glint.a * 0.72;
       lin = mix(lin, vec3(0.30, 0.22, 0.14), stain);
       lin = mix(lin, vec3(0.92, 0.76, 0.48), leaf);
       lin = mix(lin, vec3(1.0, 0.985, 0.92), glintCore);
-      bareGain *= (1.0 - flowerMix) * (1.0 - stain) * (1.0 - leaf) * (1.0 - glintCore);
+      bareGain *= (1.0 - stain) * (1.0 - leaf) * (1.0 - glintCore);
     } else {
-      // Physical chiaroscuro occlusion preserves deep emerald leaves & velvet petals over bright horizons,
-      // while central bright yantra lines stay luminous and crisp.
-      float occ = clamp(flowerAlpha * uFloraAmt * mix(0.20, 0.86, strokeQuiet), 0.0, 0.86);
-      lin = lin * (1.0 - occ * 0.82) + flowers * clamp(uFloraAmt * mix(0.45, 1.0, strokeQuiet), 0.0, 1.25)
-          + (showers + glint.rgb * 0.68) * amount;
-      bareGain *= 1.0 - occ * 0.58;
+      lin += (showers + glint.rgb * 0.68) * amount;
     }
   }
+#endif
 
   // Soft radial vignette.
-  if (uLineStyle != 1) {
+  if (!paperStyle) {
     float vig = 1.0 - smoothstep(0.74, 1.66, backgroundR) * 0.40;
     lin *= vig;
     bareGain *= vig;
@@ -2619,7 +2595,7 @@ void main() {
       0.24, 1.0
     );
 
-    if (uLineStyle == 1) {
+    if (paperStyle) {
       // Crisp warm-washi highlight moat around black ink lines
       vec3 paperRim = materialLinear(vec3(246.0, 238.0, 222.0) / 255.0);
       lin = mix(lin, paperRim, rimBorder * 0.56 * bgCompete);
@@ -2644,7 +2620,7 @@ void main() {
     }
   }
 
-  if (uLineStyle != 1) lin += binduScatter(vUv, rOrig, strokeEnergy);
+  if (!paperStyle) lin += binduScatter(vUv, rOrig, strokeEnergy);
 
   // Quiet area behind the logo.
   if (uRestDisk > 0.001) {
@@ -2653,13 +2629,15 @@ void main() {
     float ry = uRestRadius * 0.92;
     float dr = length(vec2(dp.x / max(rx, 1.0), dp.y / max(ry, 1.0)));
     float rest = (1.0 - smoothstep(0.42, 1.0, dr)) * uRestDisk;
-    vec3 restCol = uLineStyle == 1 ? materialLinear(vec3(239.0, 231.0, 214.0) / 255.0) : uBaseCol * 0.85;
+    vec3 restCol = paperStyle ? materialLinear(vec3(239.0, 231.0, 214.0) / 255.0) : uBaseCol * 0.85;
     lin = mix(lin, restCol, rest);
     bareGain *= 1.0 - rest;
   }
 
   fragColor = vec4(max(lin, vec3(0.0)), 1.0);
+#ifdef ENABLE_METALS
   fragBare = vec4(max(lin - metalDelta * bareGain, vec3(0.0)), 1.0);
+#endif
 }`;
 
 // Sobel edge strength of the thangka, rendered once per uploaded image into an R8 texture.
@@ -2836,7 +2814,10 @@ void main() {
   fragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
 }`;
 
-export function maakNeuralRenderer(canvas) {
+const bootBatches = new WeakMap();
+
+function startBatch(canvas, warmOnly) {
+  if (bootBatches.has(canvas)) return bootBatches.get(canvas);
   const gl = canvas.getContext('webgl2', {
     antialias: false,
     alpha: false,
@@ -2847,6 +2828,51 @@ export function maakNeuralRenderer(canvas) {
   });
   if (!gl) return null;
 
+  const parallel = gl.getExtension('KHR_parallel_shader_compile');
+  if (warmOnly && !parallel) return null;
+  const sources = [
+    [SEG_VS, SEG_FS], [CIR_VS, CIR_FS], [SCENE_VS, SCENE_FS(0)],
+    [FULL_VS, HIST_FS], [FULL_VS, BRIGHT_FS], [FULL_VS, BLUR_FS],
+    [FULL_VS, FINAL_FS], [BG_VS, AKASHA_WAVE_FS],
+    [FULL_VS, THANGKA_EDGE_FS], [BG_VS, BG_FUSE_FS],
+  ];
+  const programs = sources.map(([vs, fs]) => linkProg(gl, vs, fs));
+  gl.flush();
+  const batch = { gl, parallel, programs };
+  bootBatches.set(canvas, batch);
+  return batch;
+}
+
+// Menu warm-up only submits work. The viewer owns validation and resource allocation.
+export function warmNeuralRenderer(canvas) {
+  startBatch(canvas, true);
+}
+
+export async function prepareNeuralRenderer(canvas) {
+  const batch = startBatch(canvas, false);
+  if (!batch?.parallel) return;
+  const { gl, parallel, programs } = batch;
+  while (!gl.isContextLost() && !programs.every(p => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))) {
+    await new Promise(requestAnimationFrame);
+  }
+}
+
+// Keep the synchronous API for embedders such as Sefirot.
+export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
+  const batch = startBatch(canvas, false);
+  if (!batch) return null;
+  bootBatches.delete(canvas);
+  const { gl, parallel, programs } = batch;
+  if (gl.isContextLost()) return null;
+  try {
+    programs.forEach(p => checkLink(gl, p));
+  } catch (error) {
+    programs.forEach(p => gl.deleteProgram(p));
+    throw error;
+  }
+  const [baseSeg, baseCir, sceneBaseProg, histProg, brightProg, blurProg, finalProg,
+    akashaProg, edgeProg, bgFuseProg] = programs;
+  const ready = p => singleFrame || !parallel || gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR);
   const extFloat = gl.getExtension('EXT_color_buffer_float');
   const extHalf = gl.getExtension('EXT_color_buffer_half_float');
   const extLinear = gl.getExtension('OES_texture_float_linear') || gl.getExtension('OES_texture_half_float_linear');
@@ -2870,24 +2896,18 @@ export function maakNeuralRenderer(canvas) {
   let hdrScale = useFloat ? 1.0 : 0.06;
   const filterLinear = (!useFloat || extLinear || gl.RGBA16F) ? gl.LINEAR : gl.NEAREST;
 
-  const segProg = makeProg(gl, SEG_VS, SEG_FS);
-  const cirProg = makeProg(gl, CIR_VS, CIR_FS);
-  const sceneProg = makeProg(gl, SCENE_VS, SCENE_FS);
-  const edgeProg = makeProg(gl, FULL_VS, THANGKA_EDGE_FS);
-  const histProg = makeProg(gl, FULL_VS, HIST_FS);
-  const brightProg = makeProg(gl, FULL_VS, BRIGHT_FS);
-  const blurProg = makeProg(gl, FULL_VS, BLUR_FS);
-  const finalProg = makeProg(gl, FULL_VS, FINAL_FS);
-  const akashaProg = makeProg(gl, BG_VS, AKASHA_WAVE_FS);
-  const bgFuseProg = makeProg(gl, BG_VS, BG_FUSE_FS);
   const bgFamilyCache = new Map();
   function getBgFamilyProg(fam) {
     if (!fam) return null;
-    if (bgFamilyCache.has(fam)) return bgFamilyCache.get(fam);
+    const cached = bgFamilyCache.get(fam);
+    if (cached === null || cached?.u) return cached;
     const fsSrc = HORIZON_FAMILY_SOURCES[fam];
     if (!fsSrc) return null;
     try {
-      const prog = makeProg(gl, BG_VS, fsSrc);
+      const prog = cached?.prog ?? linkProg(gl, BG_VS, fsSrc);
+      if (!cached) bgFamilyCache.set(fam, { prog });
+      if (!ready(prog)) return null;
+      checkLink(gl, prog);
       const u = getU(prog, [
         'uRes', 'uPixelRatio', 'uTime', 'uMode', 'uGain', 'uSymOrder', 'uFluidMode',
         'uPaper', 'uStrokeEnergy', 'uColA', 'uColB', 'uColCross', 'uNeuralZ0', 'uNeuralZ1',
@@ -2901,6 +2921,7 @@ export function maakNeuralRenderer(canvas) {
       return entry;
     } catch (err) {
       console.warn('[horizon-shaders] failed to compile family:', fam, err);
+      gl.deleteProgram(bgFamilyCache.get(fam)?.prog ?? null);
       bgFamilyCache.set(fam, null);
       return null;
     }
@@ -3151,7 +3172,81 @@ export function maakNeuralRenderer(canvas) {
   let fboW = 0, fboH = 0;
   let fluid = null;
   let fluidUnavailable = false;
+  let pendingFluid = null;
   const fluidOptions = { restoreState: false };
+
+  // fluid-sim builds all passes synchronously and reflects uniforms immediately after
+  // each link. Give just that constructor a local context adapter. It records sampler
+  // assignments and defers reflection until the entire batch has actually linked.
+  // Never patch the canvas context or use a pending program for a draw.
+  function startFluidBatch() {
+    const passes = [];
+    const declared = new Map();
+    const adapter = {
+      shaderSource(shader, source) {
+        gl.shaderSource(shader, source);
+        // Fluid passes declare scalar, vector and sampler uniforms, sometimes in lists.
+        const names = [];
+        for (const match of source.matchAll(/uniform\s+(?:(?:lowp|mediump|highp)\s+)?\w+\s+([^;]+);/g)) {
+          for (const name of match[1].split(',')) names.push(name.trim());
+        }
+        declared.set(shader, names);
+      },
+      attachShader(program, shader) {
+        gl.attachShader(program, shader);
+        if (!declared.has(program)) declared.set(program, []);
+        declared.get(program).push(...declared.get(shader));
+      },
+      getShaderParameter(shader, param) {
+        return param === gl.COMPILE_STATUS || gl.getShaderParameter(shader, param);
+      },
+      linkProgram(program) {
+        gl.linkProgram(program);
+        passes.push({ program, uniforms: [] });
+      },
+      getProgramParameter(program, param) {
+        if (param === gl.LINK_STATUS) return true; // validated by checkLink below
+        if (param === gl.ACTIVE_UNIFORMS) return declared.get(program).length;
+        return gl.getProgramParameter(program, param);
+      },
+      useProgram() {},
+      getActiveUniform: (program, i) => ({ name: declared.get(program)[i] }),
+      getUniformLocation(program, name) {
+        const ref = { name, location: null };
+        passes[passes.length - 1].uniforms.push(ref);
+        return ref;
+      },
+      uniform1i(ref, unit) { ref.unit = unit; },
+    };
+    const context = new Proxy(adapter, {
+      get(target, name) {
+        if (Object.hasOwn(target, name)) return target[name];
+        const value = gl[name];
+        if (typeof value !== 'function') return value;
+        return target[name] = value.bind(gl);
+      },
+    });
+    const sim = maakFluidSim(context, { useFloat, maxTextureSize, restoreState: false });
+    function finish() {
+      if (!passes.every(pass => ready(pass.program))) return false;
+      for (const { program, uniforms } of passes) {
+        checkLink(gl, program);
+        gl.useProgram(program);
+        for (const ref of uniforms) {
+          ref.location = gl.getUniformLocation(program, ref.name);
+          if (ref.unit !== undefined) gl.uniform1i(ref.location, ref.unit);
+        }
+      }
+      for (const name of Object.keys(adapter)) delete adapter[name];
+      adapter.uniform1i = (u, a) => gl.uniform1i(u?.location ?? null, a);
+      adapter.uniform1f = (u, a) => gl.uniform1f(u?.location ?? null, a);
+      adapter.uniform2f = (u, a, b) => gl.uniform2f(u?.location ?? null, a, b);
+      adapter.uniform3f = (u, a, b, c) => gl.uniform3f(u?.location ?? null, a, b, c);
+      adapter.uniform4f = (u, a, b, c, d) => gl.uniform4f(u?.location ?? null, a, b, c, d);
+      return true;
+    }
+    return { sim, finish };
+  }
 
   function disableFluid(error) {
     fluidUnavailable = true;
@@ -3161,6 +3256,8 @@ export function maakNeuralRenderer(canvas) {
 
   function destroyFluid() {
     try {
+      pendingFluid?.sim.destroy();
+      pendingFluid = null;
       fluid?.destroy();
     } catch (error) {
       console.warn('Fluid simulation could not be cleaned up:', error);
@@ -3262,9 +3359,36 @@ export function maakNeuralRenderer(canvas) {
     'uHdrScale', 'uChannel', 'uRevealR', 'uSharpMix', 'uLineStyle', 'uLineFlex', 'uLineGrain',
     'uLineFlow', 'uTime', 'uPixelRatio',
   ];
-  const uSeg = getU(segProg, strokeUniforms);
-  const uCir = getU(cirProg, strokeUniforms);
-  const uScene = getU(sceneProg, [
+  const baseStrokes = { segProg: baseSeg, cirProg: baseCir,
+    uSeg: getU(baseSeg, strokeUniforms), uCir: getU(baseCir, strokeUniforms) };
+  let styledStrokes = null;
+  function strokesFor(style) {
+    if (!specialStyle(style)) return baseStrokes;
+    if (!styledStrokes) {
+      styledStrokes = {
+        segProg: linkProg(gl, SEG_VS, variantSource(SEG_FS, SPECIAL_STYLES)),
+        cirProg: linkProg(gl, CIR_VS, variantSource(CIR_FS, SPECIAL_STYLES)),
+      };
+    }
+    const pair = styledStrokes;
+    if (pair.failed) return baseStrokes;
+    if (!pair.uSeg) {
+      if (!ready(pair.segProg) || !ready(pair.cirProg)) return baseStrokes;
+      try {
+        checkLink(gl, pair.segProg);
+        checkLink(gl, pair.cirProg);
+      } catch (error) {
+        pair.failed = true;
+        console.error('Stroke variant failed', error);
+        return baseStrokes;
+      }
+      pair.uSeg = getU(pair.segProg, strokeUniforms);
+      pair.uCir = getU(pair.cirProg, strokeUniforms);
+    }
+    return pair;
+  }
+
+  const sceneUniforms = [
     'uAccum', 'uPaint', 'uMap', 'uThangka', 'uThangkaEdge', 'uThangkaBaked',
     'uFloraTex', 'uHasFloraTex', 'uBgTex', 'uBgActive', 'uAkasha', 'uHasAkasha', 'uVak',
     'uRes', 'uPaintCover', 'uThangkaCover', 'uExposure', 'uInvHdr', 'uTime',
@@ -3279,7 +3403,46 @@ export function maakNeuralRenderer(canvas) {
     'uCymaticAmt', 'uCymaticMode', 'uCausticsAmt', 'uFloraAmt', 'uFieldWarp',
     'uFluidDye', 'uFluidVel', 'uFluidMode', 'uFluidPacked', 'uFluidStrength', 'uFluidRefract',
     'uLineStyle', 'uLineWidth', 'uLineGrain', 'uLineFlow', 'uPixelRatio',
-  ]);
+  ];
+  let activeScene = { key: 0, prog: sceneBaseProg, u: getU(sceneBaseProg, sceneUniforms) };
+  const scenes = new Map([[0, activeScene]]);
+  const failedScenes = new Set();
+
+  function selectScene(key) {
+    if (key === activeScene.key || failedScenes.has(key)) return activeScene;
+    let entry = scenes.get(key);
+    if (!entry) {
+      // Keep the base and the currently displayed scene resident, even during rapid switching.
+      if (scenes.size >= 8) {
+        for (const [id, old] of scenes) {
+          if (!id || old === activeScene) continue;
+          gl.deleteProgram(old.prog);
+          scenes.delete(id);
+          break;
+        }
+      }
+      entry = { key, prog: linkProg(gl, SCENE_VS, variantSource(SCENE_FS(key), key)) };
+      scenes.set(key, entry);
+    }
+    if (!entry.u) {
+      if (!ready(entry.prog)) return activeScene;
+      try {
+        checkLink(gl, entry.prog);
+        entry.u = getU(entry.prog, sceneUniforms);
+      } catch (error) {
+        gl.deleteProgram(entry.prog);
+        scenes.delete(key);
+        failedScenes.add(key);
+        console.error('Scene variant failed', key, error);
+        return activeScene;
+      }
+    }
+    scenes.delete(key);
+    scenes.set(key, entry);
+    activeScene = entry;
+    return entry;
+  }
+
   const uEdge = getU(edgeProg, ['uTex']);
   const uHist = getU(histProg, ['uPrevHist', 'uScene', 'uFluidVel', 'uFluidPacked', 'uFluidAdvect', 'uDecay', 'uPhosphorP7']);
   const uBright = getU(brightProg, ['uScene', 'uThreshold', 'uKnee']);
@@ -3559,6 +3722,7 @@ export function maakNeuralRenderer(canvas) {
       frameLines.style = lines.style;
       layerSetsFrameStyle = false;
     }
+    const { segProg, cirProg, uSeg, uCir } = strokesFor(lines.style);
     const cx = w * (0.5 + centerXShift);
     const cy = h * (0.5 + centerYShift);
     const scale = Math.min(w, h) * scaleMul;
@@ -3669,7 +3833,21 @@ export function maakNeuralRenderer(canvas) {
     lopaVec[0] = bounded(lopa?.[0], 0, -64, 64);
     lopaVec[1] = bounded(lopa?.[1], 0, 0, 1);
     lopaVec[2] = bounded(lopa?.[2], 3, 3, 12);
-    const metalMode = METAL_MODE_ID.get(opts.metalMode) ?? 0;
+    const lineColorAlgoId = typeof opts.lineColorAlgo === 'number'
+      ? Math.max(0, Math.min(15, Math.round(opts.lineColorAlgo)))
+      : (LINE_COLOR_ALGO_IDS[opts.lineColorAlgo] ?? 0);
+    const requestedMetal = METAL_MODE_ID.get(opts.metalMode) ?? 0;
+    const wantsFluid = !fluidUnavailable && fluidMode !== 'uit' && fluidPreset.enabled && fluidStrength > 0.005;
+    const optics = opts.vortexAmt > 0.001 || opts.inversionAmt > 0.001 || opts.kaleidoFold >= 1.5
+      || opts.gravityLens > 0.001 || opts.dispersion > 0.001 || opts.iridescence > 0.001
+      || opts.cymaticAmt > 0.001 || opts.causticsAmt > 0.001;
+    const key = (optics ? OPTICS : 0) | (requestedMetal ? METALS : 0) | (lineColorAlgoId > 0 ? LINE_ALGOS : 0)
+      | (wantsFluid ? FLUID_SCENE : 0) | (specialStyle(lines.style) ? SPECIAL_STYLES : 0)
+      | (floraAmt > 0.001 || lines.style === 7 ? RAIN : 0);
+    const { prog: sceneProg, u: uScene, key: available } = selectScene(key);
+    // Unsupported controls stay neutral until this frame can use the matching program.
+    if (!(available & SPECIAL_STYLES) && specialStyle(lines.style)) lines.style = 0;
+    const metalMode = available & METALS ? requestedMetal : 0;
     const metalTex = METAL_TEXTURES.get(opts.metalTexture) ?? 0;
     const metalAmt = bounded(opts.metalAmt, metalMode === 0 ? 0 : 0.78, 0, 1);
     const phosphorAmt = useFloat && lines.style !== 1 ? (opts.phosphorAmt ?? 0) : 0;
@@ -3692,7 +3870,20 @@ export function maakNeuralRenderer(canvas) {
     let velTex = null;
     let fluidPass = 0;
     let fluidPacked = false;
-    if (!fluidUnavailable && fluidMode !== 'uit' && fluidPreset.enabled && fluidStrength > 0.005) {
+    // Allocate before submitting the scene draw. A framebuffer check immediately
+    // after that draw would serialize the following frame with first-use GPU work.
+    if (wantsFluid && !fluid && parallel && !singleFrame) {
+      try {
+        pendingFluid ??= startFluidBatch();
+        if (pendingFluid.finish()) {
+          fluid = pendingFluid.sim;
+          pendingFluid = null;
+        }
+      } catch (error) {
+        disableFluid(error);
+      }
+    }
+    if (wantsFluid && !fluidUnavailable && !pendingFluid && (available & FLUID_SCENE)) {
       try {
         fluid ??= maakFluidSim(gl, { useFloat, maxTextureSize, restoreState: false });
         fluid.resize(w, h);
@@ -3916,17 +4107,7 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform4fv(uScene.uLopaVec, lopaVec);
     gl.uniform4f(uScene.uLineZ0, nz0[0], nz0[1], nz0[2], nz0[3]);
     gl.uniform4f(uScene.uLineZ1, nz1[0], nz1[1], nz1[2], nz1[3]);
-    const LINE_COLOR_ALGO_IDS = {
-      uit: 0, 'siren-chroma': 1, 'panini-sandhi': 2, 'quantum-newton': 3, 'hopf-prism': 4,
-      'neural-biolum': 5, 'cellular-automata': 6, 'blackbody-forge': 7, 'voronoi-kintsugi': 8,
-      'fm-crt-glitch': 9, 'cymatic-chladni': 10, 'bismuth-terrace': 11, 'hyperbolic-escher': 12,
-      'dna-braid': 13, 'hilbert-bitfield': 14, 'akasha-sonar': 15,
-    };
-    const lineColorAlgoId = typeof opts.lineColorAlgo === 'number'
-      ? Math.max(0, Math.min(15, Math.round(opts.lineColorAlgo)))
-      : (LINE_COLOR_ALGO_IDS[opts.lineColorAlgo] ?? 0);
     gl.uniform1i(uScene.uLineColorAlgo, lineColorAlgoId);
-    const LINE_QUANT_MAP = { smooth: 0.0, hybrid: 0.5, digital: 1.0 };
     const lineQuantVal = typeof opts.lineColorQuant === 'number'
       ? bounded(opts.lineColorQuant, 0, 0, 1)
       : (LINE_QUANT_MAP[opts.lineColorQuant] ?? 0.0);
@@ -4136,9 +4317,14 @@ export function maakNeuralRenderer(canvas) {
     gl.deleteVertexArray(segVAO);
     gl.deleteVertexArray(cirVAO);
     gl.deleteVertexArray(emptyVAO);
-    gl.deleteProgram(segProg);
-    gl.deleteProgram(cirProg);
-    gl.deleteProgram(sceneProg);
+    gl.deleteProgram(baseSeg);
+    gl.deleteProgram(baseCir);
+    if (styledStrokes) {
+      gl.deleteProgram(styledStrokes.segProg);
+      gl.deleteProgram(styledStrokes.cirProg);
+    }
+    for (const entry of scenes.values()) gl.deleteProgram(entry.prog);
+    scenes.clear();
     gl.deleteProgram(edgeProg);
     gl.deleteProgram(histProg);
     gl.deleteProgram(brightProg);

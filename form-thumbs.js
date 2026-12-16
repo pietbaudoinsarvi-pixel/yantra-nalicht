@@ -88,43 +88,222 @@ function drawSriYantra(ctx, cx, cy, r) {
   }
 }
 
-function drawLinga3D(ctx, cx, cy, sc, variant) {
-  // Avudaiyar pedestal rings
-  ctx.strokeStyle = 'rgba(138, 206, 255, 0.45)';
-  ctx.lineWidth = 0.9;
-  drawRing3(ctx, 1.05, -0.52, 24, cx, cy, sc, 0.35, 0.42);
-  drawRing3(ctx, 0.82, -0.34, 24, cx, cy, sc, 0.35, 0.42);
-  drawRing3(ctx, 0.56, -0.22, 20, cx, cy, sc, 0.35, 0.42);
+// Still preview of the two energy bodies. Same anatomy and the same three line weights as the live
+// geometry in linga-geometrie.js: hairline kosha tori, a medium seed, bold primary channels.
+const THUMB_GOLD = (a) => `rgba(248, 216, 148, ${a})`;
+const THUMB_ICE = (a) => `rgba(138, 206, 255, ${a})`;
 
-  // Sculpted ellipsoid or triangular Linga body
-  const isTri = variant === 'linga-bhairavi';
-  ctx.strokeStyle = 'rgba(248, 216, 148, 0.88)';
-  ctx.lineWidth = 1.0;
-  for (let k = 0; k < 7; k++) {
-    const f = k / 6;
-    const y = -0.20 + f * 1.12;
-    const rad = isTri
-      ? (1.0 - f * 0.84) * 0.44
-      : Math.sin(Math.acos(Math.max(-0.98, Math.min(0.98, (f - 0.46) * 1.85)))) * 0.36;
-    drawRing3(ctx, Math.max(0.04, rad), y, isTri ? 3 : 20, cx, cy, sc, 0.35, 0.42);
+// One fibre of a Hopf torus stretched to the body: ellipse cross-section (c, a, h) around y0,
+// tapered toward crown and root. chi = 1 or -1 picks the fibration or its mirror.
+function thumbFiber(ctx, P, c, a, h, y0, tapUp, tapDn, alpha0, chi) {
+  const sinEta = a / c, cosEta = Math.sqrt(1 - sinEta * sinEta);
+  ctx.beginPath();
+  for (let i = 0; i <= 40; i++) {
+    const psi = (i / 40) * TAU;
+    const cp = Math.cos(psi), sp = Math.sin(psi);
+    const u = Math.min(1, Math.abs(h * sp) / 0.72);
+    const rho = (c + a * cp) * (1 - (sp >= 0 ? tapUp : tapDn) * u * u);
+    const al = alpha0 + chi * Math.atan2(sinEta + cp, cosEta * sp);
+    const p = P(Math.cos(al) * rho, y0 + h * sp, Math.sin(al) * rho);
+    if (i === 0) ctx.moveTo(p[0], p[1]);
+    else ctx.lineTo(p[0], p[1]);
   }
-  // Vertical meridians
-  const mCount = isTri ? 3 : 8;
-  for (let m = 0; m < mCount; m++) {
-    const a = (m / mCount) * TAU + (isTri ? 0.3 : 0);
+  ctx.stroke();
+}
+
+function thumbCurve(ctx, P, n, fn) {
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const q = fn(i / n);
+    const p = P(q[0], q[1], q[2]);
+    if (i === 0) ctx.moveTo(p[0], p[1]);
+    else ctx.lineTo(p[0], p[1]);
+  }
+  ctx.stroke();
+}
+
+function thumbRing(ctx, P, r, y, sides = 28, phase = 0, span = TAU) {
+  thumbCurve(ctx, P, sides, (f) => {
+    const a = phase + f * span;
+    return [Math.cos(a) * r, y, Math.sin(a) * r];
+  });
+}
+
+function thumbDot(ctx, p, r) {
+  ctx.beginPath();
+  ctx.arc(p[0], p[1], r, 0, TAU);
+  ctx.fill();
+}
+
+function drawDhyanaEnergyBody(ctx, P, s) {
+  const CH = [-0.56, -0.38, -0.18, 0.04, 0.26, 0.44, 0.62];
+  const RIM = [0.17, 0.20, 0.26, 0.30, 0.25, 0.27, 0.22];
+  const EA = 0.48, EB = 0.48 / 2.618, ECY = 0.04;
+
+  // Tier 3 · the koshas as nested Hopf tori: this is the silhouette of the energy body
+  ctx.lineWidth = 0.45;
+  ctx.strokeStyle = THUMB_ICE(0.42);
+  for (let j = 0; j < 10; j++) thumbFiber(ctx, P, 0.29, 0.225, 0.70, 0.03, 0.42, 0.36, (j / 10) * TAU, 1);
+  ctx.strokeStyle = THUMB_GOLD(0.26);
+  for (let j = 0; j < 6; j++) thumbFiber(ctx, P, 0.29, 0.16, 0.64, 0.03, 0.42, 0.36, (j / 6) * TAU + 0.3, -1);
+
+  // Tier 2 · the ellipsoid seed inside it, and the seven chakra horizons
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = THUMB_GOLD(0.82);
+  for (let m = 0; m < 6; m++) {
+    const th = (m / 6) * TAU;
+    thumbCurve(ctx, P, 20, (f) => {
+      const lat = -Math.PI / 2 + f * Math.PI;
+      const r = EB * Math.cos(lat);
+      return [Math.cos(th) * r, ECY + EA * Math.sin(lat), Math.sin(th) * r];
+    });
+  }
+  ctx.lineWidth = 0.7;
+  for (let c = 0; c < 7; c++) {
+    ctx.strokeStyle = c % 2 === 0 ? THUMB_GOLD(0.78) : THUMB_ICE(0.72);
+    thumbRing(ctx, P, RIM[c], CH[c]);
+  }
+  // Sahasrara opens upward
+  ctx.strokeStyle = THUMB_GOLD(0.7);
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * TAU;
+    const p0 = P(Math.cos(a) * 0.05, 0.62, Math.sin(a) * 0.05);
+    const p1 = P(Math.cos(a) * 0.21, 0.70, Math.sin(a) * 0.21);
     ctx.beginPath();
-    for (let j = 0; j <= 16; j++) {
-      const f = j / 16;
-      const y = -0.20 + f * 1.12;
-      const rad = isTri
-        ? (1.0 - f * 0.86) * 0.44
-        : Math.sin(Math.acos(Math.max(-0.98, Math.min(0.98, (f - 0.46) * 1.85)))) * 0.36;
-      const p = proj3(Math.cos(a) * rad, y, Math.sin(a) * rad, cx, cy, sc, 0.35, 0.42);
-      if (j === 0) ctx.moveTo(p[0], p[1]);
-      else ctx.lineTo(p[0], p[1]);
-    }
+    ctx.moveTo(p0[0], p0[1]);
+    ctx.lineTo(p1[0], p1[1]);
     ctx.stroke();
   }
+
+  // Tier 1 · Anahata shatkona, Ida and Pingala, Sushumna
+  const heart = P(0, CH[3], 0);
+  ctx.lineWidth = 1.0;
+  ctx.strokeStyle = THUMB_GOLD(0.95);
+  drawPoly2(ctx, heart[0], heart[1], s * 0.12, 3, -Math.PI / 2);
+  ctx.strokeStyle = THUMB_ICE(0.95);
+  drawPoly2(ctx, heart[0], heart[1], s * 0.12, 3, Math.PI / 2);
+
+  ctx.lineWidth = 1.15;
+  for (let side = 0; side < 2; side++) {
+    const sx = side === 0 ? 1 : -1;
+    ctx.strokeStyle = side === 0 ? THUMB_GOLD(0.98) : THUMB_ICE(0.98);
+    thumbCurve(ctx, P, 60, (f) => {
+      const F = Math.min(4.9999, f * 5);
+      const n = Math.floor(F), g = F - n;
+      const len = CH[n + 1] - CH[n], rad = 0.25 * len, a = g * TAU;
+      return [sx * rad * (1 - Math.cos(a)), CH[n] + len * g, rad * Math.sin(a)];
+    });
+  }
+  ctx.lineWidth = 1.9;
+  ctx.strokeStyle = '#fff3d6';
+  const root = P(0, -0.62, 0), top = P(0, 0.82, 0);
+  ctx.beginPath();
+  ctx.moveTo(root[0], root[1]);
+  ctx.lineTo(top[0], top[1]);
+  ctx.stroke();
+
+  // The seven chakras on the axis, and chakras 113 and 114 above the crown
+  ctx.fillStyle = '#fff5dc';
+  for (let c = 0; c < 7; c++) thumbDot(ctx, P(0, CH[c], 0), 1.25);
+  ctx.lineWidth = 0.7;
+  ctx.strokeStyle = THUMB_GOLD(0.95);
+  thumbRing(ctx, P, 0.055, 0.72, 14);
+  ctx.strokeStyle = THUMB_ICE(0.95);
+  thumbRing(ctx, P, 0.034, 0.82, 12);
+}
+
+function drawBhairaviEnergyBody(ctx, P, s) {
+  const CH = [-0.46, -0.25, -0.03, 0.19];
+  const BOT = -0.52, TIP = 0.66;
+  const deviR = (y) => {
+    const u = Math.max(0.001, Math.min(0.999, (y - BOT) / (TIP - BOT)));
+    return 0.168 * Math.pow(Math.max(0.0001, Math.sin(Math.pow(u, 0.76) * Math.PI)), 0.70) * (1 - 0.30 * u);
+  };
+
+  // Tier 3 · her toroidal body: wide and grounded below, drawn into a flame above
+  ctx.lineWidth = 0.45;
+  ctx.strokeStyle = THUMB_ICE(0.40);
+  for (let j = 0; j < 9; j++) thumbFiber(ctx, P, 0.27, 0.17, 0.58, -0.06, 0.62, 0.18, (j / 9) * TAU, 1);
+  ctx.strokeStyle = THUMB_GOLD(0.26);
+  for (let j = 0; j < 6; j++) thumbFiber(ctx, P, 0.27, 0.235, 0.64, -0.06, 0.62, 0.18, (j / 6) * TAU + 0.3, -1);
+
+  // Tier 2 · the flame-tipped seed
+  ctx.lineWidth = 0.75;
+  ctx.strokeStyle = THUMB_GOLD(0.72);
+  for (let m = 0; m < 5; m++) {
+    const th0 = (m / 5) * TAU + 0.4;
+    thumbCurve(ctx, P, 22, (f) => {
+      const y = BOT + (TIP - BOT) * f;
+      const r = deviR(y), th = th0 + 1.5 * f * f * f * f;
+      return [Math.cos(th) * r, y, Math.sin(th) * r];
+    });
+  }
+
+  // Tier 1 · the trikona flame body: three bold edges and a bold triangle on each full chakra
+  const triA = -Math.PI / 2;
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = THUMB_GOLD(0.96);
+  for (let e = 0; e < 3; e++) {
+    thumbCurve(ctx, P, 24, (f) => {
+      const y = BOT + (TIP - BOT) * f;
+      const r = 2 * deviR(y), a = triA + (e / 3) * TAU + 1.2 * Math.pow(f, 6);
+      return [Math.cos(a) * r, y, Math.sin(a) * r];
+    });
+  }
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#ffe0a0';
+  for (let c = 0; c < 3; c++) thumbRing(ctx, P, 2 * deviR(CH[c]), CH[c], 3, triA);
+
+  // The half heart: one downward Shakti triangle and only the front half of its ring
+  const half = P(0, CH[3], 0);
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = THUMB_ICE(0.98);
+  drawPoly2(ctx, half[0], half[1], s * 0.12, 3, Math.PI / 2);
+  ctx.lineWidth = 0.7;
+  thumbRing(ctx, P, 0.20, CH[3], 14, 0, Math.PI);
+
+  // The Shakti axis: bold up to the half heart, a single flame beyond it
+  const root = P(0, BOT - 0.04, 0), tip = P(0, TIP, 0);
+  ctx.strokeStyle = '#fff3d6';
+  ctx.lineWidth = 1.9;
+  ctx.beginPath();
+  ctx.moveTo(root[0], root[1]);
+  ctx.lineTo(half[0], half[1]);
+  ctx.stroke();
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(half[0], half[1]);
+  ctx.lineTo(tip[0], tip[1]);
+  ctx.stroke();
+
+  // Trinetrini: the vertical third eye and the two eyes below it, on the front face
+  const eye = P(0, 0.415, deviR(0.415) + 0.012);
+  const eh = s * 0.072, ew = s * 0.03;
+  ctx.lineWidth = 1.0;
+  ctx.strokeStyle = THUMB_GOLD(1);
+  ctx.beginPath();
+  ctx.moveTo(eye[0], eye[1] - eh);
+  ctx.quadraticCurveTo(eye[0] + ew * 2, eye[1], eye[0], eye[1] + eh);
+  ctx.quadraticCurveTo(eye[0] - ew * 2, eye[1], eye[0], eye[1] - eh);
+  ctx.stroke();
+  ctx.fillStyle = '#fff5dc';
+  thumbDot(ctx, eye, 0.9);
+  const nE = deviR(0.285) + 0.012;
+  thumbDot(ctx, P(-0.078, 0.285, nE), 1.0);
+  thumbDot(ctx, P(0.078, 0.285, nE), 1.0);
+  for (let c = 0; c < 3; c++) thumbDot(ctx, P(0, CH[c], 0), 1.25);
+}
+
+function drawLinga3D(ctx, cx, cy, sc, variant) {
+  const isDevi = variant === 'linga-bhairavi';
+  const s = sc * 1.12;
+  // Centre each body in the frame: the seven-chakra body reaches higher above its heart than below it.
+  const yOff = isDevi ? 0.02 : -0.075;
+  const P = (x, y, z) => proj3(x, y + yOff, z, cx, cy, s, 0.35, 0.30);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (isDevi) drawBhairaviEnergyBody(ctx, P, s);
+  else drawDhyanaEnergyBody(ctx, P, s);
 }
 
 function drawTemple3D(ctx, cx, cy, sc, geoId) {
