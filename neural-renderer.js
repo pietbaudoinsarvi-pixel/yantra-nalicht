@@ -600,7 +600,9 @@ uniform vec3 uColB;
 uniform vec3 uColS;
 uniform vec3 uColP;
 uniform vec3 uColCross;
-uniform vec4 uSirenW2, uLopaVec;
+uniform vec4 uSirenW2, uLopaVec, uLineZ0, uLineZ1;
+uniform int uLineColorAlgo;
+uniform float uLineColorQuant; // 0.0 = smooth fluid, 0.5 = hybrid combi, 1.0 = digital blocky
 ${LOPA_GLSL}
 uniform int uMetalMode;
 uniform int uMetalTex;
@@ -2154,6 +2156,163 @@ void main() {
     float spine = smoothstep(0.32, 1.65, sumE + ES) * 0.18 * clamp(uExposure, 0.8, 2.2);
     geomLin = (screenMix + uColCross * (hotCore * 0.22 + spine)) * clarityGain;
 
+    // Selectable GPU Neural & Mathematical Color-Pattern Algorithms painted directly inside the 3D form's lines!
+    // Supports Smooth (0.0), Hybrid Combi (0.5), and Digital Blocky (1.0) quantization!
+    if (uLineColorAlgo > 0) {
+      float lum = max(luma(geomLin), 1e-4);
+      float chDiff = (EA - EB) / max(EA + EB + 0.08, 0.08);
+      float quant = clamp(uLineColorQuant, 0.0, 1.0);
+      // Coordinate sampling: smooth q vs digital voxelized qBlock (or hybrid blend!)
+      float gridRes = mix(22.0, 14.0, quant);
+      vec2 qBlock = (floor(q * gridRes) + 0.5) / gridRes;
+      float rBlock = length(qBlock);
+      float thBlock = atan(qBlock.y, qBlock.x + 1e-5);
+      // Hybrid (0.5) uses a spatial alternating band mask so smooth silk and sharp digital blocks weave together!
+      float hybMask = smoothstep(0.15, 0.85, quant);
+      if (quant > 0.25 && quant < 0.75) {
+        float checker = step(0.0, sin(q.x * 16.0 + uTime * 0.6) * cos(q.y * 16.0 - uTime * 0.45) + 0.15 * sin(r * 14.0));
+        hybMask = mix(0.22, 0.96, checker);
+      }
+      vec2 qp = mix(q, qBlock, hybMask);
+      float rp = mix(r, rBlock, hybMask);
+      float thp = mix(theta, thBlock, hybMask);
+      float tp = quant > 0.75 ? floor(uTime * 7.0) / 7.0 : (quant > 0.25 ? mix(uTime, floor(uTime * 9.0) / 9.0, hybMask * 0.65) : uTime);
+
+      vec3 algCol = vec3(1.0);
+      if (uLineColorAlgo == 1) {
+        // 1: Neural SIREN Chroma (2-layer GPU sinusoidal neural network on 3D lines + live 8-D latent z)
+        vec2 w1 = vec2(2.8 + uLineZ0.x * 1.4, 3.1 + uLineZ0.y * 1.4);
+        vec3 h1 = sin(vec3(dot(qp, w1), dot(qp.yx, w1 * 1.35) + rp * 3.4, thp * 3.0 - tp * 0.75) + tp * 0.45 + uLineZ0.xyz * 1.6);
+        vec3 h2 = sin(vec3(h1.x * 2.1 - h1.y * 1.4 + uLineZ1.x, h1.y * 2.2 + h1.z * 1.3 + uLineZ1.y, h1.z * 2.0 - h1.x * 1.5 + uLineZ1.z) + vec3(0.0, 2.094, 4.188));
+        algCol = clamp(0.56 + 0.48 * h2, 0.08, 1.15);
+      } else if (uLineColorAlgo == 2) {
+        // 2: Panini Sandhi Spectrum (live Pratyahara masks + Lopa symmetry phase)
+        float fold = max(3.0, uLopaVec.z);
+        float ph = rp * (4.2 + uSirenW2.y * 3.2) + sin(thp * fold + uLopaVec.x - tp * 0.55) * (1.2 + uSirenW2.z) + chDiff * 1.8;
+        vec3 sandhiRgb = 0.54 + 0.46 * cos(ph * vec3(1.0, 1.16, 1.38) + vec3(0.2, 1.7 + uSirenW2.w, 3.4 + uSirenW2.x));
+        algCol = mix(sandhiRgb, vec3(1.0, 0.88, 0.62), smoothstep(0.45, 1.5, crossFire + ES));
+      } else if (uLineColorAlgo == 3) {
+        // 3: Newton Phase Optics (first-order thin-film optical path length interference)
+        float opd = clamp(rp * 2.6 + 0.45 * sin(thp * 4.0 + tp * 0.42) + chDiff * 0.75 + uLineZ0.w * 0.4, 0.15, 5.8);
+        vec3 newton = 0.52 + 0.48 * cos(opd * vec3(1.0, 1.18, 1.44) - tp * 0.35);
+        algCol = pow(max(newton, vec3(0.06)), vec3(0.85)) * 1.25;
+      } else if (uLineColorAlgo == 4) {
+        // 4: 4D Hopf Chromatic Flow (S^3 stereographic Hopf fiber phase ribbon)
+        float invD = 1.0 / (1.0 + dot(qp, qp));
+        vec4 s3 = vec4(2.0 * qp * invD, (1.0 - dot(qp, qp)) * invD, sin(tp * 0.38 + rp * 2.2) * 0.65);
+        float xi = atan(s3.y, s3.x + 1e-5) + atan(s3.w, s3.z + 1e-5) + tp * 0.55 + uLineZ1.w * 1.4;
+        algCol = 0.54 + 0.46 * cos(xi * 2.0 + vec3(0.0, 2.094, 4.188));
+      } else if (uLineColorAlgo == 5) {
+        // 5: Neural Bioluminescence (deep velvet sapphire veins igniting into emerald/gold at vertices)
+        float spark = smoothstep(0.18, 1.35, crossFire * 1.3 + ES * 0.85 + abs(chDiff) * 0.45);
+        vec3 deepBio = mix(vec3(0.10, 0.42, 0.96), vec3(0.54, 0.20, 0.92), 0.5 + 0.5 * sin(thp * 3.0 + rp * 3.8 - tp * 0.6 + uLineZ0.x));
+        vec3 peakBio = mix(vec3(0.24, 0.96, 0.82), vec3(1.0, 0.84, 0.40), 0.5 + 0.5 * cos(rp * 5.0 - tp * 0.8 + uLineZ1.x));
+        algCol = mix(deepBio, peakBio, spark);
+      } else if (uLineColorAlgo == 6) {
+        // 6: Quantum Cellular Automata (bitwise XOR / fractal parity cells dancing across the strokes)
+        ivec2 ci = ivec2(floor((qp + 2.5) * 18.0));
+        int tick = int(floor(tp * 4.5));
+        int xCell = (ci.x + tick) ^ (ci.y - tick) ^ ((ci.x * 3) & (ci.y * 5));
+        float p0 = float((xCell) & 7) / 7.0;
+        float p1 = float(((xCell >> 2) ^ ci.x) & 3) / 3.0;
+        algCol = mix(vec3(0.08, 0.85, 1.0), vec3(1.0, 0.24, 0.62), p0);
+        algCol = mix(algCol, vec3(1.0, 0.92, 0.42), step(0.72, p1) * 0.85);
+      } else if (uLineColorAlgo == 7) {
+        // 7: Planck Blackbody Forge (1800K ember crimson -> 4500K molten gold -> 9000K stellar cyan-white)
+        float heat = clamp(0.18 + (sumE + ES) * 0.42 + crossFire * 0.55 + 0.22 * sin(rp * 4.0 - tp * 1.1 + uLineZ0.x), 0.0, 1.0);
+        vec3 c1 = vec3(0.72, 0.08, 0.03);
+        vec3 c2 = vec3(1.00, 0.56, 0.10);
+        vec3 c3 = vec3(1.00, 0.94, 0.76);
+        vec3 c4 = vec3(0.62, 0.88, 1.00);
+        algCol = heat < 0.35 ? mix(c1, c2, heat / 0.35) : (heat < 0.72 ? mix(c2, c3, (heat - 0.35) / 0.37) : mix(c3, c4, (heat - 0.72) / 0.28));
+      } else if (uLineColorAlgo == 8) {
+        // 8: Voronoi Kintsugi Cells (deep sapphire/lacquer crystal cells stitched by 24k molten gold seams)
+        vec2 vg = qp * 5.2;
+        vec2 vi = floor(vg), vf = fract(vg);
+        float d1 = 8.0, d2 = 8.0, cid = 0.0;
+        for (int ky = -1; ky <= 1; ky++) {
+          for (int kx = -1; kx <= 1; kx++) {
+            vec2 nb = vec2(float(kx), float(ky));
+            vec2 rnd = fract(sin(vec2(dot(vi + nb, vec2(127.1, 311.7)), dot(vi + nb, vec2(269.5, 183.3)))) * 43758.5453);
+            vec2 pt = nb + 0.5 + 0.38 * sin(tp * 0.55 + 6.283 * rnd) - vf;
+            float dd = dot(pt, pt);
+            if (dd < d1) { d2 = d1; d1 = dd; cid = rnd.x; }
+            else if (dd < d2) { d2 = dd; }
+          }
+        }
+        float seam = 1.0 - smoothstep(0.02, 0.14, sqrt(d2) - sqrt(d1));
+        vec3 tile = mix(vec3(0.10, 0.24, 0.62), vec3(0.38, 0.14, 0.52), cid);
+        algCol = mix(tile, vec3(1.0, 0.84, 0.36) * 1.35, seam);
+      } else if (uLineColorAlgo == 9) {
+        // 9: PXLPSHR FM / CRT Glitch (frequency-modulated scanline jitter & RGB phosphor subpixel split)
+        float scan = floor((qp.y + 1.5) * 42.0);
+        float fm = sin(qp.x * 9.0 + sin(scan * 0.7 + tp * 3.8) * 3.6 + uLineZ0.z * 2.0);
+        float rCh = 0.55 + 0.45 * sin(fm * 2.4 + 0.0);
+        float gCh = 0.55 + 0.45 * sin(fm * 2.4 + 2.1 + qp.x * 2.5);
+        float bCh = 0.55 + 0.45 * sin(fm * 2.4 + 4.2 - qp.x * 2.5);
+        float band = 0.78 + 0.22 * step(0.5, fract(scan * 0.5));
+        algCol = vec3(rCh, gCh * 0.88, bCh * 1.12) * band;
+      } else if (uLineColorAlgo == 10) {
+        // 10: Chladni Nodal Harmonics (standing wave antinodes in crimson-gold vs icy cyan silence nodes)
+        float nM = 3.0 + floor(clamp(uLineZ0.x * 2.0 + 3.0, 1.0, 6.0));
+        float mM = 5.0 + floor(clamp(uLineZ0.y * 2.0 + 3.0, 2.0, 7.0));
+        float chW = cos(nM * 3.14159 * qp.x + tp * 0.3) * cos(mM * 3.14159 * qp.y)
+                  - cos(mM * 3.14159 * qp.x) * cos(nM * 3.14159 * qp.y - tp * 0.3);
+        float node = 1.0 - smoothstep(0.0, 0.24, abs(chW));
+        vec3 anti = chW > 0.0 ? vec3(0.98, 0.34, 0.26) : vec3(0.22, 0.44, 0.96);
+        algCol = mix(anti, vec3(0.84, 0.98, 1.0) * 1.25, node);
+      } else if (uLineColorAlgo == 11) {
+        // 11: Bismuth Oxide Terraces (stepped crystal hopper height levels with rainbow oxide film)
+        float h = max(abs(qp.x), abs(qp.y)) * 5.0 + rp * 2.2 - tp * 0.4;
+        float stepH = floor(h * 2.4) / 2.4;
+        algCol = 0.52 + 0.48 * cos(stepH * 3.8 + vec3(0.2, 2.2, 4.1));
+        algCol = mix(algCol, vec3(1.0, 0.88, 0.54), smoothstep(0.82, 0.98, fract(h * 2.4)) * 0.65);
+      } else if (uLineColorAlgo == 12) {
+        // 12: Hyperbolic Poincare Geodesics (conformal Mobius circle inversion tiles)
+        vec2 invQ = qp / max(dot(qp, qp), 0.08);
+        vec2 tile = sin(invQ * 2.4 + vec2(tp * 0.45, -tp * 0.35));
+        float pat = tile.x * tile.y;
+        algCol = mix(vec3(0.10, 0.72, 0.66), vec3(0.96, 0.74, 0.28), smoothstep(-0.6, 0.6, pat));
+        algCol = mix(algCol, vec3(0.36, 0.22, 0.88), smoothstep(0.55, 0.95, abs(tile.x - tile.y)) * 0.6);
+      } else if (uLineColorAlgo == 13) {
+        // 13: Double-Helix Phase Braid (twin chiral opposing spectral strands spiraling through lines)
+        float sA = sin(rp * 7.5 + thp * 4.0 - tp * 1.1);
+        float sB = sin(rp * 7.5 - thp * 4.0 + tp * 1.1);
+        vec3 strandA = vec3(1.0, 0.66, 0.20) * smoothstep(-0.2, 0.85, sA);
+        vec3 strandB = vec3(0.28, 0.62, 1.0) * smoothstep(-0.2, 0.85, sB);
+        vec3 crossBraid = vec3(0.96, 0.36, 0.84) * smoothstep(0.45, 0.95, sA * sB);
+        algCol = max(strandA + strandB + crossBraid, vec3(0.16, 0.14, 0.28));
+      } else if (uLineColorAlgo == 14) {
+        // 14: Morton Z-Order Bitfield (recursive space-filling digital bit-interleave mosaic)
+        int mx = int(floor((qp.x + 2.0) * 16.0)) & 63;
+        int my = int(floor((qp.y + 2.0) * 16.0)) & 63;
+        int zBits = ((mx & 1) | ((my & 1) << 1) | ((mx & 2) << 1) | ((my & 2) << 2) | ((mx & 4) << 2) | ((my & 4) << 3)) ^ int(floor(tp * 3.0));
+        float zh = float(zBits & 63) / 63.0;
+        algCol = 0.54 + 0.46 * cos(zh * 6.283 + vec3(0.0, 1.9, 3.9));
+      } else {
+        // 15: Akasha Wave Tomography (reads live uAkasha wave-equation ripples + concentric sonar rings)
+        vec4 ak = akashaField(vUv);
+        float wavePh = ak.r * 5.2 + length(ak.ba) * 6.0 + rp * 4.8 - tp * 0.9;
+        vec3 deepSea = vec3(0.08, 0.34, 0.68);
+        vec3 aqua = vec3(0.18, 0.92, 0.84);
+        vec3 goldCrest = vec3(1.0, 0.88, 0.56);
+        float wSin = 0.5 + 0.5 * sin(wavePh);
+        algCol = wSin < 0.65 ? mix(deepSea, aqua, wSin / 0.65) : mix(aqua, goldCrest, (wSin - 0.65) / 0.35);
+      }
+
+      // Digital quantization / bit-crushed color stepping when quant > 0 (smooth=0, hybrid=0.5, blocky=1.0)
+      if (quant > 0.05) {
+        float levels = mix(10.0, 4.0, quant);
+        vec3 poster = floor(clamp(algCol, 0.0, 1.2) * levels + 0.5) / levels;
+        // Crisp digital edge glint on block boundaries
+        vec2 cellUv = fract(q * gridRes);
+        float blockEdge = step(0.88, max(cellUv.x, cellUv.y)) * quant * 0.16;
+        algCol = mix(algCol, poster + vec3(blockEdge), hybMask);
+      }
+      vec3 recolored = algCol * (lum * 1.22) + algCol * (hotCore * 0.20 + spine * 0.85);
+      geomLin = mix(geomLin, recolored, 0.88);
+    }
+
     // Thin-film iridescence and prism dispersion.
     if (uDispersion > 0.001) {
       geomLin *= mix(vec3(1.0), dispBoost, clamp(uDispersion, 0.0, 1.0));
@@ -3115,7 +3274,7 @@ export function maakNeuralRenderer(canvas) {
     'uDhyanaAmt', 'uBhairaviAmt', 'uStutiChakra', 'uHexTunnelAmt', 'uHexTunnelKind',
     'uBaseCol', 'uColA', 'uColB', 'uColS', 'uColP', 'uColCross',
     'uMetalMode', 'uMetalTex', 'uMetalAmt', 'uMetalRough', 'uMetalContrast', 'uMetalSpeed',
-    'uSirenW2', 'uLopaVec', 'uMetalSpan', 'uMetalGeomLink', 'uMetalScale', 'uMetalPhase',
+    'uSirenW2', 'uLopaVec', 'uLineZ0', 'uLineZ1', 'uLineColorAlgo', 'uLineColorQuant', 'uMetalSpan', 'uMetalGeomLink', 'uMetalScale', 'uMetalPhase',
     'uVortexAmt', 'uInversionAmt', 'uKaleidoFold', 'uGravityLens', 'uDispersion', 'uIridescence',
     'uCymaticAmt', 'uCymaticMode', 'uCausticsAmt', 'uFloraAmt', 'uFieldWarp',
     'uFluidDye', 'uFluidVel', 'uFluidMode', 'uFluidPacked', 'uFluidStrength', 'uFluidRefract',
@@ -3755,6 +3914,23 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform1i(uScene.uMetalTex, metalTex);
     gl.uniform4fv(uScene.uSirenW2, sirenW2);
     gl.uniform4fv(uScene.uLopaVec, lopaVec);
+    gl.uniform4f(uScene.uLineZ0, nz0[0], nz0[1], nz0[2], nz0[3]);
+    gl.uniform4f(uScene.uLineZ1, nz1[0], nz1[1], nz1[2], nz1[3]);
+    const LINE_COLOR_ALGO_IDS = {
+      uit: 0, 'siren-chroma': 1, 'panini-sandhi': 2, 'quantum-newton': 3, 'hopf-prism': 4,
+      'neural-biolum': 5, 'cellular-automata': 6, 'blackbody-forge': 7, 'voronoi-kintsugi': 8,
+      'fm-crt-glitch': 9, 'cymatic-chladni': 10, 'bismuth-terrace': 11, 'hyperbolic-escher': 12,
+      'dna-braid': 13, 'hilbert-bitfield': 14, 'akasha-sonar': 15,
+    };
+    const lineColorAlgoId = typeof opts.lineColorAlgo === 'number'
+      ? Math.max(0, Math.min(15, Math.round(opts.lineColorAlgo)))
+      : (LINE_COLOR_ALGO_IDS[opts.lineColorAlgo] ?? 0);
+    gl.uniform1i(uScene.uLineColorAlgo, lineColorAlgoId);
+    const LINE_QUANT_MAP = { smooth: 0.0, hybrid: 0.5, digital: 1.0 };
+    const lineQuantVal = typeof opts.lineColorQuant === 'number'
+      ? bounded(opts.lineColorQuant, 0, 0, 1)
+      : (LINE_QUANT_MAP[opts.lineColorQuant] ?? 0.0);
+    gl.uniform1f(uScene.uLineColorQuant, lineQuantVal);
     gl.uniform1f(uScene.uMetalAmt, metalAmt);
     gl.uniform1f(uScene.uMetalRough, bounded(opts.metalRough, 0.28, 0.06, 0.95));
     gl.uniform1f(uScene.uMetalContrast, bounded(opts.metalContrast, 1.25, 0.2, 2.4));

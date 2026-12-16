@@ -269,10 +269,10 @@ export function createNeuralMusicBrain() {
     bgB = pickB;
   }
 
-  function step(dt, music, { autoActive = false, callbacks = null, vak = 0.72 } = {}) {
+  function step(dt, music, { autoActive = false, lineAlgoActive = false, callbacks = null, vak = 0.72 } = {}) {
     if (!dt || dt <= 0) return getOutput();
     const musicActive = !!(music && music.active);
-    if (!musicActive && !autoActive) {
+    if (!musicActive && !autoActive && !lineAlgoActive) {
       // Keep Panini alive slowly even in manual Panini mode, while letting fusion recede gracefully
       panini.step(dt, z, null, vak, getNeuralMeta());
       neuralBgFuse = lerp(neuralBgFuse, 0, clamp(dt * 1.6, 0, 1));
@@ -363,9 +363,11 @@ export function createNeuralMusicBrain() {
     // Advance Neuro-Symbolic Panini Ashtadhyayi Compiler in lockstep with Vak, z & online curiosity!
     panini.step(dt, z, music, vak, getNeuralMeta());
 
-    // 3. Smoothly engage GPU Neural Multi-Background Fusion — honoring Para stillness (recedes when vak < 0.25!)
+    // 3. Smoothly engage GPU Neural Multi-Background Fusion ONLY when Music Sync or Auto Alchemy is active
     const vakFuseScale = clamp((vak - 0.14) / 0.56, 0, 1);
-    const targetFuse = (musicActive ? clamp(0.62 + (music.energy || 0) * 0.32, 0.45, 0.94) : 0.76) * vakFuseScale;
+    const targetFuse = (musicActive || autoActive)
+      ? (musicActive ? clamp(0.62 + (music.energy || 0) * 0.32, 0.45, 0.94) : 0.76) * vakFuseScale
+      : 0.0;
     neuralBgFuse = lerp(neuralBgFuse, targetFuse, clamp(dt * 1.4, 0, 1));
     neuralBgMix = clamp(0.5 + 0.34 * Math.sin(z[5] * 2.2 + (musicActive ? music.barPhase * 6.283 : performance.now() * 0.0004)), 0.14, 0.86);
 

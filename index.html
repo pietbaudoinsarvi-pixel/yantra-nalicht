@@ -1047,20 +1047,61 @@ html.ingebed #viewer-dock { display: none; }
 .v-group:first-child { margin-top: 4px; }
 .v-btn {
   width: 100%;
-  min-height: 98px;
+  min-height: 156px;
   text-align: left;
   align-content: start;
   background: linear-gradient(180deg, rgba(255, 255, 255, .040), rgba(255, 255, 255, .014));
   border: 1px solid rgba(255, 255, 255, .085);
   border-radius: 12px;
   color: #ece6dc;
-  padding: 14px 15px 13px;
+  padding: 10px 11px 11px;
   cursor: pointer;
   display: grid;
-  gap: 7px;
+  gap: 6px;
   font-family: "Segoe UI", system-ui, sans-serif;
   transition: transform .22s cubic-bezier(.22,1,.36,1), border-color .2s, background .2s, box-shadow .25s;
 }
+.v-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 160 / 92;
+  display: block;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 214, 143, .14);
+  background: #06070c;
+}
+.v-btn.active .v-thumb {
+  border-color: rgba(245, 214, 143, .52);
+  box-shadow: 0 0 14px rgba(245, 214, 143, .16);
+}
+.pal-chip {
+  min-width: 122px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .10);
+  background: rgba(14, 16, 24, .78);
+  color: #ece6dc;
+  cursor: pointer;
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  flex-shrink: 0;
+  transition: border-color .18s ease, transform .18s ease, background .18s ease;
+}
+.pal-chip:hover { border-color: rgba(245, 214, 143, .45); transform: translateY(-1px); }
+.pal-chip.active {
+  border-color: rgba(245, 214, 143, .85);
+  background: rgba(245, 214, 143, .14);
+  box-shadow: 0 0 14px rgba(245, 214, 143, .16);
+}
+.pal-bar {
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  display: block;
+}
+.pal-name { font: 600 11.5px/1.2 "Segoe UI", system-ui, sans-serif; color: #f5efe3; white-space: nowrap; }
+.pal-sub { font: 400 10px/1.2 "Segoe UI", system-ui, sans-serif; color: #9c9487; white-space: nowrap; }
 @media (hover: hover) {
   .v-btn:hover {
     transform: translateY(-2px);
@@ -4320,7 +4361,7 @@ body.studio-open #lt-right-wing {
         </button>
         <button class="hm-step-tab" type="button" role="tab" aria-selected="false" data-build-step="2">
           <span class="hm-step-num">Step 2</span>
-          <span class="hm-step-lbl">Surface</span>
+          <span class="hm-step-lbl">Palette &amp; Surface</span>
         </button>
         <button class="hm-step-tab" type="button" role="tab" aria-selected="false" data-build-step="3">
           <span class="hm-step-num">Step 3</span>
@@ -4354,11 +4395,24 @@ body.studio-open #lt-right-wing {
         <div id="version-list"></div>
       </div>
 
-      <!-- STEP 2 · SURFACE (Line Character & Metallic Materiality) -->
+      <!-- STEP 2 · PALETTE & SURFACE (Independent Color Palette + Line Character & Metallic Materiality) -->
       <div class="hm-step-pane" data-step-pane="2" hidden>
         <div class="hm-step-head">
-          <h3>2 · Drawing Character &amp; Surface Material</h3>
-          <span>Shapes how every geometric line, light vein, and reflective surface appears</span>
+          <h3>2 · Color Palette &amp; Surface Material</h3>
+          <span>Pick any color palette independently of your Core 3D Form, then choose line character and metal</span>
+        </div>
+        <div class="hm-step-subsec">
+          <div class="hm-step-subsec-title">Color Palette (Independent from Core 3D Form)</div>
+          <div id="home-palette-chips" class="hss-chips" role="group" aria-label="Color palette"></div>
+        </div>
+        <div class="hm-step-subsec">
+          <div class="hm-step-subsec-title">Neural &amp; Generative Line Color Algorithm (16 Live Color Fields Inside the 3D Form)</div>
+          <div class="hm-auto-pills" id="home-line-quant-pills" role="radiogroup" aria-label="Color texture style" style="margin-bottom:8px;">
+            <button class="hm-pill-opt active" type="button" data-line-quant="smooth" aria-checked="true">〰 Smooth Fluid</button>
+            <button class="hm-pill-opt" type="button" data-line-quant="hybrid" aria-checked="false">◧ Hybrid Combi</button>
+            <button class="hm-pill-opt" type="button" data-line-quant="digital" aria-checked="false">▦ Digital Blocky</button>
+          </div>
+          <div id="home-line-algo-chips" class="hss-chips" role="group" aria-label="Neural line color algorithm"></div>
         </div>
         <div class="hm-step-subsec">
           <div class="hm-step-subsec-title">Line Character</div>
@@ -4476,7 +4530,7 @@ body.studio-open #lt-right-wing {
         </div>
         <div class="hm-wizard-nav-right">
           <button id="btn-step-enter" class="hm-ghost-btn" type="button" title="Jump straight into the 3D canvas now">Enter Now</button>
-          <button id="btn-step-next" class="hm-primary-cta" type="button">Next: Surface ›</button>
+          <button id="btn-step-next" class="hm-primary-cta" type="button">Next: Palette &amp; Surface ›</button>
         </div>
       </div>
     </section>
@@ -5111,6 +5165,31 @@ body.studio-open #lt-right-wing {
             <option value="cathedral-glass">Cathedral Glass · leaded bioluminescent jewel</option>
           </select>
         </label>
+        <label>Neural Line Color Algorithm
+          <select id="sel-line-color-algo">
+            <option value="uit" selected>Palette Classic · chosen palette</option>
+            <option value="siren-chroma">Neural SIREN Chroma · 2-layer GPU neural waves</option>
+            <option value="panini-sandhi">Panini Sandhi Spectrum · Pratyahara &amp; Lopa phase</option>
+            <option value="quantum-newton">Newton Phase Optics · thin-film prism interference</option>
+            <option value="hopf-prism">4D Hopf Chromatic Flow · S3 spectral ribbon</option>
+            <option value="neural-biolum">Neural Bioluminescence · sapphire veins &amp; gold sparks</option>
+            <option value="cellular-automata">Quantum Cellular Automata · bitwise XOR parity cells</option>
+            <option value="blackbody-forge">Planck Blackbody Forge · ember to stellar cyan</option>
+            <option value="voronoi-kintsugi">Voronoi Kintsugi · sapphire facets &amp; 24k gold seams</option>
+            <option value="fm-crt-glitch">PXLPSHR FM / CRT · scanline phase &amp; RGB phosphor</option>
+            <option value="cymatic-chladni">Chladni Nodal Harmonics · crimson &amp; cyan wave nodes</option>
+            <option value="bismuth-terrace">Bismuth Oxide Terraces · stepped rainbow crystal</option>
+            <option value="hyperbolic-escher">Hyperbolic Poincare · Mobius circle-inversion tiles</option>
+            <option value="dna-braid">Double-Helix Phase Braid · twin chiral spectral strands</option>
+            <option value="hilbert-bitfield">Morton Z-Order Bitfield · recursive digital mosaic</option>
+            <option value="akasha-sonar">Akasha Wave Tomography · live wave-equation sonar</option>
+          </select>
+        </label>
+        <div class="sp-row" id="sp-line-quant-row" role="radiogroup" aria-label="Line color quantization">
+          <button class="sp-pill active" data-line-quant="smooth" type="button">Smooth</button>
+          <button class="sp-pill" data-line-quant="hybrid" type="button">Hybrid Combi</button>
+          <button class="sp-pill" data-line-quant="digital" type="button">Digital Blocky</button>
+        </div>
         <label>
           <span class="sp-lrow"><span>Line Thickness</span><span id="val-line-width">1.35×</span></span>
           <input id="sl-line-width" type="range" min="0.15" max="7.5" step="0.05" value="1.35">

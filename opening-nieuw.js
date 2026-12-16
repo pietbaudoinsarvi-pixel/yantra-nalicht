@@ -27,6 +27,7 @@ import {
   HORIZON_META, PERIF_META, SOUND_META,
 } from './preview-meta.js';
 import { createSandhiField } from './sandhi-field.js';
+import { observeFormThumb, clearFormThumbObserver } from './form-thumbs.js';
 import {
   maakLingaBuf, clearLingaBuf,
   bouwDhyanalinga3D, bouwLingaBhairavi3D,
@@ -156,6 +157,8 @@ const FLOW_LINE_STYLES = new Set(['sterrentuin', 'hexapool', 'chroma-sfeer', 'co
 
 const STYLE_DEFAULTS = {
   lineStyle: 'nalicht',
+  lineColorAlgo: 'uit',
+  lineColorQuant: 'smooth',
   lineWidth: 1.35,
   lineClarity: 1.28,
   lineFlex: 0.0,
@@ -1237,12 +1240,14 @@ function configureerVersie(versie, { reset = true, applyWorldDefaults = true } =
     } else if (typeof versie.fx?.bhairaviAmt !== 'number') {
       fx.bhairaviAmt = typeof versie.defaultBhairavi === 'number' ? versie.defaultBhairavi : 0;
     }
-    // Pas optionele wereld-eigen mixer toe (bijv. Pūrṇam totaalsynthese!)
+    // Preserve any independent Color Palette chosen by the user when switching Core 3D Forms!
+    const preservedPalette = (mixer.paletteSource && mixer.paletteSource !== 'wereld') ? mixer.paletteSource : null;
     if (versie.mixerStart) {
       mixer = { ...MIXER_DEFAULTS, ...versie.mixerStart };
     } else {
       mixer = { ...MIXER_DEFAULTS };
     }
+    if (preservedPalette) mixer.paletteSource = preservedPalette;
     // Showcase worlds bring their own line character and fluid, unless the user already chose one (for example in the Main Menu).
     if (!userLineChoice) {
       const worldLine = VALID_LINE_STYLES.has(versie.defaultLineStyle) ? versie.defaultLineStyle : null;
@@ -1594,8 +1599,9 @@ function tekenFrame(t, dt = 0.016) {
   const sandhiState = sandhiField.step(paused ? 0 : dt, { music: musicFrame, autoActive: autoOn, paused });
   lastSandhiState = sandhiState;
   const paniniManualOn = holo.horizon === 'panini-sutra';
-  const neuralOut = (neuralBrain && (musicOn || autoOn || paniniManualOn))
-    ? neuralBrain.step(paused ? 0 : dt, musicFrame, { autoActive: autoOn, vak: sandhiState.vak, callbacks: neuralBrainCallbacks })
+  const lineAlgoOn = !!(style.lineColorAlgo && style.lineColorAlgo !== 'uit');
+  const neuralOut = (neuralBrain && (musicOn || autoOn || paniniManualOn || lineAlgoOn))
+    ? neuralBrain.step(paused ? 0 : dt, musicFrame, { autoActive: autoOn, lineAlgoActive: lineAlgoOn, vak: sandhiState.vak, callbacks: neuralBrainCallbacks })
     : null;
   if (autoOn && !paused) {
     autoDirector.step(dt, musicFrame, autoDirectorCallbacks);
@@ -2486,6 +2492,8 @@ function tekenFrame(t, dt = 0.016) {
     c.fieldWarp = motion.fieldWarp + (musicOn ? musicFrame.kickPulse * 0.22 : 0);
     // Line character & WebGL2 fluid dynamics (Navier-Stokes)
     c.lineStyle = style.lineStyle;
+    c.lineColorAlgo = style.lineColorAlgo || 'uit';
+    c.lineColorQuant = style.lineColorQuant || 'smooth';
     c.lineWidth = style.lineWidth * (musicOn ? (1.0 + musicFrame.beatPulse * 0.24 + musicFrame.sub * 0.14) : 1.0);
     c.lineGrain = style.lineGrain;
     c.lineFlow = clamp(style.lineFlow + (musicOn ? musicFrame.presence * 0.36 + musicFrame.air * 0.24 : 0), 0, 1.6);
@@ -2559,8 +2567,8 @@ function tekenFrame(t, dt = 0.016) {
       c.neuralBgGainB = 0;
       c.neuralBgFuse = 0;
       c.neuralBgMix = 0.5;
-      c.neuralZ0 = null;
-      c.neuralZ1 = null;
+      c.neuralZ0 = neuralOut ? neuralOut.z0 : null;
+      c.neuralZ1 = neuralOut ? neuralOut.z1 : null;
       if (c.horizonMode > 37.5 && !neuralBrain) {
         ensureNeuralBrain();
       }
@@ -3320,12 +3328,164 @@ let autoPacePref = 'flowing';
 const autoInfPref = { worlds: true, fluidsAndMetal: true, flowers: true, tunnelsAndPantheon: true };
 
 const STEP_NEXT_LABELS = {
-  1: 'Next: Surface ›',
+  1: 'Next: Palette & Surface ›',
   2: 'Next: Motion ›',
   3: 'Next: Layers ›',
   4: 'Next: Sound ›',
   5: 'Launch Yantra ›',
 };
+
+const CURATED_HOME_PALETTES = [
+  { id: 'wereld',            name: 'Form Default',       sub: 'Follow chosen 3D form' },
+  { id: 'goud-kobalt',       name: 'Gold & Cobalt',      sub: 'Classic afterglow' },
+  { id: 'sri-tempel',        name: 'Sri Temple Gold',    sub: 'Saffron & vermilion' },
+  { id: 'dhyanalinga',       name: 'Dhyanalinga',        sub: 'Obsidian & copper' },
+  { id: 'lingaBhairavi',     name: 'Linga Bhairavi',     sub: 'Kumkum fire & gold' },
+  { id: 'isfahan-lapis',     name: 'Isfahan Lapis',      sub: 'Cobalt & warm gold' },
+  { id: 'indra-kristal',     name: 'Indra Crystal',      sub: 'Cyan & ultraviolet' },
+  { id: 'sterrentuin',       name: 'Starlight Garden',   sub: 'Nocturnal jewel tones' },
+  { id: 'tibet-vuur',        name: 'Tibetan Fire',       sub: 'Cinnabar & gold leaf' },
+  { id: 'tibet-tara',        name: 'Green Tara',         sub: 'Malachite & temple gold' },
+  { id: 'tibet-kalachakra',  name: 'Kalachakra',         sub: 'Azurite, gold & ruby' },
+  { id: 'inf-hilbert',       name: 'Hilbert Infinity',   sub: 'Sapphire & violet star' },
+  { id: 'inf-hopf',          name: 'Hopf Prism',         sub: 'Amethyst & electric cyan' },
+  { id: 'god-surya',         name: 'Solar Surya',        sub: 'Molten solar gold' },
+  { id: 'god-kali',          name: 'Midnight Kali',      sub: 'Deep indigo & crimson' },
+  { id: 'god-krishna',       name: 'Peacock Krishna',    sub: 'Teal, sapphire & gold' },
+  { id: 'bloem-lotus4d',     name: '4D Lotus Rose',      sub: 'Rose quartz & pearl' },
+  { id: 'ijzer-bismut',      name: 'Bismuth Spectrum',   sub: 'Iridescent crystal' },
+  { id: 'zilver',            name: 'Moon Silver',        sub: 'Pure monochrome light' },
+];
+
+const CURATED_LINE_COLOR_ALGOS = [
+  { id: 'uit',               name: 'Palette Classic',         sub: 'Pure chosen palette',          grad: 'linear-gradient(90deg, #c98632, #f5d68f, #5aa8e8)' },
+  { id: 'siren-chroma',      name: 'Neural SIREN Chroma',     sub: '2-layer GPU neural waves',     grad: 'linear-gradient(90deg, #ff4fa3, #7c6bff, #28f0d8, #ffd966)' },
+  { id: 'panini-sandhi',     name: 'Panini Sandhi Spectrum',  sub: 'Pratyahara & Lopa phase',      grad: 'linear-gradient(90deg, #ff7b3a, #f5d68f, #68b8ff, #b46cff)' },
+  { id: 'quantum-newton',    name: 'Newton Phase Optics',     sub: 'Thin-film prism interference', grad: 'linear-gradient(90deg, #2b4c7e, #e8eef6, #e8c474, #a83c32)' },
+  { id: 'hopf-prism',        name: '4D Hopf Chromatic Flow',  sub: 'S3 fiber spectral ribbon',     grad: 'linear-gradient(90deg, #3cf2ff, #8a64ff, #ff58a6, #ffcf56)' },
+  { id: 'neural-biolum',     name: 'Neural Bioluminescence',  sub: 'Sapphire veins, gold sparks',  grad: 'linear-gradient(90deg, #1b52d6, #7a32d6, #28f0c2, #ffd662)' },
+  { id: 'cellular-automata', name: 'Quantum Cellular XOR',    sub: 'Bitwise fractal parity cells', grad: 'repeating-linear-gradient(90deg, #14d8ff 0 18%, #ff3d9e 18% 36%, #ffea6b 36% 50%)' },
+  { id: 'blackbody-forge',   name: 'Planck Blackbody Forge',  sub: '1800K ember to stellar cyan',  grad: 'linear-gradient(90deg, #b81408, #ff8f1a, #fff0c2, #9ee0ff)' },
+  { id: 'voronoi-kintsugi',  name: 'Voronoi Kintsugi',        sub: 'Sapphire facets & 24k seams',  grad: 'linear-gradient(90deg, #1a3d9e, #ffda5c 48%, #612485)' },
+  { id: 'fm-crt-glitch',     name: 'PXLPSHR FM / CRT',        sub: 'Scanline phase & RGB split',   grad: 'repeating-linear-gradient(90deg, #ff2e63 0 12%, #00f5d4 12% 24%, #6a4cff 24% 36%)' },
+  { id: 'cymatic-chladni',   name: 'Chladni Wave Nodes',      sub: 'Crimson peaks & cyan nodes',   grad: 'linear-gradient(90deg, #fa5742, #d6faff 50%, #3870f5)' },
+  { id: 'bismuth-terrace',   name: 'Bismuth Oxide Terraces',  sub: 'Stepped rainbow crystal',      grad: 'repeating-linear-gradient(90deg, #7f4dff 0 20%, #1ec9b8 20% 40%, #ff54a6 40% 60%, #ffd25c 60% 80%)' },
+  { id: 'hyperbolic-escher', name: 'Hyperbolic Poincare',     sub: 'Mobius circle-inversion tiles',grad: 'linear-gradient(90deg, #1ab8a8, #f5bd47, #5c38e0)' },
+  { id: 'dna-braid',         name: 'Double-Helix Braid',      sub: 'Twin chiral spectral strands', grad: 'linear-gradient(90deg, #ffa833, #f55cd6, #479eff)' },
+  { id: 'hilbert-bitfield',  name: 'Morton Z-Order Bitfield', sub: 'Recursive digital bit mosaic', grad: 'repeating-linear-gradient(90deg, #4df2ff 0 15%, #9e5cff 15% 30%, #ffe65c 30% 45%)' },
+  { id: 'akasha-sonar',      name: 'Akasha Wave Tomography',  sub: 'Live wave-equation sonar',     grad: 'linear-gradient(90deg, #1457ad, #2eebda, #ffe08f)' },
+];
+
+const homePaletteChipsEl = document.getElementById('home-palette-chips');
+const homeLineAlgoChipsEl = document.getElementById('home-line-algo-chips');
+const selLineColorAlgo = document.getElementById('sel-line-color-algo');
+
+function setLineColorAlgorithm(id) {
+  style.lineColorAlgo = id || 'uit';
+  if (style.lineColorAlgo !== 'uit') {
+    ensureNeuralBrain().catch(() => {});
+  }
+  syncHomeLineAlgoUI();
+  updateBuildRecipeSummary();
+  requestRender();
+  return style.lineColorAlgo;
+}
+
+function setLineColorQuant(mode) {
+  style.lineColorQuant = (mode === 'digital' || mode === 'hybrid') ? mode : 'smooth';
+  syncHomeLineAlgoUI();
+  updateBuildRecipeSummary();
+  requestRender();
+  return style.lineColorQuant;
+}
+
+if (selLineColorAlgo) {
+  selLineColorAlgo.onchange = () => setLineColorAlgorithm(selLineColorAlgo.value);
+}
+document.querySelectorAll('[data-line-quant]').forEach((btn) => {
+  btn.addEventListener('click', () => setLineColorQuant(btn.dataset.lineQuant));
+});
+
+function renderHomeLineAlgoChips() {
+  if (!homeLineAlgoChipsEl) return;
+  homeLineAlgoChipsEl.innerHTML = '';
+  for (const item of CURATED_LINE_COLOR_ALGOS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pal-chip';
+    btn.dataset.lineAlgoId = item.id;
+    const active = (style.lineColorAlgo || 'uit') === item.id;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+    btn.innerHTML = `
+      <span class="pal-bar" style="background:${item.grad}"></span>
+      <span class="pal-name">${item.name}</span>
+      <span class="pal-sub">${item.sub}</span>`;
+    btn.onclick = () => setLineColorAlgorithm(item.id);
+    homeLineAlgoChipsEl.appendChild(btn);
+  }
+}
+
+function syncHomeLineAlgoUI() {
+  const cur = style.lineColorAlgo || 'uit';
+  const curQ = style.lineColorQuant || 'smooth';
+  if (selLineColorAlgo) selLineColorAlgo.value = cur;
+  document.querySelectorAll('[data-line-quant]').forEach((b) => {
+    const on = b.dataset.lineQuant === curQ;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', String(on));
+  });
+  if (!homeLineAlgoChipsEl) return;
+  homeLineAlgoChipsEl.querySelectorAll('.pal-chip').forEach((b) => {
+    const on = b.dataset.lineAlgoId === cur;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+
+function renderHomePaletteChips() {
+  if (!homePaletteChipsEl) return;
+  homePaletteChipsEl.innerHTML = '';
+  for (const item of CURATED_HOME_PALETTES) {
+    const pal = item.id === 'wereld'
+      ? (PALETTEN[actieveVersie?.palet] || PALETTEN['goud-kobalt'])
+      : (PALETTEN[item.id] || PALETTEN['goud-kobalt']);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pal-chip';
+    btn.dataset.paletteId = item.id;
+    const active = (mixer.paletteSource || 'wereld') === item.id;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+    const cA = rgbCss(pal.colA);
+    const cB = rgbCss(pal.colB);
+    const cX = pal.logoAccent || '#f5d68f';
+    btn.innerHTML = `
+      <span class="pal-bar" style="background:linear-gradient(90deg, ${cA} 0%, ${cX} 52%, ${cB} 100%)"></span>
+      <span class="pal-name">${item.name}</span>
+      <span class="pal-sub">${item.sub}</span>`;
+    btn.onclick = () => {
+      deep.eigenPalet = null;
+      mixer.paletteSource = item.id;
+      actiefPalet = pasPaletToe(resolvePalette(actieveVersie, elapsed));
+      if (typeof selMixPalet !== 'undefined' && selMixPalet) selMixPalet.value = mixer.paletteSource;
+      syncHomePaletteUI();
+      updateBuildRecipeSummary();
+      requestRender();
+    };
+    homePaletteChipsEl.appendChild(btn);
+  }
+}
+
+function syncHomePaletteUI() {
+  if (!homePaletteChipsEl) return;
+  const cur = mixer.paletteSource || 'wereld';
+  homePaletteChipsEl.querySelectorAll('.pal-chip').forEach((b) => {
+    const on = b.dataset.paletteId === cur;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
 
 function labelFromMeta(list, id, fallback = 'Off') {
   const m = list.find((x) => x.id === id);
@@ -3334,6 +3494,11 @@ function labelFromMeta(list, id, fallback = 'Off') {
 
 function updateBuildRecipeSummary() {
   const formName = actieveVersie?.naam || 'Yantra';
+  const curPal = mixer.paletteSource || 'wereld';
+  const palEntry = CURATED_HOME_PALETTES.find((p) => p.id === curPal);
+  const palName = palEntry ? palEntry.name : curPal;
+  const algoEntry = CURATED_LINE_COLOR_ALGOS.find((a) => a.id === (style.lineColorAlgo || 'uit'));
+  const algoTag = algoEntry && algoEntry.id !== 'uit' ? ` · ${algoEntry.name}` : '';
   const lineName = labelFromMeta(LINE_STYLE_META, style.lineStyle, 'Afterglow');
   const metalName = style.metalMode === 'uit' ? 'Void' : labelFromMeta(METAL_MODE_META, style.metalMode, 'Void');
   const fluidName = style.fluidMode === 'uit' ? 'Still' : labelFromMeta(FLUID_MODE_META, style.fluidMode, 'Still');
@@ -3352,12 +3517,12 @@ function updateBuildRecipeSummary() {
 
   const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   setT('rec-form', formName);
-  setT('rec-surface', `${lineName} · ${metalName}`);
+  setT('rec-surface', `${palName}${algoTag} · ${lineName} · ${metalName}`);
   setT('rec-motion', fluidName);
   setT('rec-layers', layersText);
   setT('rec-sound', soundText);
   if (hmRecipePill) {
-    hmRecipePill.textContent = `${formName} · ${lineName} · ${fluidName}`;
+    hmRecipePill.textContent = `${formName} · ${palName} · ${lineName}`;
   }
 }
 
@@ -3562,6 +3727,7 @@ function rgbCss(arr) {
 
 function renderVersionGrid(catId) {
   renderedCat = catId;
+  clearFormThumbObserver();
   versionListEl.innerHTML = '';
   versionBtns.length = 0;
   const catObj = CATEGORIEEN.find(c => c.id === catId) || CATEGORIEEN[0];
@@ -3577,22 +3743,18 @@ function renderVersionGrid(catId) {
       g.textContent = huidigeGroep;
       versionListEl.appendChild(g);
     }
-    const pal = PALETTEN[v.palet] || PALETTEN['goud-kobalt'];
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'v-btn';
     b.dataset.id = v.id;
     b.title = v.kort;
     b.innerHTML = `
+      <canvas class="v-thumb" width="160" height="92" aria-hidden="true"></canvas>
       <div class="v-btn-top">
         <strong>${v.naam}</strong>
-        <span class="v-dots">
-          <i style="background:${rgbCss(pal.colA)}"></i>
-          <i style="background:${rgbCss(pal.colB)}"></i>
-          <i style="background:${pal.logoAccent || '#f5d68f'}"></i>
-        </span>
       </div>
       <span>${v.kort}</span>`;
+    observeFormThumb(b.querySelector('.v-thumb'), v);
     b.onclick = () => {
       customA = null; customB = null; customNeural = null;
       laatsteSefiraId = '';
@@ -3601,6 +3763,7 @@ function renderVersionGrid(catId) {
       paused = false;
       btnPause.textContent = 'Pause';
       versionBtns.forEach(x => x.classList.toggle('active', x.dataset.id === v.id));
+      renderHomePaletteChips();
       updateBuildRecipeSummary();
     };
     b.ondblclick = () => {
@@ -4407,6 +4570,9 @@ function initStudioUI() {
     customA = null; customB = null; customNeural = null;
     laatsteSefiraId = '';
     configureerVersie(actieveVersie, { reset: false, applyWorldDefaults: true });
+    syncHomePaletteUI();
+    syncHomeLineAlgoUI();
+    updateBuildRecipeSummary();
     saveStatus.textContent = 'Everything is back to this world\'s defaults.';
   };
   btnSave.onclick = () => {
@@ -5959,6 +6125,8 @@ function initStudioUI() {
       nextBgPair: () => ensureNeuralBrain().then((nb) => { nb.pickNeuralBgPair(true); return nb.getOutput(); }),
       composeSutra: () => ensureNeuralBrain().then((nb) => { nb.composePaniniSutra(); return nb.getOutput(); }),
       recordFeedback: (r = 0.5, tag = 'api') => ensureNeuralBrain().then((nb) => nb.recordFeedback(r, tag)),
+      setLineColorAlgo: (id) => setLineColorAlgorithm(id),
+      setLineColorQuant: (mode) => setLineColorQuant(mode),
       setTypeSteer: (v) => ensureNeuralBrain().then((nb) => { nb.setTypeSteer(v); return nb.getOutput(); }),
     },
     sandhi: {
@@ -6040,6 +6208,9 @@ function initStudioUI() {
       if (s.fluidMode !== undefined) applyFluidPreset(s.fluidMode, { fromUser: true });
       if (s.metalMode !== undefined) applyMetalPreset(s.metalMode, true);
       Object.assign(style, s);
+      if (s.lineColorAlgo !== undefined && style.lineColorAlgo !== 'uit') ensureNeuralBrain().catch(() => {});
+      syncHomeLineAlgoUI();
+      updateBuildRecipeSummary();
       document.body.classList.toggle('light-paper', style.lineStyle === 'sumi-inkt');
       updateFxUI();
       tekenFrame(elapsed, 0.016);
@@ -6282,6 +6453,8 @@ function updateStudioUI() {
   selHorizon.value = holo.horizon;
   syncSwatchStrip(perifVisualGrid, holo.periferie);
   syncSwatchStrip(horizonVisualGrid, holo.horizon);
+  syncHomePaletteUI();
+  syncHomeLineAlgoUI();
 
   const wS = holo.wSefirot !== null ? holo.wSefirot : (eff.rec.wKern ?? 0.95);
   const wY = holo.wYantra !== null ? holo.wYantra : (eff.rec.wHoofd ?? 1.0);
@@ -6427,6 +6600,8 @@ function loop(now) {
 async function start() {
   initStudioUI();
   setFormFamily('sacred');
+  renderHomePaletteChips();
+  renderHomeLineAlgoChips();
   setMainMenuMode('build');
   setBuildStep(1);
   shrineAuras = initShrineAuras(homeMenuEl);
