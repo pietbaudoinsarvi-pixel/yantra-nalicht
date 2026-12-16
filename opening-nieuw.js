@@ -23,10 +23,10 @@ import {
 } from './prompt-schema.js';
 import { createNadaAudio, NADA_PRESETS, NADA_RAGAS } from './nada-audio.js';
 import {
-  populatePreviewThumbs,
   LINE_STYLE_META, FLUID_MODE_META, METAL_MODE_META, METAL_TEX_META,
   HORIZON_META, PERIF_META, SOUND_META,
-} from './visual-previews.js';
+} from './preview-meta.js';
+import { createSandhiField } from './sandhi-field.js';
 import {
   maakLingaBuf, clearLingaBuf,
   bouwDhyanalinga3D, bouwLingaBhairavi3D,
@@ -493,6 +493,19 @@ function ensureLivingPantheon(theme = 'pantheon', worldId = '') {
   }
   return livingPantheonPromise;
 }
+
+let visualPreviewsPromise = null;
+function lazyPopulatePreviewThumbs(root, opts) {
+  if (!root) return Promise.resolve();
+  if (!visualPreviewsPromise) {
+    visualPreviewsPromise = import('./visual-previews.js');
+  }
+  return visualPreviewsPromise.then((m) => m.populatePreviewThumbs(root, opts)).catch(() => {});
+}
+
+const sandhiField = createSandhiField();
+let lastSandhiState = sandhiField.getState();
+let lastWhisperUiMs = 0;
 
 let lingaExhibitionPromise = null;
 let musicReactor = null;
@@ -1574,22 +1587,27 @@ function tekenFrame(t, dt = 0.016) {
   else if (u < 0.96) setPhase('hold');
   else setPhase('done');
 
-  // Deep Algorithmic Music Reactor + Real 3-Layer Recurrent Neural Music Brain + Auto Alchemy
+  // Deep Algorithmic Music Reactor + Sovereign Sandhi Field (Para -> Pasyanti -> Madhyama -> Vaikhari) + Neural Brain
   const musicFrame = musicReactor ? musicReactor.sample(paused ? 0 : dt) : null;
   const musicOn = !!(musicFrame && musicFrame.active);
   const autoOn = !!(autoDirector && autoDirector.isActive());
-  const neuralOut = (neuralBrain && (musicOn || autoOn))
-    ? neuralBrain.step(paused ? 0 : dt, musicFrame, { autoActive: autoOn, callbacks: neuralBrainCallbacks })
+  const sandhiState = sandhiField.step(paused ? 0 : dt, { music: musicFrame, autoActive: autoOn, paused });
+  lastSandhiState = sandhiState;
+  const paniniManualOn = holo.horizon === 'panini-sutra';
+  const neuralOut = (neuralBrain && (musicOn || autoOn || paniniManualOn))
+    ? neuralBrain.step(paused ? 0 : dt, musicFrame, { autoActive: autoOn, vak: sandhiState.vak, callbacks: neuralBrainCallbacks })
     : null;
   if (autoOn && !paused) {
     autoDirector.step(dt, musicFrame, autoDirectorCallbacks);
   }
-  if (musicOn) {
-    const nowUi = performance.now();
-    if (nowUi - lastMusicUiMs > 50) {
-      lastMusicUiMs = nowUi;
-      syncMusicMetersUI(musicFrame, neuralOut);
-    }
+  const nowUi = performance.now();
+  if (musicOn && nowUi - lastMusicUiMs > 50) {
+    lastMusicUiMs = nowUi;
+    syncMusicMetersUI(musicFrame, neuralOut);
+  }
+  if (nowUi - lastWhisperUiMs > 120) {
+    lastWhisperUiMs = nowUi;
+    syncPaniniWhisperUI(sandhiState, neuralOut);
   }
 
   // Zachte ademhaling + parallax (bevroren tijdens 3D-slepen)
@@ -1640,9 +1658,16 @@ function tekenFrame(t, dt = 0.016) {
     activeCam.relief = clamp(activeCam.relief * (1.0 + musicFrame.lowMid * 0.24 + musicFrame.dropPulse * 0.30), 0.05, 3.2);
   }
   activeCam.hyperPlane = cam.dimFlow ? HYPER_PLANES[Math.floor(t * 0.18) % 3] : cam.hyperPlane;
+  const geomSandhi = (neuralOut && neuralOut.panini && neuralOut.panini.geomSandhi)
+    ? neuralOut.panini.geomSandhi
+    : (neuralBrain && holo.horizon === 'panini-sutra' ? neuralBrain.getOutput().panini.geomSandhi : null);
+  const pranaBreath = (sandhiState.prana - 0.5) * 0.085;
   const extraTorsionRad = (fx.torsie * Math.PI / 180) + motion.extraTorsion
+    + pranaBreath
+    + (geomSandhi ? geomSandhi.torsionBias * (0.28 + 0.52 * sandhiState.vak) : 0)
     + (musicOn ? (musicFrame.bass * 0.42 + Math.sin(musicFrame.beatPhase * Math.PI * 2) * 0.16 * musicFrame.energy) : 0);
   const hyperAngle = (cam.hyperW > 0.001 ? t * cam.hyperW * 0.72 : 0) + motion.extraHyperW
+    + (geomSandhi ? geomSandhi.curvatureBias * 0.55 : 0)
     + (musicOn ? (musicFrame.mid * 0.55 + musicFrame.harmonicChange * 0.48) : 0);
 
   // Upload camera, mathematical constants & unified Fluid Line Warp 3D vertex flow to Rust WASM
@@ -2497,13 +2522,17 @@ function tekenFrame(t, dt = 0.016) {
     c.metalGeomLink = style.metalGeomLink;
     c.metalScale = style.metalScale;
     c.metalPhase = (style.metalPhase * Math.PI / 180) + (musicOn ? musicFrame.harmonicChange * 0.9 : 0);
-    // Live GPU Panini Infinite Grammar + Neural Multi-Background SIREN Fusion!
-    // When Music Sync or Auto Alchemy is active, Panini's generative Ashtadhyayi grammar continuously
-    // composes infinite backgrounds and fuses them neurally with the active world so you never see repetition!
+    // Sovereign Sandhi Field (Para -> Pasyanti -> Madhyama -> Vaikhari) + Akasha Wave Equation
+    c.vak = sandhiState.vak;
+    c.prana = sandhiState.prana;
+    c.akashaBeat = sandhiState.beatAmp;
+    c.akashaImpX = sandhiState.impulse.x;
+    c.akashaImpY = sandhiState.impulse.y;
+    c.akashaImpAmp = sandhiState.impulse.amp;
+
+    // Live GPU Panini Infinite Grammar (Zero-Snap Dual-Genome) + Neural Multi-Background SIREN Fusion
     if (neuralOut && neuralOut.neuralBgFuse > 0.02) {
-      // Gently cap bloom when multiple layers stack so highlights NEVER blow out to flat white!
       c.bloomAmt = Math.min(c.bloomAmt, 1.05);
-      // Always weave Panini Infinite Sutra (mode 38) or neural bgA into the active scene
       if (c.horizonMode < 0.5 || c.horizonGain < 0.05 || holo.horizon === 'preset') {
         c.horizonMode = neuralOut.bgModeA;
         c.horizonGain = 0.84;
@@ -2519,6 +2548,11 @@ function tekenFrame(t, dt = 0.016) {
         c.paniniB = neuralOut.panini.pB;
         c.paniniC = neuralOut.panini.pC;
         c.paniniD = neuralOut.panini.pD;
+        c.paniniPrevA = neuralOut.panini.prevA;
+        c.paniniPrevB = neuralOut.panini.prevB;
+        c.paniniPrevC = neuralOut.panini.prevC;
+        c.paniniPrevD = neuralOut.panini.prevD;
+        c.paniniSutraMorph = neuralOut.panini.sutraMorph;
       }
     } else {
       c.neuralBgModeB = 0;
@@ -2530,6 +2564,8 @@ function tekenFrame(t, dt = 0.016) {
       if (c.horizonMode > 37.5 && neuralBrain) {
         const ps = neuralBrain.getOutput().panini;
         c.paniniA = ps.pA; c.paniniB = ps.pB; c.paniniC = ps.pC; c.paniniD = ps.pD;
+        c.paniniPrevA = ps.prevA; c.paniniPrevB = ps.prevB; c.paniniPrevC = ps.prevC; c.paniniPrevD = ps.prevD;
+        c.paniniSutraMorph = ps.sutraMorph;
       } else if (c.horizonMode > 37.5) {
         ensureNeuralBrain();
       }
@@ -2541,12 +2577,12 @@ function tekenFrame(t, dt = 0.016) {
     );
     if (floraLiveAmt > 0.005) {
       if (livingGarden) {
-        livingGarden.render(t * holo.tempo, paused ? 0 : dt, floraLiveAmt, viewW, viewH, parallaxX, parallaxY, musicFrame);
+        livingGarden.render(t * holo.tempo, paused ? 0 : dt, floraLiveAmt, viewW, viewH, parallaxX, parallaxY, musicFrame, sandhiState);
       } else {
         ensureLivingGarden();
       }
     } else if (livingGarden) {
-      livingGarden.render(t * holo.tempo, paused ? 0 : dt, 0, viewW, viewH, parallaxX, parallaxY, null);
+      livingGarden.render(t * holo.tempo, paused ? 0 : dt, 0, viewW, viewH, parallaxX, parallaxY, null, sandhiState);
     }
     fluidPointer.dx *= 0.65;
     fluidPointer.dy *= 0.65;
@@ -2778,7 +2814,7 @@ function revealPane(paneEl) {
   if (!paneEl) return;
   if (!panesPopulated.has(paneEl)) {
     panesPopulated.add(paneEl);
-    populatePreviewThumbs(paneEl, { lazy: false, budgetMs: 14 });
+    lazyPopulatePreviewThumbs(paneEl, { lazy: false, budgetMs: 14 });
   }
   requestAnimationFrame(() => {
     paneEl.querySelectorAll('.vp-strip').forEach(strip => {
@@ -2984,6 +3020,27 @@ const btnAutoToggle = document.getElementById('btn-auto-toggle');
 const btnAutoNext = document.getElementById('btn-auto-next');
 const selAutoPace = document.getElementById('sel-auto-pace');
 const valAutoChapter = document.getElementById('val-auto-chapter');
+
+const paniniWhisperEl = document.getElementById('panini-whisper');
+const btnParaBindu = document.getElementById('btn-para-bindu');
+const pwVakLabel = document.getElementById('pw-vak-label');
+const btnPaniniNext = document.getElementById('btn-panini-next');
+
+function syncPaniniWhisperUI(sState, nOut) {
+  if (!paniniWhisperEl) return;
+  if (pwVakLabel && sState) {
+    pwVakLabel.textContent = sState.stage;
+  }
+  if (btnParaBindu && sState) {
+    btnParaBindu.dataset.stage = sState.stage.toLowerCase();
+  }
+  const pState = (nOut && nOut.panini)
+    ? nOut.panini
+    : (neuralBrain ? neuralBrain.getOutput().panini : null);
+  if (btnPaniniNext && pState && pState.sutra) {
+    btnPaniniNext.textContent = pState.sutra;
+  }
+}
 
 function syncMusicMetersUI(f, neuralOut = null) {
   if (!f) return;
@@ -3318,7 +3375,7 @@ function setBuildStep(step) {
   if (btnStepNext) btnStepNext.textContent = STEP_NEXT_LABELS[activeBuildStep] || 'Next ›';
   updateBuildRecipeSummary();
   if (activePane && activeBuildStep >= 2) {
-    populatePreviewThumbs(activePane, { lazy: true, budgetMs: 7 });
+    lazyPopulatePreviewThumbs(activePane, { lazy: true, budgetMs: 7 });
   }
 }
 
@@ -3464,11 +3521,13 @@ function setHomeMenuOpen(open) {
   }
 }
 
-// The Main Menu preview cards paint progressively in 5ms slices (visible cards first via IntersectionObserver)
-// so opening or reloading the menu never blocks the main thread.
+// The Main Menu preview cards paint progressively ONLY when the user enters Step 2..5
+// so initial startup never loads the 200KB preview engine while on Auto Mode or Step 1.
 function paintHomePreviews() {
   if (!homeMenuEl || homeMenuEl.classList.contains('hidden')) return;
-  populatePreviewThumbs(homeMenuEl, { lazy: true, budgetMs: 5 });
+  if (activeMainMode !== 'build' || activeBuildStep < 2) return;
+  const activePane = homeMenuEl.querySelector(`.hm-step-pane[data-step-pane="${activeBuildStep}"]`);
+  lazyPopulatePreviewThumbs(activePane || homeMenuEl, { lazy: true, budgetMs: 5 });
   requestAnimationFrame(() => {
     homeMenuEl.querySelectorAll('.hss-chips').forEach(row => {
       revealSwatch(row, row.querySelector('.vp-card.active'));
@@ -4371,7 +4430,7 @@ function initStudioUI() {
     if (studioOpen) {
       if (!studioThumbsLoaded) {
         studioThumbsLoaded = true;
-        populatePreviewThumbs(studioPanel, { lazy: true, budgetMs: 5 });
+        lazyPopulatePreviewThumbs(studioPanel, { lazy: true, budgetMs: 5 });
       }
       ensureLoopRunning();
       revealPane(document.querySelector(`.sp-pane[data-pane="${actieveTab}"]`));
@@ -4393,6 +4452,62 @@ function initStudioUI() {
   if (viewerNext) viewerNext.onclick = ev => { ev.stopPropagation(); btnNext.click(); };
   if (viewerTitle) viewerTitle.onclick = ev => { ev.stopPropagation(); setStudioOpen(false); setHomeMenuOpen(true); };
   if (btnHomeResume) btnHomeResume.hidden = !hasOpenedForm;
+
+  // Zen / Cinema Mode (H hotkey + corner eye toggle + 5.5s idle chrome auto-fade)
+  const btnZenQuick = document.getElementById('btn-zen-quick');
+  let zenMode = false;
+  let idleChromeTimer = 0;
+
+  function setZenMode(on) {
+    zenMode = Boolean(on);
+    document.body.classList.toggle('zen-mode', zenMode);
+    if (zenMode) document.body.classList.remove('idle-chrome');
+    if (btnZenQuick) btnZenQuick.setAttribute('aria-pressed', String(zenMode));
+    if (zenMode && studioOpen) setStudioOpen(false);
+    return zenMode;
+  }
+
+  function bumpChromeActivity() {
+    document.body.classList.remove('idle-chrome');
+    clearTimeout(idleChromeTimer);
+    if (zenMode || studioOpen || !homeMenuEl?.classList.contains('hidden')) return;
+    idleChromeTimer = setTimeout(() => {
+      if (!zenMode && !studioOpen && homeMenuEl?.classList.contains('hidden')) {
+        document.body.classList.add('idle-chrome');
+      }
+    }, 5500);
+  }
+
+  if (btnZenQuick) {
+    btnZenQuick.onclick = (ev) => {
+      ev.stopPropagation();
+      setZenMode(!zenMode);
+    };
+  }
+  if (btnParaBindu) {
+    btnParaBindu.onclick = (ev) => {
+      ev.stopPropagation();
+      sandhiField.triggerParaReturn();
+      requestRender();
+    };
+  }
+  if (btnPaniniNext) {
+    btnPaniniNext.onclick = (ev) => {
+      ev.stopPropagation();
+      sandhiField.triggerImpulse(0.5, 0.5, 1.15);
+      ensureNeuralBrain().then((nb) => {
+        nb.composePaniniSutra();
+        if (holo.horizon === 'uit' || holo.horizon === 'preset') {
+          holo.horizon = 'panini-sutra';
+          updateStudioUI();
+        }
+        syncPaniniWhisperUI(sandhiField.getState(), nb.getOutput());
+        requestRender();
+      });
+    };
+  }
+  window.addEventListener('pointermove', bumpChromeActivity, { passive: true });
+  window.addEventListener('pointerdown', bumpChromeActivity, { passive: true });
 
   if (spGrab) {
     let sheetDragY = null;
@@ -4560,6 +4675,13 @@ function initStudioUI() {
 
   stage.addEventListener('click', ev => {
     if (dragMoved) { dragMoved = false; return; }
+    // Dispatch an Akasha wave-equation ripple at the click point across background, liquid metal, and flowers
+    if (ev) {
+      const impX = clamp(ev.clientX / Math.max(viewW, 1), 0.05, 0.95);
+      const impY = clamp(1 - ev.clientY / Math.max(viewH, 1), 0.05, 0.95);
+      sandhiField.triggerImpulse(impX, impY, 0.92);
+      requestRender();
+    }
     // Click on flowers to immediately transform them into another nocturnal bouquet design!
     const effNow = resolveEffectiveLayers(actieveVersie);
     const floraVisible = (fx.sterrenbloem || 0) > 0.02 || effNow.horizon === 'sterrentuin' || style.lineStyle === 'sterrentuin';
@@ -4603,6 +4725,8 @@ function initStudioUI() {
       if (ev.key === 'ArrowRight') btnNext.click();
       else if (ev.key === 'ArrowLeft') btnPrev.click();
       else if (ev.key === ' ') { ev.preventDefault(); btnPause.click(); }
+      else if (ev.key === 'h' || ev.key === 'H') { ev.preventDefault(); setZenMode(!zenMode); }
+      else if (ev.key === 'b' || ev.key === 'B') { ev.preventDefault(); sandhiField.triggerParaReturn(); requestRender(); }
     }
   });
 
@@ -4611,7 +4735,7 @@ function initStudioUI() {
   // =========================================================================
   const VALID_KERN = new Set(['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)]);
   const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring', 'avudaiyar', 'bhairavi-yantra']);
-  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole', 'hex-prism', 'spiral-shard', 'op-art-quad', 'hex-dot-cathedral', 'tri-vortex', 'iso-diamond', 'pxl-strata', 'pxl-fm-sculpt', 'pxl-ferrofluid', 'pxl-optical-flow', 'pxl-lost-lands', 'pxl-twirl-veins', 'dichroic-cube', 'dichroic-vault', 'color-braid-ring', 'color-braid-yantra']);
+  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole', 'hex-prism', 'spiral-shard', 'op-art-quad', 'hex-dot-cathedral', 'tri-vortex', 'iso-diamond', 'pxl-strata', 'pxl-fm-sculpt', 'pxl-ferrofluid', 'pxl-optical-flow', 'pxl-lost-lands', 'pxl-twirl-veins', 'dichroic-cube', 'dichroic-vault', 'color-braid-ring', 'color-braid-yantra', 'panini-sutra']);
   const VALID_MIX_MODES = new Set(['superpositie', 'morph', 'duoprisma', 'harmonie']);
   const VALID_MOTION = new Set(BEWEGINGSWETTEN.map(b => b.id));
   // VALID_LINE_STYLES lives at module level (all 10 drawing styles), shared with the world defaults
@@ -5814,6 +5938,13 @@ function initStudioUI() {
       nextBgPair: () => ensureNeuralBrain().then((nb) => { nb.pickNeuralBgPair(true); return nb.getOutput(); }),
       composeSutra: () => ensureNeuralBrain().then((nb) => { nb.composePaniniSutra(); return nb.getOutput(); }),
       setTypeSteer: (v) => ensureNeuralBrain().then((nb) => { nb.setTypeSteer(v); return nb.getOutput(); }),
+    },
+    sandhi: {
+      getState: () => sandhiField.getState(),
+      triggerParaReturn: () => { sandhiField.triggerParaReturn(); requestRender(); return sandhiField.getState(); },
+      triggerImpulse: (x = 0.5, y = 0.5, amp = 1.0) => { sandhiField.triggerImpulse(x, y, amp); requestRender(); return sandhiField.getState(); },
+      setZenMode: (on) => setZenMode(on),
+      isZenMode: () => zenMode,
     },
     applyDeepPatch: (patch, opts) => {
       promptUndoStack.push(captureDeepSnapshot());

@@ -9,8 +9,17 @@
 // the focused control. Native `title` tooltips are parked while the rich tip is active, so the
 // browser never shows a second tooltip on top, and they are restored when the tip closes.
 
-import { getPreviewDataUrl } from './visual-previews.js';
 import { formatStutiWhisper } from './bhairavi-stuti.js';
+
+let vpModCache = null;
+let vpModPromise = null;
+function loadVisualPreviewsMod() {
+  if (vpModCache) return Promise.resolve(vpModCache);
+  if (!vpModPromise) {
+    vpModPromise = import('./visual-previews.js').then((m) => { vpModCache = m; return m; }).catch(() => null);
+  }
+  return vpModPromise;
+}
 
 const VISUAL_ONLY = 'Visual only: the sound keeps playing as it is.';
 
@@ -1282,9 +1291,19 @@ export function initRichTooltips() {
     }
     const preview = resolvePreview(data.preview);
     if (preview && imgEl) {
-      const url = getPreviewDataUrl(preview[0], preview[1], { scale: 2 });
-      imgEl.hidden = !url;
-      if (url) imgEl.src = url;
+      if (vpModCache) {
+        const url = vpModCache.getPreviewDataUrl(preview[0], preview[1], { scale: 2 });
+        imgEl.hidden = !url;
+        if (url) imgEl.src = url;
+      } else {
+        imgEl.hidden = true;
+        const expectedHost = activeTarget;
+        loadVisualPreviewsMod().then((m) => {
+          if (!m || activeTarget !== expectedHost || !tip.classList.contains('open')) return;
+          const url = m.getPreviewDataUrl(preview[0], preview[1], { scale: 2 });
+          if (url) { imgEl.src = url; imgEl.hidden = false; }
+        });
+      }
     } else if (imgEl) {
       imgEl.hidden = true;
     }

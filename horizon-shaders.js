@@ -9,9 +9,53 @@ export const BG_VS = `#version 300 es
 precision highp float;
 out vec2 vUv;
 void main() {
-  vec2 pos = vec2((gl_VertexID & 1) * 2 - 1, (gl_VertexID >> 1) * 2 - 1);
+  vec2 pos = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
   vUv = pos * 0.5 + 0.5;
   gl_Position = vec4(pos, 0.0, 1.0);
+}`;
+
+// Signed RGBA16F. Time is measured in 60 Hz ticks and distance in grid cells.
+export const AKASHA_WAVE_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform highp sampler2D uPrev;
+uniform vec2 uTexel;
+uniform float uTime;
+uniform float uDt;
+uniform vec2 uImpulsePos;
+uniform float uImpulseAmp;
+uniform float uBinduAmp;
+uniform float uBeatAmp;
+uniform float uDamping;
+
+// Zero-mean radial pulse keeps sustained excitation from raising the whole field.
+float pulse(vec2 offset) {
+  vec2 cells = offset / uTexel;
+  float q = dot(cells, cells) / 32.0;
+  return (1.0 - q) * exp(-q);
+}
+
+void main() {
+  vec2 state = texture(uPrev, vUv).rg;
+  float C = state.x;
+  float L = texture(uPrev, vUv - vec2(uTexel.x, 0.0)).r;
+  float R = texture(uPrev, vUv + vec2(uTexel.x, 0.0)).r;
+  float U = texture(uPrev, vUv + vec2(0.0, uTexel.y)).r;
+  float D = texture(uPrev, vUv - vec2(0.0, uTexel.y)).r;
+  float lap = L + R + U + D - 4.0 * C;
+  const float c2 = 0.30;
+  float dt = clamp(uDt, 0.0, 1.1); // c2 * dt^2 < 0.5 even after a stalled frame.
+  vec2 edge = min(vUv, 1.0 - vUv);
+  float sponge = 1.0 - smoothstep(0.0, 0.105, min(edge.x, edge.y));
+  float damping = pow(clamp(uDamping, 0.80, 0.999) * (1.0 - 0.31 * sponge), dt);
+  float push = (uBinduAmp * sin(uTime * 5.2) + uBeatAmp) * pulse(vUv - 0.5)
+             + uImpulseAmp * pulse(vUv - uImpulsePos);
+  float vel = state.y + push * dt;
+  vel = (vel + c2 * lap * dt) * damping;
+  float phi = clamp(C + vel * dt, -2.5, 2.5);
+  phi *= exp(-0.15 * sponge * dt);
+  fragColor = vec4(phi, vel, (R - L) * 0.5, (U - D) * 0.5);
 }`;
 
 const BG_SHARED_HEADER = `#version 300 es
@@ -33,6 +77,12 @@ uniform vec3 uColB;
 uniform vec3 uColCross;
 uniform vec4 uNeuralZ0; // z0=depth, z1=radiance, z2=kinetic, z3=warmth
 uniform vec4 uNeuralZ1; // z4=glitch, z5=complexity, z6=expansion, z7=tension
+uniform highp sampler2D uAkasha;
+uniform sampler2D uGeomAccum;
+uniform float uHasAkasha;
+uniform float uVak;
+uniform vec4 uPaniniPrevA, uPaniniPrevB, uPaniniPrevC, uPaniniPrevD;
+uniform float uSutraMorph;
 uniform vec4 uPaniniA;  // dhatuA, dhatuB, pratyaya, sandhi
 uniform vec4 uPaniniB;  // symmetryN, scaleFreq, warpStrength, gunaGrade
 uniform vec4 uPaniniC;  // hueBase, hueSpan, satBoost, warmth
@@ -78,8 +128,32 @@ float lampFlicker(float seed) {
 ${HEXAPOOL_GLSL}
 `;
 
+export const SANCTUM_GLSL = `
+// Seven bands, numbered from the base upward. Each has a rolled, lit lip.
+vec2 chakraBands(float height, float aa) {
+  float course = height * 7.0;
+  float slot = floor(course);
+  float y = fract(course) - 0.5;
+  float inlay = (1.0 - smoothstep(0.095, 0.095 + aa, abs(y)))
+              * step(0.0, slot) * (1.0 - step(7.0, slot));
+  float activeBand = 1.0 - step(0.5, abs(slot + 1.0 - uStutiChakra));
+  float breath = 0.5 + 0.5 * sin(uTime * 1.25);
+  return vec2(inlay, inlay * (0.32 + 0.44 * activeBand * breath + 0.24 * smoothstep(0.0, 0.09, y)));
+}
+
+vec3 krishnaShila(vec2 surface, float light) {
+  float mineral = paperHash(floor(surface));
+  float fleck = smoothstep(0.86, 0.995, mineral);
+  return mix(vec3(0.0034, 0.0044, 0.0061), vec3(0.016, 0.022, 0.030),
+             clamp(light * 0.78 + fleck * 0.22, 0.0, 1.0));
+}
+
+`;
+
 // FAMILY 0 · SACRED & TEMPLES (modes 1..8)
 export const BG_SACRED_FS = BG_SHARED_HEADER + `
+uniform float uStutiChakra;
+${SANCTUM_GLSL}
 vec3 evalNakshatraHorizon(vec2 p, float r, float theta, float t) {
   float periph = smoothstep(0.45, 0.82, r);
   float aNorm = mod((theta + PI) / TAU, 1.0);
@@ -1493,6 +1567,9 @@ out vec4 fragColor;
 uniform sampler2D uTexA;
 uniform sampler2D uTexB;
 uniform sampler2D uTexT;
+uniform highp sampler2D uAkasha;
+uniform float uHasAkasha;
+uniform float uVak;
 uniform float uHasA;
 uniform float uHasB;
 uniform float uHasT;
@@ -1518,9 +1595,10 @@ float sigmoid(float x) { return 1.0 / (1.0 + exp(-clamp(x, -10.0, 10.0))); }
 
 void main() {
   vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
-  vec2 p = (vUv - 0.5) * aspect * 2.0;
+  vec2 grad = uHasAkasha > 0.5 ? texture(uAkasha, vUv).ba : vec2(0.0);
+  vec2 p = (vUv - 0.5) * aspect * 2.0 + 0.14 * clamp(grad, -0.5, 0.5);
   float r = length(p);
-  float a = atan(p.y, p.x);
+  float a = r > 0.00001 ? atan(p.y, p.x) : 0.0;
 
   vec3 colA = uHasA > 0.5 ? texture(uTexA, vUv).rgb : vec3(0.0);
   vec3 colB = uHasB > 0.5 ? texture(uTexB, vUv).rgb : vec3(0.0);
@@ -1540,7 +1618,8 @@ void main() {
       vec3 baseMix = mix(colA, colB, gate);
       vec3 screenBoost = max(colA, colB) * 0.24 * clamp(uNeuralZ0.y + 0.4, 0.0, 1.0);
       vec3 neuralVein = mix(uColCross, vec3(0.38, 0.88, 1.0), 0.5 + 0.5 * h1.z) * seam * (0.14 + 0.22 * max(lumA + lumB, 0.2)) * uNeuralFuse;
-      outCol = baseMix + screenBoost * uNeuralFuse + neuralVein;
+      float shimmer = mix(0.34, 1.0, smoothstep(0.08, 0.65, uVak));
+      outCol = baseMix + (screenBoost * uNeuralFuse + neuralVein) * shimmer;
     } else {
       // Organic fractal wavefront morph between Background B (prev) and Background A (curr)
       float m = clamp(uMorph, 0.0, 1.0);
@@ -1551,7 +1630,7 @@ void main() {
       float localMix = smoothstep(front - 0.24, front + 0.24, m * 1.44 - 0.22);
       float seam = 4.0 * localMix * (1.0 - localMix) * bell;
       vec3 seamCol = mix(uColCross, vec3(0.32, 0.90, 1.0), fN2) * seam * (0.28 + 0.36 * fN1);
-      outCol = mix(colB, colA, localMix) + seamCol;
+      outCol = mix(colB, colA, localMix) + seamCol * mix(0.36, 1.0, uVak);
     }
   } else if (uHasB > 0.5) {
     outCol = colB;
@@ -1682,31 +1761,27 @@ vec3 rasaPalette(float v, vec4 pC) {
   return max(c, vec3(0.0));
 }
 
-void main() {
-  vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
-  vec2 p = (vUv - 0.5) * aspect * 2.0;
+vec3 evalPaniniGenome(vec2 p, vec4 pA, vec4 pB, vec4 pC, vec4 pD, float t, float gE) {
   float rOrig = length(p);
-  float t = uTime * (0.85 + 0.45 * max(uNeuralZ0.z, -0.3));
-
-  float dhatuA = uPaniniA.x;
-  float dhatuB = uPaniniA.y;
-  float prat   = uPaniniA.z;
-  float sandhi = uPaniniA.w;
-  float symN   = uPaniniB.x;
-  float scFreq = uPaniniB.y;
-  float warp   = uPaniniB.z;
-  float guna   = uPaniniB.w; // 0.1..2.0 (Sunya -> Guna -> Vrddhi strengthening)
-  float chandas = uPaniniD.x;
-  float seed   = uPaniniD.y;
-  float crossC = uPaniniD.z;
-  float eLift  = uPaniniD.w;
+  float dhatuA = pA.x;
+  float dhatuB = pA.y;
+  float prat   = pA.z;
+  float sandhi = pA.w;
+  float symN   = pB.x;
+  float scFreq = pB.y;
+  float warp   = pB.z;
+  float guna   = pB.w; // 0.1..2.0 (Sunya -> Guna -> Vrddhi strengthening)
+  float chandas = pD.x;
+  float seed   = pD.y + gE * 0.16;
+  float crossC = pD.z;
+  float eLift  = pD.w;
 
   // Apply Pratyaya topological space-warp & evaluate Root A
   vec2 qA = applyPratyaya(p, prat, symN, warp, t, seed) * scFreq * 0.65;
   vec2 fA = evalDhatu(qA, dhatuA, t, seed, chandas);
 
   // Apply Sandhi (euphonic mutual transformation where Root A mutates Root B's domain or phase!)
-  vec2 qB = p * scFreq * 0.72;
+  vec2 qB = p * scFreq * 0.72 + vec2(0.075, -0.052) * gE;
   if (sandhi < 0.5) {
     qB = rot2Bg(qB, t * 0.08 + fA.x * 0.45 * crossC);
   } else if (sandhi < 1.5) {
@@ -1727,14 +1802,14 @@ void main() {
   float seam = exp(-abs(fA.x - fB.x) * 9.0) * (0.4 + 0.6 * guna);
 
   // Spectral coloring via continuous Rasa palette + Yantra palette Sandhi!
-  vec3 colBody = rasaPalette(body + uNeuralZ1.y * 0.25, uPaniniC);
-  vec3 colRidge = rasaPalette(body + 0.36 + uNeuralZ0.y * 0.20, uPaniniC);
+  vec3 colBody = rasaPalette(body + uNeuralZ1.y * 0.25, pC);
+  vec3 colRidge = rasaPalette(body + 0.36 + uNeuralZ0.y * 0.20, pC);
   if (sandhi >= 2.5) {
     // Visarga-Sandhi chromatic dispersion split
     colRidge = vec3(
-      rasaPalette(body + 0.28, uPaniniC).r,
-      rasaPalette(body + 0.44, uPaniniC).g,
-      rasaPalette(body + 0.60, uPaniniC).b
+      rasaPalette(body + 0.28, pC).r,
+      rasaPalette(body + 0.44, pC).g,
+      rasaPalette(body + 0.60, pC).b
     );
   }
   // Harmonize subtly with the active 3D Yantra's own colors (Geometry <-> Background Sandhi)
@@ -1748,6 +1823,28 @@ void main() {
     + colRidge * ridge * gradeGain * 0.72 * vignette
     + mix(uColCross, vec3(0.95, 0.92, 1.0), 0.45) * seam * 0.24 * gradeGain * vignette;
 
+  return col + gE * (0.055 * uColCross + 0.14 * colRidge * (0.35 + ridge));
+}
+
+void main() {
+  vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
+  vec2 p = (vUv - 0.5) * aspect * 2.0;
+  float t = uTime * (0.85 + 0.45 * max(uNeuralZ0.z, -0.3));
+  vec2 grad = uHasAkasha > 0.5 ? texture(uAkasha, vUv).ba : vec2(0.0);
+  float gE = clamp(dot(texture(uGeomAccum, vUv).rgb, vec3(0.45)), 0.0, 1.5);
+  p += 0.12 * clamp(grad, -0.5, 0.5) + vec2(-p.y, p.x) * (0.018 * gE);
+  vec3 curr = evalPaniniGenome(p, uPaniniA, uPaniniB, uPaniniC, uPaniniD, t, gE);
+  vec3 col = curr;
+  if (uSutraMorph < 0.995) {
+    vec3 prev = evalPaniniGenome(p, uPaniniPrevA, uPaniniPrevB, uPaniniPrevC, uPaniniPrevD, t, gE);
+    // Keep the entire feather inside [0, 0.995], including the far corners on wide displays.
+    float radius = length(p) / length(aspect);
+    float eddy = paperNoise(p * 3.2 + vec2(0.12, -0.08) * t) - 0.5;
+    float front = clamp(radius + 0.20 * eddy - 0.06 * gE + 0.17 * length(grad), 0.0, 1.0);
+    float localMix = smoothstep(0.58 * front, 0.58 * front + 0.415, uSutraMorph);
+    col = mix(prev, curr, localMix);
+  }
+  col *= mix(0.14, 1.0, smoothstep(0.08, 0.58, uVak));
   col *= min(uGain, 1.15);
   if (uPaper > 0.5) col = min(luma(col), 0.34) * vec3(0.32, 0.48, 0.86);
   fragColor = vec4(max(col, vec3(0.0)), 1.0);

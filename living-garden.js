@@ -296,11 +296,11 @@ export function createLivingGarden(canvas) {
     ctx.restore();
   }
 
-  function render(tOrOpts, dtArg = 0.016, intensityArg = 0, wArg = 0, hArg = 0, parallaxX = 0, parallaxY = 0, music = null) {
+  function render(tOrOpts, dtArg = 0.016, intensityArg = 0, wArg = 0, hArg = 0, parallaxX = 0, parallaxY = 0, music = null, sandhi = null) {
     if (!ctx || !canvas) return;
     let t, dt, intensity, w, h;
     if (typeof tOrOpts === 'object' && tOrOpts !== null) {
-      ({ t = 0, dt = 0.016, intensity = 0, w = 0, h = 0, music = null } = tOrOpts);
+      ({ t = 0, dt = 0.016, intensity = 0, w = 0, h = 0, music = null, sandhi = null } = tOrOpts);
     } else {
       t = tOrOpts || 0;
       dt = dtArg || 0;
@@ -359,7 +359,13 @@ export function createLivingGarden(canvas) {
     const mDrop = mActive ? (music.dropPulse || 0) : 0;
     const mAir = mActive ? (music.air || 0) : 0;
     const mBass = mActive ? (music.bass || 0) : 0;
-    const spreadBoost = clamp(morphEnergy * 0.75 + clickPulse * 0.9 + mKick * 0.55 + mDrop * 0.85, 0, 1.5);
+    // Couple the Quantum Spirit garden deeply to Vak (Para stillness -> Vaikhari radiance) & Prana breath!
+    const vakVal = sandhi && Number.isFinite(sandhi.vak) ? clamp(sandhi.vak, 0, 1) : 0.78;
+    const pranaVal = sandhi && Number.isFinite(sandhi.prana) ? clamp(sandhi.prana, 0, 1) : 0.5;
+    const vakFloralScale = lerp(0.32, 1.0, clamp((vakVal - 0.08) / 0.65, 0, 1));
+    const effIntensity = clamp(intensity * vakFloralScale, 0, 1);
+    const spreadBoost = clamp(morphEnergy * 0.75 + clickPulse * 0.9 + mKick * 0.55 + mDrop * 0.85 + pranaVal * 0.18 * vakVal, 0, 1.5);
+    canvas.style.opacity = String(effIntensity);
 
     // -----------------------------------------------------------------------
     // 1. STANDING QUANTUM WAVE-FUNCTION |psi(x,t)|^2 LIGHTWAVES BENEATH MEADOW

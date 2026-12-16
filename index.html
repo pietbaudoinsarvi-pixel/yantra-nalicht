@@ -586,6 +586,8 @@ body.light-paper #stuti-whisper .sw-meaning { color: rgba(34, 28, 20, .74); }
 #home-menu:not(.hidden) ~ #btn-save-quick,
 #home-menu:not(.hidden) ~ #btn-music-quick,
 #home-menu:not(.hidden) ~ #btn-auto-quick,
+#home-menu:not(.hidden) ~ #btn-zen-quick,
+#home-menu:not(.hidden) ~ #panini-whisper,
 #home-menu:not(.hidden) ~ #btn-linga-exhibit,
 #home-menu:not(.hidden) ~ #linga-triptych,
 #home-menu:not(.hidden) ~ #viewer-dock {
@@ -2085,6 +2087,108 @@ html.ingebed #btn-save-quick { display: none; }
 }
 #btn-music-quick.listening .mq-bars i { opacity: 1; }
 html.ingebed #btn-music-quick, html.ingebed #btn-auto-quick { display: none; }
+
+/* True Zen / Cinema Mode (H hotkey, corner eye icon, & 5.5s idle chrome auto-fade) */
+#btn-zen-quick {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  right: calc(max(18px, env(safe-area-inset-right)) + 54px);
+  z-index: 30;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 99px;
+  background: rgba(8, 10, 16, .58);
+  border: 1px solid rgba(255, 255, 255, .16);
+  color: rgba(245, 238, 224, .86);
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .42);
+  opacity: .80;
+}
+#btn-zen-quick svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#btn-zen-quick:hover { opacity: 1; border-color: rgba(245, 214, 143, .65); color: #f5d68f; }
+body.zen-mode .vw-chrome:not(#btn-zen-quick),
+body.zen-mode #studio-toggle {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body.idle-chrome .vw-chrome:not(#panini-whisper),
+body.idle-chrome #studio-toggle {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body.zen-mode #btn-zen-quick {
+  opacity: .22;
+  background: rgba(8, 10, 16, .32);
+  border-color: rgba(255, 255, 255, .08);
+}
+body.zen-mode #btn-zen-quick:hover { opacity: .92; }
+body.idle-chrome #panini-whisper { opacity: .44; }
+html.ingebed #btn-zen-quick, html.ingebed #panini-whisper { display: none; }
+
+/* Whisper-subtle Live Panini Sutra & Vak Manifestation Bar */
+#panini-whisper {
+  position: fixed;
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(92vw, 760px);
+  padding: 5px 12px 5px 10px;
+  border-radius: 99px;
+  background: rgba(6, 8, 14, .54);
+  border: 1px solid rgba(245, 214, 143, .18);
+  color: rgba(242, 232, 208, .86);
+  font: 500 11px/1.2 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .04em;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: .84;
+}
+#panini-whisper[hidden] { display: none; }
+.pw-vak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(245, 214, 143, .12);
+  border: 1px solid rgba(245, 214, 143, .28);
+  color: #f5d68f;
+  font: 600 9.5px/1.2 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pw-vak-badge i {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #f5d68f;
+  box-shadow: 0 0 7px rgba(245, 214, 143, .9);
+}
+.pw-sutra-btn {
+  background: none;
+  border: none;
+  color: rgba(240, 234, 218, .90);
+  font: 500 11px/1.2 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .03em;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(68vw, 560px);
+  padding: 0;
+}
+.pw-sutra-btn:hover { color: #9af0ff; }
 
 .hm-live-bar { display: none; }
 .hm-gpu-badge {
@@ -4444,6 +4548,18 @@ body.studio-open #lt-right-wing {
   <span class="aq-dot" aria-hidden="true"></span>
   <span class="aq-label">Auto Alchemy</span>
 </button>
+
+<button id="btn-zen-quick" class="vw-chrome" type="button" aria-pressed="false" title="Zen / Cinema Mode (shortcut: H) hides all controls for pure fullscreen contemplation">
+  <svg viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M1.5 9s3-5 7.5-5 7.5 5 7.5 5-3 5-7.5 5-7.5-5-7.5-5z"/><circle cx="9" cy="9" r="2.2"/></svg>
+</button>
+
+<div id="panini-whisper" class="vw-chrome" aria-live="polite">
+  <button id="btn-para-bindu" class="pw-vak-badge" type="button" title="Current Vak manifestation stage (Para -> Pasyanti -> Madhyama -> Vaikhari). Click or press B to dissolve gently into Para stillness and blossom anew.">
+    <i aria-hidden="true"></i>
+    <span id="pw-vak-label">Madhyama</span>
+  </button>
+  <button id="btn-panini-next" class="pw-sutra-btn" type="button" title="Live Panini Ashtadhyayi generative Sutra. Click to invoke the next unseen Sutra and send an Akasha wave ripple.">√Tejas ∘ -Kundalini(12) +Vrddhi-Sandhi √Cakra · Adbhuta</button>
+</div>
 
 <button id="btn-linga-exhibit" class="vw-chrome" type="button" hidden data-theme="dhyana" title="Open the reverent exhibition chronicle and Sadhana guide">
   <img id="ble-thumb" src="assets/dhyanalinga-portrait.webp" alt="" width="28" height="28" decoding="async">

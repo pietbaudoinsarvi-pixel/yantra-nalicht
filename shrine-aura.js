@@ -26,11 +26,12 @@ function qHash(a, b) {
 function drawShrineNocturnalGarden(ctx, w, h, t, weight, isBhairavi) {
   const list = isBhairavi ? BHAIRAVI_GARDENS : DHYANA_GARDENS;
   const cycleSec = 18.0;
-  const raw = t / cycleSec;
+  const raw = Math.max(0, t / cycleSec);
   const step = Math.floor(raw);
   const frac = raw - step;
-  const idxA = list[step % list.length];
-  const idxB = list[(step + 1) % list.length];
+  const n = list.length;
+  const idxA = list[((step % n) + n) % n];
+  const idxB = list[(((step + 1) % n) + n) % n];
   const blend = frac > 0.84 ? (frac - 0.84) / 0.16 : 0;
 
   // Lazy-load the next shrine painting right before transition starts
@@ -40,7 +41,7 @@ function drawShrineNocturnalGarden(ctx, w, h, t, weight, isBhairavi) {
 
   const imgA = getShrineGardenImage(idxA);
   const imgB = getShrineGardenImage(idxB);
-  const def = GARDEN_ARTWORKS[idxA];
+  const def = GARDEN_ARTWORKS[idxA] || GARDEN_ARTWORKS[0];
 
   // 1. Delicate Sidera Pluere falling starlight rain behind the shrine flowers
   ctx.save();

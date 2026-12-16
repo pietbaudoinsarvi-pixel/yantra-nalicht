@@ -236,10 +236,12 @@ export function createNeuralMusicBrain() {
     bgB = pickB;
   }
 
-  function step(dt, music, { autoActive = false, callbacks = null } = {}) {
+  function step(dt, music, { autoActive = false, callbacks = null, vak = 0.72 } = {}) {
     const musicActive = !!(music && music.active);
     if (!musicActive && !autoActive) {
-      neuralBgFuse = lerp(neuralBgFuse, 0, clamp(dt * 1.8, 0, 1));
+      // Keep Panini alive slowly even in manual Panini mode, while letting fusion recede gracefully
+      panini.step(dt, z, null, vak);
+      neuralBgFuse = lerp(neuralBgFuse, 0, clamp(dt * 1.6, 0, 1));
       return getOutput();
     }
 
@@ -288,15 +290,16 @@ export function createNeuralMusicBrain() {
     z0[0] = z[0]; z0[1] = z[1]; z0[2] = z[2]; z0[3] = z[3];
     z1[0] = z[4]; z1[1] = z[5]; z1[2] = z[6]; z1[3] = z[7];
     classifyMood();
-    // Advance Panini's Infinite Generative Visual Grammar in lockstep with the 8-D neural embedding!
-    panini.step(dt, z, music);
+    // Advance Panini's Infinite Generative Visual Grammar in lockstep with Vak & the 8-D neural embedding!
+    panini.step(dt, z, music, vak);
 
-    // 3. Smoothly engage GPU Neural Multi-Background Fusion
-    const targetFuse = musicActive ? clamp(0.68 + (music.energy || 0) * 0.30, 0.55, 0.96) : 0.78;
-    neuralBgFuse = lerp(neuralBgFuse, targetFuse, clamp(dt * 1.2, 0, 1));
+    // 3. Smoothly engage GPU Neural Multi-Background Fusion — honoring Para stillness (recedes when vak < 0.25!)
+    const vakFuseScale = clamp((vak - 0.14) / 0.56, 0, 1);
+    const targetFuse = (musicActive ? clamp(0.62 + (music.energy || 0) * 0.32, 0.45, 0.94) : 0.76) * vakFuseScale;
+    neuralBgFuse = lerp(neuralBgFuse, targetFuse, clamp(dt * 1.4, 0, 1));
     neuralBgMix = clamp(0.5 + 0.34 * Math.sin(z[5] * 2.2 + (musicActive ? music.barPhase * 6.283 : performance.now() * 0.0004)), 0.14, 0.86);
 
-    // 4. Musical Phrase / Drop / Chord-Driven Neural Type Steering (ALL types + Dual BG pairs!)
+    // 4. Musical Phrase / Drop / Chord-Driven Neural Type Steering (zero dueling timers with Auto Director!)
     sinceBgSwitch += dt;
     sinceTypeSwitch += dt;
     sinceWorldSwitch += dt;
@@ -311,9 +314,9 @@ export function createNeuralMusicBrain() {
       pickNeuralBgPair(true);
     }
 
-    // When neuralTypeSteer is enabled & music is driving (or Auto Mode is active), let the neural
-    // embedding steer Line Style, Fluid Mode, Metal Surface, Living Layers, and 3D Worlds!
-    if (neuralTypeSteer && callbacks && (musicActive || autoActive)) {
+    // Only steer discrete types directly from Neural Brain when Music Sync is solo (if Auto Director is on,
+    // Auto Director coordinates discrete chapter switches while Neural Brain drives continuous latent & Panini!)
+    if (neuralTypeSteer && callbacks && musicActive && !autoActive) {
       if ((isDrop && sinceTypeSwitch > 4.5) || (sinceTypeSwitch > 10.5 && (isChordShift || onBar))) {
         sinceTypeSwitch = 0;
         const linePick = softmaxPick(z, LINE_PROTOS, 0.28, callbacks.getLineStyle?.());
