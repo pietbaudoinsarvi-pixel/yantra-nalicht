@@ -190,32 +190,46 @@ export function createMusicReactor() {
       return { ok: false, message: statusText };
     }
     try {
-      // Request raw uncompressed audio (Chrome/Edge let the user share "Entire screen + System audio"
-      // OR a single browser tab like Spotify / YouTube / SoundCloud with "Share tab audio").
-      const mediaStream = await navigator.mediaDevices.getDisplayMedia({
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-          suppressLocalAudioPlayback: false,
-        },
-        video: { width: { ideal: 1 }, height: { ideal: 1 }, frameRate: { ideal: 1 } },
-        systemAudio: 'include',
-        selfBrowserSurface: 'exclude',
-      });
-
-      // Immediately release the dummy video track so ZERO screen video is captured!
-      mediaStream.getVideoTracks().forEach((tr) => {
-        try { tr.stop(); } catch {}
-        try { mediaStream.removeTrack(tr); } catch {}
-      });
+      // Request raw uncompressed audio (Chrome/Brave/Edge let the user share "Entire screen + System audio",
+      // a single browser tab like listen.tidal.com / Spotify / YouTube, or a window with system audio).
+      let mediaStream;
+      try {
+        mediaStream = await navigator.mediaDevices.getDisplayMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+            suppressLocalAudioPlayback: false,
+          },
+          video: true,
+          systemAudio: 'include',
+          windowAudio: 'system',
+          selfBrowserSurface: 'exclude',
+          surfaceSwitching: 'include',
+        });
+      } catch (firstErr) {
+        if (firstErr?.name === 'NotAllowedError') throw firstErr;
+        // Fallback for older Chromium/Brave builds that reject newer getDisplayMedia options
+        mediaStream = await navigator.mediaDevices.getDisplayMedia({
+          audio: true,
+          video: true,
+        });
+      }
 
       const audioTracks = mediaStream.getAudioTracks();
       if (!audioTracks.length) {
-        statusText = 'No audio track was shared. Tick "Share system audio" or "Share tab audio" in the popup.';
+        mediaStream.getTracks().forEach((tr) => { try { tr.stop(); } catch {} });
+        statusText = 'No audio shared. Pick "Entire Screen" + tick "Share system audio" (turn Tidal Exclusive Mode OFF), or share a listen.tidal.com tab.';
         frame.status = statusText;
         return { ok: false, message: statusText };
       }
+
+      // IMPORTANT for Brave / Chromium on Windows: do NOT call videoTrack.stop() right away,
+      // because stopping the video track can terminate the linked WASAPI system-audio session!
+      // Instead keep it disabled & unattached to any <video> element (zero rendering cost).
+      mediaStream.getVideoTracks().forEach((tr) => {
+        try { tr.enabled = false; } catch {}
+      });
 
       attachStream(mediaStream, 'system');
       const label = audioTracks[0].label || 'System / Tab Audio';

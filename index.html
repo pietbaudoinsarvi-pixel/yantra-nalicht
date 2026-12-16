@@ -6,6 +6,8 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#05060a">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Yantra Nalicht: 3D Temples, Deities, Tibetan Pantheon &amp; Light Forge Studio</title>
 <meta name="description" content="Explore 74 three-dimensional sacred forms in your browser: Dhyanalinga, Linga Bhairavi, temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds, sparkling flora, Nada Shesha sound and a prompt-driven Light Forge." />
 <meta property="og:title" content="Yantra Nalicht: 3D Temples, Deities, Tibetan Pantheon &amp; Light Forge Studio" />
@@ -5421,7 +5423,7 @@ body.studio-open #lt-right-wing {
           <span class="sp-badge-main">System Audio</span>
         </div>
         <div class="sp-row">
-          <button id="btn-mr-system" class="sp-act prim" type="button" title="Capture desktop system audio or any browser tab (Spotify, YouTube, SoundCloud)">Route System / Tab Audio</button>
+          <button id="btn-mr-system" class="sp-act prim" type="button" title="Capture desktop system audio (pick Entire Screen + Share system audio; turn Tidal Exclusive Mode OFF) or a browser tab">Route System / Tab Audio</button>
           <button id="btn-mr-mic" class="sp-act" type="button" title="Capture Microphone, Line-In, or Stereo Mix">Mic / Line-In</button>
           <button id="btn-mr-stop" class="sp-act" type="button" hidden>Stop</button>
         </div>
@@ -5559,5 +5561,12 @@ body.studio-open #lt-right-wing {
 </div>
 
 <script type="module" src="opening-nieuw.js"></script>
+<script>
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
 </body>
 </html>
