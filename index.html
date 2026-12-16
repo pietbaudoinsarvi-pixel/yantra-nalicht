@@ -11,21 +11,11 @@
 <meta property="og:title" content="Yantra Nalicht: 3D Temples, Deities, Tibetan Pantheon &amp; Light Forge Studio" />
 <meta property="og:description" content="Explore 74 three-dimensional sacred forms in your browser: Dhyanalinga, Linga Bhairavi, temples, deities, the Tibetan pantheon and yantras, rendered in Rust WebAssembly with WebGL fluid dynamics, metallic backgrounds, sparkling flora, Nada Shesha sound and a prompt-driven Light Forge." />
 <meta property="og:image" content="/og-preview.jpg" />
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;600&family=Tiro+Devanagari+Sanskrit:ital@0;1&display=swap">
-<link rel="preload" href="nalicht_engine.wasm" as="fetch" crossorigin>
 <link rel="preload" href="assets/dhyanalinga-portrait.webp" as="image" type="image/webp" fetchpriority="high">
 <link rel="preload" href="assets/linga-bhairavi-portrait.webp" as="image" type="image/webp" fetchpriority="high">
 <link rel="modulepreload" href="opening-nieuw.js">
-<link rel="modulepreload" href="neural-renderer.js">
-<link rel="modulepreload" href="visual-previews.js">
 <link rel="modulepreload" href="versies.js">
-<link rel="modulepreload" href="yantras-kern.js">
-<link rel="modulepreload" href="wasm-bridge.js">
 <link rel="modulepreload" href="shrine-aura.js">
-<link rel="modulepreload" href="living-garden.js">
-<link rel="modulepreload" href="creations-store.js">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306070a'/%3E%3Cpolygon points='32,8 54,48 10,48' fill='none' stroke='%23f5d68f' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='35' r='10' fill='none' stroke='%23daaf6c' stroke-width='2'/%3E%3C/svg%3E" />
 <style>
 @font-face{font-family:Bodoni;font-style:normal;font-weight:400;font-display:block;src:url(data:font/woff2;base64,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)}
@@ -594,6 +584,8 @@ body.light-paper #stuti-whisper .sw-meaning { color: rgba(34, 28, 20, .74); }
 #home-menu:not(.hidden) ~ #btn-sound-quick,
 #home-menu:not(.hidden) ~ #btn-warp-quick,
 #home-menu:not(.hidden) ~ #btn-save-quick,
+#home-menu:not(.hidden) ~ #btn-music-quick,
+#home-menu:not(.hidden) ~ #btn-auto-quick,
 #home-menu:not(.hidden) ~ #btn-linga-exhibit,
 #home-menu:not(.hidden) ~ #linga-triptych,
 #home-menu:not(.hidden) ~ #viewer-dock {
@@ -2027,6 +2019,460 @@ html.ingebed #btn-warp-quick { display: none; }
 #btn-save-quick:active { transform: scale(.95); }
 #btn-save-quick:focus-visible { outline: 2px solid rgba(245, 214, 143, .8); outline-offset: 3px; }
 html.ingebed #btn-save-quick { display: none; }
+
+/* Music Sync & Auto Alchemy pills in Viewer top bar */
+#btn-music-quick, #btn-auto-quick {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  z-index: 30;
+  height: 40px;
+  padding: 0 13px 0 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 99px;
+  background: rgba(8, 10, 16, .62);
+  border: 1px solid rgba(255, 255, 255, .16);
+  color: rgba(245, 238, 224, .92);
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .42);
+  opacity: .84;
+}
+#btn-music-quick { left: calc(max(18px, env(safe-area-inset-left)) + 474px); }
+#btn-auto-quick  { left: calc(max(18px, env(safe-area-inset-left)) + 618px); }
+#btn-music-quick:hover, #btn-auto-quick:hover { opacity: 1; border-color: rgba(245, 214, 143, .65); color: #f5d68f; }
+#btn-music-quick:active, #btn-auto-quick:active { transform: scale(.95); }
+#btn-music-quick.listening {
+  opacity: .98;
+  color: #9af0ff;
+  border-color: rgba(110, 228, 255, .64);
+  box-shadow: 0 8px 26px rgba(64, 196, 255, .24);
+}
+#btn-auto-quick.active {
+  opacity: .98;
+  color: #f5d68f;
+  border-color: rgba(245, 214, 143, .68);
+  box-shadow: 0 8px 26px rgba(245, 214, 143, .22);
+}
+#btn-auto-quick .aq-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: rgba(245, 214, 143, .32);
+}
+#btn-auto-quick.active .aq-dot {
+  background: #f5d68f;
+  box-shadow: 0 0 9px rgba(245, 214, 143, .95);
+  animation: nadaPulse 1.6s ease-in-out infinite;
+}
+.mq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 13px;
+}
+.mq-bars i {
+  display: block;
+  width: 2.5px;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: .75;
+  transition: height 48ms linear;
+}
+#btn-music-quick.listening .mq-bars i { opacity: 1; }
+html.ingebed #btn-music-quick, html.ingebed #btn-auto-quick { display: none; }
+
+.hm-live-bar { display: none; }
+.hm-gpu-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 11px/1.2 "Segoe UI", system-ui, sans-serif;
+  color: rgba(210, 220, 235, .74);
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid rgba(255, 255, 255, .08);
+}
+.hm-gpu-badge i {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #6ee7b7;
+  box-shadow: 0 0 7px rgba(110, 231, 183, .75);
+}
+.hm-gpu-badge.igpu i { background: #fbbf24; box-shadow: 0 0 7px rgba(251, 191, 36, .75); }
+
+/* TWO MAIN MODES: Auto Mode vs Sequential Make Your Own */
+.hm-mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 4px 0 14px;
+}
+.hm-mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(11, 14, 22, .68);
+  color: rgba(236, 232, 224, .82);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color .22s ease, background .22s ease, transform .15s ease, box-shadow .22s ease;
+}
+.hm-mode-btn:hover {
+  border-color: rgba(245, 214, 143, .46);
+  background: rgba(22, 20, 30, .78);
+}
+.hm-mode-btn.active {
+  border-color: rgba(245, 214, 143, .78);
+  background: linear-gradient(135deg, rgba(245, 214, 143, .16), rgba(90, 170, 255, .10));
+  color: #fff6e0;
+  box-shadow: 0 8px 28px rgba(245, 214, 143, .12);
+}
+.hm-mode-kicker {
+  font: 600 10px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: rgba(245, 214, 143, .82);
+}
+.hm-mode-title {
+  font: 600 15px/1.2 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .04em;
+}
+.hm-mode-desc {
+  font: 400 11.5px/1.35 "Segoe UI", system-ui, sans-serif;
+  color: rgba(212, 218, 232, .72);
+}
+
+.hm-mode-panel[hidden] { display: none !important; }
+
+/* Auto Mode Console */
+.hm-auto-console {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(13, 17, 28, .82), rgba(16, 12, 22, .80));
+  border: 1px solid rgba(245, 214, 143, .22);
+}
+.hm-auto-div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hm-auto-div-title {
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: rgba(245, 214, 143, .85);
+}
+.hm-auto-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.hm-auto-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .11);
+  background: rgba(8, 10, 17, .66);
+  color: rgba(240, 236, 226, .88);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
+}
+.hm-auto-choice strong { font: 600 12.5px/1.2 "Segoe UI", system-ui, sans-serif; }
+.hm-auto-choice span { font: 400 11px/1.3 "Segoe UI", system-ui, sans-serif; color: rgba(200, 210, 226, .68); }
+.hm-auto-choice:hover { border-color: rgba(245, 214, 143, .45); }
+.hm-auto-choice.active {
+  border-color: #8ee6ff;
+  background: rgba(110, 224, 255, .13);
+  color: #e6fbff;
+}
+.hm-auto-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hm-pill-opt {
+  padding: 8px 14px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(8, 11, 18, .65);
+  color: rgba(235, 232, 224, .82);
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
+}
+.hm-pill-opt:hover { border-color: rgba(245, 214, 143, .52); }
+.hm-pill-opt.active {
+  border-color: #f5d68f;
+  background: rgba(245, 214, 143, .18);
+  color: #ffe8b2;
+}
+.hm-auto-launch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, .08);
+}
+.hm-primary-cta {
+  padding: 12px 22px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 99px;
+  border: 1px solid rgba(245, 214, 143, .85);
+  background: linear-gradient(120deg, rgba(245, 214, 143, .28), rgba(110, 210, 255, .20));
+  color: #fff8e6;
+  font: 600 12px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 8px 26px rgba(245, 214, 143, .18);
+  transition: transform .15s ease, box-shadow .2s ease, background .2s ease;
+}
+.hm-primary-cta:hover {
+  background: linear-gradient(120deg, rgba(245, 214, 143, .40), rgba(110, 210, 255, .30));
+  box-shadow: 0 10px 30px rgba(245, 214, 143, .28);
+}
+.hm-primary-cta:active { transform: scale(.97); }
+
+/* Make Your Own: 5-Step Sequential Stepper */
+.hm-stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.hm-step-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .10);
+  background: rgba(10, 13, 21, .64);
+  color: rgba(215, 222, 236, .70);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
+}
+.hm-step-tab:hover { border-color: rgba(245, 214, 143, .42); color: #f6ead2; }
+.hm-step-tab.active {
+  border-color: rgba(245, 214, 143, .76);
+  background: rgba(245, 214, 143, .14);
+  color: #fff4d8;
+}
+.hm-step-num {
+  font: 700 9.5px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: rgba(245, 214, 143, .82);
+}
+.hm-step-lbl {
+  font: 600 11.5px/1.2 "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+.hm-step-pane[hidden] { display: none !important; }
+.hm-step-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.hm-step-head h3 {
+  font: 600 14px/1.2 "Segoe UI", system-ui, sans-serif;
+  color: #f8ecd0;
+  letter-spacing: .04em;
+}
+.hm-step-head span {
+  font: 400 11.5px/1.3 "Segoe UI", system-ui, sans-serif;
+  color: rgba(204, 212, 228, .70);
+}
+.hm-family-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 9px;
+}
+.hm-family-btn {
+  padding: 7px 13px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(12, 16, 26, .72);
+  color: rgba(230, 228, 222, .82);
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.hm-family-btn.active {
+  border-color: #f5d68f;
+  background: rgba(245, 214, 143, .18);
+  color: #ffe8b2;
+}
+.hm-step-grid-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hm-step-pane .hss-chips {
+  display: flex;
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+.hm-step-pane .vp-card {
+  flex: 0 0 auto;
+  width: 132px;
+}
+.hm-step-subsec {
+  margin-bottom: 14px;
+}
+.hm-step-subsec-title {
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  color: rgba(245, 214, 143, .82);
+  margin-bottom: 8px;
+}
+.hm-recipe-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(8, 11, 18, .72);
+  border: 1px solid rgba(245, 214, 143, .22);
+  margin-top: 12px;
+}
+.hm-rec-item strong {
+  display: block;
+  font: 600 9.5px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: rgba(245, 214, 143, .76);
+  margin-bottom: 3px;
+}
+.hm-rec-item span {
+  font: 500 11.5px/1.25 "Segoe UI", system-ui, sans-serif;
+  color: #f7f1e3;
+}
+.hm-wizard-nav {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(7, 9, 15, .92);
+  border: 1px solid rgba(245, 214, 143, .24);
+  backdrop-filter: blur(12px);
+}
+.hm-wizard-nav-left, .hm-wizard-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hm-recipe-pill {
+  font: 500 11px/1.25 "Segoe UI", system-ui, sans-serif;
+  color: rgba(226, 220, 206, .78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 280px;
+}
+.hm-ghost-btn {
+  padding: 9px 14px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, .04);
+  color: rgba(240, 236, 226, .88);
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .10em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.hm-ghost-btn:hover { border-color: rgba(245, 214, 143, .55); color: #f5d68f; }
+.hm-ghost-btn:disabled { opacity: .35; pointer-events: none; }
+@media (max-width: 720px) {
+  .hm-mode-switch { grid-template-columns: 1fr; }
+  .hm-auto-grid-4 { grid-template-columns: 1fr; }
+  .hm-stepper { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .hm-recipe-pill { display: none; }
+}
+.mr-meter-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+  align-items: end;
+  height: 36px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(6, 8, 14, .75);
+  border: 1px solid rgba(255, 255, 255, .08);
+  margin: 6px 0;
+}
+.mr-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 3px;
+}
+.mr-bar-fill {
+  width: 100%;
+  min-height: 2px;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #8ee8ff, #f5d68f);
+  transition: height 45ms linear;
+}
+.mr-bar-lbl {
+  font: 600 8px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .06em;
+  color: rgba(215, 224, 240, .62);
+  text-transform: uppercase;
+}
+.mr-meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font: 500 11px/1.3 "Segoe UI", system-ui, sans-serif;
+  color: rgba(235, 224, 198, .85);
+}
+@media (max-width: 920px) {
+  #btn-music-quick .mq-label, #btn-auto-quick .aq-label { display: none; }
+  #btn-music-quick { left: calc(max(14px, env(safe-area-inset-left)) + 208px); padding: 0 10px; }
+  #btn-auto-quick  { left: calc(max(14px, env(safe-area-inset-left)) + 266px); padding: 0 10px; }
+}
 
 /* Floating toast for Saved Creations & Shared Links */
 #creations-toast {
@@ -3669,6 +4115,10 @@ body.studio-open #lt-right-wing {
           </div>
         </div>
         <div class="hm-actions">
+          <div id="home-gpu-badge" class="hm-gpu-badge" title="Active WebGL2 hardware acceleration status">
+            <i aria-hidden="true"></i>
+            <span id="home-gpu-text">GPU: High-Performance</span>
+          </div>
           <nav class="hm-links" aria-label="Other galleries">
             <a href="24-yantras/">24 Yantras</a>
             <a href="sefirot/">Sefirot</a>
@@ -3677,9 +4127,18 @@ body.studio-open #lt-right-wing {
         </div>
       </header>
 
-      <div class="hm-cats">
-        <div id="cat-chips" role="group" aria-label="Categories"></div>
-        <div id="cat-subtitle"></div>
+      <!-- TWO MAIN MODES: Auto Mode vs Sequential Make Your Own -->
+      <div class="hm-mode-switch" role="tablist" aria-label="Main creation mode">
+        <button id="btn-mode-auto" class="hm-mode-btn" type="button" role="tab" aria-selected="false" data-main-mode="auto">
+          <span class="hm-mode-kicker">Mode 1 · Autonomous</span>
+          <span class="hm-mode-title">✦ Auto Mode</span>
+          <span class="hm-mode-desc">Ever-changing Yantra combining its own effects in sync with your music</span>
+        </button>
+        <button id="btn-mode-build" class="hm-mode-btn active" type="button" role="tab" aria-selected="true" data-main-mode="build">
+          <span class="hm-mode-kicker">Mode 2 · Guided Studio</span>
+          <span class="hm-mode-title">◈ Make Your Own</span>
+          <span class="hm-mode-desc">Sequential 5-step builder across the major influences on the final Yantra</span>
+        </button>
       </div>
     </div>
 
@@ -3691,31 +4150,154 @@ body.studio-open #lt-right-wing {
       <div id="home-creations-row" class="hm-creations-row"></div>
     </section>
 
-    <section class="hm-studio-strip" aria-label="Line character, fluid, metal, flowers and sound for every form">
-      <div class="hss-row">
-        <div class="hss-label"><strong>Line Character</strong><span>Changes the entire drawing style</span></div>
-        <div id="home-line-chips" class="hss-chips" role="group" aria-label="Line character">
-          <button class="style-chip vp-card active" type="button" data-line-style="nalicht" data-preview-group="lineStyle" data-preview-id="nalicht" aria-pressed="true" title="Afterglow: golden light lines on obsidian night"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Afterglow</span><span class="vp-sub">Gold on night</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="sumi-inkt" data-preview-group="lineStyle" data-preview-id="sumi-inkt" aria-pressed="false" title="Sumi-e Ink: tapered black ink on warm washi paper"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sumi-e Ink</span><span class="vp-sub">Ink on washi</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="blauwdruk" data-preview-group="lineStyle" data-preview-id="blauwdruk" aria-pressed="false" title="Blueprint: cyanotype blue with a measuring grid"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Blueprint</span><span class="vp-sub">Cyanotype grid</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="goudgravure" data-preview-group="lineStyle" data-preview-id="goudgravure" aria-pressed="false" title="Gold Engraving: etched gold lines and fine hatching"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Gold Engraving</span><span class="vp-sub">Etched gold</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="neon-laser" data-preview-group="lineStyle" data-preview-id="neon-laser" aria-pressed="false" title="Laser: cyan and magenta beams with a white core"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Laser</span><span class="vp-sub">Electric beams</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="sterrenstof" data-preview-group="lineStyle" data-preview-id="sterrenstof" aria-pressed="false" title="Stardust: lines traced in twinkling star particles"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Stardust</span><span class="vp-sub">Star particles</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="kalligrafie" data-preview-group="lineStyle" data-preview-id="kalligrafie" aria-pressed="false" title="Brush: fiery amber strokes with bristle texture"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Brush</span><span class="vp-sub">Fiery bristles</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="sterrentuin" data-preview-group="lineStyle" data-preview-id="sterrentuin" aria-pressed="false" title="Starlight Flora: golden starlight rain over glowing night blossoms"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Starlight Flora</span><span class="vp-sub">Blooms and star rain</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="hexapool" data-preview-group="lineStyle" data-preview-id="hexapool" aria-pressed="false" title="Hexapole Matrix: pixel streamlines between six poles"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Hexapole Matrix</span><span class="vp-sub">Six-pole pixel field</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="chroma-sfeer" data-preview-group="lineStyle" data-preview-id="chroma-sfeer" aria-pressed="false" title="Chromatic Op-Orb: op-art contours with RGB edge fringes"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chromatic Op-Orb</span><span class="vp-sub">Op-art RGB bands</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="dhyanalinga" data-preview-group="lineStyle" data-preview-id="dhyanalinga" aria-pressed="false" title="Obsidian and Copper: wet black granite void with seven-chakra copper lines"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Obsidian &amp; Copper</span><span class="vp-sub">Dhyanalinga granite</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="linga-bhairavi" data-preview-group="lineStyle" data-preview-id="linga-bhairavi" aria-pressed="false" title="Kumkum Fire: blazing vermilion and turmeric gold firelines"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Kumkum Fire</span><span class="vp-sub">Bhairavi vermilion</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="cobalt-trance" data-preview-group="lineStyle" data-preview-id="cobalt-trance" aria-pressed="false" title="Cobalt Trance: crisp cyan, royal cobalt, and ultraviolet cloisonne mandala pulse on obsidian black"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Cobalt Trance</span><span class="vp-sub">Cyan to cobalt pulse</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="cathedral-glass" data-preview-group="lineStyle" data-preview-id="cathedral-glass" aria-pressed="false" title="Cathedral Glass: leaded Gothic rose-window stained glass with bioluminescent jewel veins"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Cathedral Glass</span><span class="vp-sub">Bioluminescent glass</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="pxl-crt" data-preview-group="lineStyle" data-preview-id="pxl-crt" aria-pressed="false" title="PXLPSHR FM / CRT: GlitchNodes frequency-modulated scanlines and RGB phosphor interference"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">PXLPSHR FM/CRT</span><span class="vp-sub">GlitchNodes scanlines</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="dichroic-crystal" data-preview-group="lineStyle" data-preview-id="dichroic-crystal" aria-pressed="false" title="Dichroic Crystal (TatsuyaM): glossy beveled glass luster with Fresnel white highlights and ruby, cobalt, cyan, and gold dispersion"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Dichroic Glass</span><span class="vp-sub">TatsuyaM crystal luster</span></button>
-          <button class="style-chip vp-card" type="button" data-line-style="color-braid" data-preview-group="lineStyle" data-preview-id="color-braid" aria-pressed="false" title="Color Braid Warp (Ramin Nasibov): pure cream-white simplicity unfolding along an orbiting wave into interwoven Cyan, Magenta, and Yellow complexity"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Color Braid</span><span class="vp-sub">Simplicity → CMY braid</span></button>
+    <!-- ================================================================
+         MODE 1 · AUTO ALCHEMY CONSOLE (Watch & React to Music)
+         ================================================================ -->
+    <section id="hm-mode-auto" class="hm-mode-panel" hidden aria-label="Auto Mode configuration">
+      <div class="hm-auto-console">
+        <div class="hm-auto-div">
+          <div class="hm-auto-div-title">1 · Audio Input Driving the Yantra</div>
+          <div class="hm-auto-grid-4" id="auto-audio-choices" role="radiogroup" aria-label="Auto mode audio source">
+            <button class="hm-auto-choice active" type="button" data-auto-audio="system" aria-checked="true">
+              <strong>♫ System / Tab Audio</strong>
+              <span>Spotify, YouTube, or desktop audio via deep 6-band BPM &amp; chord analysis</span>
+            </button>
+            <button class="hm-auto-choice" type="button" data-auto-audio="mic" aria-checked="false">
+              <strong>🎙 Mic / Line-In</strong>
+              <span>Room speakers, DJ mixer, or Stereo Mix input</span>
+            </button>
+            <button class="hm-auto-choice" type="button" data-auto-audio="nada" aria-checked="false">
+              <strong>ॐ Sacred Nada Sound</strong>
+              <span>Built-in Dhyanalinga resonance &amp; Yantra Sitar soundscape</span>
+            </button>
+            <button class="hm-auto-choice" type="button" data-auto-audio="silent" aria-checked="false">
+              <strong>○ Pure Silent Flow</strong>
+              <span>Autonomous visual alchemy without audio capture</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hm-auto-div">
+          <div class="hm-auto-div-title">2 · Evolution Pace</div>
+          <div class="hm-auto-pills" id="auto-pace-pills" role="radiogroup" aria-label="Auto mode pace">
+            <button class="hm-pill-opt" type="button" data-auto-pace="meditative">Meditative</button>
+            <button class="hm-pill-opt active" type="button" data-auto-pace="flowing">Flowing</button>
+            <button class="hm-pill-opt" type="button" data-auto-pace="dynamic">Dynamic</button>
+          </div>
+        </div>
+
+        <div class="hm-auto-div">
+          <div class="hm-auto-div-title">3 · Major Influence Families in the Mix</div>
+          <div class="hm-auto-pills" id="auto-influence-pills">
+            <button class="hm-pill-opt active" type="button" data-auto-inf="worlds" aria-pressed="true">✦ 3D Worlds &amp; Yantras</button>
+            <button class="hm-pill-opt active" type="button" data-auto-inf="fluidsAndMetal" aria-pressed="true">〰 Fluid &amp; Metal Physics</button>
+            <button class="hm-pill-opt active" type="button" data-auto-inf="flowers" aria-pressed="true">❀ Nocturnal Flowers</button>
+            <button class="hm-pill-opt active" type="button" data-auto-inf="tunnelsAndPantheon" aria-pressed="true">◎ Tunnels &amp; Pantheon</button>
+          </div>
+        </div>
+
+        <div class="hm-auto-launch-row">
+          <span class="hm-mode-desc">You can pause, skip mixes, or toggle Music Sync at any time from the top bar.</span>
+          <button id="btn-auto-launch" class="hm-primary-cta" type="button">Begin Auto Alchemy ›</button>
         </div>
       </div>
-      <div class="hss-row">
-        <div class="hss-label"><strong>Fluid Dynamics</strong><span>Real WebGL flow around every 3D form</span></div>
+    </section>
+
+    <!-- ================================================================
+         MODE 2 · MAKE YOUR OWN (5-Step Sequential Influence Builder)
+         ================================================================ -->
+    <section id="hm-mode-build" class="hm-mode-panel" aria-label="Make Your Own sequential builder">
+      <nav class="hm-stepper" role="tablist" aria-label="Creation steps">
+        <button class="hm-step-tab active" type="button" role="tab" aria-selected="true" data-build-step="1">
+          <span class="hm-step-num">Step 1</span>
+          <span class="hm-step-lbl">Form</span>
+        </button>
+        <button class="hm-step-tab" type="button" role="tab" aria-selected="false" data-build-step="2">
+          <span class="hm-step-num">Step 2</span>
+          <span class="hm-step-lbl">Surface</span>
+        </button>
+        <button class="hm-step-tab" type="button" role="tab" aria-selected="false" data-build-step="3">
+          <span class="hm-step-num">Step 3</span>
+          <span class="hm-step-lbl">Motion</span>
+        </button>
+        <button class="hm-step-tab" type="button" role="tab" aria-selected="false" data-build-step="4">
+          <span class="hm-step-num">Step 4</span>
+          <span class="hm-step-lbl">Layers</span>
+        </button>
+        <button class="hm-step-tab" type="button" role="tab" aria-selected="false" data-build-step="5">
+          <span class="hm-step-num">Step 5</span>
+          <span class="hm-step-lbl">Sound</span>
+        </button>
+      </nav>
+
+      <!-- STEP 1 · FORM (Core 3D Geometry divided into 3 major families) -->
+      <div class="hm-step-pane" data-step-pane="1">
+        <div class="hm-step-head">
+          <h3>1 · Choose the Core 3D Form</h3>
+          <span>Click any world to select it, or double-click to enter right away</span>
+        </div>
+        <div class="hm-family-tabs" id="hm-family-tabs" role="group" aria-label="Form families">
+          <button class="hm-family-btn active" type="button" data-family="sacred">Sacred &amp; Temples</button>
+          <button class="hm-family-btn" type="button" data-family="nature">Nature &amp; Craft</button>
+          <button class="hm-family-btn" type="button" data-family="synthesis">Dimensions &amp; Synthesis</button>
+        </div>
+        <div class="hm-cats">
+          <div id="cat-chips" role="group" aria-label="Categories"></div>
+          <div id="cat-subtitle"></div>
+        </div>
+        <div id="version-list"></div>
+      </div>
+
+      <!-- STEP 2 · SURFACE (Line Character & Metallic Materiality) -->
+      <div class="hm-step-pane" data-step-pane="2" hidden>
+        <div class="hm-step-head">
+          <h3>2 · Drawing Character &amp; Surface Material</h3>
+          <span>Shapes how every geometric line, light vein, and reflective surface appears</span>
+        </div>
+        <div class="hm-step-subsec">
+          <div class="hm-step-subsec-title">Line Character</div>
+          <div id="home-line-chips" class="hss-chips" role="group" aria-label="Line character">
+            <button class="style-chip vp-card active" type="button" data-line-style="nalicht" data-preview-group="lineStyle" data-preview-id="nalicht" aria-pressed="true" title="Afterglow: golden light lines on obsidian night"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Afterglow</span><span class="vp-sub">Gold on night</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="sumi-inkt" data-preview-group="lineStyle" data-preview-id="sumi-inkt" aria-pressed="false" title="Sumi-e Ink: tapered black ink on warm washi paper"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sumi-e Ink</span><span class="vp-sub">Ink on washi</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="blauwdruk" data-preview-group="lineStyle" data-preview-id="blauwdruk" aria-pressed="false" title="Blueprint: cyanotype blue with a measuring grid"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Blueprint</span><span class="vp-sub">Cyanotype grid</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="goudgravure" data-preview-group="lineStyle" data-preview-id="goudgravure" aria-pressed="false" title="Gold Engraving: etched gold lines and fine hatching"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Gold Engraving</span><span class="vp-sub">Etched gold</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="neon-laser" data-preview-group="lineStyle" data-preview-id="neon-laser" aria-pressed="false" title="Laser: cyan and magenta beams with a white core"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Laser</span><span class="vp-sub">Electric beams</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="sterrenstof" data-preview-group="lineStyle" data-preview-id="sterrenstof" aria-pressed="false" title="Stardust: lines traced in twinkling star particles"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Stardust</span><span class="vp-sub">Star particles</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="kalligrafie" data-preview-group="lineStyle" data-preview-id="kalligrafie" aria-pressed="false" title="Brush: fiery amber strokes with bristle texture"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Brush</span><span class="vp-sub">Fiery bristles</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="sterrentuin" data-preview-group="lineStyle" data-preview-id="sterrentuin" aria-pressed="false" title="Starlight Flora: golden starlight rain over glowing night blossoms"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Starlight Flora</span><span class="vp-sub">Blooms and star rain</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="hexapool" data-preview-group="lineStyle" data-preview-id="hexapool" aria-pressed="false" title="Hexapole Matrix: pixel streamlines between six poles"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Hexapole Matrix</span><span class="vp-sub">Six-pole pixel field</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="chroma-sfeer" data-preview-group="lineStyle" data-preview-id="chroma-sfeer" aria-pressed="false" title="Chromatic Op-Orb: op-art contours with RGB edge fringes"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chromatic Op-Orb</span><span class="vp-sub">Op-art RGB bands</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="dhyanalinga" data-preview-group="lineStyle" data-preview-id="dhyanalinga" aria-pressed="false" title="Obsidian and Copper: wet black granite void with seven-chakra copper lines"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Obsidian &amp; Copper</span><span class="vp-sub">Dhyanalinga granite</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="linga-bhairavi" data-preview-group="lineStyle" data-preview-id="linga-bhairavi" aria-pressed="false" title="Kumkum Fire: blazing vermilion and turmeric gold firelines"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Kumkum Fire</span><span class="vp-sub">Bhairavi vermilion</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="cobalt-trance" data-preview-group="lineStyle" data-preview-id="cobalt-trance" aria-pressed="false" title="Cobalt Trance: crisp cyan, royal cobalt, and ultraviolet cloisonne mandala pulse on obsidian black"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Cobalt Trance</span><span class="vp-sub">Cyan to cobalt pulse</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="cathedral-glass" data-preview-group="lineStyle" data-preview-id="cathedral-glass" aria-pressed="false" title="Cathedral Glass: leaded Gothic rose-window stained glass with bioluminescent jewel veins"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Cathedral Glass</span><span class="vp-sub">Bioluminescent glass</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="pxl-crt" data-preview-group="lineStyle" data-preview-id="pxl-crt" aria-pressed="false" title="PXLPSHR FM / CRT: GlitchNodes frequency-modulated scanlines and RGB phosphor interference"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">PXLPSHR FM/CRT</span><span class="vp-sub">GlitchNodes scanlines</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="dichroic-crystal" data-preview-group="lineStyle" data-preview-id="dichroic-crystal" aria-pressed="false" title="Dichroic Crystal (TatsuyaM): glossy beveled glass luster with Fresnel white highlights and ruby, cobalt, cyan, and gold dispersion"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Dichroic Glass</span><span class="vp-sub">TatsuyaM crystal luster</span></button>
+            <button class="style-chip vp-card" type="button" data-line-style="color-braid" data-preview-group="lineStyle" data-preview-id="color-braid" aria-pressed="false" title="Color Braid Warp (Ramin Nasibov): pure cream-white simplicity unfolding along an orbiting wave into interwoven Cyan, Magenta, and Yellow complexity"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Color Braid</span><span class="vp-sub">Simplicity → CMY braid</span></button>
+          </div>
+        </div>
+        <div class="hm-step-subsec">
+          <div class="hm-step-subsec-title">Metal &amp; Reflective Surface</div>
+          <div id="home-metal-chips" class="hss-chips" role="group" aria-label="Metal and surface">
+            <button class="metal-chip vp-card active" type="button" data-metal-mode="uit" data-preview-group="metalMode" data-preview-id="uit" aria-pressed="true" title="Off: deep clean night void"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Off</span><span class="vp-sub">Clean night void</span></button>
+            <button class="metal-chip vp-card" type="button" data-metal-mode="smederij" data-preview-group="metalMode" data-preview-id="smederij" aria-pressed="false" title="Forged Iron: hammered charcoal steel with a bronze sheen"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Forged Iron</span><span class="vp-sub">Steel, bronze sheen</span></button>
+            <button class="metal-chip vp-card" type="button" data-metal-mode="bismut" data-preview-group="metalMode" data-preview-id="bismut" aria-pressed="false" title="Bismuth Spectrum: stepped crystal in rainbow oxide"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Bismuth Spectrum</span><span class="vp-sub">Rainbow oxide</span></button>
+            <button class="metal-chip vp-card" type="button" data-metal-mode="chroom" data-preview-group="metalMode" data-preview-id="chroom" aria-pressed="false" title="Liquid Chrome: mirror mercury ripples on graphite"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Liquid Chrome</span><span class="vp-sub">Mirror mercury</span></button>
+            <button class="metal-chip vp-card" type="button" data-metal-mode="damast" data-preview-group="metalMode" data-preview-id="damast" aria-pressed="false" title="Damascus Bronze: folded steel bands in copper and bronze"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Damascus Bronze</span><span class="vp-sub">Folded copper bands</span></button>
+            <button class="metal-chip vp-card" type="button" data-metal-mode="titanium" data-preview-group="metalMode" data-preview-id="titanium" aria-pressed="false" title="Anodic Titanium: cobalt, royal purple and anodized gold"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Anodic Titanium</span><span class="vp-sub">Cobalt, violet, gold</span></button>
+            <button class="metal-chip vp-card" type="button" data-metal-mode="chroma-sfeer" data-preview-group="metalMode" data-preview-id="chroma-sfeer" aria-pressed="false" title="Chromatic Op-Orb: a 3D op-art globe with RGB fringes"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chromatic Op-Orb</span><span class="vp-sub">Op-art globe</span></button>
+            <button class="metal-chip vp-card" type="button" data-metal-mode="dhyanalinga" data-preview-group="metalMode" data-preview-id="dhyanalinga" aria-pressed="false" title="Oiled Granite: polished Krishna Shila stone with copper reflections"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Oiled Granite</span><span class="vp-sub">Black stone, copper</span></button>
+            <button class="metal-chip vp-card" type="button" data-metal-mode="linga-bhairavi" data-preview-group="metalMode" data-preview-id="linga-bhairavi" aria-pressed="false" title="Sanctum Brass: hammered temple brass glowing with crimson kumkum"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sanctum Brass</span><span class="vp-sub">Brass and kumkum</span></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3 · MOTION & PHYSICS (Fluid Dynamics coupled to the geometry) -->
+      <div class="hm-step-pane" data-step-pane="3" hidden>
+        <div class="hm-step-head">
+          <h3>3 · Motion &amp; Fluid Physics</h3>
+          <span>Real WebGL2 fluid dynamics steered in its core motion by your changing geometry</span>
+        </div>
         <div id="home-fluid-chips" class="hss-chips" role="group" aria-label="Fluid dynamics">
           <button class="fluid-chip vp-card active" type="button" data-fluid-mode="uit" data-preview-group="fluidMode" data-preview-id="uit" aria-pressed="true" title="Off: a still yantra, no fluid"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Off</span><span class="vp-sub">Still and clear</span></button>
           <button class="fluid-chip vp-card" type="button" data-fluid-mode="wierook" data-preview-group="fluidMode" data-preview-id="wierook" aria-pressed="false" title="Incense: pale smoke curling gently upward"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Incense</span><span class="vp-sub">Rising smoke</span></button>
@@ -3729,30 +4311,38 @@ body.studio-open #lt-right-wing {
           <button class="fluid-chip vp-card" type="button" data-fluid-mode="linga-bhairavi" data-preview-group="fluidMode" data-preview-id="linga-bhairavi" aria-pressed="false" title="Kumkum Ember: rising crimson, magenta and molten turmeric flames"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Kumkum Ember</span><span class="vp-sub">Bhairavi fire flow</span></button>
         </div>
       </div>
-      <div class="hss-row">
-        <div class="hss-label"><strong>Metal &amp; Surface</strong><span>Reflective metal linked to the geometry</span></div>
-        <div id="home-metal-chips" class="hss-chips" role="group" aria-label="Metal and surface">
-          <button class="metal-chip vp-card active" type="button" data-metal-mode="uit" data-preview-group="metalMode" data-preview-id="uit" aria-pressed="true" title="Off: deep clean night void"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Off</span><span class="vp-sub">Clean night void</span></button>
-          <button class="metal-chip vp-card" type="button" data-metal-mode="smederij" data-preview-group="metalMode" data-preview-id="smederij" aria-pressed="false" title="Forged Iron: hammered charcoal steel with a bronze sheen"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Forged Iron</span><span class="vp-sub">Steel, bronze sheen</span></button>
-          <button class="metal-chip vp-card" type="button" data-metal-mode="bismut" data-preview-group="metalMode" data-preview-id="bismut" aria-pressed="false" title="Bismuth Spectrum: stepped crystal in rainbow oxide"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Bismuth Spectrum</span><span class="vp-sub">Rainbow oxide</span></button>
-          <button class="metal-chip vp-card" type="button" data-metal-mode="chroom" data-preview-group="metalMode" data-preview-id="chroom" aria-pressed="false" title="Liquid Chrome: mirror mercury ripples on graphite"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Liquid Chrome</span><span class="vp-sub">Mirror mercury</span></button>
-          <button class="metal-chip vp-card" type="button" data-metal-mode="damast" data-preview-group="metalMode" data-preview-id="damast" aria-pressed="false" title="Damascus Bronze: folded steel bands in copper and bronze"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Damascus Bronze</span><span class="vp-sub">Folded copper bands</span></button>
-          <button class="metal-chip vp-card" type="button" data-metal-mode="titanium" data-preview-group="metalMode" data-preview-id="titanium" aria-pressed="false" title="Anodic Titanium: cobalt, royal purple and anodized gold"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Anodic Titanium</span><span class="vp-sub">Cobalt, violet, gold</span></button>
-          <button class="metal-chip vp-card" type="button" data-metal-mode="chroma-sfeer" data-preview-group="metalMode" data-preview-id="chroma-sfeer" aria-pressed="false" title="Chromatic Op-Orb: a 3D op-art globe with RGB fringes"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Chromatic Op-Orb</span><span class="vp-sub">Op-art globe</span></button>
-          <button class="metal-chip vp-card" type="button" data-metal-mode="dhyanalinga" data-preview-group="metalMode" data-preview-id="dhyanalinga" aria-pressed="false" title="Oiled Granite: polished Krishna Shila stone with copper reflections"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Oiled Granite</span><span class="vp-sub">Black stone, copper</span></button>
-          <button class="metal-chip vp-card" type="button" data-metal-mode="linga-bhairavi" data-preview-group="metalMode" data-preview-id="linga-bhairavi" aria-pressed="false" title="Sanctum Brass: hammered temple brass glowing with crimson kumkum"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sanctum Brass</span><span class="vp-sub">Brass and kumkum</span></button>
+
+      <!-- STEP 4 · LIVING LAYERS (Presence, Flowers, Pantheon & Tunnels) -->
+      <div class="hm-step-pane" data-step-pane="4" hidden>
+        <div class="hm-step-head">
+          <h3>4 · Living Atmospheric Layers</h3>
+          <span>Add sacred Linga presence, Quantum Spirit nocturnal wildgrowth, deities, or kinetic tunnels</span>
         </div>
-      </div>
-      <div class="hss-row">
-        <div class="hss-label"><strong>Lingas &amp; Sound</strong><span>Dhyanalinga, Bhairavi, flora &amp; Nada</span></div>
         <div class="hss-chips">
           <button id="btn-home-dhyana" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="dhyana-presence" aria-pressed="false" title="Dhyanalinga Presence: cycle off, subtle, balanced, or full black granite ellipsoid, seven copper rings and stillness over any world"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Dhyanalinga</span><span class="vp-sub">Off · Subtle · Full</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
           <button id="btn-home-bhairavi" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="bhairavi-presence" aria-pressed="false" title="Linga Bhairavi Presence: cycle off, subtle, balanced, or full three-eyed Devi, Shakti trikona and crimson fire over any world"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Linga Bhairavi</span><span class="vp-sub">Off · Subtle · Full</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
-          <button id="btn-home-flora" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="flora" aria-pressed="false" title="Sparkling Flowers: glowing night blossoms and golden starlight rain over every world, in any style"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sparkling Flowers</span><span class="vp-sub">Starlight flora everywhere</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
+          <button id="btn-home-flora" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="flora" aria-pressed="false" title="Sparkling Flowers: Quantum Spirit nocturnal wildflower meadows and falling starlight rain over every world"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Nocturnal Flowers</span><span class="vp-sub">Quantum Spirit gardens</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
           <button id="btn-home-pantheon" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="pantheon" aria-pressed="false" title="Sacred Pantheon: living, continuously morphing Tibetan Buddhist thangkas and Hindu deities from a 56-artwork library over any world"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sacred Pantheon</span><span class="vp-sub">56 Tibet &amp; Hindu deities</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
           <button id="btn-home-hextunnel" class="vp-card flora-card" type="button" data-preview-group="fxRecipe" data-preview-id="hex-prism" aria-pressed="false" title="Kinetic Tunnel (Neon × Hexeosis): click to cycle through 6 infinite op-art tunnels overlaid cleanly behind ANY main form"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Kinetic Tunnel</span><span class="vp-sub">Off · 6 Hexeosis modes</span><span class="flora-switch" aria-hidden="true"><i></i></span></button>
-          <span class="hss-divider" aria-hidden="true"></span>
-          <div id="home-sound-chips" role="group" aria-label="Nada Shesha sound">
+        </div>
+      </div>
+
+      <!-- STEP 5 · SOUND & LAUNCH (Music Sync + Sacred Nada + Recipe Summary) -->
+      <div class="hm-step-pane" data-step-pane="5" hidden>
+        <div class="hm-step-head">
+          <h3>5 · Sound, Music Sync &amp; Launch</h3>
+          <span>Route your own music or choose a sacred Nada Shesha soundscape</span>
+        </div>
+        <div class="hm-step-subsec">
+          <div class="hm-step-subsec-title">Live Music Reactivity (Deep 6-Band MIR &amp; BPM)</div>
+          <div class="hm-auto-pills">
+            <button id="btn-home-music" class="hm-pill-opt" type="button">♫ Route System / Tab Audio</button>
+            <button id="btn-step-music-mic" class="hm-pill-opt" type="button">🎙 Mic / Line-In</button>
+          </div>
+        </div>
+        <div class="hm-step-subsec">
+          <div class="hm-step-subsec-title">Built-in Sacred Nada Soundscapes</div>
+          <div id="home-sound-chips" class="hss-chips" role="group" aria-label="Nada Shesha sound">
             <button class="sound-chip vp-card active" type="button" data-sound-preset="uit" data-preview-group="sound" data-preview-id="uit" aria-pressed="true" title="Off: silence"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Sound Off</span><span class="vp-sub">Silence</span></button>
             <button class="sound-chip vp-card" type="button" data-sound-preset="dhyanalinga" data-preview-group="sound" data-preview-id="dhyanalinga" aria-pressed="false" title="Dhyanalinga Silence: 136.1 Hz Om drone, seven copper harmonics and water bells"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Dhyanalinga</span><span class="vp-sub">Seven-chakra stillness</span></button>
             <button class="sound-chip vp-card" type="button" data-sound-preset="bhairavi-stuti" data-preview-group="sound" data-preview-id="bhairavi-stuti" aria-pressed="false" title="Linga Bhairavi Stuti: 33 sacred names in Sanskrit vowel formants, fire and temple bells"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Bhairavi Stuti</span><span class="vp-sub">33 names &amp; fire</span></button>
@@ -3763,10 +4353,28 @@ body.studio-open #lt-right-wing {
             <button class="sound-chip vp-card" type="button" data-sound-preset="mic" data-preview-group="sound" data-preview-id="mic" aria-pressed="false" title="Mic Cymatics: your voice becomes a Chladni mandala (asks for microphone access)"><img class="vp-thumb" width="160" height="92" alt="" aria-hidden="true" draggable="false"><span class="vp-name">Mic Cymatics</span><span class="vp-sub">Your voice as form</span></button>
           </div>
         </div>
+        <div class="hm-recipe-summary" id="hm-recipe-summary" aria-label="Your selected creation recipe">
+          <div class="hm-rec-item"><strong>1 · Form</strong><span id="rec-form">Dhyanalinga</span></div>
+          <div class="hm-rec-item"><strong>2 · Surface</strong><span id="rec-surface">Afterglow · Void</span></div>
+          <div class="hm-rec-item"><strong>3 · Motion</strong><span id="rec-motion">Still</span></div>
+          <div class="hm-rec-item"><strong>4 · Layers</strong><span id="rec-layers">Clean</span></div>
+          <div class="hm-rec-item"><strong>5 · Sound</strong><span id="rec-sound">Silence</span></div>
+        </div>
+      </div>
+
+      <!-- Sticky Sequential Footer Navigation -->
+      <div class="hm-wizard-nav">
+        <div class="hm-wizard-nav-left">
+          <button id="btn-step-prev" class="hm-ghost-btn" type="button" disabled>‹ Back</button>
+          <span id="hm-recipe-pill" class="hm-recipe-pill">Step 1/5 · Choose Form</span>
+        </div>
+        <div class="hm-wizard-nav-right">
+          <button id="btn-step-enter" class="hm-ghost-btn" type="button" title="Jump straight into the 3D canvas now">Enter Now</button>
+          <button id="btn-step-next" class="hm-primary-cta" type="button">Next: Surface ›</button>
+        </div>
       </div>
     </section>
 
-    <div id="version-list"></div>
     <footer class="hm-tribute-foot" aria-label="Dedication">
       <strong>A Tribute to Sadhguru</strong>
       <span>Dhyanalinga · Linga Bhairavi · Linga Bhairavi Stuti woven in geometry, light and sound</span>
@@ -3825,6 +4433,16 @@ body.studio-open #lt-right-wing {
 <button id="btn-save-quick" class="vw-chrome" type="button" title="Save creation or copy a permanent share link with all exact settings">
   <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M8.5 2.2h3.3v3.3"/><path d="M6.2 7.8l5.5-5.5"/><path d="M10.8 8.2v3.1a1 1 0 0 1-1 1H2.7a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1h3.1"/></svg>
   <span class="sv-label">Save / Share</span>
+</button>
+
+<button id="btn-music-quick" class="vw-chrome" type="button" aria-pressed="false" title="Route System / Tab Audio (Spotify, YouTube, Desktop) into the deep algorithmic music engine">
+  <span class="mq-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+  <span class="mq-label">Music Sync</span>
+</button>
+
+<button id="btn-auto-quick" class="vw-chrome" type="button" aria-pressed="false" title="Auto Alchemy Mode: continuously combines worlds, line styles, fluids, metals, flowers and tunnels with the music">
+  <span class="aq-dot" aria-hidden="true"></span>
+  <span class="aq-label">Auto Alchemy</span>
 </button>
 
 <button id="btn-linga-exhibit" class="vw-chrome" type="button" hidden data-theme="dhyana" title="Open the reverent exhibition chronicle and Sadhana guide">
@@ -4144,6 +4762,17 @@ body.studio-open #lt-right-wing {
               <option value="hex-dot-cathedral">Hex Dot Cathedral · Phase Bead Matrix</option>
               <option value="tri-vortex">Tri-Fold Ribbon Portal · Curved Tubes</option>
               <option value="iso-diamond">Isometric Diamond Pulse · 60° Crystal Grid</option>
+            </optgroup>
+            <optgroup label="Neural Backgrounds (GPU SIREN Fused)">
+              <option value="panini-sutra">Panini Infinite Grammar · Ashtadhyayi Living Sutras</option>
+              <option value="neural-abyss">Bioluminescent Abyss · Deep Ocean Caustics</option>
+              <option value="neural-aurora">Solar Aurora Veil · Pitch-Reactive Curtains</option>
+              <option value="neural-mandala">Sacred Mandala Lattice · Recursive Gold Web</option>
+              <option value="neural-quantum">Quantum Interference · Wave-Function Rings</option>
+              <option value="neural-kintsugi">Obsidian Kintsugi Gold · Molten Veins</option>
+              <option value="neural-nebula">Prismatic Nebular Silk · Chromagram Clouds</option>
+              <option value="neural-cybergrid">Cybernetic Resonance Grid · Bass Cathedral</option>
+              <option value="neural-lotus">Celestial Lotus Sanctum · Opening Petals</option>
             </optgroup>
             <optgroup label="Sacred Sanctums">
               <option value="dhyanalinga">Dhyanalinga · 76-ft Terracotta Dome</option>
@@ -4670,6 +5299,47 @@ body.studio-open #lt-right-wing {
         </div>
         <button id="btn-nada-strike" class="sp-act prim" type="button" title="Strike a resonant singing bowl. Starts the bowls if sound is off.">Strike Singing Bowl</button>
       </div>
+      <div class="sp-sec sp-primary">
+        <div class="sp-title">
+          <span>Live Music Sync &amp; Auto Alchemy</span>
+          <span class="sp-badge-main">System Audio</span>
+        </div>
+        <div class="sp-row">
+          <button id="btn-mr-system" class="sp-act prim" type="button" title="Capture desktop system audio or any browser tab (Spotify, YouTube, SoundCloud)">Route System / Tab Audio</button>
+          <button id="btn-mr-mic" class="sp-act" type="button" title="Capture Microphone, Line-In, or Stereo Mix">Mic / Line-In</button>
+          <button id="btn-mr-stop" class="sp-act" type="button" hidden>Stop</button>
+        </div>
+        <div class="mr-meter-grid" id="mr-meter-grid" aria-hidden="true">
+          <div class="mr-bar-col"><div class="mr-bar-fill"></div><span class="mr-bar-lbl">Sub</span></div>
+          <div class="mr-bar-col"><div class="mr-bar-fill"></div><span class="mr-bar-lbl">Bass</span></div>
+          <div class="mr-bar-col"><div class="mr-bar-fill"></div><span class="mr-bar-lbl">LowM</span></div>
+          <div class="mr-bar-col"><div class="mr-bar-fill"></div><span class="mr-bar-lbl">Mid</span></div>
+          <div class="mr-bar-col"><div class="mr-bar-fill"></div><span class="mr-bar-lbl">Pres</span></div>
+          <div class="mr-bar-col"><div class="mr-bar-fill"></div><span class="mr-bar-lbl">Air</span></div>
+        </div>
+        <div class="mr-meta-row">
+          <span id="mr-status">Idle. Share system or tab audio to react to your music.</span>
+          <span id="mr-bpm">-- BPM</span>
+        </div>
+        <label>
+          <span class="sp-lrow"><span>Music Reaction Depth</span><span id="val-mr-sens">82%</span></span>
+          <input id="sl-mr-sens" type="range" min="0.2" max="1.6" step="0.02" value="0.82">
+        </label>
+        <div class="sp-row" style="margin-top:6px;">
+          <button id="btn-auto-toggle" class="sp-act" type="button" aria-pressed="false">Auto Alchemy: Off</button>
+          <button id="btn-auto-next" class="sp-act" type="button" title="Immediately morph to the next curated visual alchemy">Next Mix ›</button>
+        </div>
+        <label>
+          <span class="sp-lrow"><span>Auto Alchemy Pace</span><span id="val-auto-chapter">Off</span></span>
+          <select id="sel-auto-pace">
+            <option value="meditative">Meditative (slow sacred drift)</option>
+            <option value="flowing" selected>Flowing (balanced musical arcs)</option>
+            <option value="dynamic">Dynamic (energetic live visuals)</option>
+          </select>
+        </label>
+        <div class="sp-hint" id="sp-gpu-info">GPU: Initializing WebGL2 high-performance context...</div>
+      </div>
+
       <details class="sp-sub-fold">
         <summary><span>Acoustic Space &amp; Bridge</span><span class="sp-badge-sub">Fine-Tune</span></summary>
         <div class="sp-sub-body">

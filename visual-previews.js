@@ -117,6 +117,15 @@ export const HORIZON_META = [
   { id: 'hex-dot-cathedral', label: 'Dot Cathedral',    sub: 'Phase-shifted glowing bead rings' },
   { id: 'tri-vortex',        label: 'Tri-Fold Tubes',   sub: 'Curved striped optical portal' },
   { id: 'iso-diamond',       label: 'Iso Diamond',      sub: '60° isometric crystal pulse' },
+  { id: 'panini-sutra',      label: 'Panini Infinite',      sub: 'Ashtadhyayi living generative sutras' },
+  { id: 'neural-abyss',      label: 'Bioluminescent Abyss', sub: 'Deep ocean volumetric caustics' },
+  { id: 'neural-aurora',     label: 'Solar Aurora Veil',    sub: 'Pitch-reactive plasma curtains' },
+  { id: 'neural-mandala',    label: 'Mandala Lattice',      sub: 'Recursive gold & cobalt web' },
+  { id: 'neural-quantum',    label: 'Quantum Field',        sub: 'Wave-function interference rings' },
+  { id: 'neural-kintsugi',   label: 'Obsidian Kintsugi',    sub: 'Molten gold veins on glass' },
+  { id: 'neural-nebula',     label: 'Nebular Silk',         sub: 'Iridescent harmonic clouds' },
+  { id: 'neural-cybergrid',  label: 'Cybernetic Grid',      sub: '3D bass-reactive synth horizon' },
+  { id: 'neural-lotus',      label: 'Celestial Lotus',      sub: 'Blossoming concentric petals' },
 ];
 
 export const PERIF_META = [
@@ -4978,13 +4987,46 @@ export function populatePreviewThumbs(rootEl = (typeof document !== 'undefined' 
   if (!els.length) return Promise.resolve(0);
 
   if (lazy && typeof IntersectionObserver === 'function') {
+    // Frame-budgeted queue so intersecting cards paint smoothly without main-thread spikes
+    const queue = [];
+    let draining = false;
+    const drain = () => {
+      draining = false;
+      const t0 = now();
+      let count = 0;
+      while (queue.length > 0 && (count < 4 || now() - t0 < Math.min(budgetMs, 7))) {
+        const target = queue.shift();
+        try { applyThumb(target, scale, force); } catch (err) {
+          if (typeof console !== 'undefined') console.warn('[visual-previews]', err);
+        }
+        count++;
+      }
+      if (queue.length > 0) {
+        draining = true;
+        if (typeof requestIdleCallback === 'function') {
+          requestIdleCallback(drain, { timeout: 60 });
+        } else {
+          schedule(drain);
+        }
+      }
+    };
     const io = new IntersectionObserver((entries) => {
+      let added = false;
       for (const e of entries) {
         if (!e.isIntersecting) continue;
         io.unobserve(e.target);
-        schedule(() => applyThumb(e.target, scale, force));
+        queue.push(e.target);
+        added = true;
       }
-    }, { rootMargin: '160px' });
+      if (added && !draining) {
+        draining = true;
+        if (typeof requestIdleCallback === 'function') {
+          requestIdleCallback(drain, { timeout: 45 });
+        } else {
+          schedule(drain);
+        }
+      }
+    }, { rootMargin: '140px' });
     els.forEach(el => io.observe(el));
     return Promise.resolve(els.length);
   }

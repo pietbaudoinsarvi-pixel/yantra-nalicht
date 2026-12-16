@@ -1,6 +1,16 @@
 // Yantra Nalicht · Reverent Trilingual (NL / EN / Sanskrit) Exhibition Articles & Live Dual-Wing Sanctuary Triptych
 // Dedicated with deep gratitude to Sadhguru and to Dhyanalinga & Linga Bhairavi as living beings.
 
+let sanskritFontsInjected = false;
+function ensureSanskritFonts() {
+  if (sanskritFontsInjected || typeof document === 'undefined') return;
+  sanskritFontsInjected = true;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = 'https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;600&family=Tiro+Devanagari+Sanskrit:ital@0;1&display=swap';
+  document.head.appendChild(link);
+}
+
 export const LINGA_ARTICLES = {
   dhyanalinga: {
     id: 'dhyanalinga',
@@ -1069,6 +1079,7 @@ export function initLingaExhibition({
     lastTriptychRenderedKey = key;
 
     triptych.dataset.theme = art.theme;
+    ensureSanskritFonts();
     buildArticleDOM(leftBody, art, sideLang, {
       compact: true,
       onOpenFull: () => open(art.id, sideLang),
@@ -1111,6 +1122,7 @@ export function initLingaExhibition({
   }
 
   function open(id, lang) {
+    ensureSanskritFonts();
     if (lang === 'nl' || lang === 'en' || lang === 'sa') saveLang(lang);
     const targetId = LINGA_ARTICLES[id] ? id : activeContextId;
     renderModalArticle(targetId);

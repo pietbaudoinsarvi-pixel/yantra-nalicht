@@ -9,7 +9,6 @@ import { YANTRAS, maakBuffer, bouwYantra, bouwSynapsen, morphYantras } from './y
 import { CATEGORIEEN, VERSIES, PALETTEN, KOSMOS_PAREN, kiesKosmosPaar, vindVersie } from './versies.js';
 import { SEFIROT, BLIKSEM_VOLGORDE, vindSefira, bouwSefiraBoom } from './sefirot-data.js';
 import { bouwITjingQ6, bouwSriYantra, bouwGirihKoepel, bouwIndrasNet } from './legendarisch.js';
-import { maakNeuralRenderer } from './neural-renderer.js';
 import { FLUID_PRESETS } from './fluid-sim.js';
 import { startAmbientBridge } from './ambient-bridge.js';
 import {
@@ -28,7 +27,6 @@ import {
   LINE_STYLE_META, FLUID_MODE_META, METAL_MODE_META, METAL_TEX_META,
   HORIZON_META, PERIF_META, SOUND_META,
 } from './visual-previews.js';
-import { initRichTooltips } from './tooltips.js';
 import {
   maakLingaBuf, clearLingaBuf,
   bouwDhyanalinga3D, bouwLingaBhairavi3D,
@@ -36,9 +34,6 @@ import {
 } from './linga-geometrie.js';
 import { resolveStutiForContext, getStutiCycleEntry, STUTI_CYCLE_LENGTH } from './bhairavi-stuti.js';
 import { initShrineAuras } from './shrine-aura.js';
-import { initLingaExhibition } from './linga-articles.js';
-import { createLivingGarden } from './living-garden.js';
-import { createLivingPantheon } from './living-pantheon.js';
 import {
   encodeCreationCode,
   decodeCreationCode,
@@ -329,6 +324,9 @@ const HORIZON_MODE_MAP = {
   'pxl-optical-flow': 23.0, 'pxl-lost-lands': 24.0, 'pxl-twirl-veins': 25.0,
   'dichroic-cube': 26.0, 'dichroic-vault': 27.0,
   'color-braid-ring': 28.0, 'color-braid-yantra': 29.0,
+  'neural-abyss': 30.0, 'neural-aurora': 31.0, 'neural-mandala': 32.0, 'neural-quantum': 33.0,
+  'neural-kintsugi': 34.0, 'neural-nebula': 35.0, 'neural-cybergrid': 36.0, 'neural-lotus': 37.0,
+  'panini-sutra': 38.0,
 };
 const bgMorph = {
   initialized: false,
@@ -461,8 +459,137 @@ let pinchStartDist = 0, pinchStartZoom = 1;
 const stage = document.getElementById('opstart');
 const canvas = document.getElementById('glcanvas');
 const floraStageCanvas = document.getElementById('flora-stage-canvas');
-const livingGarden = createLivingGarden(floraStageCanvas);
-const livingPantheon = createLivingPantheon();
+let livingGarden = null;
+let livingGardenPromise = null;
+function ensureLivingGarden() {
+  if (livingGarden) return Promise.resolve(livingGarden);
+  if (!livingGardenPromise) {
+    livingGardenPromise = import('./living-garden.js').then((mod) => {
+      livingGarden = mod.createLivingGarden(floraStageCanvas);
+      livingGarden.loadAssets();
+      requestRender();
+      return livingGarden;
+    });
+  }
+  return livingGardenPromise;
+}
+
+let livingPantheon = null;
+let livingPantheonPromise = null;
+function ensureLivingPantheon(theme = 'pantheon', worldId = '') {
+  if (livingPantheon) {
+    livingPantheon.ensureLoaded();
+    if (theme) livingPantheon.setTheme(theme, worldId);
+    return Promise.resolve(livingPantheon);
+  }
+  if (!livingPantheonPromise) {
+    livingPantheonPromise = import('./living-pantheon.js').then((mod) => {
+      livingPantheon = mod.createLivingPantheon();
+      livingPantheon.ensureLoaded();
+      if (theme) livingPantheon.setTheme(theme, worldId || actieveVersie?.id || '');
+      requestRender();
+      return livingPantheon;
+    });
+  }
+  return livingPantheonPromise;
+}
+
+let lingaExhibitionPromise = null;
+let musicReactor = null;
+let musicReactorPromise = null;
+let neuralBrain = null;
+let neuralBrainPromise = null;
+let autoDirector = null;
+let autoDirectorPromise = null;
+let lastMusicUiMs = 0;
+
+function ensureNeuralBrain() {
+  if (neuralBrain) return Promise.resolve(neuralBrain);
+  if (!neuralBrainPromise) {
+    neuralBrainPromise = import('./neural-music-brain.js').then((m) => {
+      neuralBrain = m.createNeuralMusicBrain();
+      return neuralBrain;
+    });
+  }
+  return neuralBrainPromise;
+}
+
+function ensureMusicReactor() {
+  ensureNeuralBrain();
+  if (musicReactor) return Promise.resolve(musicReactor);
+  if (!musicReactorPromise) {
+    musicReactorPromise = import('./music-reactor.js').then((m) => {
+      musicReactor = m.createMusicReactor();
+      return musicReactor;
+    });
+  }
+  return musicReactorPromise;
+}
+
+function ensureAutoDirector() {
+  ensureNeuralBrain();
+  if (autoDirector) return Promise.resolve(autoDirector);
+  if (!autoDirectorPromise) {
+    autoDirectorPromise = import('./auto-director.js').then((m) => {
+      autoDirector = m.createAutoDirector();
+      return autoDirector;
+    });
+  }
+  return autoDirectorPromise;
+}
+
+function updateGpuBadges() {
+  const info = renderer?.getGpuInfo?.();
+  if (!info) return;
+  // Extract clean readable GPU name from ANGLE string, e.g. "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 Laptop GPU ...)"
+  const match = info.renderer.match(/ANGLE\s*\([^,]+,\s*([^,(]+)/i);
+  const shortName = (match ? match[1] : info.renderer).replace(/\s*Direct3D.*$/i, '').trim();
+  const homeBadge = document.getElementById('home-gpu-badge');
+  const homeText = document.getElementById('home-gpu-text');
+  const spInfo = document.getElementById('sp-gpu-info');
+  if (homeBadge) homeBadge.classList.toggle('igpu', !info.isDiscrete);
+  if (homeText) {
+    homeText.textContent = info.isDiscrete
+      ? `GPU: ${shortName}`
+      : `GPU: ${shortName} (tip: assign High Performance GPU in Windows Graphics)`;
+  }
+  if (spInfo) {
+    spInfo.textContent = info.isDiscrete
+      ? `Active GPU: ${shortName} (Dedicated High-Performance · HDR ${info.floatHdr ? '16F' : '8-bit'})`
+      : `Active GPU: ${shortName}. Tip: Windows Settings -> System -> Display -> Graphics -> set browser to High Performance.`;
+  }
+}
+
+function ensureLingaExhibition() {
+  if (lingaExhibition) return Promise.resolve(lingaExhibition);
+  if (!lingaExhibitionPromise) {
+    lingaExhibitionPromise = import('./linga-articles.js').then((mod) => {
+      lingaExhibition = mod.initLingaExhibition({
+        onViewGeometry: (worldId) => {
+          const v = vindVersie(worldId);
+          customA = null; customB = null; customNeural = null;
+          configureerVersie(v, { reset: true, applyWorldDefaults: true });
+          setHomeMenuOpen(false);
+        },
+        onStartSound: (presetId) => {
+          applyNadaPreset(presetId);
+        },
+        onOpenChange: (isOpen) => {
+          if (isOpen) {
+            suspendForHidden();
+          } else if (!homeMenuEl || homeMenuEl.classList.contains('hidden')) {
+            ensureEngineReady().then(() => {
+              resumeFromHidden();
+              ensureLoopRunning();
+            });
+          }
+        },
+      });
+      return lingaExhibition;
+    });
+  }
+  return lingaExhibitionPromise;
+}
 const LIVING_PANTHEON_KEY = '__living_pantheon__';
 let lastPantheonUiMs = 0;
 const isPantheonHorizon = (h) => h === 'pantheon' || h === 'naraka' || h === 'vajra';
@@ -505,20 +632,71 @@ const lenOuter = prepStroke(outerArc);
 const lenInner = prepStroke(innerArc);
 const lenIris = prepStroke(irisRing);
 
-// WebGL2 Renderer + Rust WebAssembly 3D/4D/∞D Engine + 2D hulpbuffers (zero GC per frame)
+// WebGL2 Renderer + Rust WebAssembly 3D/4D/∞D Engine (lazy-loaded on demand / idle warm-up)
 let renderer = null;
 let rendererAttempted = false;
 let wasm = null;
+let wasmPromise = null;
+let neuralRendererMod = null;
+let neuralRendererModPromise = null;
+let engineBooted = false;
+
+function ensureWasm() {
+  if (wasm) return Promise.resolve(wasm);
+  if (!wasmPromise) {
+    wasmPromise = laadRustWasmEngine('nalicht_engine.wasm').then((w) => {
+      wasm = w;
+      return w;
+    });
+  }
+  return wasmPromise;
+}
+
+function loadNeuralRendererMod() {
+  if (neuralRendererMod) return Promise.resolve(neuralRendererMod);
+  if (!neuralRendererModPromise) {
+    neuralRendererModPromise = import('./neural-renderer.js').then((m) => {
+      neuralRendererMod = m;
+      return m;
+    });
+  }
+  return neuralRendererModPromise;
+}
+
 function ensureRenderer() {
   if (renderer || rendererAttempted) return renderer;
+  if (!neuralRendererMod) {
+    loadNeuralRendererMod().then(() => {
+      ensureRenderer();
+      if (!homeMenuEl || homeMenuEl.classList.contains('hidden')) {
+        resumeFromHidden();
+        ensureLoopRunning();
+        requestRender();
+      }
+    });
+    return null;
+  }
   rendererAttempted = true;
   try {
-    renderer = maakNeuralRenderer(canvas);
+    renderer = neuralRendererMod.maakNeuralRenderer(canvas);
+    updateGpuBadges();
     if (actieveVersie && wasm) configureerVersie(actieveVersie, { reset: true, applyWorldDefaults: false });
   } catch (err) {
     console.error('WebGL2 renderer init failed:', err);
   }
   return renderer;
+}
+
+async function ensureEngineReady() {
+  const [, w] = await Promise.all([loadNeuralRendererMod(), ensureWasm()]);
+  wasm = w;
+  ensureRenderer();
+  metrics.mode = renderer && wasm ? 'rust-wasm+webgl2' : 'fallback';
+  if (!engineBooted && actieveVersie) {
+    engineBooted = true;
+    configureerVersie(actieveVersie, { reset: true, applyWorldDefaults: true });
+  }
+  return { renderer, wasm };
 }
 const clear2DBuf = b => { b.segCount = 0; b.cirCount = 0; };
 const bufC = maakBuffer();
@@ -555,10 +733,10 @@ function laadSchilderij() {
 }
 
 function laadFloraGarden() {
-  // Living flowers now use zero-CPU pre-baked transparent RGBA sprites in blooms-cache.js;
-  // skip decoding the deprecated WebGL2 atlas to save startup RAM, GPU memory & bandwidth.
-  livingGarden.loadAssets();
-  return Promise.resolve(true);
+  return ensureLivingGarden().then((g) => {
+    g.loadAssets();
+    return true;
+  });
 }
 
 const thangkaCache = new Map();
@@ -809,9 +987,8 @@ function labelVoorVorm(vormId) {
 function syncHorizonAssets(v) {
   const eff = resolveEffectiveLayers(v);
   if (isPantheonHorizon(eff.horizon) || (fx.pantheon || 0) > 0.01) {
-    livingPantheon.ensureLoaded();
     const theme = (eff.horizon === 'naraka' || eff.horizon === 'vajra') ? eff.horizon : 'pantheon';
-    livingPantheon.setTheme(theme, v?.id || '');
+    ensureLivingPantheon(theme, v?.id || '');
     gewensteThangka = LIVING_PANTHEON_KEY;
   } else {
     const thangkaBestand = bepaalHorizonBestand(eff.horizon);
@@ -1397,6 +1574,24 @@ function tekenFrame(t, dt = 0.016) {
   else if (u < 0.96) setPhase('hold');
   else setPhase('done');
 
+  // Deep Algorithmic Music Reactor + Real 3-Layer Recurrent Neural Music Brain + Auto Alchemy
+  const musicFrame = musicReactor ? musicReactor.sample(paused ? 0 : dt) : null;
+  const musicOn = !!(musicFrame && musicFrame.active);
+  const autoOn = !!(autoDirector && autoDirector.isActive());
+  const neuralOut = (neuralBrain && (musicOn || autoOn))
+    ? neuralBrain.step(paused ? 0 : dt, musicFrame, { autoActive: autoOn, callbacks: neuralBrainCallbacks })
+    : null;
+  if (autoOn && !paused) {
+    autoDirector.step(dt, musicFrame, autoDirectorCallbacks);
+  }
+  if (musicOn) {
+    const nowUi = performance.now();
+    if (nowUi - lastMusicUiMs > 50) {
+      lastMusicUiMs = nowUi;
+      syncMusicMetersUI(musicFrame, neuralOut);
+    }
+  }
+
   // Zachte ademhaling + parallax (bevroren tijdens 3D-slepen)
   if (!dragActive) {
     const breathX = Math.sin(t * 0.34) * 0.20;
@@ -1435,11 +1630,20 @@ function tekenFrame(t, dt = 0.016) {
     activeCam.zoom = clamp(cam.zoom * (0.72 + 0.28 * phiRatio), 0.35, 3.2);
   }
   activeCam.turntable = turntable;
-  activeCam.yaw = cam.yaw + orbitYaw + motion.extraYaw + parallaxX * 0.055 * pAmp;
-  activeCam.pitch = clamp(cam.pitch + motion.extraPitch + parallaxY * 0.038 * pAmp, -1.55, 1.55);
+  activeCam.yaw = cam.yaw + orbitYaw + motion.extraYaw + parallaxX * 0.055 * pAmp
+    + (musicOn ? Math.sin(musicFrame.barPhase * Math.PI * 2) * 0.14 * musicFrame.energy : 0);
+  activeCam.pitch = clamp(cam.pitch + motion.extraPitch + parallaxY * 0.038 * pAmp
+    + (musicOn ? (musicFrame.mid - 0.35) * 0.12 : 0), -1.55, 1.55);
+  if (musicOn) {
+    const breakdownZoom = musicFrame.section === 'breakdown' ? -0.08 : 0;
+    activeCam.zoom = clamp(activeCam.zoom * (1.0 + musicFrame.sub * 0.10 + musicFrame.kickPulse * 0.07 + musicFrame.dropPulse * 0.12 + breakdownZoom), 0.35, 3.2);
+    activeCam.relief = clamp(activeCam.relief * (1.0 + musicFrame.lowMid * 0.24 + musicFrame.dropPulse * 0.30), 0.05, 3.2);
+  }
   activeCam.hyperPlane = cam.dimFlow ? HYPER_PLANES[Math.floor(t * 0.18) % 3] : cam.hyperPlane;
-  const extraTorsionRad = (fx.torsie * Math.PI / 180) + motion.extraTorsion;
-  const hyperAngle = (cam.hyperW > 0.001 ? t * cam.hyperW * 0.72 : 0) + motion.extraHyperW;
+  const extraTorsionRad = (fx.torsie * Math.PI / 180) + motion.extraTorsion
+    + (musicOn ? (musicFrame.bass * 0.42 + Math.sin(musicFrame.beatPhase * Math.PI * 2) * 0.16 * musicFrame.energy) : 0);
+  const hyperAngle = (cam.hyperW > 0.001 ? t * cam.hyperW * 0.72 : 0) + motion.extraHyperW
+    + (musicOn ? (musicFrame.mid * 0.55 + musicFrame.harmonicChange * 0.48) : 0);
 
   // Upload camera, mathematical constants & unified Fluid Line Warp 3D vertex flow to Rust WASM
   wasm.setCamera(activeCam);
@@ -1792,19 +1996,23 @@ function tekenFrame(t, dt = 0.016) {
     }
 
     // Universal Harmonic (p, q) + Cymatic Chladni 3D sculpting in Rust WASM!
+    // When Music Sync is active, Chladni standing waves tune directly to the music's dominant pitch class!
     const harmonicActive = math.harmonicP !== 3 || math.harmonicQ !== 5;
-    const effKlank = Math.max(fx.klank || 0, harmonicActive ? 0.52 : 0);
-    const effToon = harmonicActive ? ((math.harmonicP * 1.1 + math.harmonicQ * 0.7) % 12) + 1 : fx.toon;
+    const musicChladni = musicOn ? clamp(musicFrame.energy * 0.52 + musicFrame.kickPulse * 0.36 + musicFrame.mid * 0.24, 0, 0.95) : 0;
+    const effKlank = Math.max(fx.klank || 0, harmonicActive ? 0.52 : 0, musicChladni);
+    const effToon = musicOn
+      ? (musicFrame.dominantPitch + 1)
+      : (harmonicActive ? ((math.harmonicP * 1.1 + math.harmonicQ * 0.7) % 12) + 1 : fx.toon);
     if (effKlank > 0.002) {
       wasm.chladni(SLOT_A, effKlank, effToon, simT);
       wasm.chladni(SLOT_B, effKlank * 0.7, effToon, simT);
       if (drawMixSlotB) wasm.chladni(SLOT_MIX_B, effKlank * 0.7, effToon, simT);
     }
     // Universal Fractal Recursion Depth (k = 1..6) + Light Forge Fractal Echoes in Rust WASM!
-    // k = 1 renders the pure base form; k = 2..6 nests (k - 1) self-similar golden-ratio (1/phi)
-    // rotated fractal generations directly inside EVERY 3D world.
     const recLevels = Math.max(0, (math.recursion || 1) - 1);
-    const totalEchos = Math.min(6, Math.max(fx.echos || 0, recLevels));
+    const musicEchoBoost = musicOn ? (musicFrame.dropPulse > 0.45 ? 1 : 0) : 0;
+    const rawEchos = Math.max(fx.echos || 0, recLevels) + musicEchoBoost;
+    const totalEchos = (musicOn || autoOn) ? Math.min(3, rawEchos) : Math.min(6, rawEchos);
     if (totalEchos > 0) {
       const phiScale = recLevels > (fx.echos || 0)
         ? clamp(1.0 / (math.phi || 1.618), 0.38, 0.86)
@@ -1880,10 +2088,14 @@ function tekenFrame(t, dt = 0.016) {
 
   if (pantheonActive) {
     const pTheme = (eff.horizon === 'naraka' || eff.horizon === 'vajra') ? eff.horizon : 'pantheon';
-    livingPantheon.setTheme(pTheme, v.id);
-    const pUpdated = livingPantheon.render(t * holo.tempo, paused ? 0 : dt, true, parallaxX, parallaxY);
-    if (renderer && livingPantheon.ready && (pUpdated || renderer.thangkaKey !== LIVING_PANTHEON_KEY)) {
-      renderer.uploadLiveThangka(LIVING_PANTHEON_KEY, livingPantheon.canvas);
+    if (!livingPantheon) {
+      ensureLivingPantheon(pTheme, v.id);
+    } else {
+      livingPantheon.setTheme(pTheme, v.id);
+      const pUpdated = livingPantheon.render(t * holo.tempo, paused ? 0 : dt, true, parallaxX, parallaxY);
+      if (renderer && livingPantheon.ready && (pUpdated || renderer.thangkaKey !== LIVING_PANTHEON_KEY)) {
+        renderer.uploadLiveThangka(LIVING_PANTHEON_KEY, livingPantheon.canvas);
+      }
     }
     const pStrengthBase = pantheonByHorizon
       ? Math.max(eff.wHorizon, fx.pantheon || 0)
@@ -1892,7 +2104,7 @@ function tekenFrame(t, dt = 0.016) {
     thangkaStrength = 0.96 * pStrengthBase * revFast;
     thangkaEdgeFire = 1.05 * pStrengthBase;
     exposure *= (1 - 0.10 * clamp(thangkaStrength, 0, 1));
-    if (studioOpen && pantheonLiveNamesEl) {
+    if (studioOpen && pantheonLiveNamesEl && livingPantheon) {
       const nowMs = performance.now();
       if (nowMs - lastPantheonUiMs > 1200) {
         lastPantheonUiMs = nowMs;
@@ -2114,11 +2326,25 @@ function tekenFrame(t, dt = 0.016) {
       fluidPointerCopy.dy = fluidPointer.dy;
       fluidPointerCopy.active = true;
       pointerForFluid = fluidPointerCopy;
+    } else if (musicOn && style.fluidMode !== 'uit' && (musicFrame.kickPulse > 0.22 || musicFrame.snarePulse > 0.25 || musicFrame.dropPulse > 0.2)) {
+      // Deep algorithmic audio-to-fluid injection: kicks & snares launch orbital velocity & dye bursts around the Yantra
+      const orbAng = musicFrame.barPhase * Math.PI * 2 + (musicFrame.snarePulse > musicFrame.kickPulse ? Math.PI : 0);
+      const rad = 0.16 + 0.14 * musicFrame.centroid;
+      const force = 0.85 + musicFrame.kickPulse * 1.65 + musicFrame.snarePulse * 1.25 + musicFrame.dropPulse * 1.8;
+      fluidPointerCopy.x = clamp(0.5 + Math.cos(orbAng) * rad, 0.12, 0.88);
+      fluidPointerCopy.y = clamp(0.5 + Math.sin(orbAng) * rad, 0.12, 0.88);
+      fluidPointerCopy.dx = -Math.sin(orbAng) * force;
+      fluidPointerCopy.dy = Math.cos(orbAng) * force;
+      fluidPointerCopy.active = true;
+      pointerForFluid = fluidPointerCopy;
     }
 
     const c = compOpts;
     c.dt = paused ? 0 : dt;
-    c.exposure = clamp(exposure * holdDim * (deep.exposureMul || 1.0) * (style.lineClarity || 1.28) * (1.0 - 0.40 * crowd), 0.35, 3.8);
+    const musicExpLift = musicOn ? (1.0 + musicFrame.kickPulse * 0.08 + musicFrame.dropPulse * 0.10) : 1.0;
+    const effEchosForGuard = Math.min(3, Math.max(fx.echos || 0, (math.recursion || 1) - 1));
+    const echoExposureGuard = effEchosForGuard > 1 ? (1.0 / (1.0 + 0.16 * (effEchosForGuard - 1))) : 1.0;
+    c.exposure = clamp(exposure * holdDim * musicExpLift * echoExposureGuard * (deep.exposureMul || 1.0) * (style.lineClarity || 1.28) * (1.0 - 0.40 * crowd), 0.35, 3.2);
     c.time = t * holo.tempo;
     c.symOrder = symOrder;
     c.neuralAmt = neuralAmt;
@@ -2212,46 +2438,48 @@ function tekenFrame(t, dt = 0.016) {
       c.colP = actiefPalet.colP || actiefPalet.colB;
       c.colCross = actiefPalet.colCross;
     }
-    // Light Forge shader factors
+    // Light Forge shader factors (modulated deeply by Music Reactor when active)
     c.phosphorAmt = reduced ? Math.min(0.3, fx.nalicht) : fx.nalicht;
     c.phosphorP7 = fx.fosforP7;
-    c.bloomAmt = fx.gloed;
-    c.vortexAmt = fx.vortex;
+    c.bloomAmt = clamp(fx.gloed + (musicOn ? musicFrame.sub * 0.32 + musicFrame.kickPulse * 0.24 : 0), 0, 2.2);
+    c.vortexAmt = clamp(fx.vortex + (musicOn ? musicFrame.bass * 0.22 + musicFrame.dropPulse * 0.32 : 0), 0, 1.5);
     c.inversionAmt = fx.inversie;
     c.kaleidoFold = math.symOverride >= 3 ? Math.max(fx.caleidoscoop, math.symOverride) : fx.caleidoscoop;
-    c.gravityLens = fx.zwaarte;
-    c.dispersion = fx.dispersie;
-    c.iridescence = fx.iridescentie;
+    c.gravityLens = clamp(fx.zwaarte + (musicOn ? musicFrame.sub * 0.26 + musicFrame.dropPulse * 0.28 : 0), 0, 1.4);
+    c.dispersion = clamp(fx.dispersie + (musicOn ? musicFrame.snarePulse * 0.44 + musicFrame.flatness * 0.26 + musicFrame.dropPulse * 0.45 : 0), 0, 1.4);
+    c.iridescence = clamp(fx.iridescentie + (musicOn ? musicFrame.centroid * 0.38 + musicFrame.harmonicChange * 0.42 : 0), 0, 1.4);
     const hActiveShader = math.harmonicP !== 3 || math.harmonicQ !== 5;
-    c.cymaticAmt = Math.max(fx.klank || 0, hActiveShader ? 0.56 : 0);
-    c.cymaticMode = hActiveShader ? ((math.harmonicP * 1.1 + math.harmonicQ * 0.7) % 12) + 1 : fx.toon;
-    c.causticsAmt = fx.caustics;
+    c.cymaticAmt = clamp(Math.max(fx.klank || 0, hActiveShader ? 0.56 : 0, musicOn ? musicFrame.energy * 0.65 + musicFrame.kickPulse * 0.35 : 0), 0, 1.2);
+    c.cymaticMode = musicOn ? (musicFrame.dominantPitch + 1) : (hActiveShader ? ((math.harmonicP * 1.1 + math.harmonicQ * 0.7) % 12) + 1 : fx.toon);
+    c.causticsAmt = clamp(fx.caustics + (musicOn ? musicFrame.mid * 0.32 + musicFrame.air * 0.28 : 0), 0, 1.3);
     c.floraAmt = fx.sterrenbloem || 0;
     c.dhyanaAmt = fx.dhyanaAmt || 0;
     c.bhairaviAmt = fx.bhairaviAmt || 0;
     c.hexTunnelAmt = fx.hexTunnelAmt || 0;
     c.hexTunnelKind = fx.hexTunnelKind || 0;
     c.stutiChakra = activeStutiChakra;
-    c.fieldWarp = motion.fieldWarp;
+    c.fieldWarp = motion.fieldWarp + (musicOn ? musicFrame.kickPulse * 0.22 : 0);
     // Line character & WebGL2 fluid dynamics (Navier-Stokes)
     c.lineStyle = style.lineStyle;
-    c.lineWidth = style.lineWidth;
+    c.lineWidth = style.lineWidth * (musicOn ? (1.0 + musicFrame.beatPulse * 0.24 + musicFrame.sub * 0.14) : 1.0);
     c.lineGrain = style.lineGrain;
-    c.lineFlow = style.lineFlow;
+    c.lineFlow = clamp(style.lineFlow + (musicOn ? musicFrame.presence * 0.36 + musicFrame.air * 0.24 : 0), 0, 1.6);
     c.fluidMode = style.fluidMode;
-    c.fluidStrength = effFluidStrength;
-    c.fluidVorticity = style.fluidVorticity;
+    c.fluidStrength = clamp(effFluidStrength + (musicOn && style.fluidMode !== 'uit' ? musicFrame.bass * 0.24 : 0), 0, 1.5);
+    c.fluidVorticity = style.fluidVorticity * (musicOn ? (1.0 + musicFrame.flux * 0.75 + musicFrame.snarePulse * 0.55) : 1.0);
     c.fluidDissipation = style.fluidDissipation;
     c.fluidBuoyancy = style.fluidBuoyancy;
-    c.fluidRefract = style.fluidRefract;
+    c.fluidRefract = clamp(style.fluidRefract + (musicOn ? musicFrame.lowMid * 0.28 + musicFrame.dropPulse * 0.32 : 0), 0, 1.6);
     c.fluidPointer = pointerForFluid;
     // Deep geometry-to-fluid physics coupling (archetype, morph velocity, breath, spin, curvature, torsion, camera drag)
     const archCurr = fluidArchetypeFor(v);
     const archNext = (warpFactor > 0.001 && autoWarp.nextVersie) ? fluidArchetypeFor(autoWarp.nextVersie) : archCurr;
     fluidGeoState.archetype = archCurr * (1 - warpFactor) + archNext * warpFactor;
-    fluidGeoState.morphRate = clamp(Math.sin(warpFactor * Math.PI) * 1.1 + (mixer.secondForm !== 'geen' ? mixer.mixWeight * 0.45 : 0), 0, 1.5);
-    fluidGeoState.breath = Math.sin(simT * 0.72) * (0.65 + 0.35 * Math.cos(simT * 0.31));
-    fluidGeoState.spin = clamp((cam.orbitSpeed || 0.35) + dragVelYaw * 14.0 + (fx.vortex || 0) * 1.2, -3, 3);
+    fluidGeoState.morphRate = clamp(Math.sin(warpFactor * Math.PI) * 1.1 + (mixer.secondForm !== 'geen' ? mixer.mixWeight * 0.45 : 0) + (musicOn ? musicFrame.flux * 0.65 : 0), 0, 1.8);
+    fluidGeoState.breath = musicOn
+      ? (Math.sin(musicFrame.beatPhase * Math.PI * 2) * (0.45 + 0.55 * musicFrame.energy) + musicFrame.kickPulse * 0.55)
+      : Math.sin(simT * 0.72) * (0.65 + 0.35 * Math.cos(simT * 0.31));
+    fluidGeoState.spin = clamp((cam.orbitSpeed || 0.35) + dragVelYaw * 14.0 + (fx.vortex || 0) * 1.2 + (musicOn ? musicFrame.energy * 1.15 : 0), -3, 3);
     fluidGeoShape.curvature = clamp(math.curvature || 0, -1.5, 1.5);
     fluidGeoShape.torsion = clamp(extraTorsionRad, -3, 3);
     fluidGeoShape.camDragX = clamp(dragVelYaw * 24.0, -2, 2);
@@ -2264,17 +2492,62 @@ function tekenFrame(t, dt = 0.016) {
     c.metalAmt = effMetalAmt;
     c.metalRough = style.metalRough;
     c.metalContrast = style.metalContrast;
-    c.metalSpeed = style.metalSpeed;
+    c.metalSpeed = style.metalSpeed * (musicOn ? (1.0 + musicFrame.energy * 0.85) : 1.0);
     c.metalSpan = style.metalSpan;
     c.metalGeomLink = style.metalGeomLink;
     c.metalScale = style.metalScale;
-    c.metalPhase = style.metalPhase * Math.PI / 180;
+    c.metalPhase = (style.metalPhase * Math.PI / 180) + (musicOn ? musicFrame.harmonicChange * 0.9 : 0);
+    // Live GPU Panini Infinite Grammar + Neural Multi-Background SIREN Fusion!
+    // When Music Sync or Auto Alchemy is active, Panini's generative Ashtadhyayi grammar continuously
+    // composes infinite backgrounds and fuses them neurally with the active world so you never see repetition!
+    if (neuralOut && neuralOut.neuralBgFuse > 0.02) {
+      // Gently cap bloom when multiple layers stack so highlights NEVER blow out to flat white!
+      c.bloomAmt = Math.min(c.bloomAmt, 1.05);
+      // Always weave Panini Infinite Sutra (mode 38) or neural bgA into the active scene
+      if (c.horizonMode < 0.5 || c.horizonGain < 0.05 || holo.horizon === 'preset') {
+        c.horizonMode = neuralOut.bgModeA;
+        c.horizonGain = 0.84;
+      }
+      c.neuralBgModeB = neuralOut.bgModeB;
+      c.neuralBgGainB = 0.84;
+      c.neuralBgFuse = neuralOut.neuralBgFuse;
+      c.neuralBgMix = neuralOut.neuralBgMix;
+      c.neuralZ0 = neuralOut.z0;
+      c.neuralZ1 = neuralOut.z1;
+      if (neuralOut.panini) {
+        c.paniniA = neuralOut.panini.pA;
+        c.paniniB = neuralOut.panini.pB;
+        c.paniniC = neuralOut.panini.pC;
+        c.paniniD = neuralOut.panini.pD;
+      }
+    } else {
+      c.neuralBgModeB = 0;
+      c.neuralBgGainB = 0;
+      c.neuralBgFuse = 0;
+      c.neuralBgMix = 0.5;
+      c.neuralZ0 = null;
+      c.neuralZ1 = null;
+      if (c.horizonMode > 37.5 && neuralBrain) {
+        const ps = neuralBrain.getOutput().panini;
+        c.paniniA = ps.pA; c.paniniB = ps.pB; c.paniniC = ps.pC; c.paniniD = ps.pD;
+      } else if (c.horizonMode > 37.5) {
+        ensureNeuralBrain();
+      }
+    }
     renderer.composite(c);
     const floraLiveAmt = clamp(
       Math.max(fx.sterrenbloem || 0, eff.horizon === 'sterrentuin' ? eff.wHorizon : 0, style.lineStyle === 'sterrentuin' ? 0.85 : 0),
       0, 1
     );
-    livingGarden.render(t * holo.tempo, paused ? 0 : dt, floraLiveAmt, viewW, viewH, parallaxX, parallaxY);
+    if (floraLiveAmt > 0.005) {
+      if (livingGarden) {
+        livingGarden.render(t * holo.tempo, paused ? 0 : dt, floraLiveAmt, viewW, viewH, parallaxX, parallaxY, musicFrame);
+      } else {
+        ensureLivingGarden();
+      }
+    } else if (livingGarden) {
+      livingGarden.render(t * holo.tempo, paused ? 0 : dt, 0, viewW, viewH, parallaxX, parallaxY, null);
+    }
     fluidPointer.dx *= 0.65;
     fluidPointer.dy *= 0.65;
     if (Math.hypot(fluidPointer.dx, fluidPointer.dy) < 0.0005 && !dragActive) {
@@ -2694,6 +2967,454 @@ function positionSoundPill() {
 
 const btnSave = document.getElementById('btn-save');
 const btnSaveQuick = document.getElementById('btn-save-quick');
+const btnMusicQuick = document.getElementById('btn-music-quick');
+const btnAutoQuick = document.getElementById('btn-auto-quick');
+const btnHomeMusic = document.getElementById('btn-home-music');
+const btnHomeAuto = document.getElementById('btn-home-auto');
+const btnMrSystem = document.getElementById('btn-mr-system');
+const btnMrMic = document.getElementById('btn-mr-mic');
+const btnMrStop = document.getElementById('btn-mr-stop');
+const slMrSens = document.getElementById('sl-mr-sens');
+const valMrSens = document.getElementById('val-mr-sens');
+const mrStatusEl = document.getElementById('mr-status');
+const mrBpmEl = document.getElementById('mr-bpm');
+const mrMeterFills = [...document.querySelectorAll('#mr-meter-grid .mr-bar-fill')];
+const mqMiniBars = [...document.querySelectorAll('#btn-music-quick .mq-bars i')];
+const btnAutoToggle = document.getElementById('btn-auto-toggle');
+const btnAutoNext = document.getElementById('btn-auto-next');
+const selAutoPace = document.getElementById('sel-auto-pace');
+const valAutoChapter = document.getElementById('val-auto-chapter');
+
+function syncMusicMetersUI(f, neuralOut = null) {
+  if (!f) return;
+  for (let i = 0; i < 6; i++) {
+    const v = clamp(f.bars[i] || 0, 0, 1);
+    if (mqMiniBars[i]) mqMiniBars[i].style.height = `${Math.round(3 + v * 10)}px`;
+    if (studioOpen && mrMeterFills[i]) mrMeterFills[i].style.height = `${Math.round(3 + v * 21)}px`;
+  }
+  if (mrBpmEl) {
+    const moodPart = neuralOut ? ` · ${neuralOut.mood}` : '';
+    mrBpmEl.textContent = f.active
+      ? `${f.bpm} BPM · ${f.dominantNote}${moodPart}`
+      : '-- BPM';
+  }
+  if (mrStatusEl && neuralOut && f.active) {
+    mrStatusEl.textContent = neuralOut.panini
+      ? `Panini Sutra: ${neuralOut.panini.sutra}`
+      : `Neural Fusion: ${neuralOut.bgPairLabel}`;
+  }
+  const mqLabel = btnMusicQuick?.querySelector('.mq-label');
+  if (mqLabel) {
+    mqLabel.textContent = f.active ? `${f.bpm} BPM` : 'Music Sync';
+  }
+}
+
+function syncMusicAndAutoUI() {
+  const mState = musicReactor ? musicReactor.getState() : { active: false, status: 'Idle. Share system or tab audio to react to your music.' };
+  const aState = autoDirector ? autoDirector.getState() : { active: false, pace: 'flowing', chapterName: 'Off' };
+
+  if (btnMusicQuick) {
+    btnMusicQuick.classList.toggle('listening', mState.active);
+    btnMusicQuick.setAttribute('aria-pressed', String(mState.active));
+  }
+  if (btnHomeMusic) {
+    btnHomeMusic.classList.toggle('active', mState.active);
+    btnHomeMusic.textContent = mState.active ? `♫ Listening (${mState.bpm} BPM)` : '♫ Music Sync (System Audio)';
+  }
+  if (btnMrStop) btnMrStop.hidden = !mState.active;
+  if (mrStatusEl) mrStatusEl.textContent = mState.status;
+  if (!mState.active) {
+    for (let i = 0; i < 6; i++) {
+      if (mqMiniBars[i]) mqMiniBars[i].style.height = '3px';
+      if (mrMeterFills[i]) mrMeterFills[i].style.height = '3px';
+    }
+    if (mrBpmEl) mrBpmEl.textContent = '-- BPM';
+    const mqLabel = btnMusicQuick?.querySelector('.mq-label');
+    if (mqLabel) mqLabel.textContent = 'Music Sync';
+  }
+
+  if (btnAutoQuick) {
+    btnAutoQuick.classList.toggle('active', aState.active);
+    btnAutoQuick.setAttribute('aria-pressed', String(aState.active));
+  }
+  if (btnHomeAuto) {
+    btnHomeAuto.classList.toggle('auto-on', aState.active);
+    btnHomeAuto.textContent = aState.active ? '✦ Auto Alchemy: On' : '✦ Auto Alchemy Mode';
+  }
+  if (btnAutoToggle) {
+    btnAutoToggle.textContent = aState.active ? 'Auto Alchemy: On' : 'Auto Alchemy: Off';
+    btnAutoToggle.setAttribute('aria-pressed', String(aState.active));
+    btnAutoToggle.classList.toggle('prim', aState.active);
+  }
+  if (valAutoChapter) valAutoChapter.textContent = aState.active ? aState.chapterName : 'Off';
+}
+
+let autoToastTimer = 0;
+function showAutoAlchemyWhisper(text) {
+  const toast = document.getElementById('creations-toast');
+  const toastMsg = document.getElementById('creations-toast-msg');
+  const toastSave = document.getElementById('creations-toast-save');
+  if (toast && toastMsg) {
+    toastMsg.textContent = text;
+    if (toastSave) toastSave.hidden = true;
+    toast.hidden = false;
+    clearTimeout(autoToastTimer);
+    autoToastTimer = setTimeout(() => { toast.hidden = true; }, 2800);
+  }
+}
+
+const neuralBrainCallbacks = {
+  getLineStyle: () => style.lineStyle,
+  getFluidMode: () => style.fluidMode,
+  getWorldId: () => actieveVersie?.id || '',
+  applyNeuralTypes: ({ lineStyle, fluidMode, metalMode, floraAmt, tunnelAmt, tunnelKind, pantheonAmt, moodLabel, bgPairLabel, isDrop }) => {
+    if (lineStyle && VALID_LINE_STYLES.has(lineStyle)) applyLineStylePreset(lineStyle, { fromUser: false });
+    if (fluidMode) applyFluidPreset(fluidMode, { fromUser: false });
+    if (metalMode) applyMetalPreset(metalMode, { fromUser: false });
+    if (typeof floraAmt === 'number') {
+      fx.sterrenbloem = floraAmt;
+      if (floraAmt > 0.05) laadFloraGarden();
+    }
+    if (typeof tunnelAmt === 'number') {
+      fx.hexTunnelAmt = tunnelAmt;
+      fx.hexTunnelKind = tunnelKind || 0;
+    }
+    if (typeof pantheonAmt === 'number') {
+      fx.pantheon = pantheonAmt;
+      if (pantheonAmt > 0.05) ensureLivingPantheon('pantheon', actieveVersie?.id || '');
+    }
+    if (isDrop && livingGarden && (fx.sterrenbloem || 0) > 0.15) {
+      livingGarden.transformBouquet(0.5, 0.78, { force: true });
+    }
+    if (valAutoChapter && moodLabel) valAutoChapter.textContent = moodLabel;
+    if (isDrop && bgPairLabel) showAutoAlchemyWhisper(`Neural Shift · ${moodLabel} (${bgPairLabel})`);
+  },
+  triggerNeuralWorld: (worldId) => {
+    const nextV = VERSIES.find((x) => x.id === worldId);
+    if (!nextV || nextV.id === actieveVersie?.id) return;
+    autoWarp.active = true;
+    autoWarp.nextVersie = nextV;
+    autoWarp.phase = Math.max(autoWarp.phase, autoWarp.holdSec);
+  },
+};
+
+const autoDirectorCallbacks = {
+  getLineStyle: () => style.lineStyle,
+  getFluidMode: () => style.fluidMode,
+  getMetalMode: () => style.metalMode,
+  getPerif: () => holo.periferie,
+  getWorldId: () => actieveVersie?.id || '',
+  applyVisualState: ({ lineStyle, fluidMode, metalMode, perif, tunnelKind, echos, chapterName, announce }) => {
+    if (lineStyle && VALID_LINE_STYLES.has(lineStyle)) applyLineStylePreset(lineStyle, { fromUser: false });
+    if (fluidMode) applyFluidPreset(fluidMode, { fromUser: false });
+    if (metalMode) applyMetalPreset(metalMode, { fromUser: false });
+    if (perif) {
+      holo.periferie = perif;
+    }
+    if (typeof tunnelKind === 'number') fx.hexTunnelKind = tunnelKind;
+    if (typeof echos === 'number') fx.echos = echos;
+    syncMusicAndAutoUI();
+    if (announce && chapterName) showAutoAlchemyWhisper(`Auto Alchemy · ${chapterName}`);
+  },
+  triggerWorldMorph: (worldId) => {
+    const nextV = VERSIES.find((x) => x.id === worldId);
+    if (!nextV || nextV.id === actieveVersie?.id) return;
+    autoWarp.active = true;
+    autoWarp.nextVersie = nextV;
+    autoWarp.phase = Math.max(autoWarp.phase, autoWarp.holdSec);
+  },
+  transformFlowers: () => {
+    if (livingGarden) livingGarden.transformBouquet(0.5, 0.78, { force: true });
+  },
+  blendContinuous: (t) => {
+    const r = t.smoothRate || 0.03;
+    fx.sterrenbloem = fx.sterrenbloem + (t.flora - fx.sterrenbloem) * r;
+    if (fx.sterrenbloem > 0.04) laadFloraGarden();
+    fx.hexTunnelAmt = (fx.hexTunnelAmt || 0) + (t.tunnelAmt - (fx.hexTunnelAmt || 0)) * r;
+    fx.pantheon = (fx.pantheon || 0) + (t.pantheon - (fx.pantheon || 0)) * r;
+    if (fx.pantheon > 0.04) ensureLivingPantheon('pantheon', actieveVersie?.id || '');
+    fx.dispersie = fx.dispersie + (t.dispersie - fx.dispersie) * r;
+    fx.iridescentie = fx.iridescentie + (t.iridescentie - fx.iridescentie) * r;
+    fx.caustics = fx.caustics + (t.caustics - fx.caustics) * r;
+    style.fluidStrength = style.fluidStrength + (t.fluidIntensity - style.fluidStrength) * r;
+    style.metalAmt = style.metalAmt + (t.metalIntensity - style.metalAmt) * r;
+    if (!dragActive) {
+      cam.zoom = cam.zoom + (t.camZoom - cam.zoom) * (r * 0.45);
+      cam.pitch = cam.pitch + (t.camPitch - cam.pitch) * (r * 0.40);
+      cam.orbitSpeed = cam.orbitSpeed + (t.camOrbitSpeed - cam.orbitSpeed) * (r * 0.35);
+      cam.hyperW = cam.hyperW + (t.camHyperW - cam.hyperW) * (r * 0.45);
+    }
+  },
+};
+
+async function startMusicSync(mode = 'system', { openViewer = false } = {}) {
+  const mr = await ensureMusicReactor();
+  let res;
+  if (mode === 'mic') res = await mr.startMicAudio();
+  else if (mode === 'demo') res = mr.startDemoPulse(124);
+  else res = await mr.startSystemAudio();
+  syncMusicAndAutoUI();
+  if (res.ok) {
+    if (openViewer && homeMenuEl && !homeMenuEl.classList.contains('hidden')) {
+      setHomeMenuOpen(false);
+    }
+    ensureLoopRunning();
+    showAutoAlchemyWhisper(`♫ ${res.message}`);
+  } else if (res.message) {
+    showAutoAlchemyWhisper(res.message);
+  }
+  return res;
+}
+
+async function stopMusicSync() {
+  if (musicReactor) musicReactor.stop('Music Sync off.');
+  syncMusicAndAutoUI();
+}
+
+async function setAutoAlchemyActive(enabled, { openViewer = false } = {}) {
+  const ad = await ensureAutoDirector();
+  if (enabled) {
+    autoWarp.active = true;
+    ad.start(autoDirectorCallbacks);
+    if (openViewer && homeMenuEl && !homeMenuEl.classList.contains('hidden')) {
+      setHomeMenuOpen(false);
+    }
+    ensureLoopRunning();
+  } else {
+    ad.stop();
+  }
+  syncMusicAndAutoUI();
+  return ad.getState();
+}
+
+btnMusicQuick?.addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  if (musicReactor && musicReactor.getState().active) stopMusicSync();
+  else startMusicSync('system');
+});
+btnHomeMusic?.addEventListener('click', () => {
+  if (musicReactor && musicReactor.getState().active) stopMusicSync();
+  else startMusicSync('system', { openViewer: true });
+});
+btnMrSystem?.addEventListener('click', () => startMusicSync('system'));
+btnMrMic?.addEventListener('click', () => startMusicSync('mic'));
+btnMrStop?.addEventListener('click', () => stopMusicSync());
+slMrSens?.addEventListener('input', async () => {
+  const v = parseFloat(slMrSens.value) || 0.82;
+  if (valMrSens) valMrSens.textContent = `${Math.round(v * 100)}%`;
+  const mr = await ensureMusicReactor();
+  mr.setSensitivity(v);
+});
+
+btnAutoQuick?.addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  const isOn = !!(autoDirector && autoDirector.isActive());
+  setAutoAlchemyActive(!isOn);
+});
+btnHomeAuto?.addEventListener('click', () => {
+  const isOn = !!(autoDirector && autoDirector.isActive());
+  setAutoAlchemyActive(!isOn, { openViewer: !isOn });
+});
+const btnStepMusicMic = document.getElementById('btn-step-music-mic');
+const btnModeAuto = document.getElementById('btn-mode-auto');
+const btnModeBuild = document.getElementById('btn-mode-build');
+const hmModeAutoEl = document.getElementById('hm-mode-auto');
+const hmModeBuildEl = document.getElementById('hm-mode-build');
+const btnAutoLaunch = document.getElementById('btn-auto-launch');
+const stepTabs = [...document.querySelectorAll('.hm-step-tab')];
+const stepPanes = [...document.querySelectorAll('.hm-step-pane')];
+const btnStepPrev = document.getElementById('btn-step-prev');
+const btnStepNext = document.getElementById('btn-step-next');
+const btnStepEnter = document.getElementById('btn-step-enter');
+const hmRecipePill = document.getElementById('hm-recipe-pill');
+const familyBtns = [...document.querySelectorAll('#hm-family-tabs .hm-family-btn')];
+
+// 3 Major Form Families dividing the 10 categories cleanly in Step 1
+const FORM_FAMILIES = {
+  sacred:    ['bron', 'tempels', 'goden', 'tibet'],
+  nature:    ['bloemen', 'ijzerwerk'],
+  synthesis: ['dimensies', 'hexeosis', 'pxlpshr', 'lichtsmidse'],
+};
+let activeMainMode = 'build'; // 'auto' | 'build'
+let activeBuildStep = 1;      // 1..5
+let activeFormFamily = 'sacred';
+let autoAudioPref = 'system'; // 'system' | 'mic' | 'nada' | 'silent'
+let autoPacePref = 'flowing';
+const autoInfPref = { worlds: true, fluidsAndMetal: true, flowers: true, tunnelsAndPantheon: true };
+
+const STEP_NEXT_LABELS = {
+  1: 'Next: Surface ›',
+  2: 'Next: Motion ›',
+  3: 'Next: Layers ›',
+  4: 'Next: Sound ›',
+  5: 'Launch Yantra ›',
+};
+
+function labelFromMeta(list, id, fallback = 'Off') {
+  const m = list.find((x) => x.id === id);
+  return m ? m.label : fallback;
+}
+
+function updateBuildRecipeSummary() {
+  const formName = actieveVersie?.naam || 'Yantra';
+  const lineName = labelFromMeta(LINE_STYLE_META, style.lineStyle, 'Afterglow');
+  const metalName = style.metalMode === 'uit' ? 'Void' : labelFromMeta(METAL_MODE_META, style.metalMode, 'Void');
+  const fluidName = style.fluidMode === 'uit' ? 'Still' : labelFromMeta(FLUID_MODE_META, style.fluidMode, 'Still');
+  const activeLayers = [];
+  if ((fx.dhyanaAmt || 0) > 0.02) activeLayers.push('Dhyanalinga');
+  if ((fx.bhairaviAmt || 0) > 0.02) activeLayers.push('Bhairavi');
+  if ((fx.sterrenbloem || 0) > 0.02) activeLayers.push('Flowers');
+  if ((fx.pantheon || 0) > 0.02) activeLayers.push('Pantheon');
+  if ((fx.hexTunnelAmt || 0) > 0.02) activeLayers.push('Tunnel');
+  const layersText = activeLayers.length ? activeLayers.join(' + ') : 'Clean';
+  const mActive = !!(musicReactor && musicReactor.getState().active);
+  const nadaPreset = nada ? nada.getState().preset : 'uit';
+  const soundText = mActive
+    ? `Music Sync (${musicReactor.getState().bpm} BPM)`
+    : (nadaPreset !== 'uit' ? (NADA_NAMES[nadaPreset] || nadaPreset) : 'Silence');
+
+  const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setT('rec-form', formName);
+  setT('rec-surface', `${lineName} · ${metalName}`);
+  setT('rec-motion', fluidName);
+  setT('rec-layers', layersText);
+  setT('rec-sound', soundText);
+  if (hmRecipePill) {
+    hmRecipePill.textContent = `${formName} · ${lineName} · ${fluidName}`;
+  }
+}
+
+function setFormFamily(familyId) {
+  if (!FORM_FAMILIES[familyId]) return;
+  activeFormFamily = familyId;
+  const allowed = new Set(FORM_FAMILIES[familyId]);
+  familyBtns.forEach((b) => b.classList.toggle('active', b.dataset.family === familyId));
+  catBtns.forEach((b) => {
+    b.hidden = !allowed.has(b.dataset.cat);
+  });
+  if (!allowed.has(actieveCat)) {
+    const firstCat = FORM_FAMILIES[familyId][0];
+    actieveCat = firstCat;
+    catBtns.forEach((x) => x.classList.toggle('active', x.dataset.cat === firstCat));
+    renderVersionGrid(firstCat);
+  }
+}
+
+function setBuildStep(step) {
+  activeBuildStep = Math.max(1, Math.min(5, Math.round(step)));
+  stepTabs.forEach((b) => {
+    const s = Number(b.dataset.buildStep);
+    const isAct = s === activeBuildStep;
+    b.classList.toggle('active', isAct);
+    b.setAttribute('aria-selected', String(isAct));
+  });
+  let activePane = null;
+  stepPanes.forEach((p) => {
+    const isAct = Number(p.dataset.stepPane) === activeBuildStep;
+    p.hidden = !isAct;
+    if (isAct) activePane = p;
+  });
+  if (btnStepPrev) btnStepPrev.disabled = activeBuildStep <= 1;
+  if (btnStepNext) btnStepNext.textContent = STEP_NEXT_LABELS[activeBuildStep] || 'Next ›';
+  updateBuildRecipeSummary();
+  if (activePane && activeBuildStep >= 2) {
+    populatePreviewThumbs(activePane, { lazy: true, budgetMs: 7 });
+  }
+}
+
+function setMainMenuMode(mode) {
+  activeMainMode = mode === 'auto' ? 'auto' : 'build';
+  const isAuto = activeMainMode === 'auto';
+  btnModeAuto?.classList.toggle('active', isAuto);
+  btnModeAuto?.setAttribute('aria-selected', String(isAuto));
+  btnModeBuild?.classList.toggle('active', !isAuto);
+  btnModeBuild?.setAttribute('aria-selected', String(!isAuto));
+  if (hmModeAutoEl) hmModeAutoEl.hidden = !isAuto;
+  if (hmModeBuildEl) hmModeBuildEl.hidden = isAuto;
+  if (!isAuto) setBuildStep(activeBuildStep);
+}
+
+btnModeAuto?.addEventListener('click', () => setMainMenuMode('auto'));
+btnModeBuild?.addEventListener('click', () => setMainMenuMode('build'));
+familyBtns.forEach((b) => b.addEventListener('click', () => setFormFamily(b.dataset.family)));
+stepTabs.forEach((b) => b.addEventListener('click', () => setBuildStep(Number(b.dataset.buildStep))));
+btnStepPrev?.addEventListener('click', () => setBuildStep(activeBuildStep - 1));
+btnStepEnter?.addEventListener('click', () => {
+  paused = false;
+  btnPause.textContent = 'Pause';
+  setHomeMenuOpen(false);
+});
+btnStepNext?.addEventListener('click', () => {
+  if (activeBuildStep < 5) {
+    setBuildStep(activeBuildStep + 1);
+  } else {
+    paused = false;
+    btnPause.textContent = 'Pause';
+    setHomeMenuOpen(false);
+  }
+});
+btnStepMusicMic?.addEventListener('click', () => {
+  startMusicSync('mic').then(() => updateBuildRecipeSummary());
+});
+
+// Auto Mode Console Controls
+document.querySelectorAll('#auto-audio-choices [data-auto-audio]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    autoAudioPref = btn.dataset.autoAudio || 'system';
+    document.querySelectorAll('#auto-audio-choices [data-auto-audio]').forEach((x) => {
+      const on = x === btn;
+      x.classList.toggle('active', on);
+      x.setAttribute('aria-checked', String(on));
+    });
+  });
+});
+document.querySelectorAll('#auto-pace-pills [data-auto-pace]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    autoPacePref = btn.dataset.autoPace || 'flowing';
+    document.querySelectorAll('#auto-pace-pills [data-auto-pace]').forEach((x) => x.classList.toggle('active', x === btn));
+    if (autoDirector) autoDirector.setPace(autoPacePref);
+    if (selAutoPace) selAutoPace.value = autoPacePref;
+  });
+});
+document.querySelectorAll('#auto-influence-pills [data-auto-inf]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const k = btn.dataset.autoInf;
+    if (!(k in autoInfPref)) return;
+    autoInfPref[k] = !autoInfPref[k];
+    btn.classList.toggle('active', autoInfPref[k]);
+    btn.setAttribute('aria-pressed', String(autoInfPref[k]));
+    if (autoDirector) autoDirector.setInfluences(autoInfPref);
+  });
+});
+btnAutoLaunch?.addEventListener('click', async () => {
+  const ad = await ensureAutoDirector();
+  ad.setPace(autoPacePref);
+  ad.setInfluences(autoInfPref);
+  await setAutoAlchemyActive(true, { openViewer: true });
+  if (autoAudioPref === 'system') {
+    await startMusicSync('system');
+  } else if (autoAudioPref === 'mic') {
+    await startMusicSync('mic');
+  } else if (autoAudioPref === 'nada') {
+    applyNadaPreset('full-nada');
+  }
+});
+
+btnAutoToggle?.addEventListener('click', () => {
+  const isOn = !!(autoDirector && autoDirector.isActive());
+  setAutoAlchemyActive(!isOn);
+});
+btnAutoNext?.addEventListener('click', async () => {
+  const ad = await ensureAutoDirector();
+  if (!ad.isActive()) ad.start(autoDirectorCallbacks);
+  else ad.triggerNextCombination(autoDirectorCallbacks);
+  syncMusicAndAutoUI();
+});
+selAutoPace?.addEventListener('change', async () => {
+  const ad = await ensureAutoDirector();
+  ad.setPace(selAutoPace.value);
+  syncMusicAndAutoUI();
+});
 const btnRotate = document.getElementById('btn-rotate');
 const btnPause = document.getElementById('btn-pause');
 const btnReplay = document.getElementById('btn-replay');
@@ -2718,11 +3439,24 @@ function setHomeMenuOpen(open) {
   if (!open) {
     hasOpenedForm = true;
     if (btnHomeResume) btnHomeResume.hidden = false;
-    ensureRenderer();
-    metrics.mode = renderer && wasm ? 'rust-wasm+webgl2' : 'fallback';
-    resumeFromHidden();
-    ensureLoopRunning();
-    requestRender();
+    if (renderer && wasm) {
+      if (!engineBooted && actieveVersie) {
+        engineBooted = true;
+        configureerVersie(actieveVersie, { reset: true, applyWorldDefaults: true });
+      }
+      metrics.mode = 'rust-wasm+webgl2';
+      resumeFromHidden();
+      ensureLoopRunning();
+      requestRender();
+    } else {
+      ensureEngineReady().then(() => {
+        if (!homeMenuEl || homeMenuEl.classList.contains('hidden')) {
+          resumeFromHidden();
+          ensureLoopRunning();
+          requestRender();
+        }
+      });
+    }
   } else {
     if (btnHomeResume) btnHomeResume.hidden = !hasOpenedForm;
     suspendForHidden();
@@ -2784,6 +3518,14 @@ function renderVersionGrid(catId) {
       customA = null; customB = null; customNeural = null;
       laatsteSefiraId = '';
       if (v.id === 'kosmos24') kosmosIdx = (kosmosIdx + 1) % KOSMOS_PAREN.length;
+      configureerVersie(v, { reset: true, applyWorldDefaults: true });
+      paused = false;
+      btnPause.textContent = 'Pause';
+      versionBtns.forEach(x => x.classList.toggle('active', x.dataset.id === v.id));
+      updateBuildRecipeSummary();
+    };
+    b.ondblclick = () => {
+      customA = null; customB = null; customNeural = null;
       configureerVersie(v, { reset: true, applyWorldDefaults: true });
       paused = false;
       btnPause.textContent = 'Pause';
@@ -3220,8 +3962,7 @@ function initStudioUI() {
     fx.pantheon = clamp(amount, 0, 1);
     userPantheon = fx.pantheon;
     if (fx.pantheon > 0.01) {
-      livingPantheon.ensureLoaded();
-      livingPantheon.setTheme('pantheon', actieveVersie?.id || '');
+      ensureLivingPantheon('pantheon', actieveVersie?.id || '');
     }
     updateStudioUI();
     ensureLoopRunning();
@@ -3266,11 +4007,13 @@ function initStudioUI() {
   }
   if (btnPantheonShift) {
     btnPantheonShift.onclick = () => {
-      livingPantheon.shiftNow();
-      const info = livingPantheon.getActiveSummary();
-      if (pantheonLiveNamesEl && info.label) pantheonLiveNamesEl.textContent = info.label;
-      ensureLoopRunning();
-      requestRender();
+      ensureLivingPantheon('pantheon', actieveVersie?.id || '').then((p) => {
+        p.shiftNow();
+        const info = p.getActiveSummary();
+        if (pantheonLiveNamesEl && info.label) pantheonLiveNamesEl.textContent = info.label;
+        ensureLoopRunning();
+        requestRender();
+      });
     };
   }
 
@@ -3612,6 +4355,7 @@ function initStudioUI() {
     studioToggle.classList.add('pulsing');
   }
 
+  let studioThumbsLoaded = false;
   function setStudioOpen(open, { pulse = false } = {}) {
     studioOpen = open;
     holdLoop = isStudio || studioOpen;
@@ -3625,6 +4369,10 @@ function initStudioUI() {
     document.body.classList.toggle('studio-open', studioOpen);
     if (pulse) triggerHamPulse();
     if (studioOpen) {
+      if (!studioThumbsLoaded) {
+        studioThumbsLoaded = true;
+        populatePreviewThumbs(studioPanel, { lazy: true, budgetMs: 5 });
+      }
       ensureLoopRunning();
       revealPane(document.querySelector(`.sp-pane[data-pane="${actieveTab}"]`));
       if (actieveTab === 'nada') updateNadaUI();
@@ -3703,7 +4451,7 @@ function initStudioUI() {
     fluidPointer.x = ux;
     fluidPointer.y = uy;
     fluidPointer.active = Math.hypot(fluidPointer.dx, fluidPointer.dy) > 0.002 || dragActive;
-    livingGarden.setPointer(ux, 1 - uy, fluidPointer.dx * 0.12, -fluidPointer.dy * 0.12, fluidPointer.active);
+    livingGarden?.setPointer(ux, 1 - uy, fluidPointer.dx * 0.12, -fluidPointer.dy * 0.12, fluidPointer.active);
 
     const tracked = activePointers.get(ev.pointerId);
     if (!tracked) {
@@ -3818,10 +4566,17 @@ function initStudioUI() {
     if (floraVisible && ev) {
       const nx = clamp(ev.clientX / Math.max(viewW, 1), 0, 1);
       const ny = clamp(ev.clientY / Math.max(viewH, 1), 0, 1);
-      const res = livingGarden.transformBouquet(nx, ny);
-      if (res.changed) {
-        showBouquetWhisper(res);
-        requestRender();
+      if (livingGarden) {
+        const res = livingGarden.transformBouquet(nx, ny);
+        if (res.changed) {
+          showBouquetWhisper(res);
+          requestRender();
+        }
+      } else {
+        ensureLivingGarden().then((g) => {
+          const res = g.transformBouquet(nx, ny);
+          if (res.changed) { showBouquetWhisper(res); requestRender(); }
+        });
       }
     }
     if (!studioOpen && !isStudio && !doneSent) {
@@ -5033,9 +5788,33 @@ function initStudioUI() {
     },
     setStudioOpen,
     setHomeMenuOpen,
-    openLingaArticle: (id, lang) => lingaExhibition?.open(id, lang),
+    setMainMenuMode,
+    setBuildStep,
+    openLingaArticle: (id, lang) => ensureLingaExhibition().then((ex) => ex.open(id, lang)),
     closeLingaArticle: () => lingaExhibition?.close(),
     getLingaArticleState: () => lingaExhibition?.getState?.() || null,
+    getGpuInfo: () => renderer?.getGpuInfo?.() || null,
+    music: {
+      startSystemAudio: () => startMusicSync('system'),
+      startMicAudio: () => startMusicSync('mic'),
+      startDemoPulse: (bpm = 124) => ensureMusicReactor().then((m) => { const r = m.startDemoPulse(bpm); syncMusicAndAutoUI(); ensureLoopRunning(); return r; }),
+      stop: () => stopMusicSync(),
+      getState: () => musicReactor ? musicReactor.getState() : { active: false },
+      getFrame: () => musicReactor ? musicReactor.getFrame() : null,
+    },
+    auto: {
+      start: (pace) => setAutoAlchemyActive(true).then((s) => { if (pace && autoDirector) autoDirector.setPace(pace); syncMusicAndAutoUI(); return autoDirector.getState(); }),
+      stop: () => setAutoAlchemyActive(false),
+      setPace: (pace) => ensureAutoDirector().then((ad) => { const s = ad.setPace(pace); syncMusicAndAutoUI(); return s; }),
+      next: () => ensureAutoDirector().then((ad) => { const s = ad.triggerNextCombination(autoDirectorCallbacks); syncMusicAndAutoUI(); return s; }),
+      getState: () => autoDirector ? autoDirector.getState() : { active: false },
+    },
+    neural: {
+      getState: () => neuralBrain ? neuralBrain.getOutput() : null,
+      nextBgPair: () => ensureNeuralBrain().then((nb) => { nb.pickNeuralBgPair(true); return nb.getOutput(); }),
+      composeSutra: () => ensureNeuralBrain().then((nb) => { nb.composePaniniSutra(); return nb.getOutput(); }),
+      setTypeSteer: (v) => ensureNeuralBrain().then((nb) => { nb.setTypeSteer(v); return nb.getOutput(); }),
+    },
     applyDeepPatch: (patch, opts) => {
       promptUndoStack.push(captureDeepSnapshot());
       updatePromptUndoUI();
@@ -5061,6 +5840,14 @@ function initStudioUI() {
       tekenFrame(elapsed, 0.016);
     },
     transformFlowers: (nx = 0.5, ny = 0.84) => {
+      if (!livingGarden) {
+        ensureLivingGarden().then((g) => {
+          const res = g.transformBouquet(nx, ny, { force: true });
+          if (res.changed) showBouquetWhisper(res);
+          tekenFrame(elapsed, 0.016);
+        });
+        return { changed: false, loading: true };
+      }
       const res = livingGarden.transformBouquet(nx, ny, { force: true });
       if (res.changed) showBouquetWhisper(res);
       tekenFrame(elapsed, 0.016);
@@ -5240,7 +6027,7 @@ function updateFxUI() {
     const effNow = resolveEffectiveLayers(actieveVersie);
     const showPantheonBar = isPantheonHorizon(effNow.horizon) || pantheonVal >= 0.02;
     pantheonLiveBarEl.hidden = !showPantheonBar;
-    if (showPantheonBar) {
+    if (showPantheonBar && livingPantheon) {
       const info = livingPantheon.getActiveSummary();
       if (pantheonLiveCountEl) pantheonLiveCountEl.textContent = `${info.loaded}/${info.total} artworks`;
       if (pantheonLiveNamesEl && info.label) pantheonLiveNamesEl.textContent = info.label;
@@ -5264,9 +6051,17 @@ function updateFxUI() {
     const sub = btnHomeBhairavi.querySelector('.vp-sub');
     if (sub) sub.textContent = !on ? 'Off · Subtle · Full' : bhairavi < 0.48 ? `Subtle (${Math.round(bhairavi * 100)}%)` : bhairavi < 0.80 ? `Balanced (${Math.round(bhairavi * 100)}%)` : `Full (${Math.round(bhairavi * 100)}%)`;
   }
-  lingaExhibition?.syncWorld(actieveVersie.id, dhyana, bhairavi);
+  const isLingaActive = actieveVersie.id === 'dhyanalinga' || actieveVersie.id === 'linga-bhairavi'
+    || actieveVersie.id === 'dhyana-bhairavi-sangam' || dhyana > 0.15 || bhairavi > 0.15;
+  if (lingaExhibition) {
+    lingaExhibition.syncWorld(actieveVersie.id, dhyana, bhairavi);
+  } else if (isLingaActive && (!homeMenuEl || homeMenuEl.classList.contains('hidden'))) {
+    ensureLingaExhibition().then((ex) => ex.syncWorld(actieveVersie.id, dhyana, bhairavi));
+  }
   syncStutiDisplay(nada ? nada.getTelemetry() : null);
 
+  // Keep Main Menu sequential recipe summary always synchronized
+  updateBuildRecipeSummary();
   // Line character, fluid & metal: Main Menu cards, drawer swatches and selects stay in sync
   setCardGroup(homeLineChips, 'data-line-style', style.lineStyle);
   setCardGroup(homeFluidChips, 'data-fluid-mode', style.fluidMode);
@@ -5477,44 +6272,67 @@ function loop(now) {
 }
 
 async function start() {
-  // Start streaming & compiling Rust WebAssembly immediately in parallel with UI initialization.
-  const wasmPromise = laadRustWasmEngine('nalicht_engine.wasm');
   initStudioUI();
-  initRichTooltips();
+  setFormFamily('sacred');
+  setMainMenuMode('build');
+  setBuildStep(1);
   shrineAuras = initShrineAuras(homeMenuEl);
-  lingaExhibition = initLingaExhibition({
-    onViewGeometry: (worldId) => {
-      const v = vindVersie(worldId);
-      customA = null; customB = null; customNeural = null;
-      configureerVersie(v, { reset: true, applyWorldDefaults: true });
-      setHomeMenuOpen(false);
-    },
-    onStartSound: (presetId) => {
-      applyNadaPreset(presetId);
-    },
-    onOpenChange: (isOpen) => {
-      if (isOpen) {
-        suspendForHidden();
-      } else if (!homeMenuEl || homeMenuEl.classList.contains('hidden')) {
-        ensureRenderer();
-        resumeFromHidden();
-        ensureLoopRunning();
-      }
-    },
-  });
-  // Visual previews: visible Main Menu cards paint in 5ms non-blocking chunks; drawer cards paint lazily.
+
+  // Lazy-wire the Main Menu & Viewer Story buttons so linga-articles.js (1270 lines + Sanskrit fonts)
+  // is ONLY downloaded & parsed when a user actually opens an article or enters a Linga sanctuary!
+  const wireLazyStory = (id, articleId) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.addEventListener('click', (ev) => {
+      if (lingaExhibition) return; // already wired by initLingaExhibition
+      ev.stopPropagation();
+      ensureLingaExhibition().then((ex) => ex.open(articleId));
+    });
+  };
+  wireLazyStory('btn-story-dhyana', 'dhyanalinga');
+  wireLazyStory('btn-story-bhairavi', 'linga-bhairavi');
+  wireLazyStory('btn-linga-exhibit', 'dhyanalinga');
+
+  // Visual previews: ONLY visible Main Menu cards paint in 4ms non-blocking idle slices;
+  // Studio Drawer cards paint lazily only on first drawer open.
   paintHomePreviews();
-  populatePreviewThumbs(studioPanel, { lazy: true, budgetMs: 6 });
+
+  // Defer rich tooltips until after first paint on idle
+  const loadTooltipsIdle = () => {
+    import('./tooltips.js').then((m) => m.initRichTooltips()).catch(() => {});
+  };
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(loadTooltipsIdle, { timeout: 1200 });
+  } else {
+    setTimeout(loadTooltipsIdle, 350);
+  }
 
   const fixedT = params.has('t') ? parseFloat(params.get('t')) : NaN;
   const menuShowing = !!(homeMenuEl && !homeMenuEl.classList.contains('hidden'));
-  if (!menuShowing || Number.isFinite(fixedT)) {
-    ensureRenderer();
+
+  // Fast Main Menu path: skip blocking on WASM + 4800-line WebGL2 renderer until needed!
+  // Gently warm them on idle (~1.2s later) or immediately when the user hovers/clicks a world.
+  if (menuShowing && !Number.isFinite(fixedT) && !params.has('c') && !(reduced && !isStudio)) {
+    let warmed = false;
+    const warmOnce = () => {
+      if (warmed) return;
+      warmed = true;
+      loadNeuralRendererMod();
+      ensureWasm();
+    };
+    homeMenuEl?.addEventListener('pointerdown', warmOnce, { once: true, passive: true });
+    const idleWarm = () => {
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(warmOnce, { timeout: 2500 });
+      } else {
+        warmOnce();
+      }
+    };
+    setTimeout(idleWarm, 1100);
+    return;
   }
 
-  wasm = await wasmPromise;
-  metrics.mode = renderer && wasm ? 'rust-wasm+webgl2' : 'fallback';
-  configureerVersie(actieveVersie, { reset: true, applyWorldDefaults: true });
+  await ensureEngineReady();
   if (params.has('c') && typeof hydrateSharedCreationFromUrl === 'function') {
     await hydrateSharedCreationFromUrl();
   }
@@ -5522,7 +6340,6 @@ async function start() {
   if (Number.isFinite(fixedT)) {
     try { await document.fonts.load('400 32px Bodoni'); } catch {}
     singleFrameMode = true;
-    // A still frame must render at full resolution whatever the frame rate was before.
     renderer?.setAdaptive(false);
     const eff = resolveEffectiveLayers(actieveVersie);
     const th = bepaalHorizonBestand(eff.horizon);
@@ -5540,7 +6357,6 @@ async function start() {
   }
 
   if (reduced && !isStudio) {
-    ensureRenderer();
     elapsed = actieveVersie.duur * 0.82;
     tekenFrame(elapsed, 0.016);
     window.__TAURI_INTERNALS__.invoke('opening_beeld').catch(() => {});
@@ -5554,7 +6370,6 @@ async function start() {
   if (!menuShowing) {
     ensureLoopRunning();
   }
-  // Keep Main Menu ultra-light: WebGL2 renderer initializes lazily only when the user opens a world!
 }
 
 // A restored WebGL context comes back empty: every program, texture and framebuffer is gone.
@@ -5570,6 +6385,7 @@ window.addEventListener('pagehide', ev => {
   ambientBridge.destroy();
   renderer?.destroy();
   try { nada?.destroy(); } catch {}
+  try { musicReactor?.destroy(); } catch {}
 });
 
 start();
