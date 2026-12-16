@@ -5,7 +5,7 @@
 
 import { MAX_SEGS, MAX_CIRS } from './yantras-kern.js';
 import { maakFluidSim, FLUID_PRESETS, HEXAPOOL_GLSL } from './fluid-sim.js';
-import { BG_VS, SANCTUM_GLSL, AKASHA_WAVE_FS, BG_FUSE_FS, HORIZON_FAMILY_SOURCES, horizonFamilyForMode } from './horizon-shaders.js';
+import { BG_VS, LOPA_GLSL, SANCTUM_GLSL, AKASHA_WAVE_FS, BG_FUSE_FS, HORIZON_FAMILY_SOURCES, horizonFamilyForMode } from './horizon-shaders.js';
 
 const LINE_STYLE_ID = new Map([
   ['nalicht', 0], ['sumi-inkt', 1], ['blauwdruk', 2], ['goudgravure', 3],
@@ -600,6 +600,8 @@ uniform vec3 uColB;
 uniform vec3 uColS;
 uniform vec3 uColP;
 uniform vec3 uColCross;
+uniform vec4 uSirenW2, uLopaVec;
+${LOPA_GLSL}
 uniform int uMetalMode;
 uniform int uMetalTex;
 uniform float uMetalAmt;
@@ -1480,6 +1482,7 @@ vec3 evalChromaSphere(vec2 p, float r, float theta, float clock, float strokeEne
   float rn2 = rn * rn;
   vec3 n = vec3(disk, sqrt(max(0.0, 1.0 - rn2)));
   float z = max(n.z, 0.05);
+  n.xy += 0.28 * lopaLens(disk).xy;
   float longitude = atan(n.x, z);
   float phase = longitude * 39.0 + 1.7 * sin(n.y * 5.7 - clock * 0.48)
               + 0.85 * cos(n.y * 12.0 + n.z * 4.1 + clock * 0.60);
@@ -1503,6 +1506,8 @@ vec3 evalChromaSphere(vec2 p, float r, float theta, float clock, float strokeEne
                            + 0.36 * (1.0 - exp(-strokeEnergy * 1.5)));
   float aa = clamp(pixelSpan * 0.42, 0.035, 0.54);
   float fringe = 0.22 + min(39.0 * meridian.x * footprint.x * uPixelRatio * 1.35, 0.74);
+  fringe *= 1.0 + 0.06 * uSirenW2.w;
+  phase += 0.09 * uSirenW2.y * sin(phase * 2.0);
   vec3 bands = mix(spectralBands(phase, fringe, aa), vec3(0.37, 0.33, 0.43),
                    smoothstep(1.05, 2.6, pixelSpan));
   float troughs = 1.0 - max(bands.r, max(bands.g, bands.b));
@@ -1522,6 +1527,7 @@ vec3 yantraLight(vec4 acc) {
 }
 
 vec3 evalStudioMetalEnv(vec3 R, vec2 sampleUv, float rough) {
+  rough *= 1.0 - 0.075 * uSirenW2.y;
   vec3 reflected = vec3(0.0);
   if (uBgActive > 0.5) {
     reflected += textureLod(uBgTex, clamp(sampleUv + R.xy * 0.22, 0.01, 0.99), 0.0).rgb;
@@ -1548,7 +1554,9 @@ vec3 evalStudioMetalEnv(vec3 R, vec2 sampleUv, float rough) {
   vec3 env = vec3(0.003, 0.004, 0.008) + fill * (0.085 + reflected * (1.0 - rough * 0.62));
   env += vec3(1.0, 0.54, 0.20) * (1.65 * key * lampFlicker(0.37));
   env += vec3(0.48, 0.70, 1.0) * (0.96 * rim);
-  return env;
+  // Subtractive prism tint keeps specular energy bounded.
+  vec3 fringe = 0.5 + 0.5 * cos(8.0 * R.z + vec3(-1.6, 0.0, 1.6));
+  return env * (1.0 - 0.085 * uSirenW2.w * fringe);
 }
 
 // Planck radiance ratios, with a warm display grade at the two temperature limits.
@@ -1596,7 +1604,7 @@ vec3 evalSanctumSurface(vec2 p, vec2 sampleUv, float strokeEnergy) {
   vec2 mineral = vec2(dFdx(grain), dFdy(grain));
   vec2 slope = p * (stone ? vec2(0.42, 0.36) : vec2(0.31, 0.16)) - mineral * 0.13 - relief * 0.32;
   slope += dent.xy * (stone ? 0.55 * bands.x : 0.72);
-  vec3 N = normalize(vec3(slope, 1.0));
+  vec3 N = normalize(vec3(slope + 0.42 * lopaLens(p).xy, 1.0));
   float nv = clamp(dot(N, V), 0.001, 1.0);
   vec3 R = reflect(-V, N);
   vec3 env = evalStudioMetalEnv(R, sampleUv, 0.045 + 0.42 * uMetalRough);
@@ -1664,7 +1672,7 @@ vec3 evalMetallicBackground(vec2 p, float r, float theta, vec2 sampleUv, vec2 nn
   vec2 relief = gGrad * 1.38 + vec2(cos(theta), sin(theta)) * interference * 0.19 * symmetryFade;
   vec2 slope = p * (-0.38 / (1.0 + r * 0.32)) - relief * link - surface.dN;
   if (uMetalMode == 3) slope += wave * 1.75 + flow * 0.19;
-  vec3 N = normalize(vec3(slope, 1.0));
+  vec3 N = normalize(vec3(slope + 0.42 * lopaLens(p).xy, 1.0));
   vec3 V = normalize(vec3(-0.18 * p, 1.0));
   vec3 R = reflect(-V, N);
   float nv = clamp(dot(N, V), 0.001, 1.0);
@@ -1705,6 +1713,7 @@ vec3 evalMetallicBackground(vec2 p, float r, float theta, vec2 sampleUv, vec2 nn
     thickness = 2.1 * voltage; // nominal anodic growth in nm/V
   }
 
+  thickness *= 1.0 + 0.025 * uSirenW2.w * R.x;
   vec3 F = thickness > 0.0 ? oxideFilm(nv, nFilm, thickness, eta, kappa)
                            : fresnelConductor(nv, eta, kappa);
   vec3 env = evalStudioMetalEnv(R, sampleUv, rough);
@@ -2725,6 +2734,7 @@ export function maakNeuralRenderer(canvas) {
         'uPaper', 'uStrokeEnergy', 'uColA', 'uColB', 'uColCross', 'uNeuralZ0', 'uNeuralZ1',
         'uPaniniA', 'uPaniniB', 'uPaniniC', 'uPaniniD',
         'uPaniniPrevA', 'uPaniniPrevB', 'uPaniniPrevC', 'uPaniniPrevD', 'uSutraMorph',
+        'uSirenW0', 'uSirenW1', 'uSirenW2', 'uSirenW3', 'uLopaVec',
         'uAkasha', 'uGeomAccum', 'uHasAkasha', 'uVak', 'uStutiChakra',
       ]);
       const entry = { prog, u };
@@ -3105,7 +3115,7 @@ export function maakNeuralRenderer(canvas) {
     'uDhyanaAmt', 'uBhairaviAmt', 'uStutiChakra', 'uHexTunnelAmt', 'uHexTunnelKind',
     'uBaseCol', 'uColA', 'uColB', 'uColS', 'uColP', 'uColCross',
     'uMetalMode', 'uMetalTex', 'uMetalAmt', 'uMetalRough', 'uMetalContrast', 'uMetalSpeed',
-    'uMetalSpan', 'uMetalGeomLink', 'uMetalScale', 'uMetalPhase',
+    'uSirenW2', 'uLopaVec', 'uMetalSpan', 'uMetalGeomLink', 'uMetalScale', 'uMetalPhase',
     'uVortexAmt', 'uInversionAmt', 'uKaleidoFold', 'uGravityLens', 'uDispersion', 'uIridescence',
     'uCymaticAmt', 'uCymaticMode', 'uCausticsAmt', 'uFloraAmt', 'uFieldWarp',
     'uFluidDye', 'uFluidVel', 'uFluidMode', 'uFluidPacked', 'uFluidStrength', 'uFluidRefract',
@@ -3231,6 +3241,11 @@ export function maakNeuralRenderer(canvas) {
       gl.uniform4fv(u.uPaniniPrevC, ctx.prevC);
       gl.uniform4fv(u.uPaniniPrevD, ctx.prevD);
       gl.uniform1f(u.uSutraMorph, ctx.sutraMorph);
+      gl.uniform4fv(u.uSirenW0, ctx.sirenW0);
+      gl.uniform4fv(u.uSirenW1, ctx.sirenW1);
+      gl.uniform4fv(u.uSirenW2, ctx.sirenW2);
+      gl.uniform4fv(u.uSirenW3, ctx.sirenW3);
+      gl.uniform4fv(u.uLopaVec, ctx.lopaVec);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return true;
@@ -3460,6 +3475,14 @@ export function maakNeuralRenderer(canvas) {
     }
   }
 
+  // Reuse upload buffers. Missing controls disable both the field and the lens.
+  const sirenW0 = new Float32Array(4), sirenW1 = new Float32Array(4);
+  const sirenW2 = new Float32Array(4), sirenW3 = new Float32Array(4);
+  const lopaVec = new Float32Array(4);
+  function readWeights(out, src, min, max) {
+    for (let i = 0; i < 4; ++i) out[i] = bounded(src?.[i], 0, min, max);
+  }
+
   function composite(opts = EMPTY_OPTIONS) {
     if (contextLost || !accumTgt || !sceneTgt) return;
     const lines = compositeLines;
@@ -3476,6 +3499,17 @@ export function maakNeuralRenderer(canvas) {
     const floraAmt = bounded(opts.floraAmt, 0, 0, 1);
     const fluidStrength = bounded(opts.fluidStrength, requestedFluidPass >= 5 ? fluidPreset.strength : 0.78, 0, 4);
     const dt = bounded(opts.dt, 0.016, 0, 0.25);
+    readWeights(sirenW0, opts.paniniSirenW0, -64, 64);
+    readWeights(sirenW1, opts.paniniSirenW1, -4, 4);
+    readWeights(sirenW2, opts.paniniSirenW2, 0, 1);
+    readWeights(sirenW3, opts.paniniSirenW3, 0, 1);
+    const lopa = opts.paniniLopaVec;
+    const mode = bounded(lopa?.[3], 0, 0, 2);
+    // Only the discrete mode needs easing. The grammar already interpolates xyz.
+    lopaVec[3] = lopaVec[1] > 0 ? mode + (lopaVec[3] - mode) * Math.exp(-10 * dt) : mode;
+    lopaVec[0] = bounded(lopa?.[0], 0, -64, 64);
+    lopaVec[1] = bounded(lopa?.[1], 0, 0, 1);
+    lopaVec[2] = bounded(lopa?.[2], 3, 3, 12);
     const metalMode = METAL_MODE_ID.get(opts.metalMode) ?? 0;
     const metalTex = METAL_TEXTURES.get(opts.metalTexture) ?? 0;
     const metalAmt = bounded(opts.metalAmt, metalMode === 0 ? 0 : 0.78, 0, 1);
@@ -3584,6 +3618,7 @@ export function maakNeuralRenderer(canvas) {
         colA, colB, colCross: cx,
         z0: nz0, z1: nz1,
         pA, pB, pC, pD, akashaTex, vak,
+        sirenW0, sirenW1, sirenW2, sirenW3, lopaVec,
         prevA: opts.paniniPrevA ?? pA, prevB: opts.paniniPrevB ?? pB,
         prevC: opts.paniniPrevC ?? pC, prevD: opts.paniniPrevD ?? pD,
         sutraMorph: bounded(opts.sutraMorph ?? opts.paniniSutraMorph, 1, 0, 1),
@@ -3718,6 +3753,8 @@ export function maakNeuralRenderer(canvas) {
     gl.uniform3f(uScene.uColCross, cx[0], cx[1], cx[2]);
     gl.uniform1i(uScene.uMetalMode, renderMetalAfterHistory ? 0 : metalMode);
     gl.uniform1i(uScene.uMetalTex, metalTex);
+    gl.uniform4fv(uScene.uSirenW2, sirenW2);
+    gl.uniform4fv(uScene.uLopaVec, lopaVec);
     gl.uniform1f(uScene.uMetalAmt, metalAmt);
     gl.uniform1f(uScene.uMetalRough, bounded(opts.metalRough, 0.28, 0.06, 0.95));
     gl.uniform1f(uScene.uMetalContrast, bounded(opts.metalContrast, 1.25, 0.2, 2.4));

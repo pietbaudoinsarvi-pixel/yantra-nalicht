@@ -79,7 +79,7 @@ const METAL_PROTOS = [
 ];
 
 const WORLD_PROTOS = [
-  { id: 'sri-yantra-3d',         proto: [ 0.40,  0.72,  0.25,  0.85, -0.35,  0.82,  0.55,  0.15] },
+  { id: 'sriyantra',             proto: [ 0.40,  0.72,  0.25,  0.85, -0.35,  0.82,  0.55,  0.15] },
   { id: 'dhyanalinga',           proto: [ 0.90,  0.20, -0.40,  0.78, -0.65,  0.35,  0.25, -0.35] },
   { id: 'linga-bhairavi',        proto: [ 0.82,  0.38,  0.50,  0.72,  0.15,  0.52,  0.55,  0.72] },
   { id: 'sterrentuin-hof',       proto: [ 0.05,  0.70, -0.10,  0.94, -0.50,  0.60,  0.55, -0.15] },
@@ -196,8 +196,41 @@ export function createNeuralMusicBrain() {
   const h = new Float32Array(16);
   const hNext = new Float32Array(16);
   const z = new Float32Array(8);
+  const zPred = new Float32Array(8);
   const z0 = new Float32Array(4);
   const z1 = new Float32Array(4);
+
+  // Online Hebbian / Oja Fast-Weights (8 x 16) + Eligibility Traces + Morpheme Preference Bias
+  // Lets the neural brain genuinely adapt during your session to your music, clicks & saved creations!
+  const Wfast = new Float32Array(8 * 16);
+  const Etrace = new Float32Array(8 * 16);
+  const prefBias = new Float32Array(30);
+  let curiosity = 0.34;
+  let noveltyEnergy = 0.0;
+  let plasticitySteps = 0;
+  let dwellSec = 0;
+
+  function getNeuralMeta() {
+    return { curiosity, prefBias };
+  }
+
+  function recordFeedback(reward = 0.5, _tag = 'interact') {
+    const r = clamp(Number(reward) || 0, -1, 1);
+    const lr = 0.055 * r;
+    for (let i = 0; i < Wfast.length; i++) {
+      Wfast[i] = clamp(Wfast[i] + lr * Etrace[i], -0.35, 0.35);
+    }
+    // Reinforce active Panini morpheme affinities gently
+    const ps = panini.getState();
+    const dA = Math.round(ps.pA[0]) & 7;
+    const dB = Math.round(ps.pA[1]) & 7;
+    const pr = Math.round(ps.pA[2]) % 6;
+    prefBias[dA] = clamp(prefBias[dA] + r * 0.14, -0.75, 0.75);
+    prefBias[8 + dB] = clamp(prefBias[8 + dB] + r * 0.10, -0.75, 0.75);
+    prefBias[16 + pr] = clamp(prefBias[16 + pr] + r * 0.12, -0.75, 0.75);
+    plasticitySteps++;
+    return { plasticitySteps, curiosity };
+  }
 
   // Live Neural Dual-Background Fusion state: ALWAYS pairs Panini's Infinite Generative Grammar (mode 38)
   // with a complementary distinct curated neural background so the canvas is practically infinite!
@@ -224,8 +257,8 @@ export function createNeuralMusicBrain() {
   }
 
   function pickNeuralBgPair(forceNew = false) {
-    // Compose a brand-new Panini Sutra AND pair it with a strictly different complementary background!
-    panini.composeNextSutra(z, null);
+    // Compose a brand-new Neuro-Symbolic Panini Sutra AND pair it with a complementary background
+    panini.composeNextSutra(z, null, 0.72, getNeuralMeta());
     const keepPanini = Math.random() < 0.78;
     const pickA = keepPanini ? NEURAL_BG_CATALOG[0] : softmaxPick(z, NEURAL_BG_CATALOG, 0.30, forceNew ? bgA.id : null);
     const zComp = new Float32Array(z);
@@ -237,10 +270,11 @@ export function createNeuralMusicBrain() {
   }
 
   function step(dt, music, { autoActive = false, callbacks = null, vak = 0.72 } = {}) {
+    if (!dt || dt <= 0) return getOutput();
     const musicActive = !!(music && music.active);
     if (!musicActive && !autoActive) {
       // Keep Panini alive slowly even in manual Panini mode, while letting fusion recede gracefully
-      panini.step(dt, z, null, vak);
+      panini.step(dt, z, null, vak, getNeuralMeta());
       neuralBgFuse = lerp(neuralBgFuse, 0, clamp(dt * 1.6, 0, 1));
       return getOutput();
     }
@@ -284,14 +318,50 @@ export function createNeuralMusicBrain() {
     for (let o = 0; o < 8; o++) {
       let sum = 0;
       const oOff = o * 16;
-      for (let j = 0; j < 16; j++) sum += Wout[oOff + j] * h[j];
+      for (let j = 0; j < 16; j++) sum += (Wout[oOff + j] + Wfast[oOff + j]) * h[j];
       z[o] = Math.tanh(sum * 1.15);
     }
+
+    // 2b. Predictive-Coding Curiosity + Unsupervised Oja-Hebbian Plasticity
+    let errSq = 0;
+    const predAlpha = clamp(dt * 1.8, 0.01, 0.25);
+    for (let o = 0; o < 8; o++) {
+      const diff = z[o] - zPred[o];
+      errSq += diff * diff;
+      zPred[o] = lerp(zPred[o], z[o], predAlpha);
+    }
+    const predErr = Math.sqrt(errSq * 0.125);
+    noveltyEnergy = lerp(noveltyEnergy, clamp(predErr * 2.6, 0, 1), clamp(dt * 2.5, 0.02, 0.25));
+    // Stagnation gently raises curiosity so Panini explores fresh Prakriya derivations
+    const stagBoost = predErr < 0.05 ? dt * 0.045 : -dt * 0.03;
+    curiosity = clamp(lerp(curiosity, 0.24 + noveltyEnergy * 0.62, clamp(dt * 0.9, 0.01, 0.15)) + stagBoost, 0.12, 0.95);
+
+    const traceDecay = Math.exp(-dt * 0.45);
+    const ojaLr = clamp(dt * 0.018 * (0.4 + noveltyEnergy), 0, 0.008);
+    const homeoDecay = Math.exp(-dt * 0.015);
+    for (let o = 0; o < 8; o++) {
+      const zo = z[o];
+      const zo2 = zo * zo;
+      const oOff = o * 16;
+      for (let j = 0; j < 16; j++) {
+        const idx = oOff + j;
+        const ojaDelta = zo * (h[j] - zo * Wfast[idx]);
+        Etrace[idx] = Etrace[idx] * traceDecay + (1.0 - traceDecay) * ojaDelta;
+        Wfast[idx] = clamp(Wfast[idx] * homeoDecay + ojaLr * (h[j] * zo - zo2 * Wfast[idx]), -0.35, 0.35);
+      }
+    }
+    dwellSec += dt;
+    if (dwellSec > 9.0) {
+      dwellSec = 0;
+      // Contemplative dwell gently consolidates current harmonic mapping
+      recordFeedback(0.22, 'dwell');
+    }
+
     z0[0] = z[0]; z0[1] = z[1]; z0[2] = z[2]; z0[3] = z[3];
     z1[0] = z[4]; z1[1] = z[5]; z1[2] = z[6]; z1[3] = z[7];
     classifyMood();
-    // Advance Panini's Infinite Generative Visual Grammar in lockstep with Vak & the 8-D neural embedding!
-    panini.step(dt, z, music, vak);
+    // Advance Neuro-Symbolic Panini Ashtadhyayi Compiler in lockstep with Vak, z & online curiosity!
+    panini.step(dt, z, music, vak, getNeuralMeta());
 
     // 3. Smoothly engage GPU Neural Multi-Background Fusion — honoring Para stillness (recedes when vak < 0.25!)
     const vakFuseScale = clamp((vak - 0.14) / 0.56, 0, 1);
@@ -368,13 +438,17 @@ export function createNeuralMusicBrain() {
       neuralBgFuse,
       neuralBgMix,
       neuralTypeSteer,
+      curiosity,
+      noveltyEnergy,
+      plasticitySteps,
     };
   }
 
   return {
     step,
     pickNeuralBgPair,
-    composePaniniSutra: () => panini.composeNextSutra(z, null),
+    composePaniniSutra: () => panini.composeNextSutra(z, null, 0.72, getNeuralMeta()),
+    recordFeedback,
     setTypeSteer: (v) => { neuralTypeSteer = !!v; },
     getOutput,
   };

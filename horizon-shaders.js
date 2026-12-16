@@ -81,6 +81,7 @@ uniform highp sampler2D uAkasha;
 uniform sampler2D uGeomAccum;
 uniform float uHasAkasha;
 uniform float uVak;
+uniform vec4 uSirenW0, uSirenW1, uSirenW2, uSirenW3, uLopaVec;
 uniform vec4 uPaniniPrevA, uPaniniPrevB, uPaniniPrevC, uPaniniPrevD;
 uniform float uSutraMorph;
 uniform vec4 uPaniniA;  // dhatuA, dhatuB, pratyaya, sandhi
@@ -1646,7 +1647,26 @@ void main() {
 // FAMILY 4 · PANINI ASHTADHYAYI INFINITE GENERATIVE BACKGROUND ENGINE (mode 38)
 // Evaluates 8 Dhatu (Roots) x 6 Pratyaya (Space Warps) x 4 Sandhi (Mutual Fusion Operators)
 // x 3 Guna/Vrddhi Strengthening Grades x Continuous Rasa Cosine Palettes -> practically infinite worlds!
-export const BG_PANINI_FS = BG_SHARED_HEADER + `
+// Lopa 1.1.60: xy is attraction toward an absent plane, z its negative fill.
+export const LOPA_GLSL = `
+float paniniAngle(vec2 p) {
+  return dot(p,p) > 1e-14 ? atan(p.y, p.x) : 0.0;
+}
+vec3 lopaLens(vec2 p) {
+  if (uLopaVec.y <= 0.0) return vec3(0.0);
+  float a = paniniAngle(p) - uLopaVec.x;
+  float n = clamp(uLopaVec.z, 3.0, 12.0);
+  // Interpolate periodic fields, never fractional angles across the atan seam.
+  vec2 phase = (floor(n) + vec2(0.0, 1.0)) * (2.0 * a);
+  vec2 plane = exp((cos(phase) - 1.0) * (1.4 + uLopaVec.w));
+  vec2 w = vec2(1.0, 0.0) + vec2(-1.0, 1.0) * smoothstep(0.0, 1.0, fract(n));
+  w *= uLopaVec.y * smoothstep(0.0, 0.12, length(p));
+  float pull = dot(w * plane, sin(phase)) * (0.32 / n);
+  return vec3(vec2(p.y, -p.x) * pull, dot(w, plane));
+}
+`;
+
+export const BG_PANINI_FS = BG_SHARED_HEADER + LOPA_GLSL + `
 float pFbm(vec2 q) {
   float v = 0.0, a = 0.5;
   for (int i = 0; i < 4; i++) {
@@ -1660,7 +1680,7 @@ float pFbm(vec2 q) {
 // 6 Pratyaya topological space-warping suffixes (steered by Yantra symmetry & music!)
 vec2 applyPratyaya(vec2 p, float prat, float symN, float warpAmt, float t, float seed) {
   float r = length(p);
-  float a = atan(p.y, p.x);
+  float a = paniniAngle(p);
   // Couple symmetry organically with the active 3D Yantra's own symmetry order!
   float nFold = max(3.0, floor(mix(symN, max(uSymOrder, 4.0), 0.35) + 0.5));
   if (prat < 0.5) {
@@ -1685,7 +1705,7 @@ vec2 applyPratyaya(vec2 p, float prat, float symN, float warpAmt, float t, float
     // -Tandava: bipolar dipole vortex warp
     vec2 p1 = p - vec2(0.45, 0.0);
     vec2 p2 = p + vec2(0.45, 0.0);
-    float ang = atan(p1.y, p1.x) - atan(p2.y, p2.x);
+    float ang = paniniAngle(p1) - paniniAngle(p2);
     float mag = log(max(length(p1), 0.02) / max(length(p2), 0.02));
     return vec2(mag * 0.8, ang) + vec2(0.0, t * 0.22);
   } else {
@@ -1733,7 +1753,7 @@ vec2 evalDhatu(vec2 q, float dhatu, float t, float seed, float chandas) {
   } else if (dhatu < 5.5) {
     // 5: √Sunya (quantum standing probability waves)
     float r = length(q);
-    float w = sin(r * (5.2 + mFreq) - t * 1.8 + seed) * cos(atan(q.y, q.x) * 4.0 + t * 0.5);
+    float w = sin(r * (5.2 + mFreq) - t * 1.8 + seed) * cos(paniniAngle(q) * 4.0 + t * 0.5);
     float prob = w * w;
     return vec2(prob * 0.85, smoothstep(0.45, 0.96, prob));
   } else if (dhatu < 6.5) {
@@ -1744,7 +1764,7 @@ vec2 evalDhatu(vec2 q, float dhatu, float t, float seed, float chandas) {
   } else {
     // 7: √Padma (sacred phyllotaxis lotus)
     float r = length(q);
-    float a = atan(q.y, q.x);
+    float a = paniniAngle(q);
     float petal = 0.5 + 0.5 * cos(a * (6.0 + floor(mFreq)) + r * 3.5 - t * 0.55);
     float ring = exp(-abs(fract(r * 1.4 - t * 0.14 + petal * 0.25) - 0.5) * 14.0);
     return vec2(petal * 0.72, ring);
@@ -1759,6 +1779,35 @@ vec3 rasaPalette(float v, vec4 pC) {
   float lum = dot(c, vec3(0.299, 0.587, 0.114));
   c = mix(vec3(lum), c, pC.z) * warmTint;
   return max(c, vec3(0.0));
+}
+
+vec3 evalPaniniSiren(vec2 p, vec4 pC, float t, float gE) {
+  vec2 grad = uHasAkasha > 0.5 ? clamp(texture(uAkasha, vUv).ba, -0.5, 0.5) : vec2(0.0);
+  float r = length(p);
+  float radial = r * uSirenW0.w;
+  vec2 xy = uSirenW0.xy * p + uSirenW0.z * vec2(-p.y, p.x) + grad;
+  vec4 h = sin(vec4(xy, radial + gE, paniniAngle(p)) + t * vec4(0.21, -0.17, 0.24, 0.12));
+  h.w *= smoothstep(0.0, 0.15, r);
+
+  // Second sine layer with tied recurrent weights. yaN shears the aC wave train.
+  vec2 q = xy + h.xy * uSirenW1.x + h.zw * uSirenW1.y;
+  vec2 wave = h.yx;
+  for (int i = 0; i < 3; ++i) {
+    vec2 curl = vec2(-wave.y, 0.36 * wave.x) * uSirenW2.z;
+    q += uSirenW1.z * (wave.yx + curl) + uSirenW1.w * h.zw;
+    wave = sin(q + uSirenW2.x * cos(q.yx));
+  }
+  // haL radial interference and eC wavelength offsets share one dark trough.
+  float crystal = sin(4.0 * radial + q.x - q.y + gE);
+  float phase = dot(wave, vec2(1.8, 1.4)) + uSirenW2.y * crystal;
+  vec3 split = vec3(-0.15, 0.0, 0.19) * uSirenW2.w * uSirenW3.y;
+  vec3 d = sin(phase + split);
+  vec3 rays = 1.0 / (1.0 + 44.0 * d * d);
+  float focus = 0.5 + 0.5 * cos(q.x + q.y + crystal);
+  vec3 jewel = rasaPalette(0.4 + 0.25 * wave.x, pC);
+  vec3 tint = mix(jewel, vec3(1.0, 0.55, 0.13), 0.42 * focus);
+  return rays * tint * (0.32 + focus * (0.48 + 0.35 * uSirenW3.w) + 0.12 * gE)
+       * exp(-0.22 * r * r);
 }
 
 vec3 evalPaniniGenome(vec2 p, vec4 pA, vec4 pB, vec4 pC, vec4 pD, float t, float gE) {
@@ -1833,6 +1882,9 @@ void main() {
   vec2 grad = uHasAkasha > 0.5 ? texture(uAkasha, vUv).ba : vec2(0.0);
   float gE = clamp(dot(texture(uGeomAccum, vUv).rgb, vec3(0.45)), 0.0, 1.5);
   p += 0.12 * clamp(grad, -0.5, 0.5) + vec2(-p.y, p.x) * (0.018 * gE);
+  vec3 lens = lopaLens(p);
+  p += lens.xy;
+  vec4 palette = uPaniniC;
   vec3 curr = evalPaniniGenome(p, uPaniniA, uPaniniB, uPaniniC, uPaniniD, t, gE);
   vec3 col = curr;
   if (uSutraMorph < 0.995) {
@@ -1843,7 +1895,14 @@ void main() {
     float front = clamp(radius + 0.20 * eddy - 0.06 * gE + 0.17 * length(grad), 0.0, 1.0);
     float localMix = smoothstep(0.58 * front, 0.58 * front + 0.415, uSutraMorph);
     col = mix(prev, curr, localMix);
+    palette = mix(uPaniniPrevC, uPaniniC, localMix);
   }
+  if (uSirenW3.x > 0.0) {
+    vec3 field = evalPaniniSiren(p, palette, t, gE);
+    col = mix(col, field, uSirenW3.x);
+  }
+  float shadow = 1.0 - smoothstep(0.02, 0.42, luma(col));
+  col *= 1.0 - uSirenW3.z * (0.38 * shadow + lens.z * (0.32 + 0.24 * shadow));
   col *= mix(0.14, 1.0, smoothstep(0.08, 0.58, uVak));
   col *= min(uGain, 1.15);
   if (uPaper > 0.5) col = min(luma(col), 0.34) * vec3(0.32, 0.48, 0.86);

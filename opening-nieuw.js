@@ -2504,24 +2504,35 @@ function tekenFrame(t, dt = 0.016) {
     fluidGeoState.breath = musicOn
       ? (Math.sin(musicFrame.beatPhase * Math.PI * 2) * (0.45 + 0.55 * musicFrame.energy) + musicFrame.kickPulse * 0.55)
       : Math.sin(simT * 0.72) * (0.65 + 0.35 * Math.cos(simT * 0.31));
-    fluidGeoState.spin = clamp((cam.orbitSpeed || 0.35) + dragVelYaw * 14.0 + (fx.vortex || 0) * 1.2 + (musicOn ? musicFrame.energy * 1.15 : 0), -3, 3);
+    const activePanini = (neuralOut && neuralOut.panini)
+      ? neuralOut.panini
+      : (c.horizonMode > 37.5 && neuralBrain ? neuralBrain.getOutput().panini : null);
+    const karana = activePanini?.karaka?.karana || null;
+
+    fluidGeoState.spin = clamp(
+      ((cam.orbitSpeed || 0.35) + dragVelYaw * 14.0 + (fx.vortex || 0) * 1.2 + (musicOn ? musicFrame.energy * 1.15 : 0))
+      * (karana ? karana.fluidVorticityMul : 1.0),
+      -3, 3
+    );
     fluidGeoShape.curvature = clamp(math.curvature || 0, -1.5, 1.5);
     fluidGeoShape.torsion = clamp(extraTorsionRad, -3, 3);
     fluidGeoShape.camDragX = clamp(dragVelYaw * 24.0, -2, 2);
     fluidGeoShape.camDragY = clamp(dragVelPitch * 24.0, -2, 2);
     c.fluidGeoState = fluidGeoState;
     c.fluidGeoShape = fluidGeoShape;
-    // PBR anisotropic metallic background (linked to geometry & full spectrum)
+    // PBR anisotropic metallic background (linked to geometry, Karaka-Karana alchemy & full spectrum)
     c.metalMode = style.metalMode;
     c.metalTexture = style.metalTexture;
     c.metalAmt = effMetalAmt;
     c.metalRough = style.metalRough;
     c.metalContrast = style.metalContrast;
     c.metalSpeed = style.metalSpeed * (musicOn ? (1.0 + musicFrame.energy * 0.85) : 1.0);
-    c.metalSpan = style.metalSpan;
+    c.metalSpan = style.metalSpan * (karana ? karana.metalSpanMul : 1.0);
     c.metalGeomLink = style.metalGeomLink;
-    c.metalScale = style.metalScale;
-    c.metalPhase = (style.metalPhase * Math.PI / 180) + (musicOn ? musicFrame.harmonicChange * 0.9 : 0);
+    c.metalScale = style.metalScale * (karana ? karana.metalScaleMul : 1.0);
+    c.metalPhase = (style.metalPhase * Math.PI / 180)
+      + (karana ? karana.metalPhaseShift * 0.45 : 0)
+      + (musicOn ? musicFrame.harmonicChange * 0.9 : 0);
     // Sovereign Sandhi Field (Para -> Pasyanti -> Madhyama -> Vaikhari) + Akasha Wave Equation
     c.vak = sandhiState.vak;
     c.prana = sandhiState.prana;
@@ -2530,7 +2541,7 @@ function tekenFrame(t, dt = 0.016) {
     c.akashaImpY = sandhiState.impulse.y;
     c.akashaImpAmp = sandhiState.impulse.amp;
 
-    // Live GPU Panini Infinite Grammar (Zero-Snap Dual-Genome) + Neural Multi-Background SIREN Fusion
+    // Live GPU Neuro-Symbolic Panini Ashtadhyayi SIREN Hypernetwork + Lopa + Neural Multi-Background Fusion
     if (neuralOut && neuralOut.neuralBgFuse > 0.02) {
       c.bloomAmt = Math.min(c.bloomAmt, 1.05);
       if (c.horizonMode < 0.5 || c.horizonGain < 0.05 || holo.horizon === 'preset') {
@@ -2543,17 +2554,6 @@ function tekenFrame(t, dt = 0.016) {
       c.neuralBgMix = neuralOut.neuralBgMix;
       c.neuralZ0 = neuralOut.z0;
       c.neuralZ1 = neuralOut.z1;
-      if (neuralOut.panini) {
-        c.paniniA = neuralOut.panini.pA;
-        c.paniniB = neuralOut.panini.pB;
-        c.paniniC = neuralOut.panini.pC;
-        c.paniniD = neuralOut.panini.pD;
-        c.paniniPrevA = neuralOut.panini.prevA;
-        c.paniniPrevB = neuralOut.panini.prevB;
-        c.paniniPrevC = neuralOut.panini.prevC;
-        c.paniniPrevD = neuralOut.panini.prevD;
-        c.paniniSutraMorph = neuralOut.panini.sutraMorph;
-      }
     } else {
       c.neuralBgModeB = 0;
       c.neuralBgGainB = 0;
@@ -2561,14 +2561,31 @@ function tekenFrame(t, dt = 0.016) {
       c.neuralBgMix = 0.5;
       c.neuralZ0 = null;
       c.neuralZ1 = null;
-      if (c.horizonMode > 37.5 && neuralBrain) {
-        const ps = neuralBrain.getOutput().panini;
-        c.paniniA = ps.pA; c.paniniB = ps.pB; c.paniniC = ps.pC; c.paniniD = ps.pD;
-        c.paniniPrevA = ps.prevA; c.paniniPrevB = ps.prevB; c.paniniPrevC = ps.prevC; c.paniniPrevD = ps.prevD;
-        c.paniniSutraMorph = ps.sutraMorph;
-      } else if (c.horizonMode > 37.5) {
+      if (c.horizonMode > 37.5 && !neuralBrain) {
         ensureNeuralBrain();
       }
+    }
+    if (activePanini) {
+      c.paniniA = activePanini.pA;
+      c.paniniB = activePanini.pB;
+      c.paniniC = activePanini.pC;
+      c.paniniD = activePanini.pD;
+      c.paniniPrevA = activePanini.prevA;
+      c.paniniPrevB = activePanini.prevB;
+      c.paniniPrevC = activePanini.prevC;
+      c.paniniPrevD = activePanini.prevD;
+      c.paniniSutraMorph = activePanini.sutraMorph;
+      c.paniniSirenW0 = activePanini.sirenW0;
+      c.paniniSirenW1 = activePanini.sirenW1;
+      c.paniniSirenW2 = activePanini.sirenW2;
+      c.paniniSirenW3 = activePanini.sirenW3;
+      c.paniniLopaVec = activePanini.lopaVec;
+    } else {
+      c.paniniSirenW0 = null;
+      c.paniniSirenW1 = null;
+      c.paniniSirenW2 = null;
+      c.paniniSirenW3 = null;
+      c.paniniLopaVec = null;
     }
     renderer.composite(c);
     const floraLiveAmt = clamp(
@@ -3039,6 +3056,9 @@ function syncPaniniWhisperUI(sState, nOut) {
     : (neuralBrain ? neuralBrain.getOutput().panini : null);
   if (btnPaniniNext && pState && pState.sutra) {
     btnPaniniNext.textContent = pState.sutra;
+    if (pState.prakriyaTrace) {
+      btnPaniniNext.title = `Prakriya: ${pState.prakriyaTrace} | Shiva-Sutra: ${pState.shivaSutra || ''} | Click to invoke next unseen Sutra`;
+    }
   }
 }
 
@@ -4496,6 +4516,7 @@ function initStudioUI() {
       ev.stopPropagation();
       sandhiField.triggerImpulse(0.5, 0.5, 1.15);
       ensureNeuralBrain().then((nb) => {
+        nb.recordFeedback(0.35, 'sutra-invoke');
         nb.composePaniniSutra();
         if (holo.horizon === 'uit' || holo.horizon === 'preset') {
           holo.horizon = 'panini-sutra';
@@ -5937,6 +5958,7 @@ function initStudioUI() {
       getState: () => neuralBrain ? neuralBrain.getOutput() : null,
       nextBgPair: () => ensureNeuralBrain().then((nb) => { nb.pickNeuralBgPair(true); return nb.getOutput(); }),
       composeSutra: () => ensureNeuralBrain().then((nb) => { nb.composePaniniSutra(); return nb.getOutput(); }),
+      recordFeedback: (r = 0.5, tag = 'api') => ensureNeuralBrain().then((nb) => nb.recordFeedback(r, tag)),
       setTypeSteer: (v) => ensureNeuralBrain().then((nb) => { nb.setTypeSteer(v); return nb.getOutput(); }),
     },
     sandhi: {
