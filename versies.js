@@ -152,9 +152,10 @@ export const PALETTEN = {
   'kaleido-wormhole': P([0.0005, 0.0005, 0.0020], [1.00, 0.74, 0.18], [0.64, 0.20, 1.00], [0.08, 0.92, 1.00], [1.00, 0.98, 1.00], '#ffbe38', '#9f4dff', [1.00, 0.16, 0.66]),
 
   // Consecrated Lingas · Dhyanalinga & Linga Bhairavi (colours taken from photographs of both sanctums)
-  // Dhyanalinga: obsidian granite night (#080707), burnished copper (#d88c4a), terracotta ochre (#b85d32),
-  // seven-chakra gold (#f4c778), Jalaseema silver-water (#b7cde0) as the crossing glint, copper as the Avudaiyar ring colour.
-  dhyanalinga:          P([0.00049, 0.00037, 0.00037], [0.847, 0.549, 0.290], [0.722, 0.365, 0.196], [0.957, 0.780, 0.471], [0.718, 0.804, 0.878], '#f4c778', '#b7cde0', [0.847, 0.549, 0.290]),
+  // Dhyanalinga: obsidian granite night (#080707), solar Pingala burnished copper-gold (#eb9947),
+  // lunar Ida Jalaseema moonlit sapphire-water (#5ca8f0), seven-chakra gold (#f6cf84),
+  // pure silver-water crossing (#d6e8f8), warm copper Avudaiyar pedestal ring.
+  dhyanalinga:          P([0.00049, 0.00037, 0.00037], [0.920, 0.600, 0.280], [0.360, 0.660, 0.940], [0.965, 0.810, 0.515], [0.840, 0.910, 0.975], '#f4c778', '#7ac2ff', [0.860, 0.560, 0.300]),
   // Linga Bhairavi: candlelit obsidian (#0b0505), kumkum crimson (#e6263c), turmeric-ghee gold (#ffb83d),
   // white-gold third-eye core (#fff0c8), magenta-zari silk (#d91e5b) as the periphery colour.
   lingaBhairavi:        P([0.00099, 0.00018, 0.00018], [0.902, 0.149, 0.235], [1.000, 0.722, 0.239], [1.000, 0.941, 0.784], [1.000, 0.860, 0.620], '#e6263c', '#ffb83d', [0.851, 0.118, 0.357]),

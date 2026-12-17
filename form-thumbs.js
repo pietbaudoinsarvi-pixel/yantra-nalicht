@@ -295,15 +295,115 @@ function drawBhairaviEnergyBody(ctx, P, s) {
 }
 
 function drawLinga3D(ctx, cx, cy, sc, variant) {
-  const isDevi = variant === 'linga-bhairavi';
-  const s = sc * 1.12;
-  // Centre each body in the frame: the seven-chakra body reaches higher above its heart than below it.
-  const yOff = isDevi ? 0.02 : -0.075;
-  const P = (x, y, z) => proj3(x, y + yOff, z, cx, cy, s, 0.35, 0.30);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  if (isDevi) drawBhairaviEnergyBody(ctx, P, s);
-  else drawDhyanaEnergyBody(ctx, P, s);
+  if (variant === 'linga-bhairavi') {
+    const s = sc * 1.12;
+    drawBhairaviEnergyBody(ctx, (x, y, z) => proj3(x, y + .02, z, cx, cy, s, .35, .30), s);
+    return;
+  }
+
+  // Frontal miniature. Reserve the negative space between elbows and waist,
+  // even when the entire figure is only 70 pixels tall in the paired card.
+  ctx.save();
+  const s = sc * 1.13;
+  ctx.translate(cx, cy - 4);
+  ctx.scale(s, -s);
+  const stroke = (color, width) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width / s;
+    ctx.stroke();
+  };
+  const gold = THUMB_GOLD, blue = THUMB_ICE;
+  for (const sign of [-1, 1]) {
+    ctx.save();
+    ctx.scale(sign, 1);
+    const ink = sign > 0 ? gold : blue;
+    for (let j = 0; j < 5; j++) {
+      const r = .47 + .106*j;
+      ctx.beginPath();
+      ctx.moveTo(0,.76);
+      ctx.bezierCurveTo(.47,1.18,r,.49,r,0);
+      ctx.bezierCurveTo(r,-.59,.41,-1.09,0,-.68);
+      stroke(j%2 ? gold(.32) : blue(.43), .62);
+    }
+    ctx.beginPath();
+    ctx.moveTo(0,.736);
+    ctx.bezierCurveTo(.214,.75,.19,.433,.11,.395);
+    ctx.bezierCurveTo(.066,.211,.395,.292,.44,.126);
+    ctx.bezierCurveTo(.495,-.191,.534,-.244,.356,-.32);
+    ctx.bezierCurveTo(.285,-.354,.151,-.363,0,-.361);
+    ctx.bezierCurveTo(.19,-.31,.353,-.259,.37,-.168);
+    ctx.lineTo(.324,.06);
+    ctx.bezierCurveTo(.212,-.142,.214,-.262,.316,-.37);
+    ctx.bezierCurveTo(.704,-.322,.795,-.616,.548,-.674);
+    ctx.quadraticCurveTo(.339,-.742,0,-.718);
+    ctx.fillStyle = ink(.105);
+    ctx.fill();
+    stroke(ink(.96),1.2);
+    ctx.beginPath();
+    ctx.moveTo(.653,-.497);
+    ctx.bezierCurveTo(.54,-.605,-.032,-.694,-.328,-.414);
+    ctx.bezierCurveTo(-.136,-.41,.2,-.661,.56,-.671);
+    ctx.moveTo(.115,.391);
+    ctx.quadraticCurveTo(.075,.337,0,.341);
+    ctx.moveTo(.095,.28);
+    ctx.quadraticCurveTo(.246,.161,.324,.06);
+    stroke(ink(.82),.84);
+    ctx.beginPath();
+    ctx.moveTo(0,-.45);
+    ctx.bezierCurveTo(.53,-.115,.137,-.08,0,.05);
+    ctx.bezierCurveTo(.455,.17,.265,.359,0,.52);
+    stroke(blue(.59),.68);
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.ellipse(0,-.042,.125,.327,0,0,TAU);
+  ctx.moveTo(0,-.68);
+  ctx.lineTo(0,.76);
+  stroke(gold(.58),.67);
+
+  const levels = [-.68,-.45,-.21,.05,.29,.52,.76];
+  const petals = [4,6,10,12,16,2,9];
+  const radii = [.136,.157,.171,.218,.153,.279,.319];
+  for (let j = 0; j < levels.length; j++) {
+    const y = levels[j], r = radii[j], n = petals[j];
+    const ink = j%2 || j === 4 ? blue : gold;
+    const glow = ctx.createRadialGradient(0,y,0,0,y,.145);
+    glow.addColorStop(0,ink(.75));
+    glow.addColorStop(1,ink(0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(-.15,y-.15,.30,.30);
+    ctx.beginPath();
+    if (j === 6) {
+      for (let k = -4; k <= 4; k++) {
+        const x = r*k/4, tip = y+.113-.21*Math.abs(x);
+        ctx.moveTo(-.04,y-.074);
+        ctx.quadraticCurveTo(x*.83,y-.052,x,tip);
+        ctx.quadraticCurveTo(.57*x,y,.04,y-.074);
+      }
+    } else {
+      for (let k = 0; k <= n*8; k++) {
+        const a = TAU*k/(n*8), f = .68+.32*Math.cos(n*a);
+        const x = r*f*Math.cos(a), v = y+(j === 5 ? .138 : .096)*f*Math.sin(a);
+        if (k) ctx.lineTo(x,v); else ctx.moveTo(x,v);
+      }
+    }
+    stroke(ink(.98),.88);
+    if (j === 3 || j === 2) {
+      ctx.strokeStyle = gold(1);
+      drawPoly2(ctx,0,y,.091,3);
+      if (j === 3) drawPoly2(ctx,0,y,.091,3,Math.PI/2);
+    }
+    ctx.fillStyle = '#fff3ce';
+    thumbDot(ctx,[0,y],1.2/s);
+  }
+  for (const y of [.90,.97]) {
+    ctx.beginPath();
+    ctx.ellipse(0,y,y === .90 ? .077 : .041,.014,0,0,TAU);
+    stroke(gold(.92),.78);
+  }
+  ctx.restore();
 }
 
 function drawTemple3D(ctx, cx, cy, sc, geoId) {

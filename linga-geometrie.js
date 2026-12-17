@@ -1,34 +1,7 @@
-// Sukshma-sharira geometry: the Dhyanalinga and Linga Bhairavi as ENERGY BODIES, not as stone.
-//
-// "Subtle" (sukshma) here means razor-sharp, intricate and highest-dimensional, never faint.
-// Every line carries a weight and a meaning. Three tiers of line weight:
-//
-//   TIER 1  sovereign channels   bundled 2-3 screen-parallel strands, w 1.0 - 1.65
-//   TIER 2  functional currents  single crisp curves,                 w 0.55 - 0.88
-//   TIER 3  higher-dim filigree  dense hairlines,                     w 0.20 - 0.42
-//
-// 1. DHYANALINGA (all seven chakras at their peak, 114 chakras in total)
-//    Tier 1  Sushumna with its three sheaths (Brahma-nadi axis, twin Chitrini filaments, counter-wound
-//            Vajra braid), continued above the crown into chakras 113 and 114.
-//            Pingala (solar, right, buffer A) and Ida (lunar, left, buffer B): mirror-image circular
-//            helices whose cylinders are tangent to the Sushumna. One full turn per chakra interval,
-//            so each helix touches the axis exactly at every chakra.
-//            Three Granthi knot rings (Brahma, Vishnu, Rudra): two-colour trefoil knots that bind
-//            Ida, Pingala and Sushumna where the helices are widest.
-//            Seven chakra yantras, each a true 3D solid with its own element and its own motion law.
-//    Tier 2  The consecrated prolate ellipsoid (height : width = phi^2, centred on Anahata) with twelve
-//            meridians and seven latitude rings, plus the five Pancha-Vayu currents.
-//    Tier 3  Three nested Hopf tori (stereographic S^3 -> S^2 fibration, stretched to the body's
-//            proportions) as the subtle koshas. Their limit fibres are the Sushumna itself and the
-//            ellipsoid's equator. 16 fibres cross each of the 7 chakra horizons: 7 x 16 = 112 junctions
-//            in the body, plus 2 above the crown = 114.
-//
-// 2. LINGA BHAIRAVI (three and a half chakras)
-//    Muladhara, Swadhisthana, Manipuraka and only the downward Shakti half of Anahata, inside a
-//    triangular flame body that circumscribes her flame-tipped ellipsoid seed. 3.5 x 16 = 56 junctions.
-//    Nine-triangle yantra heart, and the three eyes as pure vesica yantras with radiant crown rays.
-//
-// Buffer A renders in the solar channel (gold, copper), buffer B in the lunar channel (sapphire, ether).
+// Subtle bodies in two channels. Solar gold A, lunar sapphire B.
+// Single strokes for mandalas (.78-1.08), channels (.48-.68), anatomical
+// meridians (.30-.46) and field lines (.14-.25), before the global mix.
+// Bhairavi retains the three full centres and the downward half of the heart.
 
 const TAU = Math.PI * 2;
 const PI = Math.PI;
@@ -37,7 +10,6 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
 // Half-spread of a bundled chord in model units. Strands are offset in screen space, so a bundle
 // reads as one thick line from every camera angle.
-const BOLD3 = 0.0036;
 const BOLD2 = 0.0021;
 
 export function maakLingaBuf(maxSegs = 11000, maxCirs = 1800) {
@@ -420,503 +392,423 @@ function hopfKnot(pen, buf, sh, alpha0, chi, p, q, segsPerLoop, w, fadeMin) {
   }
 }
 
-// Solve a * (cosh(X / a) - 1) = H for the catenary parameter a.
-function solveCatenary(X, H) {
-  let lo = X / 18, hi = X * 60;
-  for (let i = 0; i < 60; i++) {
-    const m = Math.sqrt(lo * hi);
-    if (m * (Math.cosh(X / m) - 1) > H) lo = m; else hi = m;
-  }
-  return Math.sqrt(lo * hi);
-}
+// Dhyanalinga. Model radii set the horizontal spans. Vertical envelopes leave
+// room for the three granthis between the seven centres in the frontal view.
+// The polytopes and colour assignments are visual interpretations.
+// https://isha.sadhguru.org/en/wisdom/article/7-chakras-mystical-dimensions-body-seven-chakras
+// https://images-s3.yogainternational.com/assets/content/ecourses/yi_5_prana_vayus.pdf
+const CHAKRA_Y = [-0.68, -0.45, -0.21, 0.05, 0.29, 0.52, 0.76];
+const CROWN = makeShell(0.115, 0.066, 0.069, 0.749, 0, 0, 1);
+const GOLDEN_ANGLE = TAU / (PHI * PHI);
+const { sin, cos, sqrt } = Math;
 
-// =========================================================================
-// 1. DHYANALINGA · the complete seven-chakra energy body
-// =========================================================================
-const CHAKRA_Y = [-0.56, -0.38, -0.18, 0.04, 0.26, 0.44, 0.62];
-const SUSH_Y0 = -0.62;
-const Y_113 = 0.72;
-const Y_114 = 0.82;
-
-// Consecrated ellipsoid: centred on Anahata, height : width = phi^2 (the proportion of the Dhyanalinga).
-const ELL_CY = 0.04;
-const ELL_A = 0.48;
-const ELL_B = ELL_A / (PHI * PHI);
-const ellR = (y) => {
-  const k = (y - ELL_CY) / ELL_A;
-  return ELL_B * Math.sqrt(Math.max(0, 1 - k * k));
-};
-
-// Three subtle koshas as nested Hopf tori around one centre circle. The subtler the sheath, the wider
-// it reaches outside and the closer its inner wall runs to the Sushumna.
-const KOSHA_Y0 = 0.03;
-const KOSHA_PRANA = makeShell(0.29, 0.095, 0.56, KOSHA_Y0, 0.42, 0.36, 0.72);
-const KOSHA_VIJNANA = makeShell(0.29, 0.160, 0.64, KOSHA_Y0, 0.42, 0.36, 0.72);
-const KOSHA_ANANDA = makeShell(0.29, 0.225, 0.70, KOSHA_Y0, 0.42, 0.36, 0.72);
-
-// Apana chains hang from the navel ring of the ellipsoid and pass under the root.
-const APANA_X1 = ellR(CHAKRA_Y[2]);
-const APANA_LOW1 = -0.64;
-const APANA_A1 = solveCatenary(APANA_X1, CHAKRA_Y[2] - APANA_LOW1);
-const APANA_X2 = 0.26;
-const APANA_TOP2 = -0.22;
-const APANA_LOW2 = -0.69;
-const APANA_A2 = solveCatenary(APANA_X2, APANA_TOP2 - APANA_LOW2);
-
-// Radius where the nadi spurs of each chakra start (the rim of its lotus).
-const SPUR_R = [0.205, 0.225, 0.275, 0.305, 0.258, 0.30, 0.20];
+// Each row starts at a meridian junction. Triples after the first point
+// describe successive cubic arcs, reflected about the sagittal plane.
+const HEAD = [
+  [0,.74,-.018, .112,.74,-.036, .168,.668,-.02, .161,.538,.006,
+   .155,.441,.04, .075,.36,.103, 0,.36,.116],
+  [.157,.526,.01, .209,.565,.016, .179,.435,.032, .139,.441,.042],
+  [.145,.492,.028, .162,.423,.01, .104,.401,.061, .082,.38,.081],
+  [.161,.538,.006, .146,.615,.108, .081,.665,.149, 0,.672,.146],
+  [.161,.538,.006, .15,.569,-.127, .073,.602,-.162, 0,.593,-.176],
+  [.131,.482,.084, .093,.452,.143, .075,.455,.154, .036,.475,.159],
+  [.121,.426,-.008, .112,.358,-.035, .102,.302,-.052, .179,.267,-.043],
+  [.161,.538,.006, .155,.614,.084, .12,.717,.061, 0,.74,-.018],
+  [.161,.538,.006, .136,.457,-.09, .088,.39,-.126, 0,.39,-.136],
+  [.139,.441,.042, .102,.407,.106, .076,.371,.143, 0,.36,.116],
+  [.131,.482,.084, .094,.482,.145, .063,.47,.155, .036,.475,.159],
+  [.121,.426,-.008, .091,.343,.066, .111,.268,.093, .219,.23,.073],
+  [.157,.526,.01, .185,.511,.047, .165,.467,.04, .139,.441,.042],
+];
+const TORSO = [
+  [.179,.267,-.043, .283,.217,-.055, .414,.247,-.033, .44,.129,.001],
+  [.179,.267,-.043, .204,.204,.073, .269,.197,.09, .327,.174,.075],
+  [.329,.133,.012, .346,.01,.024, .226,-.108,.04, .254,-.26,.012,
+   .265,-.329,.008, .328,-.39,-.029, .344,-.455,-.046],
+  [.105,.29,-.091, .218,.13,-.205, .268,.051,-.183, .221,-.067,-.134,
+   .18,-.204,-.108, .195,-.336,-.146, .316,-.44,-.086],
+  [.327,.174,.075, .231,.079,.173, .299,-.031,.076, .217,-.166,.094,
+   .191,-.235,.118, .195,-.311,.092, .285,-.39,.057],
+  [.179,.267,-.043, .235,.215,-.104, .401,.192,-.12, .44,.129,.001],
+  [.219,.23,.073, .288,.196,.137, .407,.232,.087, .44,.129,.001],
+  [.329,.133,.012, .289,.183,.076, .249,.116,.176, .167,.144,.172],
+  [.254,-.26,.012, .222,-.31,-.148, .191,-.41,-.162, .165,-.47,-.15],
+];
+const ARMS = [
+  [.44,.129,.001, .47,.044,.015, .485,-.101,.025, .48,-.17,.06,
+   .472,-.298,.121, .274,-.354,.132, .146,-.366,.104],
+  [.329,.133,.012, .312,.066,.048, .36,-.066,.084, .382,-.167,.098,
+   .343,-.257,.137, .229,-.298,.122, .146,-.312,.104],
+  [.327,.174,.075, .399,.164,.121, .411,-.018,.14, .442,-.171,.149,
+   .443,-.253,.187, .26,-.317,.168, .146,-.34,.144],
+  [.44,.129,.001, .391,.119,-.111, .445,-.022,-.079, .421,-.182,-.006,
+   .402,-.281,.031, .261,-.311,.095, .146,-.34,.115],
+  [.329,.133,.012, .366,.058,.107, .424,.075,.092, .449,.068,.011],
+  [.382,-.167,.098, .416,-.146,.152, .466,-.134,.115, .48,-.17,.06],
+  [.146,-.366,.104, .155,-.353,.153, .155,-.329,.153, .146,-.312,.104],
+  // Upturned palms, nested fingertips and the two touching thumbs.
+  [.146,-.312,.104, .089,-.313,.115, .053,-.274,.128, 0,-.306,.121],
+  [.146,-.366,.104, .086,-.362,.112, .025,-.356,.126, -.057,-.341,.126],
+  [.146,-.34,.144, .095,-.327,.128, .057,-.34,.129, 0,-.331,.134],
+  [.44,.129,.001, .401,.098,.101, .341,.159,.119, .329,.133,.012],
+  [.382,-.167,.098, .394,-.21,.163, .449,-.23,.143, .48,-.17,.06],
+  [.382,-.167,.098, .395,-.208,.182, .295,-.298,.183, .146,-.34,.144],
+  [.44,.129,.001, .462,.05,.106, .392,-.085,.129, .382,-.167,.098],
+];
+const LOTUS_SEAT = [
+  // Hips to knees, shins crossing in front, insteps returning over opposite thighs.
+  [.254,-.26,.012, .34,-.415,.028, .621,-.34,.042, .66,-.533,.09,
+   .677,-.685,.14, .346,-.716,.135, .165,-.709,.085],
+  [.344,-.455,-.046, .411,-.45,-.099, .563,-.365,-.021, .66,-.533,.09],
+  [.165,-.709,.085, .124,-.715,.057, .065,-.721,.018, 0,-.724,-.012],
+  [.66,-.533,.09, .596,-.691,.184, .202,-.695,.207, -.195,-.491,.209,
+   -.218,-.451,.208, -.277,-.413,.199, -.37,-.435,.157],
+  [.636,-.469,.073, .532,-.533,.175, .222,-.587,.246, -.176,-.439,.194,
+   -.229,-.398,.187, -.335,-.399,.177, -.37,-.435,.157],
+  [.66,-.533,.09, .521,-.598,.218, .137,-.651,.27, -.187,-.466,.225,
+   -.239,-.425,.224, -.286,-.443,.203, -.37,-.435,.157],
+  [.636,-.469,.073, .518,-.388,.177, .393,-.436,.132, .239,-.517,.132],
+  [.165,-.709,.085, .373,-.68,-.215, .586,-.633,-.151, .66,-.533,.09],
+  [.66,-.533,.09, .59,-.555,.194, .581,-.462,.151, .636,-.469,.073],
+  [.176,-.439,.194, .159,-.459,.211, .173,-.484,.229, .195,-.491,.209],
+  [.636,-.469,.073, .527,-.418,.227, .424,-.469,.218, .37,-.435,.157],
+  [.66,-.533,.09, .638,-.62,-.016, .511,-.63,-.04, .455,-.632,.022],
+  [.66,-.533,.09, .603,-.579,.173, .544,-.617,.202, .446,-.64,.186],
+  [.344,-.455,-.046, .411,-.502,.187, .523,-.533,.208, .66,-.533,.09],
+];
 
 export function bouwDhyanalinga3D(t, bufA, bufB, cam, opts = {}) {
-  const amt = clamp(opts.pronunciation ?? 1.0, 0, 1);
-  if (!(amt > 0.01) || !bufA) return;
-  const B = bufB || bufA;
-  const W = (opts.weight ?? 1.0) * (0.34 + 0.66 * Math.pow(amt, 0.72));
-  if (!(W > 0.004)) return;
-  // Level of detail follows the pronunciation: channels first, then currents, then filigree.
-  const mid = clamp((amt - 0.12) / 0.26);
-  const fine = clamp((amt - 0.28) / 0.30);
-  const activeChakra = Math.max(1, Math.min(7, Math.round(opts.stutiChakra || 4)));
-  const project = makeProjector(cam, opts);
+  const amt = clamp(opts.pronunciation ?? 1);
+  const W = (opts.weight ?? 1) * (0.34 + 0.66 * Math.pow(amt, 0.72));
+  if (!bufA || !(amt > 0.01 && W > 0.004)) return;
+  const A = bufA, B = bufB || A;
+  // Reserve headroom for the upper halo as the starting camera tilts forward.
+  const tilt = Math.max(0, sin((cam?.pitch || 0) + (opts.extraPitch || 0)));
+  const fit = 1 - .055 * Math.min(1, tilt * 4);
+  const project = makeProjector(cam, { ...opts, scale: (opts.scale ?? 1) * fit });
   const pen = makePen(project);
-  const breath = 1 + 0.007 * Math.sin(t * 0.46);
-
-  const pulseOf = (c) => ((c + 1) === activeChakra
-    ? 1.20 + 0.20 * Math.sin(t * 2.2)
-    : 0.95 + 0.07 * Math.sin(t * 0.9 - c * 0.7));
-
-  // ---------------------------------------------------------------------
-  // TIER 1a · SUSHUMNA with its three sheaths, root to chakra 114 (solar buffer)
-  // ---------------------------------------------------------------------
-  // Brahma-nadi: the innermost, perfectly straight axis. It alone continues to chakra 114.
-  pen.move(0, SUSH_Y0, 0);
-  for (let i = 1; i <= 30; i++) {
-    const y = SUSH_Y0 + (Y_114 - SUSH_Y0) * (i / 30);
-    const above = clamp((y - CHAKRA_Y[6]) / (Y_114 - CHAKRA_Y[6]));
-    pen.line(bufA, 0, y, 0, W * (0.94 - 0.42 * above));
-  }
-  // Chitrini: twin filaments flanking the axis, ending in chakra 113.
-  pen.move(0, SUSH_Y0, 0);
-  for (let i = 1; i <= 28; i++) {
-    const y = SUSH_Y0 + (Y_113 - SUSH_Y0) * (i / 28);
-    const above = clamp((y - CHAKRA_Y[6]) / (Y_113 - CHAKRA_Y[6]));
-    pen.line(bufA, 0, y, 0, W * (0.62 - 0.30 * above), 2, 0.0034 * (1 - 0.55 * above));
-  }
-  // Vajra: the outer sheath, two counter-wound helices that braid a diamond lattice up to the crown.
-  for (let dir = -1; dir <= 1; dir += 2) {
-    for (let i = 0; i <= 72; i++) {
-      const f = i / 72;
-      const y = SUSH_Y0 + (CHAKRA_Y[6] - SUSH_Y0) * f;
-      const a = dir * (f * 9 * TAU + t * 0.21);
-      const r = 0.0135 * (1 - 0.35 * f * f * f);
-      if (i === 0) pen.move(Math.cos(a) * r, y, Math.sin(a) * r);
-      else pen.line(bufA, Math.cos(a) * r, y, Math.sin(a) * r, W * 0.50);
+  const active = clamp(Math.round(opts.stutiChakra || 4), 1, 7);
+  const pulse = c => (c + 1 === active ? .06 : .025) * (.5 + .5 * sin(t * 1.8 - c));
+  const fine = clamp((amt - .12) / .32);
+  const sides = [-1, 1];
+  const sideBuf = s => s > 0 ? A : B;
+  const pearl = (buf, p, r = .006) => pushCir3D(buf, project, ...p, r, .25 * W);
+  const join = (buf, w, p, q) => edge(pen, buf, ...p, ...q, W * w);
+  function curve(buf, n, w, point) {
+    pen.move(...point(0));
+    for (let i = 1; i <= n; i++) {
+      const u = i / n;
+      pen.line(buf, ...point(u), W * (typeof w === 'function' ? w(u) : w));
     }
   }
-
-  // ---------------------------------------------------------------------
-  // TIER 1b · PINGALA (solar, right, A) and IDA (lunar, left, B)
-  // Mirror-image helices tangent to the Sushumna: they kiss the axis at every chakra.
-  // Bold from Muladhara to Ajna, where the three rivers meet; a last thinning turn dissolves in the crown.
-  // ---------------------------------------------------------------------
-  for (let n = 0; n < 6; n++) {
-    const ya = CHAKRA_Y[n], len = CHAKRA_Y[n + 1] - ya;
-    const rad = 0.25 * len;
-    const last = n === 5;
-    for (let side = 0; side < 2; side++) {
-      const sx = side === 0 ? 1 : -1;
-      const buf = side === 0 ? bufA : B;
-      pen.move(0, ya, 0);
-      for (let s = 1; s <= 20; s++) {
-        const f = s / 20;
-        const a = f * TAU;
-        // Pingala's pulse rises, Ida's pulse descends.
-        const flow = 1 + 0.14 * Math.sin((n + f) * 5.0 - sx * t * 1.3);
-        const wN = last ? (0.56 - 0.34 * f) : 0.78;
-        pen.line(buf, sx * rad * (1 - Math.cos(a)), ya + len * f, rad * Math.sin(a),
-          W * wN * flow, last ? 1 : 2, last ? 0 : BOLD2);
-      }
-    }
-  }
-
-  // ---------------------------------------------------------------------
-  // TIER 1c · THE THREE GRANTHIS: trefoil knot rings through the widest point of both helices
-  // Brahma-granthi between root and sacral, Vishnu-granthi under the heart, Rudra-granthi under the brow.
-  // ---------------------------------------------------------------------
-  {
-    const lobes = [0, 2, 4];
-    const rots = [0.012 * t, 0.05 * t, -0.05 * t];
-    for (let g = 0; g < 3; g++) {
-      const n = lobes[g];
-      const yg = (CHAKRA_Y[n] + CHAKRA_Y[n + 1]) * 0.5;
-      const R = 0.5 * (CHAKRA_Y[n + 1] - CHAKRA_Y[n]);
-      const r = 0.0135;
-      const wG = W * (1.02 + 0.10 * Math.sin(t * 0.7 + g * 2.1));
-      for (let m = 0; m < 2; m++) {
-        const buf = m === 0 ? bufA : B;
-        const hand = m === 0 ? 1 : -1;
-        for (let i = 0; i <= 48; i++) {
-          const u = (i / 48) * TAU;
-          const th = 2 * u + rots[g];
-          const ph = hand * 3 * u + (m ? PI : 0);
-          const rho = R + r * Math.cos(ph);
-          const y = yg + r * 1.25 * Math.sin(ph);
-          if (i === 0) pen.move(Math.cos(th) * rho, y, Math.sin(th) * rho);
-          else pen.line(buf, Math.cos(th) * rho, y, Math.sin(th) * rho, wG, 2, BOLD2);
+  function meridians(paths, n, prominent) {
+    for (const s of sides) {
+      for (let j = 0; j < paths.length; j++) {
+        const p = paths[j];
+        const w = j < prominent ? .46 : .34;
+        const buf = sideBuf(j < prominent || j % 2 ? s : -s);
+        pen.move(s * p[0], p[1], p[2]);
+        for (let k = 0; k + 9 < p.length; k += 9) {
+          for (let i = 1; i <= n; i++) {
+            const u = i / n, v = 1 - u;
+            const a = v*v*v, b = 3*v*v*u, c = 3*v*u*u, d = u*u*u;
+            const coord = h => a*p[h] + b*p[h+3] + c*p[h+6] + d*p[h+9];
+            pen.line(buf, s * coord(k), coord(k+1), coord(k+2), W * w);
+          }
         }
       }
     }
   }
 
-  // ---------------------------------------------------------------------
-  // TIER 1d · THE SEVEN CHAKRA YANTRAS, each with its element and its own motion law
-  // ---------------------------------------------------------------------
-  const petalW = 0.45 + 0.55 * mid;
+  // Padmasana. Keep the centre of the rib cage open around the heart.
+  meridians(HEAD, 12, 3);
+  meridians(TORSO, 12, 3);
+  for (const s of sides) {
+    for (let i = 0; i < 6; i++) {
+      const y = .149 - i * .066, rx = .328 - .016 * i;
+      const rise = .038 + .012 * cos(t * .53 + i * .4);
+      curve(sideBuf(i % 2 ? s : -s), 18, .31, u => {
+        const a = (u - .5) * 2.08;
+        return [s * rx * cos(a), y - rise * cos(2*a), .164 * sin(a)];
+      });
+    }
+  }
+  meridians(ARMS, 10, 2);
+  meridians(LOTUS_SEAT, 12, 5);
+  // Seven pairs of meridian junctions, 98 petal tips and two transcendent points.
+  for (const s of sides) {
+    for (const path of [HEAD[3], TORSO[1], ARMS[0], ARMS[5], ARMS[6], LOTUS_SEAT[3], LOTUS_SEAT[9]]) {
+      pearl(sideBuf(s), [s * path[0], path[1], path[2]], .0075);
+    }
+  }
 
-  // 1 · MULADHARA · earth · immovable stillness
+  // The phi-squared seed stays inside the torso. Offset longitudes keep the
+  // front and back meridians from tracing the same line in the frontal view.
+  const h = .327, rSeed = h / (PHI * PHI);
+  for (let j = 0; j < 6; j++) {
+    const a = TAU * (j + .23) / 6;
+    curve(A, 28, .26, u => {
+      const r = rSeed * sin(PI*u);
+      return [r*cos(a), -.042 + h*cos(PI*u), r*sin(a)];
+    });
+  }
+  for (const v of [-.65, -.31, .12, .53]) {
+    ringXZ(pen, A, -.042 + h*v, rSeed * sqrt(1-v*v), 28, .24*W, .23);
+  }
+
+  // Sushumna is drawn exactly once. Alternate its two halves at the heart.
+  // Keep the Chitrini pair transverse to the view, including in profile.
+  const yaw = (cam?.yaw || 0) + (opts.extraYaw || 0);
+  for (const s of sides) {
+    const buf = sideBuf(s);
+    join(buf, .62, [0,.05,0], [0,s > 0 ? .76 : -.68,0]);
+    curve(buf, 24, .20, u => {
+      const d = s*(.016+.004*sin(PI*u));
+      return [d*cos(yaw), -.68+1.44*u, d*sin(yaw)];
+    });
+  }
+  // Opposite half-turns in each interval. Both radii vanish at the hubs.
+  for (let i = 0; i < 6; i++) {
+    const y = CHAKRA_Y[i], dy = CHAKRA_Y[i+1] - y;
+    for (const s of sides) {
+      curve(sideBuf(s), 24, u => .58 + .075*sin((i+u)*PI - s*t*1.6), u => {
+        const a = PI*(i+u);
+        return [s*.14*sin(a), y + dy*u, s*.061*sin(2*a)];
+      });
+    }
+  }
+
+  // Three (2,3) trefoils, with alternating colours at successive lobes.
+  for (const y of [-.56, -.08, .41]) {
+    for (let j = 0; j < 6; j++) {
+      curve(j % 2 ? A : B, 12, .56, u => {
+        const a = TAU*(j+u)/6, r = 2 + cos(3*a);
+        return [.028*r*cos(2*a), y+.009*r*sin(2*a), .028*sin(3*a + 0.12*sin(t*.4))];
+      });
+    }
+  }
+
+  // Water to sight, fire to voice. Half-ellipses share the heart as a node.
+  for (const s of sides) {
+    for (const [buf, lo, hi, width] of [[B,1,5,.296], [A,2,4,.214]]) {
+      for (const c of [lo, hi]) {
+        curve(buf, 28, .49, u => {
+          const a = PI*u;
+          return [s*width*sin(a), .05 + (CHAKRA_Y[c]-.05)*(.5-.5*cos(a)), -.105*sin(a)];
+        });
+      }
+    }
+  }
+
+  // Muladhara. Perspective from W=3 after rotations in XW, YW and XZ.
   {
-    const y = CHAKRA_Y[0], cw = W * pulseOf(0), spin = 0.012 * t;
-    // Prithvi cube
-    const s = 0.072;
-    const c0 = Math.cos(spin + PI * 0.25) * s * Math.SQRT2, s0 = Math.sin(spin + PI * 0.25) * s * Math.SQRT2;
+    const y = CHAKRA_Y[0], a = .39*sin(t*.097), b = .27*cos(t*.073), c = .36+.12*sin(t*.11);
+    const vertices = [];
+    for (let i = 0; i < 16; i++) {
+      const x = i&1 ? 1 : -1, v = i&2 ? 1 : -1, z = i&4 ? 1 : -1, w = i&8 ? -1 : 1;
+      const X = x*cos(a)-w*sin(a), w1 = x*sin(a)+w*cos(a);
+      const Y = v*cos(b)-w1*sin(b), D = 1/(3-v*sin(b)-w1*cos(b));
+      vertices.push([.078*D*(X*cos(c)-z*sin(c)), y+.069*D*Y, .08*D*(X*sin(c)+z*cos(c))]);
+      for (const bit of [1,2,4,8]) {
+        if (i & bit) join(bit === 8 ? (i%2 ? A : B) : i<8 ? A : B,
+          bit === 8 ? .78 : .91+pulse(0), vertices[i], vertices[i-bit]);
+      }
+    }
     for (let i = 0; i < 4; i++) {
-      // corner i and the next corner, by quarter turns of (c0, s0)
-      const ax = i === 0 ? c0 : i === 1 ? -s0 : i === 2 ? -c0 : s0;
-      const az = i === 0 ? s0 : i === 1 ? c0 : i === 2 ? -s0 : -c0;
-      const bx = -az, bz = ax;
-      edge(pen, bufA, ax, y - s, az, bx, y - s, bz, cw * 1.25, 2, BOLD2);
-      edge(pen, bufA, ax, y + s, az, bx, y + s, bz, cw * 1.25, 2, BOLD2);
-      edge(pen, bufA, ax, y - s, az, ax, y + s, az, cw * 1.25, 2, BOLD2);
+      const a = i*PI/2, buf = i%2 ? B : A;
+      const leaf = u => {
+        const d = a + (u-.5)*PI/2, r = .49 + .51*sin(PI*u);
+        return [.155*r*cos(d), y+.084*r*sin(d), -.018*cos(TAU*u)];
+      };
+      curve(buf, 16, .82, leaf);
+      pearl(buf, leaf(.5));
     }
-    // Bhupura: the earth square on the ground plane
-    ringXZ(pen, bufA, y, 0.135 * Math.SQRT2, 4, cw * 1.0, spin + PI * 0.25, 2, BOLD2);
-    // Downward root trikona, seat of the sleeping force
-    pyramid3(pen, B, y + 0.045, 0.060, y - 0.066, -PI * 0.5 + spin, cw * 1.12, 2, BOLD2);
-    // Kundalini: three and a half coils around the seed
-    for (let i = 0; i <= 42; i++) {
-      const f = i / 42;
-      const a = f * 3.5 * TAU + spin;
-      const r = 0.034 * (1 - 0.78 * f);
-      const yy = y - 0.05 + 0.085 * f;
-      if (i === 0) pen.move(Math.cos(a) * r, yy, Math.sin(a) * r);
-      else pen.line(B, Math.cos(a) * r, yy, Math.sin(a) * r, cw * 0.62);
-    }
-    // Four sculpted petals
-    lotusXZ(pen, bufA, y, 0.10, SPUR_R[0], 4, cw * 1.0 * petalW,
-      { phase: spin, lift: 0.02, sub: 6, strands: 2, spread: BOLD2, veinBuf: B, veinW: 0.6 });
-    pushCir3D(bufA, project, 0, y, 0, 0.013, cw * 1.1);
+    triXY(pen, A, y, .043, .066, -PI/2, .88*W);
+    curve(B, 84, .78, u => {
+      const a = 3.5*TAU*u - t*.11, r = .012*Math.exp(1.84*u);
+      return [r*cos(a), y-.105+.052*u, r*sin(a)];
+    });
   }
 
-  // 2 · SWADHISTHANA · water · a ripple travels through everything
+  // Svadhishthana. Two sixfold waves on the stereographic image of a
+  // spherical cap. The moon's cusps meet above the nephroid caustic.
   {
-    const y = CHAKRA_Y[1], cw = W * pulseOf(1), rp = t * 0.8;
-    for (let ring = 0; ring < 2; ring++) {
-      const r0 = ring === 0 ? 0.118 : 0.142;
-      const ph = ring === 0 ? rp : -rp;
-      for (let i = 0; i <= 48; i++) {
-        const a = (i / 48) * TAU;
-        const wave = Math.sin(a * 6 + ph);
-        const r = r0 * (1 + 0.04 * wave);
-        const yy = y + 0.006 * wave;
-        if (i === 0) pen.move(Math.cos(a) * r, yy, Math.sin(a) * r);
-        else if (ring === 0) pen.line(B, Math.cos(a) * r, yy, Math.sin(a) * r, cw * 1.12, 2, BOLD2);
-        else pen.line(B, Math.cos(a) * r, yy, Math.sin(a) * r, cw * 0.72);
+    const y = CHAKRA_Y[1];
+    for (let j = 0; j < 2; j++) {
+      const wave = u => {
+        const a = TAU*u + (j ? 0 : t*.58/6), ph = 6*a - t*.58;
+        const waveHeight = j ? .5*(sin(ph)+sin(6*a+t*.58)) : cos(ph);
+        const lat = (j ? .91 : 1.15) + .13*waveHeight;
+        const r = Math.tan(lat/2) / Math.tan(.64);
+        return [.165*r*cos(a), y+.075*r*sin(a), -.054*cos(lat)+.009*sin(ph)];
+      };
+      curve(B, 96, j ? .78 : .88+pulse(1), wave);
+      if (!j) for (let i = 0; i < 6; i++) pearl(B, wave(i/6));
+    }
+    for (const sag of [.083, .046]) {
+      curve(B, 24, 1.01, u => {
+        const a = PI*u;
+        return [.108*cos(a), y+.031-sag*sin(a), .032+.023*sin(a)];
+      });
+    }
+    curve(A, 64, .79, u => {
+      const a = TAU*u;
+      return [.021*(3*cos(a)-cos(3*a)), y+.016+.009*(3*sin(a)-sin(3*a)), .027+.013*sin(2*a+t)];
+    });
+  }
+
+  // Manipura. Ten golden-ratio kites, each with a logarithmic flare
+  // and a lunar ember. A single inverted fire tetrahedron turns within.
+  {
+    const y = CHAKRA_Y[2], phase = .07*sin(.35*t);
+    const polar = (a,r,z) => [.175*r*cos(a), y+.093*r*sin(a), z];
+    for (let j = 0; j < 10; j++) {
+      const a = phase + TAU*j/10;
+      const tip = polar(a,1,0), heel = polar(a,1/(PHI*PHI),.018);
+      for (const s of sides) {
+        const p = polar(a+s*PI/10,1/PHI,-.026);
+        join(A, .94+pulse(2), tip, p);
+        join(A, .79, p, heel);
+      }
+      curve(A, 9, .78, u => polar(a-.44*(1-u), Math.exp((u-1)*.92), .036*sin(PI*u)));
+      pearl(B, tip, .007);
+    }
+    pyramid3(pen, A, y+.029,.067,y-.071, .35+t*.29, W*1.01);
+  }
+
+  // Anahata. Antipodal regular tetrahedra form the stella octangula.
+  // Lift |cos(6a)| off the axis onto a torus, leaving the hexagram open.
+  {
+    const y = CHAKRA_Y[3], r = .092, phase = .34*sin(t*.24)+.19;
+    for (const s of sides) {
+      pyramid3(pen, sideBuf(s), y-s*r/3, r*sqrt(8)/3, y+s*r,
+        phase + s*PI/2, W*(1.02+pulse(3)));
+    }
+    for (let j = 0; j < 12; j++) {
+      const buf = j%2 ? A : B;
+      const rose = u => {
+        const a = TAU*(j+u-.5)/12, k = Math.abs(cos(6*a));
+        const r = .124+.106*k;
+        return [r*cos(a), y+(.058+.044*k)*sin(a), .017*sin(6*a)];
+      };
+      curve(buf, 12, .88+pulse(3), rose);
+      pearl(buf, rose(.5), .0075);
+    }
+    for (const s of sides) {
+      curve(sideBuf(s), 80, .78, u => {
+        const a = TAU*u, lat = s*(.29+.14*cos(6*a)*sin(t*1.25));
+        const x = .133*cos(lat)*cos(a);
+        return [x, y+.108*sin(lat)+s*.24*x, .103*cos(lat)*sin(a)];
+      });
+    }
+  }
+
+  // Vishuddhi. The real sectoral harmonic Y(16,16) modulates a resonator
+  // with a 1:8 Lissajous depth oscillation. Two staggered pentagons and
+  // two poles give the 30 edges of an icosahedron.
+  {
+    const y = CHAKRA_Y[4], phase = .23*sin(.43*t);
+    const sound = u => {
+      const a = TAU*u, lat = .16*sin(8*a);
+      const harmonic = Math.pow(cos(lat),16)*cos(16*a);
+      const r = .82+.18*harmonic;
+      return [.155*r*cos(a), y+.084*r*sin(a), .218*sin(lat)];
+    };
+    curve(B, 160, .86+pulse(4), sound);
+    for (let j = 0; j < 16; j++) pearl(A, sound(j/16), .005);
+    const vertex = (i,s) => {
+      const a = TAU*(i+(s<0 ? .5 : 0))/5+phase;
+      return [.054*cos(a), y+.054*sin(a), s*.027];
+    };
+    for (let i = 0; i < 5; i++) {
+      for (const s of sides) {
+        const p = vertex(i,s);
+        join(B, .82, p, vertex(i+1,s));
+        join(B, .78, p, vertex(i+(s<0 ? 1 : 0),-s));
+        join(A, .78, p, [0,y,s*.027*sqrt(5)]);
       }
     }
-    crescentBowl(pen, B, y + 0.022 + 0.004 * Math.sin(rp), 0.085, 0.05, 0.05 * Math.sin(t * 0.31),
-      cw * 1.2, cw * 0.9, 2, BOLD2);
-    lotusXZ(pen, B, y, 0.150, SPUR_R[1], 6, cw * 0.95 * petalW,
-      { phase: 0.02 * Math.sin(t * 0.4), lift: 0.022, sub: 6, veinBuf: bufA, veinW: 0.55,
-        ripAmp: 0.06, ripFreq: 6, ripPhase: rp, ripY: 0.010 });
-    pushCir3D(B, project, 0, y, 0, 0.012, cw * 1.05);
+    triXY(pen,B,y,.068,.071,-PI/2, W*1.01);
   }
 
-  // 3 · MANIPURAKA · fire · brisk solar rotation
+  // Ajna. Rational lemniscate wings, swept upwards at the temples.
+  // A three-dimensional octahedron seals the inner vesica.
   {
-    const y = CHAKRA_Y[2], cw = W * pulseOf(2), spin = 0.08 * t;
-    const ph = -PI * 0.5 + spin;
-    // Double-bevelled downward fire trikona
-    pyramid3(pen, bufA, y + 0.055, 0.118, y - 0.110, ph, cw * 1.36, 3, BOLD3);
-    pyramid3(pen, bufA, y + 0.040, 0.076, y - 0.068, ph, cw * 0.85);
-    // The three T-gates of the fire yantra
-    for (let i = 0; i < 3; i++) {
-      const am = ph + ((i + 0.5) / 3) * TAU;
-      const cm = Math.cos(am), sm = Math.sin(am);
-      const r0 = 0.059, r1 = 0.088;
-      edge(pen, bufA, cm * r0, y + 0.055, sm * r0, cm * r1, y + 0.055, sm * r1, cw * 0.82);
-      edge(pen, bufA, cm * r1 + sm * 0.02, y + 0.055, sm * r1 - cm * 0.02,
-        cm * r1 - sm * 0.02, y + 0.055, sm * r1 + cm * 0.02, cw * 0.82);
-    }
-    ringXZ(pen, bufA, y, 0.150, 40, cw * 0.70, spin);
-    lotusXZ(pen, bufA, y, ellR(y) * 1.03, SPUR_R[2], 10, cw * 1.05 * petalW,
-      { phase: spin, lift: 0.03, sub: 5, pa: 0.62, sharp: 0.7, veinW: 0.5 });
-    pushCir3D(bufA, project, 0, y, 0, 0.014, cw * 1.2);
-  }
-
-  // 4 · ANAHATA · air · Shiva and Shakti counter-rotate in exact symmetry
-  {
-    const y = CHAKRA_Y[3], cw = W * pulseOf(3), rot = 0.05 * t;
-    const R = 0.118, rb = R * Math.sqrt(8) / 3;
-    // Merkaba: upward tetrahedron (Shiva, solar) and downward tetrahedron (Shakti, lunar)
-    pyramid3(pen, bufA, y - R / 3, rb, y + R, PI * 0.5 + rot, cw * 1.32, 3, BOLD3);
-    pyramid3(pen, B, y + R / 3, rb, y - R, -PI * 0.5 - rot, cw * 1.32, 3, BOLD3);
-    // Shatkona on the equator of the ellipsoid
-    const re = ellR(y) * breath;
-    ringXZ(pen, bufA, y, re, 3, cw * 0.82, PI * 0.5 + rot);
-    ringXZ(pen, B, y, re, 3, cw * 0.82, -PI * 0.5 - rot);
-    // Twelve double-veined petals
-    lotusXZ(pen, B, y, re * 1.04, SPUR_R[3], 12, cw * 0.95 * petalW,
-      { phase: 0.006 * t, lift: 0.03, sub: 5, veins: 2, veinBuf: bufA, veinW: 0.58 });
-    pushCir3D(bufA, project, 0, y, 0, 0.015, cw * 1.25);
-  }
-
-  // 5 · VISHUDDHI · ether · resonance, standing waves
-  {
-    const y = CHAKRA_Y[4], cw = W * pulseOf(4);
-    // Akasha sphere: three great circles
-    const rs = 0.058;
-    for (let k = 0; k < 3; k++) {
-      for (let i = 0; i <= 28; i++) {
-        const a = (i / 28) * TAU;
-        const c = Math.cos(a) * rs, s = Math.sin(a) * rs;
-        const x = k === 2 ? 0 : c, yy = k === 0 ? y : y + s, z = k === 0 ? s : k === 1 ? 0 : c;
-        if (i === 0) pen.move(x, yy, z);
-        else pen.line(B, x, yy, z, cw * 1.08);
+    const y = CHAKRA_Y[5];
+    for (const s of sides) {
+      const buf = sideBuf(s);
+      const wing = u => {
+        const a = PI*(u-.5), f = cos(a)/(1+sin(a)**2);
+        return [s*.31*f, y+.151*f*sin(a)+.056*f*f, .038*sin(2*a)];
+      };
+      curve(buf, 44, .98+pulse(5), wing);
+      pearl(buf, wing(.5), .0075);
+      for (const k of sides) {
+        curve(buf, 22, .79, u => {
+          const x = Math.sinh(1.4*u)/Math.sinh(1.4);
+          return [s*(.047+.263*x), y+.056*x*x+k*.028*sin(PI*x), .03*sin(PI*x)];
+        });
       }
     }
-    // Inverted ether triangle that holds the sphere
-    pyramid3(pen, bufA, y + 0.052, 0.126, y - 0.108, -PI * 0.5 - 0.02 * t, cw * 0.90);
-    // Sixteen fine acoustic petals
-    lotusXZ(pen, B, y, ellR(y) * 1.03, SPUR_R[4], 16, cw * 0.58 * petalW,
-      { phase: -0.008 * t, lift: 0.018, sub: 4, veinW: 0.5 });
-    // Expanding rings that carry a standing wave: sixteen fixed nodes, breathing antinodes
-    if (mid > 0.02) {
-      const sw = Math.cos(t * 1.7);
-      for (let k = 0; k < 4; k++) {
-        const ph = (t * 0.07 + k / 4) % 1;
-        const r0 = 0.07 + ph * 0.21;
-        const wr = cw * 0.62 * Math.sin(ph * PI) * mid;
-        if (!(wr > 0.004)) continue;
-        for (let i = 0; i <= 48; i++) {
-          const a = (i / 48) * TAU;
-          const r = r0 * (1 + 0.035 * Math.sin(a * 16) * sw);
-          if (i === 0) pen.move(Math.cos(a) * r, y, Math.sin(a) * r);
-          else pen.line(B, Math.cos(a) * r, y, Math.sin(a) * r, wr);
-        }
-      }
-    }
-    pushCir3D(B, project, 0, y, 0, 0.013, cw * 1.15);
-  }
-
-  // 6 · AJNA · light · two wings of one infinity, right wing solar, left wing lunar
-  {
-    const y = CHAKRA_Y[5], cw = W * pulseOf(5);
-    const see = 1 + 0.05 * Math.sin(t * 0.52);
-    for (let pass = 0; pass < 3; pass++) {
-      // pass 0: bold frontal lemniscate, pass 1: horizontal lemniscate, pass 2: inner vein
-      const a = (pass === 2 ? 0.19 : 0.30) * see;
-      const wv = pass === 0 ? 1.25 : pass === 1 ? 0.80 : 0.36;
-      for (let wing = 0; wing < 2; wing++) {
-        const sx = wing === 0 ? 1 : -1;
-        const buf = wing === 0 ? bufA : B;
-        for (let i = 0; i <= 28; i++) {
-          const ph = -PI * 0.5 + (i / 28) * PI;
-          const sp = Math.sin(ph), cp = Math.cos(ph);
-          const den = 1 + sp * sp;
-          const x = a * cp / den, q = a * sp * cp / den;
-          const lift = 0.05 * (x / a) * (x / a);
-          const px = sx * x;
-          const py = pass === 1 ? y + lift : y + q + lift;
-          const pz = pass === 1 ? q : 0;
-          if (i === 0) pen.move(px, py, pz);
-          else if (pass === 0) pen.line(buf, px, py, pz, cw * wv, 3, BOLD3);
-          else pen.line(buf, px, py, pz, cw * wv);
-        }
-      }
-    }
-    // Bindu diamond: a piercing vertical octahedron
-    const hw = 0.026, hh = 0.052;
     for (let i = 0; i < 4; i++) {
-      const a0 = (i / 4) * TAU + 0.11 * t, a1 = ((i + 1) / 4) * TAU + 0.11 * t;
-      const x0 = Math.cos(a0) * hw, z0 = Math.sin(a0) * hw;
-      edge(pen, bufA, x0, y, z0, Math.cos(a1) * hw, y, Math.sin(a1) * hw, cw * 1.4, 2, BOLD2);
-      edge(pen, bufA, x0, y, z0, 0, y + hh, 0, cw * 1.4, 2, BOLD2);
-      edge(pen, bufA, x0, y, z0, 0, y - hh, 0, cw * 1.4, 2, BOLD2);
+      const a = TAU*i/4+.35, p = [.056*cos(a),y,.055*sin(a)];
+      join(i%2 ? B : A,.87,p,[-.056*sin(a),y,.055*cos(a)]);
+      for (const s of sides) join(sideBuf(s), 1.02, p, [0,y+s*.074,0]);
     }
-    // Rudra seal: the circle with the downward triangle
-    ringXZ(pen, B, y, 0.078, 32, cw * 0.82);
-    pyramid3(pen, B, y + 0.03, 0.074, y - 0.062, -PI * 0.5, cw * 0.88);
-    pushCir3D(bufA, project, 0, y, 0, 0.011, cw * 1.5);
   }
 
-  // 7 · SAHASRARA · beyond dimension · a crown that doubles at every tier: 12, 24, 48
+  // Sahasrara. Linked S3 fibres inside a phyllotactic dome. Each petal
+  // has its own foot, lift and opening angle, avoiding a common bright pole.
   {
-    const y = CHAKRA_Y[6], cw = W * pulseOf(6);
-    const bloom = 1 + 0.08 * Math.sin(t * 0.31);
-    lotusXZ(pen, bufA, y, 0.030, 0.150, 12, cw * 1.22,
-      { phase: 0.02 * t, lift: 0.11 * bloom, sub: 5, strands: 2, spread: BOLD2, veinBuf: B, veinW: 0.6 });
-    lotusXZ(pen, B, y, 0.090, 0.240, 24, cw * 0.74 * petalW,
-      { phase: -0.014 * t, lift: 0.07 * bloom, sub: 4, veinW: 0.5 });
-    if (mid > 0.02) {
-      lotusXZ(pen, bufA, y, 0.160, 0.335, 48, cw * 0.36 * mid,
-        { phase: 0.009 * t, lift: 0.035 * bloom, sub: 3, veinBuf: B, veinW: 0.8 });
+    const y = CHAKRA_Y[6], bloom = .5+.5*sin(.42*t);
+    for (let j = 0; j < 6; j++) {
+      hopfFiber(pen, j%2 ? B : A, CROWN, j*TAU/6+t*.087, 1, 44, W*(.82+pulse(6)), 1, 0, 0, 0);
     }
-    pushCir3D(bufA, project, 0, y, 0, 0.016, cw * 1.3);
-    // Chakras 113 and 114: two bindu rings floating above the body
-    const hover = 0.004 * Math.sin(t * 0.37);
-    ringXZ(pen, bufA, Y_113 + hover, 0.055, 28, W * 1.10, 0.03 * t, 2, BOLD2);
-    ringXZ(pen, B, Y_113 + hover, 0.076, 28, W * 0.34 * (0.4 + 0.6 * fine), -0.02 * t);
-    pushCir3D(bufA, project, 0, Y_113 + hover, 0, 0.012, W * 1.35);
-    ringXZ(pen, B, Y_114 - hover, 0.034, 24, W * 1.0, -0.03 * t, 2, BOLD2);
-    ringXZ(pen, bufA, Y_114 - hover, 0.050, 24, W * 0.32 * (0.4 + 0.6 * fine), 0.02 * t);
-    pushCir3D(B, project, 0, Y_114 - hover, 0, 0.010, W * 1.35);
-  }
-
-  // ---------------------------------------------------------------------
-  // TIER 2a · THE CONSECRATED ELLIPSOID, the vessel inside the energy body (solar buffer)
-  // ---------------------------------------------------------------------
-  {
-    const wE = W * (0.50 + 0.22 * amt);
-    for (let m = 0; m < 12; m++) {
-      const th = (m / 12) * TAU + t * 0.018;
-      const ct = Math.cos(th), st = Math.sin(th);
-      const wm = wE * (m % 2 === 0 ? 1.12 : 0.80);
-      for (let s = 0; s <= 24; s++) {
-        const lat = -PI * 0.5 + (s / 24) * PI;
-        const r = ELL_B * Math.cos(lat) * breath;
-        const y = ELL_CY + ELL_A * Math.sin(lat);
-        if (s === 0) pen.move(ct * r, y, st * r);
-        else pen.line(bufA, ct * r, y, st * r, wm);
-      }
+    for (let j = 0; j < 48; j++) {
+      const a = j*GOLDEN_ANGLE+t*.027, f = sqrt((j+1)/48);
+      const buf = j%2 ? A : B;
+      const petal = u => {
+        const v = sin(PI*u), ang = a + .15*sin(TAU*u);
+        const r = .063+.049*f + (.248*f-.016*(1-bloom)*(1-f))*v;
+        return [r*cos(ang), y-.05+.046*(1-f) + (.105+.013*bloom-.027*f)*v*v, .53*r*sin(ang)];
+      };
+      curve(buf, 12, .30+.14*f, petal);
+      pearl(buf, petal(.5), .0045);
     }
-    // Seven latitude rings: the five inner chakra horizons cut the vessel at their own height,
-    // root and crown seat it at the two poles.
-    for (let c = 0; c < 7; c++) {
-      const yr = c === 0 ? ELL_CY - ELL_A * 0.955 : c === 6 ? ELL_CY + ELL_A * 0.955 : CHAKRA_Y[c];
-      const r = ellR(yr) * breath * 1.004;
-      ringXZ(pen, bufA, yr, r, c === 0 || c === 6 ? 24 : 40, wE * 1.22 * pulseOf(c), t * 0.018);
+    for (const [buf,cy,r] of [[B,.90,.079],[A,.97,.046]]) {
+      curve(buf, 32, .78, u => [r*cos(TAU*u), cy-.23*r*sin(TAU*u), .72*r*sin(TAU*u)]);
+      pearl(buf,[0,cy,0],.0075);
     }
   }
 
-  // ---------------------------------------------------------------------
-  // TIER 2b · PANCHA-VAYU, the five functional currents
-  // ---------------------------------------------------------------------
-  if (mid > 0.02) {
-    const wV = W * mid;
-
-    // PRANA · from the heart ring inward and upward into the throat (solar)
-    for (let k = 0; k < 3; k++) {
-      const a0 = (k / 3) * TAU + t * 0.22;
-      for (let i = 0; i <= 36; i++) {
-        const f = i / 36;
-        const r = ellR(CHAKRA_Y[3]) * Math.pow(1 - f, 1.15);
-        const a = a0 + f * 2.2 * PI;
-        const y = CHAKRA_Y[3] + (CHAKRA_Y[4] - CHAKRA_Y[3]) * Math.pow(f, 0.9);
-        if (i === 0) pen.move(Math.cos(a) * r, y, Math.sin(a) * r);
-        else pen.line(bufA, Math.cos(a) * r, y, Math.sin(a) * r, wV * 0.78 * (1 + 0.2 * Math.sin(f * 9 - t * 1.6)));
-      }
-    }
-
-    // APANA · catenary chains hanging from the navel, grounding under the root (lunar)
-    for (let fam = 0; fam < 2; fam++) {
-      const X = fam === 0 ? APANA_X1 : APANA_X2;
-      const a = fam === 0 ? APANA_A1 : APANA_A2;
-      const low = fam === 0 ? APANA_LOW1 : APANA_LOW2;
-      for (let k = 0; k < 4; k++) {
-        const ang = (k / 4) * PI + (fam ? PI / 8 : 0) - t * 0.01;
-        const ca = Math.cos(ang), sa = Math.sin(ang);
-        for (let i = 0; i <= 32; i++) {
-          const x = X * Math.sin((i / 32 * 2 - 1) * PI * 0.5);
-          const y = low + a * (Math.cosh(x / a) - 1);
-          if (i === 0) pen.move(x * ca, y, x * sa);
-          else pen.line(B, x * ca, y, x * sa, wV * (fam ? 0.56 : 0.70) * (1 + 0.2 * Math.sin(y * 26 + t * 1.5)));
-        }
-      }
-    }
-
-    // SAMANA · lateral spirals converging on the navel (solar)
-    for (let k = 0; k < 5; k++) {
-      const a0 = (k / 5) * TAU - t * 0.26;
-      for (let i = 0; i <= 24; i++) {
-        const f = i / 24;
-        const r = 0.268 * Math.pow(0.11, f);
-        const a = a0 - f * 1.7 * PI;
-        if (i === 0) pen.move(Math.cos(a) * r, CHAKRA_Y[2], Math.sin(a) * r);
-        else pen.line(bufA, Math.cos(a) * r, CHAKRA_Y[2], Math.sin(a) * r, wV * 0.72 * (1 + 0.2 * Math.sin(f * 8 + t * 1.8)));
-      }
-    }
-
-    // UDANA · two families of hyperboloid rulings rising from the throat through the crown
-    for (let fam = 0; fam < 2; fam++) {
-      const buf = fam === 0 ? bufA : B;
-      const kap = fam === 0 ? 0.443 : -0.443;
-      for (let k = 0; k < 10; k++) {
-        const ph = (k / 10) * TAU + (fam === 0 ? 1 : -1) * t * 0.04;
-        const cph = Math.cos(ph), sph = Math.sin(ph);
-        for (let i = 0; i <= 6; i++) {
-          const s = -0.04 + (i / 6) * 0.48;
-          const x = 0.045 * cph - kap * s * sph;
-          const z = 0.045 * sph + kap * s * cph;
-          const y = 0.30 + s;
-          if (i === 0) pen.move(x, y, z);
-          else pen.line(buf, x, y, z, wV * 0.60 * (1 + 0.22 * Math.sin(s * 15 - t * 1.9)) * (1 - 0.45 * (i / 6)));
-        }
-      }
-    }
-
-    // VYANA · the all-pervading Hopf circulation: out of the crown, around the whole body,
-    // into the root and up through the core (solar)
-    for (let j = 0; j < 8; j++) {
-      hopfFiber(pen, bufA, KOSHA_ANANDA, (j / 8) * TAU + t * 0.016, 1, 60,
-        wV * 0.66, 0.24, 0.22, 3, t * 0.9 + j * 0.8);
-    }
+  if (fine <= .02) return;
+  // Eighteen dipole loops. They share the single axial return above.
+  // The sin(2a) term curls both ends past the poles and back into the field.
+  for (let j = 0; j < 18; j++) {
+    const angle = TAU*(j+.22)/18 + .036*sin(t*.13);
+    curve(j%2 ? A : B, 72, u => fine*(.14+.047*sin(PI*u)**2), u => {
+      const a = PI*u, r = .90*sin(a), az = angle+.12*sin(2*a);
+      return [r*cos(az), .04+.72*cos(a)+(.205+.04*cos(angle*4))*sin(2*a), .69*r*sin(az)];
+    });
   }
 
-  // ---------------------------------------------------------------------
-  // TIER 3 · KOSHA FILIGREE, 72,000 NADIS AND THE 114 JUNCTIONS
-  // ---------------------------------------------------------------------
-  if (fine > 0.02) {
-    const wF = W * fine;
-
-    // Anandamaya: the mirror fibration, counter-rotating against Vyana into a diamond lattice (lunar)
-    for (let j = 0; j < 8; j++) {
-      hopfFiber(pen, B, KOSHA_ANANDA, (j / 8) * TAU - t * 0.016, -1, 60, wF * 0.34, 0.30, 0.15, 3, -t * 0.7 + j);
-    }
-
-    // Vijnanamaya: sixteen Hopf fibres, the carriers of the junctions
-    const drift = t * 0.021;
-    for (let j = 0; j < 16; j++) {
-      hopfFiber(pen, j % 2 ? bufA : B, KOSHA_VIJNANA, (j / 16) * TAU + drift, 1, 52, wF * 0.32, 0.30, 0.12, 2, t * 0.6 + j);
-    }
-
-    // Pranamaya: one unbroken golden nadi and its mirror, winding 8 : 13 (a Fibonacci torus knot)
-    hopfKnot(pen, bufA, KOSHA_PRANA, t * 0.012, 1, 8, 13, 30, wF * 0.30, 0.45);
-    hopfKnot(pen, B, KOSHA_PRANA, -t * 0.012, -1, 8, 13, 30, wF * 0.30, 0.45);
-
-    // The seven chakra horizons, their sixteen junctions each, and the nadi spurs that tie
-    // every junction back to the rim of its lotus.
-    for (let c = 0; c < 7; c++) {
-      const yc = CHAKRA_Y[c];
-      const psi = Math.asin(clamp((yc - KOSHA_VIJNANA.y0) / KOSHA_VIJNANA.h, -1, 1));
-      const rho = (KOSHA_VIJNANA.c + KOSHA_VIJNANA.a * Math.cos(psi)) * shellTaper(KOSHA_VIJNANA, yc);
-      const pk = pulseOf(c);
-      ringXZ(pen, B, yc, rho, 40, wF * 0.25 * pk);
-      const k = SPUR_R[c] / rho;
-      for (let j = 0; j < 16; j++) {
-        shellPoint(KOSHA_VIJNANA, psi, (j / 16) * TAU + drift, 1);
-        const jx = _P[0], jz = _P[2];
-        pushCir3D(j % 2 ? bufA : B, project, jx, yc, jz, 0.0066, wF * 0.95 * pk);
-        const m = (1 + k) * 0.5;
-        pen.move(jx * k, yc, jz * k);
-        pen.line(bufA, jx * m, yc + 0.009, jz * m, wF * 0.24);
-        pen.line(bufA, jx, yc, jz, wF * 0.24);
-      }
-    }
+  // Pancha-vayu. Phase advances in increasing u along each oriented path.
+  function wind(buf, n, speed, point) {
+    curve(buf, n, u => fine*(.14+.11*(.5+.5*cos(TAU*(u-speed*t)))**4), point);
+  }
+  for (const s of sides) {
+    wind(B, 24, .24, u => [s*.414*(1-u), .05+.11*sin(PI*u), .13*sin(PI*u)]); // Prana
+    wind(B, 28, .18, u => [s*(.08+.137*sin(PI*u)), -.39-.40*u, -.094*sin(TAU*u)]); // Apana
+    wind(A, 44, .31, u => { // Samana
+      const a = 1.33*TAU*u, r = .199-.155*u;
+      return [s*r*cos(a), -.21+s*.54*r*sin(a), .056*cos(a)];
+    });
+    wind(A, 32, .21, u => [s*(.052+.135*sin(PI*u)), .29+.47*u, -.107*sin(TAU*u)]); // Udana
+    wind(sideBuf(s), 64, .13, u => [s*.868*sin(PI*u), .04-.88*cos(PI*u), .16*sin(TAU*u)]); // Vyana
   }
 }
 
-// =========================================================================
-// 2. LINGA BHAIRAVI · the three-and-a-half-chakra Shakti energy body
-// =========================================================================
+// Bhairavi. The three-and-a-half-chakra Shakti energy body.
 const DEVI_Y = [-0.46, -0.25, -0.03, 0.19];
 const DEVI_BOT = -0.52;
 const DEVI_TIP = 0.66;
@@ -949,11 +841,11 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
   const fierce = (c) => 0.94 + 0.14 * Math.sin(t * 2.1 - c * 1.1);
 
   // ---------------------------------------------------------------------
-  // TIER 1a · THE SHAKTI AXIS: bold up to the half heart, a single flame beyond it
+  // TIER 1a · THE SHAKTI AXIS: single line up to the half heart, a single flame beyond it
   // ---------------------------------------------------------------------
   pen.move(0, DEVI_BOT - 0.04, 0);
   for (let i = 1; i <= 20; i++) {
-    pen.line(bufA, 0, DEVI_BOT - 0.04 + (DEVI_Y[3] - DEVI_BOT + 0.04) * (i / 20), 0, W * 0.86, 2, BOLD2);
+    pen.line(bufA, 0, DEVI_BOT - 0.04 + (DEVI_Y[3] - DEVI_BOT + 0.04) * (i / 20), 0, W * 0.62);
   }
   for (let i = 1; i <= 14; i++) {
     const f = i / 14;
@@ -962,7 +854,7 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
   }
 
   // ---------------------------------------------------------------------
-  // TIER 1b · THE TRIKONA FLAME BODY: three bold edges whose triangle circumscribes the seed.
+  // TIER 1b · THE TRIKONA FLAME BODY: three single edges whose triangle circumscribes the seed.
   // The flat face looks forward and carries the three eyes.
   // ---------------------------------------------------------------------
   const triA = -PI * 0.5 + sway;
@@ -975,7 +867,7 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
       const u3 = u * u * u;
       const a = triA + (e / 3) * TAU + 1.2 * u3 * u3 + 0.05 * Math.sin(t * 1.3 + u * 5) * u3;
       if (i === 0) pen.move(Math.cos(a) * r, y, Math.sin(a) * r);
-      else pen.line(bufA, Math.cos(a) * r, y, Math.sin(a) * r, W * (1.14 - 0.3 * u), 2, BOLD2);
+      else pen.line(bufA, Math.cos(a) * r, y, Math.sin(a) * r, W * (1.04 - 0.3 * u));
     }
   }
 
@@ -985,13 +877,13 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
   // Each full chakra is sealed by a bold Shakti triangle: the cross-section of the flame body.
   for (let c = 0; c < 3; c++) {
     const y = DEVI_Y[c];
-    ringXZ(pen, bufA, y, 2 * deviR(y) * pulse, 3, W * 1.26 * fierce(c), triA, 3, BOLD3);
+    ringXZ(pen, bufA, y, 2 * deviR(y) * pulse, 3, W * 0.99 * fierce(c), triA);
   }
 
   // MULADHARA · earth
   {
     const y = DEVI_Y[0], cw = W * fierce(0);
-    ringXZ(pen, bufA, y, 0.105, 4, cw * 1.05, PI * 0.25 + sway, 2, BOLD2);
+    ringXZ(pen, bufA, y, 0.105, 4, cw * 0.99, PI * 0.25 + sway);
     // Kundalini: three and a half coils
     for (let i = 0; i <= 42; i++) {
       const f = i / 42;
@@ -1003,13 +895,13 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
     }
     lotusXZ(pen, B, y, 0.11, DEVI_SPUR[0], 4, cw * 0.95 * petalW,
       { phase: sway, lift: 0.02, sub: 6, veinBuf: bufA, veinW: 0.6 });
-    pushCir3D(bufA, project, 0, y, 0, 0.013, cw * 1.15);
+    pushCir3D(bufA, project, 0, y, 0, 0.013, cw * .84);
   }
 
   // SWADHISTHANA · water
   {
     const y = DEVI_Y[1], cw = W * fierce(1), rp = t * 1.1;
-    crescentBowl(pen, B, y + 0.03, 0.095, 0.055, sway, cw * 1.2, cw * 0.9, 2, BOLD2);
+    crescentBowl(pen, B, y + 0.03, 0.095, 0.055, sway, cw * 0.99, cw * 0.83);
     for (let i = 0; i <= 48; i++) {
       const a = (i / 48) * TAU;
       const wave = Math.sin(a * 6 + rp);
@@ -1020,25 +912,25 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
     lotusXZ(pen, B, y, 0.150, DEVI_SPUR[1], 6, cw * 0.90 * petalW,
       { phase: sway, lift: 0.024, sub: 6, veinBuf: bufA, veinW: 0.55,
         ripAmp: 0.06, ripFreq: 6, ripPhase: rp, ripY: 0.010 });
-    pushCir3D(B, project, 0, y, 0, 0.012, cw * 1.1);
+    pushCir3D(B, project, 0, y, 0, 0.012, cw * .84);
   }
 
   // MANIPURAKA · fire, her fiercest centre
   {
     const y = DEVI_Y[2], cw = W * fierce(2), spin = 0.09 * t;
     const ph = -PI * 0.5 + spin;
-    pyramid3(pen, bufA, y + 0.06, 0.125, y - 0.118, ph, cw * 1.42, 3, BOLD3);
+    pyramid3(pen, bufA, y + 0.06, 0.125, y - 0.118, ph, cw * 1.0);
     pyramid3(pen, bufA, y + 0.044, 0.080, y - 0.072, ph, cw * 0.88);
-    lotusXZ(pen, bufA, y, 0.175, DEVI_SPUR[2], 10, cw * 1.08 * petalW,
+    lotusXZ(pen, bufA, y, 0.175, DEVI_SPUR[2], 10, cw * 1.0 * petalW,
       { phase: spin, lift: 0.036, sub: 5, pa: 0.6, sharp: 0.8, veinW: 0.5 });
-    pushCir3D(bufA, project, 0, y, 0, 0.015, cw * 1.3);
+    pushCir3D(bufA, project, 0, y, 0, 0.015, cw * .91);
   }
 
   // HALF OF ANAHATA · only the downward Shakti tetrahedron, only half of the twelve petals
   {
     const y = DEVI_Y[3], cw = W * fierce(3);
     const R = 0.125, rb = R * Math.sqrt(8) / 3;
-    pyramid3(pen, bufA, y + R / 3, rb, y - R, triA, cw * 1.38, 3, BOLD3);
+    pyramid3(pen, bufA, y + R / 3, rb, y - R, triA, cw * 0.98);
     // half a horizon ring, open at the back
     const rr = 2 * deviR(y) * pulse * 0.72;
     for (let i = 0; i <= 20; i++) {
@@ -1048,14 +940,14 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
     }
     lotusXZ(pen, B, y, rr * 1.04, DEVI_SPUR[3], 6, cw * 0.95 * petalW,
       { arcStart: sway, arcSpan: PI, lift: 0.034, sub: 5, veins: 2, veinBuf: bufA, veinW: 0.58 });
-    pushCir3D(bufA, project, 0, y, 0, 0.014, cw * 1.25);
+    pushCir3D(bufA, project, 0, y, 0, 0.014, cw * .84);
   }
 
   // ---------------------------------------------------------------------
   // TIER 2a · THE FLAME-TIPPED SEED: nine meridians, three and a half latitude rings
   // ---------------------------------------------------------------------
   {
-    const wE = W * (0.46 + 0.20 * amt);
+    const wE = W * (0.24 + 0.08 * amt);
     for (let m = 0; m < 9; m++) {
       const th0 = (m / 9) * TAU + sway;
       for (let s = 0; s <= 24; s++) {
@@ -1093,7 +985,7 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
         const r = (2 * deviR(DEVI_Y[3]) * 0.72) * Math.pow(1 - f, 1.3) * (1 + 0.10 * Math.sin(f * 11 - t * 3.1 + k));
         const a = (k / 6) * TAU + hand * (f * 1.6 * PI + t * 0.12);
         if (i === 0) pen.move(Math.cos(a) * r, y, Math.sin(a) * r);
-        else pen.line(buf, Math.cos(a) * r, y, Math.sin(a) * r, wV * (k % 2 ? 0.42 : 0.70) * (1 - 0.5 * f));
+        else pen.line(buf, Math.cos(a) * r, y, Math.sin(a) * r, wV * (k % 2 ? 0.29 : 0.46) * (1 - 0.5 * f));
       }
     }
   }
@@ -1102,7 +994,7 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
   // TIER 3a · TRINETRINI: three eyes as pure vesica yantras on the front face, with crown rays
   // ---------------------------------------------------------------------
   {
-    const wEye = W * (0.9 + 0.3 * amt);
+    const wEye = W * (0.65 + 0.15 * amt);
     const cs = Math.cos(sway), sn = Math.sin(sway);
     // local frame of the front face: u along the face, n out of it
     const eyePt = (u, y, n, out) => { out[0] = u * cs - n * sn; out[1] = y; out[2] = u * sn + n * cs; };
@@ -1124,16 +1016,16 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
           const y = vertical ? ey + hh * s : ey + hh * bulge;
           eyePt(u, y, n, E);
           if (i === 0) pen.move(E[0], E[1], E[2]);
-          else pen.line(bufA, E[0], E[1], E[2], we, 2, BOLD2);
+          else pen.line(bufA, E[0], E[1], E[2], we);
         }
       }
       eyePt(ex, ey, n + 0.004, E);
-      pushCir3D(bufA, project, E[0], E[1], E[2], vertical ? 0.013 : 0.012, we * 1.15);
-      pushCir3D(B, project, E[0], E[1], E[2], 0.0055, we * 1.3);
+      pushCir3D(bufA, project, E[0], E[1], E[2], vertical ? 0.013 : 0.012, we * .9);
+      pushCir3D(B, project, E[0], E[1], E[2], 0.0055, we * .74);
     }
     // Kumkum bindu between the brows
     eyePt(0, 0.325, deviR(0.325) * pulse + 0.014, E);
-    pushCir3D(bufA, project, E[0], E[1], E[2], 0.010, wEye * 1.4);
+    pushCir3D(bufA, project, E[0], E[1], E[2], 0.010, wEye);
     // Nine rays fan out of the third eye
     if (mid > 0.02) {
       const n = deviR(0.415) * pulse + 0.012;
@@ -1161,15 +1053,15 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
     const yH = 0.06, RH = 0.235 * pulse;
     const down = [1.00, 0.80, 0.60, 0.42, 0.24];
     for (let i = 0; i < 5; i++) {
-      const w = wF * (1.05 - i * 0.17);
+      const w = wF * (i === 0 ? .98 : .64 - i * .093);
       triXY(pen, bufA, yH + 0.020 - i * 0.012, 0.030 - i * 0.015, RH * down[i],
-        -PI * 0.5 + rotSlow * (i % 2 ? 1 : -1), w, i === 0 ? 2 : 1, BOLD2);
+        -PI * 0.5 + rotSlow * (i % 2 ? 1 : -1), w);
     }
     const up = [0.90, 0.70, 0.50, 0.32];
     for (let i = 0; i < 4; i++) {
-      triXY(pen, B, yH - 0.030 + i * 0.014, -0.022 + i * 0.015, RH * up[i], PI * 0.5 - rotSlow, wF * (0.82 - i * 0.14));
+      triXY(pen, B, yH - 0.030 + i * 0.014, -0.022 + i * 0.015, RH * up[i], PI * 0.5 - rotSlow, wF * (.56 - i * .096));
     }
-    pushCir3D(bufA, project, 0, yH, 0, 0.008, wF * 1.2);
+    pushCir3D(bufA, project, 0, yH, 0, 0.008, wF * .66);
     pushLotusRingXY(B, project, yH, -0.045, RH * 1.05, RH * 1.22, 8, wF * 0.34, t * 0.022, 0.02);
     pushLotusRingXY(B, project, yH, -0.060, RH * 1.22, RH * 1.40, 16, wF * 0.26, -t * 0.016, 0.02);
 
@@ -1204,7 +1096,7 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
         for (let j = 0; j < 8; j++) {
           shellPoint(DEVI_BODY, psi, (j / 8) * TAU + chi * drift, chi);
           const jx = _P[0], jz = _P[2];
-          pushCir3D(fam === 0 ? bufA : B, project, jx, yc, jz, 0.0066, wF * 0.95 * pk);
+          pushCir3D(fam === 0 ? bufA : B, project, jx, yc, jz, 0.0066, wF * .32 * pk);
           const m = (1 + k) * 0.5;
           pen.move(jx * k, yc, jz * k);
           pen.line(bufA, jx * m, yc + 0.009, jz * m, wF * 0.24);
@@ -1221,7 +1113,9 @@ export function bouwLingaBhairavi3D(t, bufA, bufB, cam, opts = {}) {
 // Avudaiyar as a field instead of a pedestal: a horizontal Hopf torus around the body. Fourteen
 // Villarceau circles and their fourteen mirrors weave the lattice, seven coil rings ride on it
 // (the seven coils of the Avudaiyar), and a double lotus opens on its inner and outer rim.
-const AVU_TORUS = makeShell(0.88, 0.150, 0.150, -0.06, 0, 0, 1);
+// Avudaiyar as a serene 7-coiled sacred energy pedestal resting cleanly beneath the Padmasana lotus seat
+// (y0 = -0.78, never cutting across the chest or arms of the meditative Energybody!).
+const AVU_TORUS = makeShell(0.76, 0.082, 0.052, -0.78, 0, 0, 1);
 
 export function bouwAvudaiyarPerif3D(t, buf, cam, opts = {}) {
   if (!buf) return;
@@ -1233,22 +1127,22 @@ export function bouwAvudaiyarPerif3D(t, buf, cam, opts = {}) {
 
   for (let j = 0; j < 14; j++) {
     const a0 = (j / 14) * TAU;
-    hopfFiber(pen, buf, AVU_TORUS, a0 + drift, 1, 40, weight * 0.40, 1, 0.22, 2, t * 0.9 + j);
-    hopfFiber(pen, buf, AVU_TORUS, a0 - drift, -1, 40, weight * 0.26, 1, 0.18, 2, -t * 0.7 + j);
+    hopfFiber(pen, buf, AVU_TORUS, a0 + drift, 1, 36, weight * 0.30, 1, 0.18, 2, t * 0.9 + j);
+    hopfFiber(pen, buf, AVU_TORUS, a0 - drift, -1, 36, weight * 0.20, 1, 0.14, 2, -t * 0.7 + j);
   }
-  // Seven coil rings around the tube
+  // Seven coil rings cradling the lotus seat
   for (let k = 0; k < 7; k++) {
     const psi = (k / 7) * TAU + t * 0.05;
     const r = AVU_TORUS.c + AVU_TORUS.a * Math.cos(psi);
     const y = AVU_TORUS.y0 + AVU_TORUS.h * Math.sin(psi);
     const pulse = 0.85 + 0.15 * Math.sin(t * 0.9 - k * 0.65);
-    ringXZ(pen, buf, y, r, 64, weight * 0.52 * pulse, 0, k === 0 ? 2 : 1, BOLD2);
+    ringXZ(pen, buf, y, r, 64, weight * 0.44 * pulse, 0, 1, 0);
   }
-  // Double lotus: fourteen petals opening inward toward the body, twenty-eight hairlines outward
-  lotusXZ(pen, buf, AVU_TORUS.y0, 0.73, 0.60, 14, weight * 0.46,
-    { phase: t * 0.015, lift: 0.045, sub: 4, veinW: 0.5 });
-  lotusXZ(pen, buf, AVU_TORUS.y0, 1.03, 1.15, 28, weight * 0.26,
-    { phase: -t * 0.012, lift: 0.03, sub: 3, veinW: 0.6 });
+  // Delicate double lotus pedestal rim beneath the seated body
+  lotusXZ(pen, buf, AVU_TORUS.y0, 0.66, 0.56, 14, weight * 0.36,
+    { phase: t * 0.015, lift: 0.025, sub: 4, veinW: 0.5 });
+  lotusXZ(pen, buf, AVU_TORUS.y0, 0.86, 0.98, 28, weight * 0.22,
+    { phase: -t * 0.012, lift: 0.02, sub: 3, veinW: 0.6 });
 }
 
 export function bouwBhairaviYantraPerif3D(t, buf, cam, opts = {}) {
