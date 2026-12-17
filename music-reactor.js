@@ -194,6 +194,9 @@ export function createMusicReactor() {
       // a single browser tab like listen.tidal.com / Spotify / YouTube, or a window with system audio).
       let mediaStream;
       try {
+        // Default the Chromium/Brave picker straight to "Entire Screen" (displaySurface: 'monitor'),
+        // because Windows WASAPI system audio is captured via Entire Screen + "Share system audio"
+        // (minimized / tray apps like Tidal Desktop do not appear under the Window tab).
         mediaStream = await navigator.mediaDevices.getDisplayMedia({
           audio: {
             echoCancellation: false,
@@ -201,7 +204,7 @@ export function createMusicReactor() {
             autoGainControl: false,
             suppressLocalAudioPlayback: false,
           },
-          video: true,
+          video: { displaySurface: 'monitor' },
           systemAudio: 'include',
           windowAudio: 'system',
           selfBrowserSurface: 'exclude',
@@ -219,7 +222,7 @@ export function createMusicReactor() {
       const audioTracks = mediaStream.getAudioTracks();
       if (!audioTracks.length) {
         mediaStream.getTracks().forEach((tr) => { try { tr.stop(); } catch {} });
-        statusText = 'No audio shared. Pick "Entire Screen" + tick "Share system audio" (turn Tidal Exclusive Mode OFF), or share a listen.tidal.com tab.';
+        statusText = 'No audio shared. Pick "Entire Screen" ("Gehele scherm") + turn ON "Share system audio" ("Ook systeemaudio delen"), and turn Tidal Exclusive Mode OFF.';
         frame.status = statusText;
         return { ok: false, message: statusText };
       }
