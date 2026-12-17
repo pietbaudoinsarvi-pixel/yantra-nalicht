@@ -3348,6 +3348,7 @@ function drawMasterHorizonPreview(ctx, rnd, kind) {
     pollock:      ['#0a0908', '#f4e4c2', '#d86828', '#3c84c8'],
     rothko:       ['#180608', '#b8201c', '#df7820', '#1e2860'],
     richter:      ['#08101c', '#2c68b8', '#e8a830', '#48d4c0'],
+    ekatva:       ['#070812', '#f4c668', '#52b8ff', '#ff7ac8'],
     panini:       ['#0b0816', '#f8d278', '#5ec8ff', '#d48cff'],
     neural:       ['#050c1a', '#30e8d8', '#7868ff', '#ffd66c'],
   };
@@ -3496,6 +3497,13 @@ const HORIZONS = {
   'abex-pollock': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'pollock'),
   'abex-rothko': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'rothko'),
   'abex-richter': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'richter'),
+  'ekatva-polychoron': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'ekatva'),
+  'ekatva-gyroid-yantra': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'ekatva'),
+  'ekatva-hopf-crystal': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'jaenam'),
+  'ekatva-kleinian-lotus': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'horsthuis'),
+  'ekatva-abex-monolith': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'joeryba'),
+  'ekatva-energy-singularity': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'degribeauval'),
+  'ekatva-neural-dna': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'ekatva'),
 };
 
 // ===========================================================================

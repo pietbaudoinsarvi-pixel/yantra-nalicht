@@ -1219,6 +1219,102 @@ function drawMaster3D(ctx, cx, cy, sc, geoId) {
       curve(ice, 32, t => [cos(t * TAU) * 0.46, sin(t * TAU) * 0.46, 0.08], 0.95);
       break;
     }
+    case 'ekatva-neural-dna': {
+      yaw = 0.48; pitch = 0.30;
+      // Interlocked 8-operator Algorithmic Style DNA manifold thumbnail
+      box(0, -0.46, 0, 0.46, ice, 0.92);
+      for (let k = 0; k < 6; k++) {
+        const ph = (k / 6) * TAU;
+        curve(k % 2 ? gold : ice, 38, t => {
+          const a = t * TAU;
+          const R = 0.54 + 0.22 * cos(a * 2 + ph);
+          return [R * cos(a), 0.32 * sin(a * 3 + ph), R * sin(a)];
+        }, k % 2 ? 1.15 : 0.8);
+      }
+      orb([0, 0, 0], 0.19, true);
+      break;
+    }
+    case 'ekatva-polychoron': {
+      yaw = 0.52; pitch = 0.34;
+      // Nested 4D bevelled polychoron slabs modulating each other
+      for (let k = 0; k < 4; k++) {
+        const s = 0.78 - k * 0.15;
+        box(0, -s * 0.6, 0, s, k % 2 ? ice : gold, s * 1.2);
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU;
+        curve(gold, 28, t => [cos(a) * (0.28 + t * 0.56), (t - 0.5) * 1.15, sin(a) * (0.28 + t * 0.56)], 1.0);
+      }
+      break;
+    }
+    case 'ekatva-gyroid-yantra': {
+      yaw = 0.40; pitch = 0.28;
+      // Minimal-surface gyroid folds fused with triangular Yantra crystal prisms
+      for (let k = -3; k <= 3; k++) {
+        curve(k % 2 ? ice : gold, 44, t => {
+          const u = (t - 0.5) * TAU;
+          return [u * 0.26, 0.26 * sin(u + k * 0.8) + k * 0.15, 0.34 * cos(u - k * 0.6)];
+        }, 1.0);
+      }
+      for (const dir of [-1, 1]) {
+        const pts = [0, 1, 2].map(i => [cos(i * TAU / 3 + dir * PI / 2) * 0.56, sin(i * TAU / 3 + dir * PI / 2) * 0.56, dir * 0.16]);
+        for (let i = 0; i < 3; i++) edge(pts[i], pts[(i + 1) % 3], gold, 1.3);
+      }
+      break;
+    }
+    case 'ekatva-hopf-crystal': {
+      yaw = 0.46; pitch = 0.32;
+      // Interlocking 4D Hopf crystal torus lenses & obsidian slabs
+      for (let k = 0; k < 8; k++) {
+        const ph = (k / 8) * TAU;
+        curve(k % 2 ? gold : ice, 42, t => {
+          const a = t * TAU;
+          const R = 0.52 + 0.26 * cos(a + ph);
+          return [R * cos(a), 0.34 * sin(a + ph), R * sin(a)];
+        }, k % 2 ? 1.15 : 0.85);
+      }
+      orb([0, 0, 0], 0.24, true);
+      break;
+    }
+    case 'ekatva-kleinian-lotus': {
+      yaw = 0.32; pitch = 0.24;
+      // Recursive folded temple arches blossoming into pleated lotus shells
+      for (let r = 0; r < 6; r++) {
+        const rad = 0.24 + r * 0.11;
+        curve(r % 2 ? gold : ice, 48, t => {
+          const a = t * TAU;
+          const pleat = 1 + 0.16 * sin(a * 8 + r * 0.6);
+          return [cos(a) * rad * pleat, -0.35 + r * 0.14 + 0.08 * cos(a * 8), sin(a) * rad * pleat];
+        }, 0.95);
+      }
+      break;
+    }
+    case 'ekatva-abex-monolith': {
+      yaw = 0.54; pitch = 0.30;
+      // Sculpted Brutalist slabs + Kandinsky carved discs + De Kooning relief waves
+      box(-0.22, -0.58, 0, 0.38, ice, 1.16);
+      box(0.24, -0.44, 0.12, 0.34, gold, 0.88);
+      curve(gold, 32, t => [0.16 + cos(t * TAU) * 0.32, 0.12 + sin(t * TAU) * 0.32, 0.32], 1.25);
+      curve(ice, 32, t => [-0.62 + t * 1.24, -0.18 + 0.22 * sin(t * TAU * 2), 0.28], 1.1);
+      break;
+    }
+    case 'ekatva-energy-singularity': {
+      yaw = 0.34; pitch = 0.22;
+      // Carved 7-chakra toroidal copper-sapphire singularity
+      for (let j = 0; j < 8; j++) {
+        const ang = (j / 8) * TAU;
+        curve(j % 2 ? gold : ice, 36, t => {
+          const a = t * PI;
+          const r = 0.72 * sin(a);
+          return [r * cos(ang), 0.72 * cos(a), r * sin(ang)];
+        }, 0.85);
+      }
+      for (let c = -3; c <= 3; c++) {
+        const y = c * 0.18;
+        curve(c === 0 ? gold : ice, 22, t => [cos(t * TAU) * (0.20 - Math.abs(c) * 0.02), y, sin(t * TAU) * (0.20 - Math.abs(c) * 0.02)], 1.1);
+      }
+      break;
+    }
     default:
       drawSacredMandala(ctx, cx, cy, sc * 0.95);
   }
@@ -1261,7 +1357,7 @@ function renderFormCanvas(canvas, v) {
     drawSefirot3D(ctx, cx, cy, r * 0.82);
   } else if (id === 'sefirot') {
     drawSefirot3D(ctx, cx, cy, r * 1.05);
-  } else if (kind === 'master') {
+  } else if (kind === 'master' || kind === 'ekatva') {
     drawMaster3D(ctx, cx, cy, sc, v.geoId);
   } else if (kind === 'tempel') {
     drawTemple3D(ctx, cx, cy + 4, sc, v.geoId);

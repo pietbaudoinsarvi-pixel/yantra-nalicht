@@ -71,9 +71,12 @@ const HORIZON_ID = new Map([
   ['master-joeryba', 66], ['master-mcwhae', 67], ['master-ralenarc', 68],
   ['abex-kandinsky', 69], ['abex-dekooning', 70], ['abex-pollock', 71],
   ['abex-rothko', 72], ['abex-richter', 73],
+  ['ekatva-polychoron', 74], ['ekatva-gyroid-yantra', 75], ['ekatva-hopf-crystal', 76],
+  ['ekatva-kleinian-lotus', 77], ['ekatva-abex-monolith', 78], ['ekatva-energy-singularity', 79],
+  ['ekatva-neural-dna', 80],
 ]);
 function resolveHorizonMode(value, fallback = 0) {
-  return HORIZON_ID.get(value) ?? bounded(value, fallback, 0, 73);
+  return HORIZON_ID.get(value) ?? bounded(value, fallback, 0, 80);
 }
 const METAL_TEXTURES = new Map([
   ['geborsteld', 0], ['gehamerd', 1], ['damast', 2], ['kwik', 3], ['oxide', 4],
@@ -2973,6 +2976,11 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
         'uSirenW0', 'uSirenW1', 'uSirenW2', 'uSirenW3', 'uLopaVec',
         'uAkasha', 'uGeomAccum', 'uHasAkasha', 'uVak', 'uStutiChakra',
       ]);
+      if (mode >= 73.5) u.uCam4D = gl.getUniformLocation(prog, 'uCam4D');
+      if (fam === 'ekatvaB') {
+        u.uStyleDNA0 = gl.getUniformLocation(prog, 'uStyleDNA0');
+        u.uStyleDNA1 = gl.getUniformLocation(prog, 'uStyleDNA1');
+      }
       const entry = { prog, u };
       bgFamilyCache.set(key, entry);
       return entry;
@@ -3567,9 +3575,8 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
     gl.uniform1f(u.uVak, vak);
   }
 
-  function ensureBgTargets(tw, th, hasB, hasT) {
-    // Render procedural backgrounds at crisp 0.68x (capped to 1024px) for ultra-fast GPU performance
-    const scale = Math.min(0.68, 1024 / Math.max(tw, th, 1));
+  function ensureBgTargets(tw, th, hasB, hasT, isUnified = false) {
+    const scale = isUnified ? Math.min(1.0, 1920 / Math.max(tw, th, 1)) : Math.min(0.68, 1024 / Math.max(tw, th, 1));
     const nw = Math.max(160, Math.round(tw * scale));
     const nh = Math.max(90, Math.round(th * scale));
     if (!bgTgtA || bgW !== nw || bgH !== nh) {
@@ -3599,6 +3606,9 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
     gl.uniform1f(u.uPixelRatio, dpr * (target.w / Math.max(w, 1)));
     gl.uniform1f(u.uTime, ctx.time);
     gl.uniform1f(u.uMode, mode);
+    if (u.uCam4D != null) gl.uniform4fv(u.uCam4D, ctx.cam4D || [0, 0, 1, 0]);
+    if (u.uStyleDNA0 != null) gl.uniform4fv(u.uStyleDNA0, ctx.styleDNA0);
+    if (u.uStyleDNA1 != null) gl.uniform4fv(u.uStyleDNA1, ctx.styleDNA1);
     gl.uniform1f(u.uStutiChakra, ctx.stutiChakra);
     gl.uniform1f(u.uGain, gain);
     gl.uniform1f(u.uSymOrder, ctx.symOrder);
@@ -4014,10 +4024,14 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
     const hasB = isNeuralFuseBg || isMorphBg;
     const hasT = hexTAmt > 0.002;
     let bgTex = null;
+    let okA = false, okB = false;
 
     if (hasA || hasB || hasT) {
-      ensureBgTargets(w, h, hasB, hasT);
+      ensureBgTargets(w, h, hasB, hasT, horizonMode >= 73.5);
       const bgCtx = {
+        cam4D: opts.cam4D,
+        styleDNA0: opts.styleDNA0 ?? [0.55, 0.50, 0.55, 0.48],
+        styleDNA1: opts.styleDNA1 ?? [0.58, 0.46, 0.54, 0.78],
         time: lines.time,
         symOrder,
         fluidMode: fluidPass,
@@ -4032,8 +4046,8 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
         prevC: opts.paniniPrevC ?? pC, prevD: opts.paniniPrevD ?? pD,
         sutraMorph: bounded(opts.sutraMorph ?? opts.paniniSutraMorph, 1, 0, 1),
       };
-      const okA = hasA ? renderOneBg(bgTgtA, horizonMode, hGainCurr, bgCtx) : false;
-      const okB = isNeuralFuseBg
+      okA = hasA ? renderOneBg(bgTgtA, horizonMode, hGainCurr, bgCtx) : false;
+      okB = isNeuralFuseBg
         ? renderOneBg(bgTgtB, nBgModeB, nBgGainB, bgCtx)
         : (isMorphBg ? renderOneBg(bgTgtB, hModePrev, hGainPrev, bgCtx) : false);
       const okT = hasT ? renderOneBg(bgTgtT, 14.0 + hexTKind, hexTAmt, bgCtx) : false;
@@ -4064,8 +4078,11 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
     }
 
     // -----------------------------------------------------------------
-    // Pass 1. Render the HDR scene to sceneTgt.
+    // Ekatva embeds the accumulation in its field. Drawing the line pass again
+    // would superimpose a detached skeleton. Keep the shared HDR post passes.
     // -----------------------------------------------------------------
+    const unified = !!(bgTex && okA && horizonMode >= 73.5 && (opts.ekatvaSolo !== false));
+    const sceneInput = unified ? bgTex : sceneTgt.tex;
     gl.bindFramebuffer(gl.FRAMEBUFFER, mrtFbo || sceneTgt.fbo);
     gl.viewport(0, 0, w, h);
     gl.useProgram(sceneProg);
@@ -4189,13 +4206,14 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
     gl.uniform1f(uScene.uFloraAmt, floraAmt);
     gl.uniform1f(uScene.uFieldWarp, opts.fieldWarp ?? 0);
 
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!unified) gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // -----------------------------------------------------------------
     // Pass 2. Update phosphor history at half resolution when enabled.
     // -----------------------------------------------------------------
-    if (historyLineStyle !== lines.style) {
-      historyLineStyle = lines.style;
+    const historyStyle = unified ? -1 : lines.style;
+    if (historyLineStyle !== historyStyle) {
+      historyLineStyle = historyStyle;
       histClearPending = true;
     }
     if (phosphorActive) {
@@ -4212,7 +4230,7 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
         gl.bindTexture(gl.TEXTURE_2D, prev.tex);
         gl.uniform1i(uHist.uPrevHist, 0);
         gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, mrtFbo ? bareTex : sceneTgt.tex);
+        gl.bindTexture(gl.TEXTURE_2D, mrtFbo && !unified ? bareTex : sceneInput);
         gl.uniform1i(uHist.uScene, 1);
         gl.activeTexture(gl.TEXTURE2);
         gl.bindTexture(gl.TEXTURE_2D, fluidPass ? velTex : thangkaTex);
@@ -4228,7 +4246,7 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
       histClearPending = true;
     }
 
-    if (renderMetalAfterHistory) {
+    if (renderMetalAfterHistory && !unified) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTgt.fbo);
       gl.viewport(0, 0, w, h);
       gl.useProgram(sceneProg);
@@ -4255,7 +4273,7 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
       gl.viewport(0, 0, bloomH1.w, bloomH1.h);
       gl.useProgram(brightProg);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, sceneTgt.tex);
+      gl.bindTexture(gl.TEXTURE_2D, sceneInput);
       gl.uniform1i(uBright.uScene, 0);
       gl.uniform1f(uBright.uThreshold, lines.style === 2 ? 0.85 : lines.style === 4 ? 0.48 : 0.62);
       gl.uniform1f(uBright.uKnee, lines.style === 2 ? 0.19 : 0.38);
@@ -4298,7 +4316,7 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
     gl.useProgram(finalProg);
 
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, sceneTgt.tex);
+    gl.bindTexture(gl.TEXTURE_2D, sceneInput);
     gl.uniform1i(uFinal.uScene, 0);
 
     // Inactive samplers alias the complete scene texture at unit 0.

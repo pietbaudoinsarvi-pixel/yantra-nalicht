@@ -73,7 +73,18 @@ export const NEURAL_BG_CATALOG = [
   { mode: 71, id: 'abex-pollock',        name: 'Pollock · Fractal Drip-Web',      proto: [ 0.58,  0.66,  0.90,  0.04,  0.74,  0.78,  0.86,  0.86] },
   { mode: 72, id: 'abex-rothko',         name: 'Rothko · Color-Field Veil',       proto: [ 0.88,  0.42, -0.32,  0.92, -0.58,  0.48,  0.42, -0.28] },
   { mode: 73, id: 'abex-richter',        name: 'Richter & Af Klint · Squeegee',   proto: [ 0.54,  0.72,  0.52,  0.54,  0.34,  0.86,  0.68,  0.44] },
+  // Ekatva · 6 Unified Screen-Filling 4D Raymarched Space-Objects (modes 74..79)
+  { mode: 74, id: 'ekatva-polychoron',         name: 'Ekatva · 4D Polychoron',        proto: [ 0.76,  0.56,  0.48,  0.64,  0.18,  0.96,  0.68,  0.44] },
+  { mode: 75, id: 'ekatva-gyroid-yantra',      name: 'Ekatva · Gyroid-Yantra',        proto: [ 0.58,  0.74,  0.44,  0.76,  0.04,  0.96,  0.74,  0.38] },
+  { mode: 76, id: 'ekatva-hopf-crystal',       name: 'Ekatva · 4D Hopf Crystal',      proto: [ 0.34,  0.88,  0.58,  0.46,  0.32,  0.94,  0.84,  0.50] },
+  { mode: 77, id: 'ekatva-kleinian-lotus',     name: 'Ekatva · Kleinian Lotus',       proto: [ 0.68,  0.66,  0.26,  0.84, -0.22,  0.92,  0.64,  0.24] },
+  { mode: 78, id: 'ekatva-abex-monolith',      name: 'Ekatva · AbEx Monolith',        proto: [ 0.72,  0.52,  0.70,  0.36,  0.48,  0.86,  0.66,  0.64] },
+  { mode: 79, id: 'ekatva-energy-singularity', name: 'Ekatva · Energy Singularity',   proto: [ 0.84,  0.48,  0.12,  0.88, -0.34,  0.92,  0.58,  0.16] },
+  { mode: 80, id: 'ekatva-neural-dna',         name: 'Ekatva · Algorithmic Style DNA',proto: [ 0.62,  0.78,  0.56,  0.64,  0.22,  0.98,  0.86,  0.54] },
 ];
+
+// Non-Ekatva backdrops for neural background pairing (keeps wireframe intact on non-Ekatva worlds)
+const NEURAL_BG_BACKDROPS = NEURAL_BG_CATALOG.filter(e => e.mode < 73.5);
 
 // Aesthetic 8-D Prototypes for Line Characters, Fluid Modes, Metal Surfaces & Worlds
 const LINE_PROTOS = [
@@ -169,6 +180,13 @@ const WORLD_PROTOS = [
   { id: 'abex-pollock',          proto: [ 0.58,  0.66,  0.90,  0.04,  0.74,  0.78,  0.86,  0.86] },
   { id: 'abex-rothko',           proto: [ 0.88,  0.42, -0.32,  0.92, -0.58,  0.48,  0.42, -0.28] },
   { id: 'abex-richter',          proto: [ 0.54,  0.72,  0.52,  0.54,  0.34,  0.86,  0.68,  0.44] },
+  { id: 'ekatva-polychoron',         proto: [ 0.76,  0.56,  0.48,  0.64,  0.18,  0.96,  0.68,  0.44] },
+  { id: 'ekatva-gyroid-yantra',      proto: [ 0.58,  0.74,  0.44,  0.76,  0.04,  0.96,  0.74,  0.38] },
+  { id: 'ekatva-hopf-crystal',       proto: [ 0.34,  0.88,  0.58,  0.46,  0.32,  0.94,  0.84,  0.50] },
+  { id: 'ekatva-kleinian-lotus',     proto: [ 0.68,  0.66,  0.26,  0.84, -0.22,  0.92,  0.64,  0.24] },
+  { id: 'ekatva-abex-monolith',      proto: [ 0.72,  0.52,  0.70,  0.36,  0.48,  0.86,  0.66,  0.64] },
+  { id: 'ekatva-energy-singularity', proto: [ 0.84,  0.48,  0.12,  0.88, -0.34,  0.92,  0.58,  0.16] },
+  { id: 'ekatva-neural-dna',         proto: [ 0.62,  0.78,  0.56,  0.64,  0.22,  0.98,  0.86,  0.54] },
 ];
 
 // Deterministic orthogonal-like psychoacoustic projection weights for our 24 -> 16 -> 8 recurrent MLP
@@ -271,6 +289,8 @@ export function createNeuralMusicBrain() {
   const zPred = new Float32Array(8);
   const z0 = new Float32Array(4);
   const z1 = new Float32Array(4);
+  const styleDNA0 = new Float32Array([0.55, 0.50, 0.55, 0.48]);
+  const styleDNA1 = new Float32Array([0.58, 0.46, 0.54, 0.78]);
 
   // Online Hebbian / Oja Fast-Weights (8 x 16) + Eligibility Traces + Morpheme Preference Bias
   // Lets the neural brain genuinely adapt during your session to your music, clicks & saved creations!
@@ -330,21 +350,22 @@ export function createNeuralMusicBrain() {
 
   function pickNeuralBgPair(forceNew = false) {
     // Compose a brand-new Neuro-Symbolic Panini Sutra AND pair it with a complementary background
+    // Strictly select from non-Ekatva backdrops (<73.5) so standard 3D wireframe worlds never switch into unified-solo mode
     panini.composeNextSutra(z, null, 0.72, getNeuralMeta());
     const keepPanini = Math.random() < 0.78;
-    const pickA = keepPanini ? NEURAL_BG_CATALOG[0] : softmaxPick(z, NEURAL_BG_CATALOG, 0.30, forceNew ? bgA.id : null);
+    const pickA = keepPanini ? NEURAL_BG_BACKDROPS[0] : softmaxPick(z, NEURAL_BG_BACKDROPS, 0.30, forceNew ? bgA.id : null);
     const zComp = new Float32Array(z);
     zComp[1] = clamp(zComp[1] + 0.35, -1, 1);
     zComp[5] = clamp(zComp[5] + 0.45, -1, 1);
-    const pickB = softmaxPick(zComp, NEURAL_BG_CATALOG, 0.36, pickA.id);
+    const pickB = softmaxPick(zComp, NEURAL_BG_BACKDROPS, 0.36, pickA.id);
     bgA = pickA;
     bgB = pickB;
   }
 
-  function step(dt, music, { autoActive = false, lineAlgoActive = false, callbacks = null, vak = 0.72 } = {}) {
+  function step(dt, music, { autoActive = false, lineAlgoActive = false, ekatvaActive = false, callbacks = null, vak = 0.72 } = {}) {
     if (!dt || dt <= 0) return getOutput();
     const musicActive = !!(music && music.active);
-    if (!musicActive && !autoActive && !lineAlgoActive) {
+    if (!musicActive && !autoActive && !lineAlgoActive && !ekatvaActive) {
       // Keep Panini alive slowly even in manual Panini mode, while letting fusion recede gracefully
       panini.step(dt, z, null, vak, getNeuralMeta());
       neuralBgFuse = lerp(neuralBgFuse, 0, clamp(dt * 1.6, 0, 1));
@@ -435,6 +456,24 @@ export function createNeuralMusicBrain() {
     // Advance Neuro-Symbolic Panini Ashtadhyayi Compiler in lockstep with Vak, z & online curiosity!
     panini.step(dt, z, music, vak, getNeuralMeta());
 
+    // Live 8-D Algorithmic Style-DNA Genome (distills ALL learned visual styles into 8 mutually-modulating operators!)
+    // styleDNA0: [fold(Horsthuis/Hexeosis), flow(Anadol/DeKooning/Degribeauval), surface(Gyroid/Lomas/Flora), arch(Ryba/McWhae/Kandinsky/Ikeda)]
+    // styleDNA1: [optics(Jae/TatsuyaM/XorDev), veil(Rothko/Richter/Ramin), sacred(Dhyanalinga/SriYantra), crossCoupling]
+    const dnaClock = performance.now() * 0.00018;
+    const pGen = (panini.getState()?.generation || 0) * 0.618034;
+    const mE = musicActive ? clamp(music.energy || 0, 0, 1) : 0.42;
+    const mB = musicActive ? clamp(music.bass || 0, 0, 1) : 0.35;
+    const mC = musicActive ? clamp(music.centroid || 0.45, 0, 1) : 0.50;
+    const mH = musicActive ? clamp(music.harmonicChange || 0, 0, 1) : 0.30;
+    styleDNA0[0] = lerp(styleDNA0[0], clamp(0.42 + 0.32 * Math.sin(dnaClock * 1.13 + pGen) + 0.24 * z[0] + 0.14 * mB, 0.08, 0.98), clamp(dt * 1.2, 0.01, 0.2));
+    styleDNA0[1] = lerp(styleDNA0[1], clamp(0.45 + 0.34 * Math.cos(dnaClock * 0.89 + pGen * 1.7) + 0.26 * z[2] + 0.20 * mE, 0.08, 0.98), clamp(dt * 1.2, 0.01, 0.2));
+    styleDNA0[2] = lerp(styleDNA0[2], clamp(0.48 + 0.30 * Math.sin(dnaClock * 0.71 - pGen * 1.3) + 0.24 * z[3] + 0.15 * vak, 0.08, 0.98), clamp(dt * 1.2, 0.01, 0.2));
+    styleDNA0[3] = lerp(styleDNA0[3], clamp(0.44 + 0.34 * Math.cos(dnaClock * 1.27 + pGen * 2.1) + 0.26 * z[4] + 0.16 * mH, 0.08, 0.98), clamp(dt * 1.2, 0.01, 0.2));
+    styleDNA1[0] = lerp(styleDNA1[0], clamp(0.52 + 0.28 * Math.sin(dnaClock * 0.97 + pGen * 0.9) + 0.24 * z[1] + 0.18 * mC, 0.12, 0.98), clamp(dt * 1.2, 0.01, 0.2));
+    styleDNA1[1] = lerp(styleDNA1[1], clamp(0.46 + 0.32 * Math.cos(dnaClock * 0.63 - pGen * 1.4) + 0.24 * z[6] + 0.16 * mH, 0.08, 0.98), clamp(dt * 1.2, 0.01, 0.2));
+    styleDNA1[2] = lerp(styleDNA1[2], clamp(0.50 + 0.28 * Math.sin(dnaClock * 0.53 + pGen * 2.3) + 0.26 * z[5] + 0.16 * vak, 0.12, 0.98), clamp(dt * 1.2, 0.01, 0.2));
+    styleDNA1[3] = lerp(styleDNA1[3], clamp(0.66 + 0.20 * Math.sin(dnaClock * 0.41) + 0.16 * noveltyEnergy + 0.12 * mE, 0.35, 1.0), clamp(dt * 1.2, 0.01, 0.2));
+
     // 3. Smoothly engage GPU Neural Multi-Background Fusion ONLY when Music Sync or Auto Alchemy is active
     const vakFuseScale = clamp((vak - 0.14) / 0.56, 0, 1);
     const targetFuse = (musicActive || autoActive)
@@ -502,6 +541,8 @@ export function createNeuralMusicBrain() {
       z,
       z0,
       z1,
+      styleDNA0,
+      styleDNA1,
       mood: moodLabel,
       bgModeA: bgA.mode,
       bgModeB: bgB.mode,

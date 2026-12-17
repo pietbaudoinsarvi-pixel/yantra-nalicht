@@ -2943,6 +2943,344 @@ vec3 richter(vec2 p) {
   });
 }
 
+// Build only on first use. ANGLE/D3D11 receives just one field function.
+function ekatvaA(mode) {
+  return ekatva(mode, 74, [
+`// 74. Nested cross-polytope and cubic sections with vaulted reveals.
+  vec4 v = abs(q);
+  float cube = max(max(v.x,v.y),max(v.z,v.w));
+  float oct = dot(v,vec4(.5));
+  float tier = min(abs(oct-1.28),abs(oct-.74));
+  float frame = min(abs(cube-1.47),abs(cube-.89));
+  float a = bevel(tier-.12,frame-.095,.055);
+  float arch = abs(sqrt(p.x*p.x+.17)+.54*p.y+.15*q.w-1.);
+  float b = bevel(arch-.13,p.z-.79+.19*abs(q.w),.12);
+  float stair = abs(fract(3.*oct+.22*q.w)-.5);
+  b = fuse(b,p.z+.26-.29*stair,.075);
+  float cut = max(.44-oct,0.) + abs(oct-1.03)-.064;
+  return vec4(a,b,cut,min(stair*.3,abs(arch-.115)));`,
+`// 75. Nine triangular prism sectors through a triply periodic membrane.
+  vec3 v = 2.45*p+.46*q.w+vec3(0.,.16*t,0.);
+  float gy = dot(sin(v),cos(v.yzx));
+  vec2 s = sector(p.xy,9.,.12*q.w+.035*t);
+  float tri = max(abs(s.y)*.87+.5*(s.x-1.32),.58-s.x);
+  float a = bevel(abs(tri)-.073,p.z-.68+.17*q.w,.045);
+  float ring = abs(length(p.xy)-.44);
+  a = fuse(a,bevel(ring-.086,p.z-.49,.04),.07);
+  float b = bevel((abs(gy)-.28)*.215,p.z-.48+.21*cos(3.*length(p.xy)),.12);
+  float stepD = abs(fract(3.2*length(p.xy))-.5);
+  return vec4(a,b,max(.08-p.z,abs(gy)*.22-.048),min(abs(tri),stepD*.22));`,
+`// 76. Inverse stereographic lift to S3, then the complex Hopf map.
+  vec4 h = vec4(q.xyz,0.);
+  float r2 = dot(h.xyz,h.xyz);
+  h = vec4(2.*h.xyz,r2-1.)/(1.+r2);
+  h.xw = xw*h.xw;
+  h.yw = yw*h.yw;
+  vec3 hopf = vec3(2.*dot(h.xy,h.zw),2.*dot(h.xy,vec2(-h.w,h.z)),dot(h.xy,h.xy)-dot(h.zw,h.zw));
+  float ribbon = abs(hopf.z+.19*hopf.y)-.23;
+  float lens = length(vec2(hopf.x-.55,hopf.y+.64))-.45;
+  float metric = .32+.18*r2;
+  float b = bevel(metric*fuse(ribbon,lens,.16),p.z-.8+.16*hopf.x,.11);
+  vec2 v = abs(rot(.57)*p.xy);
+  float a = bevel(abs(v.x+.18*q.w)-.28,p.z-.27+.23*v.y,.08);
+  a = fuse(a,bevel(abs(v.y-1.)-.18,p.z-.48,.07),.08);
+  return vec4(a,b,metric*(abs(hopf.y)-.13),abs(ribbon)*.32);`
+  ]);
+}
+
+// Mode 80 shares the Ekatva marcher, gradient and AO probes.
+const EKATVA_DNA = `
+uniform vec4 uStyleDNA0;
+uniform vec4 uStyleDNA1;
+
+float hollowFrame(vec2 p,vec2 size,float cap){
+  vec2 v=abs(p)-size;
+  float wall=abs(bevel(v.x,v.y,.11))-.108;
+  return bevel(wall,cap,.076);
+}
+vec3 dnaField(vec3 pos){
+  vec4 A=clamp(uStyleDNA0,0.,1.), B=clamp(uStyleDNA1,0.,1.);
+  float z=pos.z-.079*dot(pos.xy,pos.xy);
+  vec4 q=vec4(pos.xy,z,.24*sin(phase));
+  q.xw=xw*q.xw;
+  q.yw=yw*q.yw;
+  q.zw=zw*q.zw;
+  vec2 p=mix(pos.xy,q.xy,.32);
+
+  // Curl advection, diagonal shear and counter-rotating dipoles.
+  float flowDNA=A.y*B.w;
+  float clock=.31*t+.6*q.w;
+  p+=flowDNA*vec2(.24*sin(2.*p.y+clock)+.09*sin(dot(p,vec2(2.,4.))-clock),
+                  -.24*cos(2.*p.x-clock));
+  // Difference of the two reciprocal pole distances, applied tangentially.
+  float pole=.75+dot(p,p);
+  p+=.41*flowDNA*p.y/(pole*pole-1.6384*p.y*p.y)*vec2(-p.y,p.x);
+
+  // Rounded reflections into a 30 degree sector, then two sphere inversions.
+  float foldDNA=A.x;
+  vec2 s=sqrt(p*p+.000576);
+  vec2 axis=vec2(-.5,.8660254);
+  float side=dot(s,axis);
+  s-=axis*(side+sqrt(side*side+.000324));
+  s.y=sqrt(s.y*s.y+.000324);
+  vec3 v=vec3(s,.43*mix(z,q.z,.3)+.19*q.w);
+  float scale=1., vault=2.;
+  for(int j=0;j<2;j++){
+    v.xy=2.*clamp(v.xy,-1.,1.)-v.xy;
+    float k=1.42/clamp(dot(v,v),.56,1.);
+    scale*=k;
+    v=v*k-vec3(.76,.32,0.);
+    vault=fuse(vault,abs(length(v.xy)-.48)/scale,.018);
+  }
+  p+=.32*foldDNA*v.xy/scale;
+  vault*=foldDNA;
+  float h=z+.12*q.w+.46*vault;
+  vec2 uv=mat2(.8,-.6,.6,.8)*p;
+  float arch=hollowFrame(p,vec2(1.38,.83),h-.82);
+  arch=fuse(arch,hollowFrame(uv,vec2(.65,1.49),h-.49),.085);
+  float orbit=length(p-vec2(.59,-.18));
+  arch=fuse(arch,bevel(abs(orbit-.68)-.19,h-.35,.09),.08);
+  // Matching quarter arcs with flat slopes at both edges of each channel.
+  vec2 tile=uv*1.6;
+  vec2 cell=fract(tile)-.5;
+  cell.x*=1.-2.*mod(dot(floor(tile),vec2(1.)),2.);
+  // Squared distance to the closer of the two opposite tile corners.
+  float arc2=dot(cell,cell)+.5-abs(cell.x+cell.y);
+  float channel=1.-smoothstep(0.,.14,abs(arc2-.25));
+  float dArch=arch+.16-.32*A.w+.018*A.w*channel;
+
+  vec3 g=3.25*vec3(p,mix(z,q.z,.3))+vec3(.35*q.w,0.,1.6*vault);
+  float gyro=dot(sin(g),cos(g.yzx));
+  float pleat=sin(2.6*g.x+sin(3.*g.y+g.z)+2.*vault);
+  float dSurface=.17*abs(gyro+.22*A.z*pleat)-(.018+.095*A.z);
+  dSurface=bevel(dSurface,h-(.06+.39*A.z)+.16*sin(g.y+g.x),.11);
+
+  float axial=p.y-.36*clamp(floor(p.y/.36+.5),-3.,3.);
+  float beat=.028*B.z*sin(1.4*t+7.*p.y+vault);
+  float ring=length(vec2(p.x,axial))-.145-beat;
+  float chamber=length(vec2(ring,h-.72))-(.04+.066*B.z);
+  float prism=max(abs(p.x)-.105*length(vec2(1.,1.618*p.y)),abs(p.y)-1.34);
+  float dSacred=fuse(chamber,bevel(prism,h-(.39+.4*B.z),.075),.095)+.11-.17*B.z;
+  dSurface+=.045*B.w*sin(4.5*dArch);
+  dArch+=.045*B.w*sin(5.*dSurface);
+  float d=fuse(fuse(dSurface,dArch,.105),dSacred,.105);
+  d=fuse(d,z+.64+.14*sin(g.x+g.y+q.w),.16);
+  float seam=min(abs(dSurface-dArch),abs(ring)+abs(h-.72)*.24);
+  float matMix=clamp(.5+3.*(dSurface-dArch)+vault,0.,1.);
+  return vec3(d,seam,matMix);
+}
+
+vec3 renderDNA(vec3 p,vec3 r,float key,float fres,float ridge,float matMix,vec3 film){
+  float opticsDNA=clamp(uStyleDNA1.x,0.,1.), veilDNA=clamp(uStyleDNA1.y,0.,1.);
+  vec3 rim=r.y+.42*r.x-.38+vec3(-.06,0.,.06);
+  vec3 frost=1./(1.+220.*rim*rim);
+  float focus=sin(5.*r.x+4.*p.y+1.8*r.z+phase);
+  vec3 optics=film*(fres+.84*key/(1.+36.*focus*focus))+.46*key*frost;
+  float breath=.5+.5*sin(phase+p.y*1.7+matMix*3.);
+  vec3 pigment=mix(uColB,uColA,breath);
+  vec3 cmy=1.-film;
+  return opticsDNA*optics+veilDNA*(pigment*key*(.26+.034*sin(64.*p.y+p.x))+.57*ridge*cmy);
+}
+`;
+
+function ekatvaB(mode) {
+  return ekatva(mode, 77, [
+`// 77. Two box folds and bounded sphere inversions around the corolla.
+  vec3 v = vec3(p.xy,.28*q.w);
+  float scale = 1.;
+  for(int j=0;j<2;j++){
+    v = 2.*clamp(v,-1.,1.)-v;
+    float k = 1.53/clamp(dot(v,v),.52,1.);
+    v = v*k-vec3(.69,.76,.14);
+    scale *= k;
+  }
+  float wall = abs(max(abs(v.x),abs(v.y))-.63)/scale;
+  float a = bevel(wall-.053,p.z-.38+.12*q.w,.047);
+  // Reflect a quadrant into a 15 degree wedge without a polar singularity.
+  vec2 s = abs(rot(.21*length(p.xy)-.09*q.w)*p.xy);
+  s = vec2(max(s.x,s.y),min(s.x,s.y));
+  s -= 2.*max(dot(s,vec2(-.5,.8660254)),0.)*vec2(-.5,.8660254);
+  s -= 2.*max(dot(s,vec2(-.258819,.965926)),0.)*vec2(-.258819,.965926);
+  float fold = cos(13.*s.y+.6*sin(6.*s.x+t*.3));
+  float leaf = length(vec2(s.x-.93,s.y*2.35))-.73;
+  float b = bevel(leaf*.55,p.z-.72+.54*abs(s.x-.92)-.145*fold,.095);
+  float cup = length(vec2(length(p.xy)-.27,p.z-.53))-.195;
+  return vec4(a,fuse(b,cup,.13),length(p.xy)-.165,abs(leaf)*.47);`,
+`// 78. Offset concrete frames, bored discs and a swept impasto cut.
+  vec2 s = rot(-.29)*p.xy+vec2(.36,-.12);
+  vec2 v = abs(s)-vec2(1.47,.84);
+  float frame = abs(max(v.x,v.y))-.134;
+  vec2 w = abs(rot(.68)*p.xy-vec2(.56,.14))-vec2(.48,1.43);
+  float a = bevel(frame,p.z-.64-.14*q.w,.052);
+  a = fuse(a,bevel(abs(max(w.x,w.y))-.12,p.z-.42,.045),.055);
+  float r = length(s-vec2(.64,.22));
+  float curl = s.y+.5*sin(2.6*s.x+q.w+.8*sin(3.*s.y))+.21*s.x;
+  float b = bevel(r-.78,p.z-.55+.16*sin(12.*r),.06);
+  b = fuse(b,bevel(.52*abs(curl)-.17,p.z-.33+.085*sin(33.*curl),.07),.105);
+  return vec4(a,b,min(r-.27,abs(r-1.04)-.051),min(abs(curl)*.5,abs(r-.76)));`,
+`// 79. Seven axial resonators cut through a chiral toroidal mantle.
+  float id = clamp(floor(p.y/.39+.5),-3.,3.);
+  vec2 cell = vec2(p.x,p.y-.39*id);
+  float r = length(cell);
+  float beat = .024*sin(1.7*t-id*.84);
+  float ring = length(vec2(r-.16-beat,p.z-.71))-.092;
+  float helix = 4.03*p.y+.28*t+.32*q.w;
+  vec2 rail = vec2(.43*sin(helix),.18*cos(helix));
+  vec2 xz = p.xz-vec2(0.,.48);
+  float twin = min(length(xz-rail),length(xz+rail));
+  float a = bevel(abs(p.x)-.27,p.z-.59-beat,.14);
+  a = fuse(a,ring,.115);
+  float torus = length(vec2(length(p.xy)-1.21,p.z+.16*q.w))-.46;
+  float b = fuse(torus,(twin-.144)*.58,.11);
+  b = fuse(b,p.z+.12-.19*cos(8.*p.x+q.w),.1);
+  float cut = min(r-.089-beat,(twin-.071)*.58);
+  return vec4(a,b,cut,min(abs(r-.14),abs(twin-.105)));`
+  ]);
+}
+
+function ekatva(mode, first, fields) {
+  const dna = first === 77 && (mode == null || mode === 80);
+  const dnaOnly = dna && mode === 80;
+  const selected = dnaOnly ? [] : mode == null ? fields : [fields[mode - first]];
+  const dispatch = selected.map((body, i) => i === selected.length - 1
+    ? body : `if (uMode < ${first+i+.5}) {\n${body}\n  }`).join('\n  ');
+  return BG_SHARED_HEADER + `
+uniform vec4 uCam4D;
+// Specialize material branches along with the distance field on D3D11.
+#define EK_MODE ${mode == null ? 'uMode' : mode.toFixed(1)}
+mat2 xw, yw, zw;
+float t, coupling, phase;
+mat2 rot(float a) { float c=cos(a), s=sin(a); return mat2(c,s,-s,c); }
+float fuse(float a,float b,float k) {
+  float h=max(k-abs(a-b),0.);
+  return min(a,b)-.25*h*h/k;
+}
+float bevel(float a,float b,float k) { return -fuse(-a,-b,k); }
+vec2 sector(vec2 p,float n,float twist) {
+  float stepA=TAU/n;
+  float angle=dot(p,p)<1e-12 ? 0. : atan(p.y,p.x);
+  return rot(twist-stepA*floor((angle+twist)/stepA+.5))*p;
+}
+// Components are the two solids, the excavated volume and the inlay distance.
+${dnaOnly ? '' : `vec4 forms(vec3 p,vec4 q) {
+  ${dispatch}
+}
+vec3 field(vec3 pos) {
+  // A concave section keeps the outer chamber in the same field at grazing angles.
+  vec3 p=pos;
+  p.z-=.075*dot(p.xy,p.xy);
+  vec4 q=vec4(p,.27*sin(phase)+.12);
+  q.xw=xw*q.xw;
+  q.yw=yw*q.yw;
+  q.zw=zw*q.zw;
+  vec4 f=forms(p,q);
+  float a=f.x, b=f.y;
+  float interference=sin(5.*a-4.*b+.4*t);
+  a+=coupling*(sin(6.*b+phase)+.53*interference);
+  b+=coupling*(sin(5.*f.x-phase)-.62*interference);
+  float d=fuse(a,b,.125);
+  d=fuse(d,p.z+.36+.14*sin(3.*q.x+q.w+q.y),.16);
+  float cut=max(f.z,-p.z-.53);
+  float seam=min(abs(a-b),min(abs(cut+d),f.w));
+  return vec3(bevel(d,-cut,.055),seam,clamp(.5+4.*(a-b),0.,1.));
+}`}
+vec3 safeUnit(vec3 v) { return v*inversesqrt(max(dot(v,v),1e-12)); }
+${dna ? EKATVA_DNA : ''}
+void main() {
+  vec2 uv=(vUv-.5)*uRes/max(uRes.y,1.);
+  vec4 z=clamp(uNeuralZ0,-1.,1.), w=clamp(uNeuralZ1,-1.,1.);
+  vec4 pan=clamp(uPaniniB,0.,32.), tint=clamp(uPaniniC,-1.,1.);
+  float wave=uHasAkasha>.5 ? clamp(texture(uAkasha,vUv).r,-1.,1.) : 0.;
+  float ink=clamp(luma(texture(uGeomAccum,vUv).rgb),0.,1.);
+  t=uTime+.6*z.z+.23*wave;
+  phase=.17*t+.12*uSymOrder+.04*pan.x+.3*w.y;
+  coupling=.026+.008*w.w+.006*min(pan.z,2.)+.006*ink;
+  float hyper=uCam4D.w+.11*t+.22*z.x;
+  xw=rot(.36+hyper);
+  yw=rot(-.27-.73*hyper);
+  zw=rot(.19+.51*hyper);
+  // Limit orbit to the open side of the relief.
+  mat2 pitch=rot(clamp(uCam4D.y,-.59,.59));
+  mat2 yaw=rot(clamp(uCam4D.x,-.77,.77));
+  vec3 ro=vec3(0.,0.,3.85);
+  vec3 rd=safeUnit(vec3(uv,-1.12*clamp(uCam4D.z,.52,3.)));
+  ro.yz=pitch*ro.yz; rd.yz=pitch*rd.yz;
+  ro.xz=yaw*ro.xz; rd.xz=yaw*rd.xz;
+  float travel=0., mist=0.;
+  vec3 sampleD=vec3(0.), p=ro;
+  // Share one field call site between marching, the tetrahedral gradient
+  // and two normal probes. This keeps ANGLE from inlining six more maps.
+  float eps=clamp(4.5/max(1.,uRes.y),.005,.018);
+  vec3 grad=vec3(0.), n=vec3(0.);
+  float lap=0., occlusion=0.;
+  int probe=-1;
+  for(int i=0;probe<6;i++){
+    vec3 k=vec3((probe==0||probe==3)?1.:-1.,probe>=2?1.:-1.,(probe==1||probe==3)?1.:-1.);
+    float span=probe==4 ? .065 : .235;
+    vec3 at=probe<0 ? ro+travel*rd : p+(probe<4 ? eps*k : span*n);
+    vec3 hit=${dnaOnly ? 'dnaField(at)' : dna ? 'uMode>=79.5 ? dnaField(at) : field(at)' : 'field(at)'};
+    float d=hit.x;
+    if(probe<0){
+      if(abs(d)<.0017 || i==59){
+        p=at;
+        sampleD=hit;
+        probe=0;
+      } else {
+        // Signed steps correct overshoot on steep, mutually warped folds.
+        float stride=min(.66*d,.72);
+        mist+=max(stride,0.)*exp(-9.*abs(d)-12.*hit.y);
+        travel+=stride;
+      }
+    } else {
+      if(probe<4){
+        grad+=k*d;
+        lap+=d-sampleD.x;
+        if(probe==3) n=safeUnit(grad);
+      } else {
+        occlusion+=max(0.,1.-d/span)*(probe==4?.46:.54);
+      }
+      ++probe;
+    }
+  }
+  float ao=pow(clamp(1.-1.25*occlusion,.04,1.),1.65);
+  float ridge=clamp(abs(lap)/eps-.1,0.,1.);
+  float seam=exp(-sampleD.y*80.);
+  float fres=1.-clamp(dot(n,-rd),0.,1.);
+  fres*=fres;
+  vec3 refl=reflect(rd,n);
+  vec3 light=normalize(vec3(-.48,.72,.5));
+  float key=pow(max(0.,dot(n,light)),1.35);
+  float strip=exp(-19.*abs(refl.y+.36*refl.x-.43));
+  vec3 gold=vec3(.78,.32,.053)+.23*uColA;
+  vec3 blue=vec3(.036,.19,.68)+.26*uColB;
+  vec3 pearl=vec3(.63,.53,.42)+.33*uColCross;
+  float glass=sampleD.z;
+  vec3 metal=mix(blue,gold,.5+.5*sin(phase+2.*p.x-1.6*p.y+tint.x*3.+z.w));
+  float hue=10.*fres+3.*p.z+phase;
+  vec3 film=.5+.5*(cos(hue)*vec3(1.,-.5,-.5)+sin(hue)*vec3(0.,-.866,.866));
+  vec3 obsidian=vec3(.005,.008,.016);
+  vec3 col=obsidian+ao*(metal*key*(.42+.32*glass)+1.55*strip*pearl
+                    +fres*(.38*metal+.63*film));
+  float depth=clamp(.65-p.z,0.,1.);
+  col+=metal*(.13*mist)*(.32+.68*ao);
+  col+=(metal+.28*pearl)*(.94*ridge+1.44*seam)*(.36+.64*ao);
+  ${dna ? `if(EK_MODE>=79.5){
+    col+=ao*renderDNA(p,refl,key,fres,ridge,glass,film);
+  }` : ''}
+  if(abs(EK_MODE-76.)<.5){
+    vec3 through=refract(rd,n,.68);
+    vec3 focus=p+through*(.34+.25*depth);
+    vec3 bands=sin((focus.x+focus.z)*vec3(14.,15.,16.)+4.*sin(4.*focus.y+phase));
+    col+=ao*glass*(.04+.48*fres+.24*depth)*film/(1.+13.*bands*bands);
+  }
+  if(abs(EK_MODE-79.)<.5) col+=mix(gold,blue,step(0.,p.x))*(seam+ao*(.19*depth+.09*glass))*exp(-2.*abs(p.x));
+  if(abs(EK_MODE-77.)<.5) col+=glass*pearl*key*ao*(.23+.24*film);
+  col*=clamp(uGain,0.,1.5)*(1.+.22*z.y+.14*tint.w);
+  fragColor=vec4(clamp(col,0.,12.),1.);
+}
+`;
+}
+
 export function horizonFamilyForMode(mode) {
   if (mode <= 0.5) return null;
   if (mode < 8.5) return 'sacred';
@@ -2957,6 +3295,8 @@ export function horizonFamilyForMode(mode) {
   if (mode < 64.5) return 'mastersE';
   if (mode < 68.5) return 'mastersF';
   if (mode < 73.5) return 'abexA';
+  if (mode < 76.5) return 'ekatvaA';
+  if (mode >= 76.5) return 'ekatvaB';
   return null;
 }
 
@@ -2973,9 +3313,11 @@ export const HORIZON_FAMILY_SOURCES = {
   get mastersE() { return mastersE(); },
   get mastersF() { return mastersF(); },
   get abexA() { return abexA(); },
+  get ekatvaA() { return ekatvaA(); },
+  get ekatvaB() { return ekatvaB(); },
 };
 
-const MASTER_BUILDERS = { mastersA, mastersB, mastersC, mastersD, mastersE, mastersF, abexA };
+const MASTER_BUILDERS = { mastersA, mastersB, mastersC, mastersD, mastersE, mastersF, abexA, ekatvaA, ekatvaB };
 export function specializeMaster(family, mode) {
   return MASTER_BUILDERS[family](mode);
 }

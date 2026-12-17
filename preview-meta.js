@@ -123,6 +123,13 @@ export const HORIZON_META = [
   { id: 'abex-pollock',        label: 'Pollock Neural',        sub: 'Ballistic fractal drip-web field' },
   { id: 'abex-rothko',         label: 'Rothko Neural',         sub: 'Breathing feathered color-fields' },
   { id: 'abex-richter',        label: 'Richter & Af Klint',    sub: 'Squeegee strata & mystical spirals' },
+  { id: 'ekatva-polychoron',         label: '01 4D Polychoron',       sub: 'Unified screen-filling 4D monolith' },
+  { id: 'ekatva-gyroid-yantra',      label: '02 Gyroid-Yantra',       sub: 'Minimal-surface & crystal prisms' },
+  { id: 'ekatva-hopf-crystal',       label: '03 Hopf Glass Monolith', sub: '4D optical glass & obsidian folds' },
+  { id: 'ekatva-kleinian-lotus',     label: '04 Kleinian Lotus',      sub: 'Recursive vaults & living petals' },
+  { id: 'ekatva-abex-monolith',      label: '05 AbEx Relief Wall',    sub: 'Sculpted Kandinsky-De Kooning-Ryba' },
+  { id: 'ekatva-energy-singularity', label: '06 Energy Singularity',  sub: 'Carved 7-chakra toroidal manifold' },
+  { id: 'ekatva-neural-dna',         label: '00 Style-DNA Composer',  sub: 'All 8 algorithmic style primitives as 1 object' },
 ];
 
 export const PERIF_META = [

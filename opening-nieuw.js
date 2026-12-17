@@ -394,6 +394,9 @@ const HORIZON_MODE_MAP = {
   'master-degribeauval': 60.0, 'master-esipunk': 61.0, 'master-aganvogh': 62.0, 'master-drugondragon': 63.0, 'master-opia': 64.0,
   'master-zerobcd': 65.0, 'master-joeryba': 66.0, 'master-mcwhae': 67.0, 'master-ralenarc': 68.0,
   'abex-kandinsky': 69.0, 'abex-dekooning': 70.0, 'abex-pollock': 71.0, 'abex-rothko': 72.0, 'abex-richter': 73.0,
+  'ekatva-polychoron': 74.0, 'ekatva-gyroid-yantra': 75.0, 'ekatva-hopf-crystal': 76.0,
+  'ekatva-kleinian-lotus': 77.0, 'ekatva-abex-monolith': 78.0, 'ekatva-energy-singularity': 79.0,
+  'ekatva-neural-dna': 80.0,
 };
 const bgMorph = {
   initialized: false,
@@ -1099,6 +1102,13 @@ const HORIZON_LABELS = {
   'abex-pollock': 'POLLOCK · FRACTAL DRIP-WEB LATTICE',
   'abex-rothko': 'ROTHKO · LUMINOUS COLOR-FIELD VEIL',
   'abex-richter': 'RICHTER & AF KLINT · SQUEEGEE SPIRAL',
+  'ekatva-polychoron': 'EKATVA 01 · 4D HYPER-CATHEDRAL POLYCHORON',
+  'ekatva-gyroid-yantra': 'EKATVA 02 · CONTINUOUS GYROID-YANTRA MANIFOLD',
+  'ekatva-hopf-crystal': 'EKATVA 03 · 4D HOPF GLASS & OBSIDIAN SCULPTURE',
+  'ekatva-kleinian-lotus': 'EKATVA 04 · KLEINIAN FOLDED LIVING LOTUS',
+  'ekatva-abex-monolith': 'EKATVA 05 · SCULPTED ABEX MONOLITH',
+  'ekatva-energy-singularity': 'EKATVA 06 · HYPERDIMENSIONAL ENERGY SINGULARITY',
+  'ekatva-neural-dna': 'EKATVA 00 · ALGORITHMIC STYLE-DNA COMPOSER',
   uit: 'NIGHT FIELD',
 };
 
@@ -1722,6 +1732,9 @@ const drawOptsDuo = { scaleMul: 0.48, revealR: 0, sharpMix: 0 };
 const drawOptsSyn = { scaleMul: 0.48, revealR: 0, sharpMix: 0.24 };
 const drawOptsTree = { scaleMul: 0.48, revealR: 0, sharpMix: 0.30, dofMul: 0.65 };
 const parallaxArr = [0, 0];
+const cam4DArr = new Float32Array(4);
+const styleDNA0Fallback = new Float32Array(4);
+const styleDNA1Fallback = new Float32Array(4);
 const fluidPointerCopy = { x: 0.5, y: 0.5, dx: 0, dy: 0, active: false };
 const fluidGeoState = { archetype: 5, morphRate: 0, breath: 0, spin: 0.4 };
 const fluidGeoShape = { curvature: 0, torsion: 0, camDragX: 0, camDragY: 0 };
@@ -1763,8 +1776,10 @@ function tekenFrame(t, dt = 0.016) {
   lastSandhiState = sandhiState;
   const paniniManualOn = holo.horizon === 'panini-sutra';
   const lineAlgoOn = !!(style.lineColorAlgo && style.lineColorAlgo !== 'uit');
-  const neuralOut = (neuralBrain && (musicOn || autoOn || paniniManualOn || lineAlgoOn))
-    ? neuralBrain.step(paused ? 0 : dt, musicFrame, { autoActive: autoOn, lineAlgoActive: lineAlgoOn, vak: sandhiState.vak, callbacks: neuralBrainCallbacks })
+  const ekatvaManualOn = !!(v.ekatvaSolo || (HORIZON_MODE_MAP[holo.horizon] >= 73.5));
+  if (ekatvaManualOn && !neuralBrain) ensureNeuralBrain();
+  const neuralOut = (neuralBrain && (musicOn || autoOn || paniniManualOn || lineAlgoOn || ekatvaManualOn))
+    ? neuralBrain.step(paused ? 0 : dt, musicFrame, { autoActive: autoOn, lineAlgoActive: lineAlgoOn, ekatvaActive: ekatvaManualOn, vak: sandhiState.vak, callbacks: neuralBrainCallbacks })
     : null;
   if (autoOn && !paused) {
     autoDirector.step(dt, musicFrame, autoDirectorCallbacks);
@@ -2174,7 +2189,16 @@ function tekenFrame(t, dt = 0.016) {
           warpFactor = 0.5 - 0.5 * Math.cos(Math.PI * linF);
           const isCurrLinga = v.vorm === 'dhyanalinga' || v.vorm === 'linga-bhairavi' || v.vorm === 'dhyana-bhairavi-sangam' || v.kind === 'master';
           const isNextLinga = nextV.vorm === 'dhyanalinga' || nextV.vorm === 'linga-bhairavi' || nextV.vorm === 'dhyana-bhairavi-sangam' || nextV.kind === 'master';
-          if (isNextLinga) {
+          if (nextV.ekatvaSolo) {
+            // Smoothly fade out wireframe lines as we dissolve into a Unified 4D Manifold
+            wasm.scaleSlotWeight(SLOT_A, Math.max(0.01, 1 - warpFactor));
+            if (isCurrLinga) {
+              for (let i = 4; i < bufLingaA.segCount * 5; i += 5) bufLingaA.segBuf[i] *= (1 - warpFactor);
+              for (let i = 4; i < bufLingaB.segCount * 5; i += 5) bufLingaB.segBuf[i] *= (1 - warpFactor);
+              for (let i = 3; i < bufLingaA.cirCount * 4; i += 4) bufLingaA.cirBuf[i] *= (1 - warpFactor);
+              for (let i = 3; i < bufLingaB.cirCount * 4; i += 4) bufLingaB.cirBuf[i] *= (1 - warpFactor);
+            }
+          } else if (isNextLinga) {
             if (isCurrLinga) {
               for (let i = 4; i < bufLingaA.segCount * 5; i += 5) bufLingaA.segBuf[i] *= (1 - warpFactor);
               for (let i = 4; i < bufLingaB.segCount * 5; i += 5) bufLingaB.segBuf[i] *= (1 - warpFactor);
@@ -2307,6 +2331,59 @@ function tekenFrame(t, dt = 0.016) {
       }
       if (fx.bhairaviAmt > 0.02) {
         bouwLingaBhairavi3D(simT, bufLingaA, bufLingaB, activeCam, { ...lBase, pronunciation: fx.bhairaviAmt });
+      }
+    }
+  } else if (autoWarp.active && !singleFrameMode && !paused && (!mixer.secondForm || mixer.secondForm === 'geen')) {
+    // Advance & commit Auto-Warp even on Unified 4D Manifolds (wHoofd === 0) so Auto Mode never stalls on Ekatva!
+    if (!autoWarp.nextVersie || autoWarp.nextVersie.id === v.id) {
+      autoWarp.nextVersie = pickNextWarpVersie(v);
+    }
+    const nextV = autoWarp.nextVersie;
+    if (nextV && nextV.id !== v.id) {
+      autoWarp.phase += dt * autoWarp.speed;
+      const totalCycle = autoWarp.holdSec + autoWarp.morphSec;
+      if (autoWarp.phase > autoWarp.holdSec) {
+        const linF = clamp((autoWarp.phase - autoWarp.holdSec) / autoWarp.morphSec, 0, 1);
+        warpFactor = 0.5 - 0.5 * Math.cos(Math.PI * linF);
+        warpNextPalet = resolvePalette(nextV, t);
+        if (math.symOverride < 3) {
+          symOrder = symOrder * (1 - warpFactor) + nextV.symOrder * warpFactor;
+        }
+        const morphLabel = `${v.naam}  ⟶  ${nextV.naam}`;
+        if (viewerTitle && autoWarp.lastTitle !== morphLabel) {
+          autoWarp.lastTitle = morphLabel;
+          viewerTitle.textContent = morphLabel;
+        }
+      } else if (viewerTitle && autoWarp.lastTitle !== v.naam) {
+        autoWarp.lastTitle = v.naam;
+        viewerTitle.textContent = v.naam;
+      }
+      if (autoWarp.phase >= totalCycle) {
+        autoWarp.phase = 0;
+        actieveVersie = nextV;
+        actieveCat = nextV.cat || actieveCat;
+        autoWarp.nextVersie = pickNextWarpVersie(nextV);
+        actiefPalet = pasPaletToe(resolvePalette(nextV, t));
+        if (!userLineColorChoice) {
+          if (nextV.defaultLineColorAlgo) {
+            style.lineColorAlgo = nextV.defaultLineColorAlgo;
+            style.lineColorQuant = nextV.defaultLineColorQuant || 'smooth';
+            lineColorFromWorld = true;
+          } else if (lineColorFromWorld) {
+            style.lineColorAlgo = 'uit';
+            style.lineColorQuant = 'smooth';
+            lineColorFromWorld = false;
+          }
+          if (typeof syncHomeLineAlgoUI === 'function') syncHomeLineAlgoUI();
+        }
+        syncHorizonAssets(nextV);
+        if (viewerTitle) {
+          autoWarp.lastTitle = nextV.naam;
+          viewerTitle.textContent = nextV.naam;
+        }
+        if (spWorldTitle) spWorldTitle.textContent = nextV.naam;
+        if (spWorldSummary) spWorldSummary.textContent = nextV.tekst;
+        syncNadaContext();
       }
     }
   }
@@ -2469,7 +2546,8 @@ function tekenFrame(t, dt = 0.016) {
     // automatically pausing when the Linga Triptych article wings are visibly open!) + Layer Spread
     const viewAspect = viewW / Math.max(viewH, 1);
     const lingaPanelsOpen = !!(lingaTriptychEl && !lingaTriptychEl.hidden);
-    const trioActive = !singleFrameMode && (
+    const ekatvaSoloActive = !!(v.ekatvaSolo || horizonMode >= 73.5);
+    const trioActive = !singleFrameMode && !ekatvaSoloActive && (
       (holo.ultrawideTrio === 'on' && viewAspect >= 1.40) ||
       (holo.ultrawideTrio !== 'off' && holo.ultrawideTrio !== 'on' && !lingaPanelsOpen && viewAspect >= 2.05 && viewW >= 1600)
     );
@@ -2679,6 +2757,7 @@ function tekenFrame(t, dt = 0.016) {
     c.expectedThangkaKey = expectedThangkaKey;
     c.horizonMode = horizonMode;
     c.horizonGain = effHorizonGain;
+    c.ekatvaSolo = ekatvaSoloActive;
 
     // Seamless non-linear metamorphic background transformation (Auto-Warp AND manual world/horizon switches!)
     if (warpFactor > 0.001 && autoWarp.nextVersie && autoWarp.nextVersie.id !== v.id) {
@@ -2740,6 +2819,30 @@ function tekenFrame(t, dt = 0.016) {
       c.horizonMorph = easedBg;
     }
     c.parallax = parallaxArr;
+    // Bounded smooth oscillation on yaw so Ekatva never stops orbiting when linear yaw passes the relief angle limit
+    const rawYaw = activeCam.yaw || 0;
+    cam4DArr[0] = ekatvaSoloActive ? (Math.sin(rawYaw * 0.65) * 0.72) : rawYaw;
+    cam4DArr[1] = activeCam.pitch || 0;
+    cam4DArr[2] = activeCam.zoom || 1;
+    cam4DArr[3] = hyperAngle || 0;
+    c.cam4D = cam4DArr;
+    if (neuralOut && neuralOut.styleDNA0 && neuralOut.styleDNA1) {
+      c.styleDNA0 = neuralOut.styleDNA0;
+      c.styleDNA1 = neuralOut.styleDNA1;
+    } else {
+      const dc = simT * 0.14;
+      styleDNA0Fallback[0] = 0.48 + 0.34 * Math.sin(dc * 1.13);
+      styleDNA0Fallback[1] = 0.48 + 0.34 * Math.cos(dc * 0.89 + 1.1);
+      styleDNA0Fallback[2] = 0.50 + 0.32 * Math.sin(dc * 0.71 + 2.3);
+      styleDNA0Fallback[3] = 0.46 + 0.34 * Math.cos(dc * 1.27 - 0.8);
+      styleDNA1Fallback[0] = 0.54 + 0.30 * Math.sin(dc * 0.97 + 0.7);
+      styleDNA1Fallback[1] = 0.48 + 0.32 * Math.cos(dc * 0.63 + 1.9);
+      styleDNA1Fallback[2] = 0.52 + 0.28 * Math.sin(dc * 0.53 - 1.2);
+      styleDNA1Fallback[3] = 0.76 + 0.18 * Math.sin(dc * 0.41);
+      c.styleDNA0 = styleDNA0Fallback;
+      c.styleDNA1 = styleDNA1Fallback;
+      if (v.kind === 'ekatva' && !neuralBrain) ensureNeuralBrain();
+    }
     c.restDisk = restDisk;
     c.restRadiusCss = restRadiusCss;
     c.binduGlow = audioOn ? binduGlow + audioTel.pulse * audioTel.coupling * 0.35 : binduGlow;
@@ -2840,7 +2943,18 @@ function tekenFrame(t, dt = 0.016) {
     c.akashaImpAmp = sandhiState.impulse.amp;
 
     // Live GPU Neuro-Symbolic Panini Ashtadhyayi SIREN Hypernetwork + Lopa + Neural Multi-Background Fusion
-    if (neuralOut && neuralOut.neuralBgFuse > 0.02) {
+    if (ekatvaSoloActive) {
+      // Unified 4D Manifold stands as ONE indivisible hyperdimensional object (no separate 2D backdrop bleed, crisp obsidian contrast)
+      c.horizonGain = clamp(effHorizonGain, 0.88, 1.08);
+      c.exposure = Math.min(c.exposure, 1.05);
+      c.bloomAmt = Math.min(c.bloomAmt, 0.24);
+      c.neuralBgModeB = 0;
+      c.neuralBgGainB = 0;
+      c.neuralBgFuse = 0;
+      c.neuralBgMix = 0.5;
+      c.neuralZ0 = neuralOut ? neuralOut.z0 : null;
+      c.neuralZ1 = neuralOut ? neuralOut.z1 : null;
+    } else if (neuralOut && neuralOut.neuralBgFuse > 0.02) {
       const bgCap = autoOn ? 0.46 : 0.78;
       c.bloomAmt = Math.min(c.bloomAmt, autoOn ? 0.36 : 0.85);
       if (c.horizonMode < 0.5 || c.horizonGain < 0.05 || holo.horizon === 'preset') {
@@ -2866,8 +2980,8 @@ function tekenFrame(t, dt = 0.016) {
         ensureNeuralBrain();
       }
     }
-    // Universal Abstract Expressionism Neural Style Cross-Morphing (fuses Kandinsky/De Kooning/Pollock/Rothko/Richter into ANY world!)
-    if (abexActiveAmt > 0.01) {
+    // Universal Abstract Expressionism Neural Style Cross-Morphing (fuses Kandinsky/De Kooning/Pollock/Rothko/Richter into ANY non-Ekatva world!)
+    if (abexActiveAmt > 0.01 && !ekatvaSoloActive) {
       let abexMode = ABEX_MODE_MAP[style.abexStyle] || 69.0;
       if (style.abexStyle === 'auto') {
         const abexList = [69.0, 70.0, 71.0, 72.0, 73.0];
@@ -3632,11 +3746,11 @@ const btnStepEnter = document.getElementById('btn-step-enter');
 const hmRecipePill = document.getElementById('hm-recipe-pill');
 const familyBtns = [...document.querySelectorAll('#hm-family-tabs .hm-family-btn')];
 
-// 3 Major Form Families dividing the 12 categories cleanly in Step 1
+// 3 Major Form Families dividing the 13 categories cleanly in Step 1
 const FORM_FAMILIES = {
   sacred:    ['bron', 'tempels', 'goden', 'tibet'],
   nature:    ['bloemen', 'ijzerwerk'],
-  synthesis: ['visuele-meesters', 'abstract-expr', 'oneindig', 'hexeosis', 'pxlpshr', 'lichtsmidse'],
+  synthesis: ['ekatva', 'visuele-meesters', 'abstract-expr', 'oneindig', 'hexeosis', 'pxlpshr', 'lichtsmidse'],
 };
 let activeMainMode = 'build'; // 'auto' | 'build'
 let activeBuildStep = 1;      // 1..5
@@ -5335,7 +5449,7 @@ function initStudioUI() {
   // =========================================================================
   const VALID_KERN = new Set(['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)]);
   const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring', 'avudaiyar', 'bhairavi-yantra']);
-  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole', 'hex-prism', 'spiral-shard', 'op-art-quad', 'hex-dot-cathedral', 'tri-vortex', 'iso-diamond', 'pxl-strata', 'pxl-fm-sculpt', 'pxl-ferrofluid', 'pxl-optical-flow', 'pxl-lost-lands', 'pxl-twirl-veins', 'dichroic-cube', 'dichroic-vault', 'color-braid-ring', 'color-braid-yantra', 'neural-abyss', 'neural-aurora', 'neural-mandala', 'neural-quantum', 'neural-kintsugi', 'neural-nebula', 'neural-cybergrid', 'neural-lotus', 'panini-sutra', 'master-anadol', 'master-horsthuis', 'master-entangled', 'master-lomas', 'master-buyukberber', 'master-ikeda', 'master-kurokawa', 'master-quayola', 'master-akten', 'master-zhestkov', 'master-simonaa', 'master-nervous', 'master-barri', 'master-kwok', 'master-xordev', 'master-quilez', 'master-maotik', 'master-griggs', 'master-kirklewski', 'master-elekktronaut', 'master-jaenam', 'master-degribeauval', 'master-esipunk', 'master-aganvogh', 'master-drugondragon', 'master-opia', 'master-zerobcd', 'master-joeryba', 'master-mcwhae', 'master-ralenarc', 'abex-kandinsky', 'abex-dekooning', 'abex-pollock', 'abex-rothko', 'abex-richter']);
+  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole', 'hex-prism', 'spiral-shard', 'op-art-quad', 'hex-dot-cathedral', 'tri-vortex', 'iso-diamond', 'pxl-strata', 'pxl-fm-sculpt', 'pxl-ferrofluid', 'pxl-optical-flow', 'pxl-lost-lands', 'pxl-twirl-veins', 'dichroic-cube', 'dichroic-vault', 'color-braid-ring', 'color-braid-yantra', 'neural-abyss', 'neural-aurora', 'neural-mandala', 'neural-quantum', 'neural-kintsugi', 'neural-nebula', 'neural-cybergrid', 'neural-lotus', 'panini-sutra', 'master-anadol', 'master-horsthuis', 'master-entangled', 'master-lomas', 'master-buyukberber', 'master-ikeda', 'master-kurokawa', 'master-quayola', 'master-akten', 'master-zhestkov', 'master-simonaa', 'master-nervous', 'master-barri', 'master-kwok', 'master-xordev', 'master-quilez', 'master-maotik', 'master-griggs', 'master-kirklewski', 'master-elekktronaut', 'master-jaenam', 'master-degribeauval', 'master-esipunk', 'master-aganvogh', 'master-drugondragon', 'master-opia', 'master-zerobcd', 'master-joeryba', 'master-mcwhae', 'master-ralenarc', 'abex-kandinsky', 'abex-dekooning', 'abex-pollock', 'abex-rothko', 'abex-richter', 'ekatva-polychoron', 'ekatva-gyroid-yantra', 'ekatva-hopf-crystal', 'ekatva-kleinian-lotus', 'ekatva-abex-monolith', 'ekatva-energy-singularity', 'ekatva-neural-dna']);
   const VALID_MIX_MODES = new Set(['superpositie', 'morph', 'duoprisma', 'harmonie']);
   const VALID_MOTION = new Set(BEWEGINGSWETTEN.map(b => b.id));
   // VALID_LINE_STYLES lives at module level (all 10 drawing styles), shared with the world defaults

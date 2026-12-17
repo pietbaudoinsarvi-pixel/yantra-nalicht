@@ -120,6 +120,8 @@ const SHOWCASE_WORLD_POOL = [
   'master-degribeauval', 'master-esipunk', 'master-aganvogh', 'master-drugondragon', 'master-opia',
   'master-zerobcd', 'master-joeryba', 'master-mcwhae', 'master-ralenarc',
   'abex-kandinsky', 'abex-dekooning', 'abex-pollock', 'abex-rothko', 'abex-richter',
+  'ekatva-neural-dna', 'ekatva-polychoron', 'ekatva-gyroid-yantra', 'ekatva-hopf-crystal',
+  'ekatva-kleinian-lotus', 'ekatva-abex-monolith', 'ekatva-energy-singularity',
 ];
 
 const PACE_CONFIG = {
