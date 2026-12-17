@@ -5,7 +5,7 @@
 
 import { MAX_SEGS, MAX_CIRS } from './yantras-kern.js';
 import { maakFluidSim, FLUID_PRESETS, HEXAPOOL_GLSL } from './fluid-sim.js';
-import { BG_VS, LOPA_GLSL, SANCTUM_GLSL, AKASHA_WAVE_FS, BG_FUSE_FS, HORIZON_FAMILY_SOURCES, horizonFamilyForMode } from './horizon-shaders.js';
+import { BG_VS, LOPA_GLSL, SANCTUM_GLSL, AKASHA_WAVE_FS, BG_FUSE_FS, HORIZON_FAMILY_SOURCES, horizonFamilyForMode, specializeMaster } from './horizon-shaders.js';
 
 const LINE_STYLE_ID = new Map([
   ['nalicht', 0], ['sumi-inkt', 1], ['blauwdruk', 2], ['goudgravure', 3],
@@ -21,6 +21,8 @@ const LINE_COLOR_ALGO_IDS = {
   'neural-biolum': 5, 'cellular-automata': 6, 'blackbody-forge': 7, 'voronoi-kintsugi': 8,
   'fm-crt-glitch': 9, 'cymatic-chladni': 10, 'bismuth-terrace': 11, 'hyperbolic-escher': 12,
   'dna-braid': 13, 'hilbert-bitfield': 14, 'akasha-sonar': 15,
+  'kandinsky-chord': 16, 'dekooning-impasto': 17, 'pollock-drip': 18,
+  'rothko-veil': 19, 'richter-squeegee': 20,
 };
 const DEFAULT_LINES = { style: 0, width: 1, flex: 0, grain: 0, flow: 0, time: 0 };
 const DEFAULT_BASE_COLOR = new Float32Array([0.00182, 0.00212, 0.00304]);
@@ -55,7 +57,24 @@ const HORIZON_ID = new Map([
   ['neural-abyss', 30], ['neural-aurora', 31], ['neural-mandala', 32], ['neural-quantum', 33],
   ['neural-kintsugi', 34], ['neural-nebula', 35], ['neural-cybergrid', 36], ['neural-lotus', 37],
   ['panini-sutra', 38],
+  ['master-anadol', 39], ['master-horsthuis', 40], ['master-entangled', 41],
+  ['master-lomas', 42], ['master-buyukberber', 43],
+  ['master-ikeda', 44], ['master-kurokawa', 45], ['master-quayola', 46],
+  ['master-akten', 47], ['master-zhestkov', 48],
+  ['master-simonaa', 49], ['master-nervous', 50], ['master-barri', 51],
+  ['master-kwok', 52], ['master-xordev', 53],
+  ['master-quilez', 54], ['master-maotik', 55], ['master-griggs', 56],
+  ['master-kirklewski', 57], ['master-elekktronaut', 58],
+  ['master-jaenam', 59],
+  ['master-degribeauval', 60], ['master-esipunk', 61], ['master-aganvogh', 62],
+  ['master-drugondragon', 63], ['master-opia', 64], ['master-zerobcd', 65],
+  ['master-joeryba', 66], ['master-mcwhae', 67], ['master-ralenarc', 68],
+  ['abex-kandinsky', 69], ['abex-dekooning', 70], ['abex-pollock', 71],
+  ['abex-rothko', 72], ['abex-richter', 73],
 ]);
+function resolveHorizonMode(value, fallback = 0) {
+  return HORIZON_ID.get(value) ?? bounded(value, fallback, 0, 73);
+}
 const METAL_TEXTURES = new Map([
   ['geborsteld', 0], ['gehamerd', 1], ['damast', 2], ['kwik', 3], ['oxide', 4],
 ]);
@@ -586,7 +605,8 @@ const LINE_ALGO_FS = `
       }
       vec2 qp = mix(q, qBlock, hybMask);
       float rp = mix(r, rBlock, hybMask);
-      float thp = mix(theta, thBlock, hybMask);
+      // The scene skips theta when neural lighting and iridescence are off.
+      float thp = mix(uLineColorAlgo >= 16 ? hexAngle(q) : theta, thBlock, hybMask);
       float tp = quant > 0.75 ? floor(uTime * 7.0) / 7.0 : (quant > 0.25 ? mix(uTime, floor(uTime * 9.0) / 9.0, hybMask * 0.65) : uTime);
 
       vec3 algCol = vec3(1.0);
@@ -700,7 +720,7 @@ const LINE_ALGO_FS = `
         int zBits = ((mx & 1) | ((my & 1) << 1) | ((mx & 2) << 1) | ((my & 2) << 2) | ((mx & 4) << 2) | ((my & 4) << 3)) ^ int(floor(tp * 3.0));
         float zh = float(zBits & 63) / 63.0;
         algCol = 0.54 + 0.46 * cos(zh * 6.283 + vec3(0.0, 1.9, 3.9));
-      } else {
+      } else if (uLineColorAlgo == 15) {
         // 15: Akasha Wave Tomography (reads live uAkasha wave-equation ripples + concentric sonar rings)
         vec4 ak = akashaField(vUv);
         float wavePh = ak.r * 5.2 + length(ak.ba) * 6.0 + rp * 4.8 - tp * 0.9;
@@ -709,6 +729,38 @@ const LINE_ALGO_FS = `
         vec3 goldCrest = vec3(1.0, 0.88, 0.56);
         float wSin = 0.5 + 0.5 * sin(wavePh);
         algCol = wSin < 0.65 ? mix(deepSea, aqua, wSin / 0.65) : mix(aqua, goldCrest, (wSin - 0.65) / 0.35);
+      } else if (uLineColorAlgo == 16) {
+        float chord = cos(thp * uSymOrder + tp * .33 + uLineZ0.z);
+        float band = fract(rp * (5. + uLineZ0.x) + .21 * chord - tp * .12);
+        algCol = band < .33 ? vec3(1.,.055,.016) : band < .67 ? vec3(.034,.12,1.) : vec3(1.,.7,.04);
+        algCol *= .055 + .945 * step(.13, abs(chord) + abs(band - .5));
+      } else if (uLineColorAlgo == 17) {
+        vec2 oil = qp * 6. + tp * vec2(.31,-.23);
+        oil += vec2(1.,-1.) * sin(oil) * cos(oil.yx);
+        float drag = oil.y + .61 * oil.x + .21 * sin(oil.x * 4.);
+        float dye = .5 + .5 * sin(drag * 2.4);
+        algCol = mix(vec3(.026,.06,.87), vec3(.98,.025,.11), smoothstep(.18,.48,dye));
+        algCol = mix(algCol, vec3(1.,.63,.045), smoothstep(.63,.86,dye));
+        algCol = mix(algCol, vec3(1.,.97,.91), smoothstep(.68,.99,cos(19. * drag)) * (.6 + .4 * cos(oil.x)));
+      } else if (uLineColorAlgo == 18) {
+        vec4 shock = akashaField(vUv);
+        vec2 v = qp * 7. + shock.ba + shock.r * .66;
+        float x = v.x + .38 * sin(v.y * 3. + tp);
+        float drip = v.y + .23*x*x + sin(3.*x + tp) + .25*sin(11.*x) + .063*sin(43.*x);
+        float dotInk = step(length(fract(v*5.)-.5), .24 * paperHash(floor(v*5.)));
+        algCol = mix(vec3(.028,.12,.87), vec3(.86,.43,.045), step(0.,sin(drip)));
+        algCol = mix(algCol, vec3(1.,.88,.65), 1.-smoothstep(.02,.23,abs(sin(drip*4.))));
+        algCol = mix(algCol, vec3(1.,.59,.05), dotInk);
+      } else if (uLineColorAlgo == 19) {
+        float veil = sin(6.*qp.y + 3.*rp + .45*sin(.21*tp) + .15*paperNoise(qp*47.));
+        algCol = mix(vec3(.051,.024,.32), vec3(.94,.025,.063), smoothstep(-.86,.05,veil));
+        algCol = mix(algCol, vec3(1.,.39,.047), smoothstep(.37,.96,veil));
+      } else {
+        float spiral = thp - 3.264 * log(max(.002,rp)) + .19*tp;
+        float scrape = paperNoise(qp*vec2(2.,164.) + vec2(tp*.21,0.));
+        float layer = sin(qp.y*27. + .85*sin(spiral) + 2.*scrape);
+        algCol = mix(vec3(.018,.28,.53), vec3(.99,.06,.21), smoothstep(-.08,.08,layer));
+        algCol = mix(algCol, vec3(1.,.81,.32), smoothstep(.65,.76,scrape));
       }
 
       // Digital quantization / bit-crushed color stepping when quant > 0 (smooth=0, hybrid=0.5, blocky=1.0)
@@ -2897,15 +2949,20 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
   const filterLinear = (!useFloat || extLinear || gl.RGBA16F) ? gl.LINEAR : gl.NEAREST;
 
   const bgFamilyCache = new Map();
-  function getBgFamilyProg(fam) {
+  const specializeMasters = /D3D11|Direct3D11/i.test(gpuRenderer);
+  function getBgFamilyProg(fam, mode) {
     if (!fam) return null;
-    const cached = bgFamilyCache.get(fam);
+    const key = specializeMasters && mode >= 38.5 ? Math.round(mode) : fam;
+    const cached = bgFamilyCache.get(key);
     if (cached === null || cached?.u) return cached;
-    const fsSrc = HORIZON_FAMILY_SOURCES[fam];
-    if (!fsSrc) return null;
     try {
-      const prog = cached?.prog ?? linkProg(gl, BG_VS, fsSrc);
-      if (!cached) bgFamilyCache.set(fam, { prog });
+      let prog = cached?.prog;
+      if (!prog) {
+        const source = key === fam ? HORIZON_FAMILY_SOURCES[fam] : specializeMaster(fam, key);
+        if (!source) return null;
+        prog = linkProg(gl, BG_VS, source);
+        bgFamilyCache.set(key, { prog });
+      }
       if (!ready(prog)) return null;
       checkLink(gl, prog);
       const u = getU(prog, [
@@ -2917,12 +2974,12 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
         'uAkasha', 'uGeomAccum', 'uHasAkasha', 'uVak', 'uStutiChakra',
       ]);
       const entry = { prog, u };
-      bgFamilyCache.set(fam, entry);
+      bgFamilyCache.set(key, entry);
       return entry;
     } catch (err) {
       console.warn('[horizon-shaders] failed to compile family:', fam, err);
-      gl.deleteProgram(bgFamilyCache.get(fam)?.prog ?? null);
-      bgFamilyCache.set(fam, null);
+      gl.deleteProgram(bgFamilyCache.get(key)?.prog ?? null);
+      bgFamilyCache.set(key, null);
       return null;
     }
   }
@@ -3528,7 +3585,7 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
 
   function renderOneBg(target, mode, gain, ctx) {
     const fam = horizonFamilyForMode(mode);
-    const entry = getBgFamilyProg(fam);
+    const entry = getBgFamilyProg(fam, mode);
     if (!entry) return false;
     const { prog, u } = entry;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
@@ -3553,10 +3610,12 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
     gl.uniform3f(u.uColCross, ctx.colCross[0], ctx.colCross[1], ctx.colCross[2]);
     gl.uniform4f(u.uNeuralZ0, ctx.z0[0], ctx.z0[1], ctx.z0[2], ctx.z0[3]);
     gl.uniform4f(u.uNeuralZ1, ctx.z1[0], ctx.z1[1], ctx.z1[2], ctx.z1[3]);
-    if (fam === 'panini') {
-      gl.uniform4fv(u.uPaniniA, ctx.pA);
+    if (fam === 'panini' || mode >= 38.5) {
       gl.uniform4fv(u.uPaniniB, ctx.pB);
       gl.uniform4fv(u.uPaniniC, ctx.pC);
+    }
+    if (fam === 'panini') {
+      gl.uniform4fv(u.uPaniniA, ctx.pA);
       gl.uniform4fv(u.uPaniniD, ctx.pD);
       gl.uniform4fv(u.uPaniniPrevA, ctx.prevA);
       gl.uniform4fv(u.uPaniniPrevB, ctx.prevB);
@@ -3814,7 +3873,7 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
     const fluidPreset = Object.hasOwn(FLUID_PRESETS, fluidMode) ? FLUID_PRESETS[fluidMode] : FLUID_PRESETS.uit;
     const requestedFluidPass = FLUID_SCENE_MODES[fluidPreset.dyeMode] ?? 0;
     const opticalFluid = requestedFluidPass >= 3;
-    const horizonMode = HORIZON_ID.get(opts.horizonMode) ?? bounded(opts.horizonMode, 0, 0, 38);
+    const horizonMode = resolveHorizonMode(opts.horizonMode);
     const hexapool = requestedFluidPass === 3 || lines.style === 8 || horizonMode === 6;
     const dhyanaAmt = bounded(opts.dhyanaAmt, 0, 0, 1);
     const bhairaviAmt = bounded(opts.bhairaviAmt, 0, 0, 1);
@@ -3834,7 +3893,7 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
     lopaVec[1] = bounded(lopa?.[1], 0, 0, 1);
     lopaVec[2] = bounded(lopa?.[2], 3, 3, 12);
     const lineColorAlgoId = typeof opts.lineColorAlgo === 'number'
-      ? Math.max(0, Math.min(15, Math.round(opts.lineColorAlgo)))
+      ? Math.max(0, Math.min(20, Math.round(opts.lineColorAlgo)))
       : (LINE_COLOR_ALGO_IDS[opts.lineColorAlgo] ?? 0);
     const requestedMetal = METAL_MODE_ID.get(opts.metalMode) ?? 0;
     const wantsFluid = !fluidUnavailable && fluidMode !== 'uit' && fluidPreset.enabled && fluidStrength > 0.005;
@@ -3933,10 +3992,10 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
     // Pass 0.5. Modular lazy-compiled background + GPU Neural Multi-Background Fusion
     // -----------------------------------------------------------------
     const hGainCurr = Number.isFinite(opts.horizonGain) ? opts.horizonGain : horizonMode >= 7 ? 1 : 0;
-    const hModePrev = bounded(opts.horizonModePrev, horizonMode, 0, 38);
+    const hModePrev = resolveHorizonMode(opts.horizonModePrev, horizonMode);
     const hGainPrev = Number.isFinite(opts.horizonGainPrev) ? opts.horizonGainPrev : 0;
     const hMorphVal = bounded(opts.horizonMorph, 1, 0, 1);
-    const nBgModeB = bounded(opts.neuralBgModeB, 0, 0, 38);
+    const nBgModeB = resolveHorizonMode(opts.neuralBgModeB);
     const nBgGainB = bounded(opts.neuralBgGainB, 0, 0, 1.25);
     const nBgFuse = bounded(opts.neuralBgFuse, 0, 0, 1);
     const nBgMix = bounded(opts.neuralBgMix, 0.5, 0, 1);
@@ -4076,14 +4135,11 @@ export function maakNeuralRenderer(canvas, { singleFrame = false } = {}) {
     gl.uniform1f(uScene.uThangkaStrength, activeThangka ? (opts.thangkaStrength ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaEdgeFire, activeThangka ? (opts.thangkaEdgeFire ?? 0) : 0);
     gl.uniform1f(uScene.uThangkaPeriphery, opts.thangkaPeriphery ?? 0);
-    const horizonModePrev = bounded(opts.horizonModePrev, horizonMode, 0, 37);
-    const horizonGainPrev = Number.isFinite(opts.horizonGainPrev) ? opts.horizonGainPrev : 0;
-    const horizonMorph = bounded(opts.horizonMorph, 1, 0, 1);
     gl.uniform1f(uScene.uHorizonMode, horizonMode);
-    gl.uniform1f(uScene.uHorizonGain, Number.isFinite(opts.horizonGain) ? opts.horizonGain : horizonMode >= 7 ? 1 : 0);
-    gl.uniform1f(uScene.uHorizonModePrev, horizonModePrev);
-    gl.uniform1f(uScene.uHorizonGainPrev, horizonGainPrev);
-    gl.uniform1f(uScene.uHorizonMorph, horizonMorph);
+    gl.uniform1f(uScene.uHorizonGain, hGainCurr);
+    gl.uniform1f(uScene.uHorizonModePrev, hModePrev);
+    gl.uniform1f(uScene.uHorizonGainPrev, hGainPrev);
+    gl.uniform1f(uScene.uHorizonMorph, hMorphVal);
     gl.uniform1f(uScene.uDhyanaAmt, dhyanaAmt);
     gl.uniform1f(uScene.uBhairaviAmt, bhairaviAmt);
     gl.uniform1f(uScene.uStutiChakra, Math.round(bounded(opts.stutiChakra, 1, 1, 7)));

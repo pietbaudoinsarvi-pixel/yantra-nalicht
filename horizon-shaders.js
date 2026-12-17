@@ -1910,13 +1910,1054 @@ void main() {
 }
 `;
 
+// Master sources are assembled only when a family is requested. Keep their
+// uniforms, phase laws and exposure local to these fragment programs.
+function masterSource(first, mode, worlds, shared = '') {
+  // A full family dispatches on the uniform. For D3D11 submit just one
+  // function, keeping the other worlds out of the ANGLE parser entirely.
+  const entries = Object.entries(worlds);
+  const selected = mode == null ? entries : [entries[mode - first]];
+  const body = shared + selected.map(([, code]) => code).join('\n');
+  const dispatch = selected.map(([name], i) => {
+    const test = i === selected.length - 1 ? '' : `if (uMode < ${first + i + 0.5}) `;
+    return `  ${test}return ${name}(p);`;
+  }).join('\n');
+  return BG_SHARED_HEADER + `
+float t, px, density, bend, tone, order, wave, geom;
+vec2 flow;
+const vec3 pearl = vec3(1.,.91,.76);
+const vec3 gold = vec3(1.,.46,.085);
+const vec3 ice = vec3(.12,.77,1.);
+
+float sq(float x) { return x*x; }
+float halo(float d, float w) { return 1./(1.+sq(d/w)); }
+float line(float d, float w) { return 1.-smoothstep(w,w+px,abs(d)); }
+float angleOf(vec2 p) { return p.x==0. ? sign(p.y)*(.5*PI) : atan(p.y,p.x); }
+vec3 unit3(vec3 p) { return p*inversesqrt(max(dot(p,p),1e-12)); }
+// Interpolate adjacent integer harmonics so angular seams stay closed.
+float lobes(float a, float n, float phase) {
+  return mix(cos(floor(n)*a+phase),cos((floor(n)+1.)*a+phase),smoothstep(0.,1.,fract(n)));
+}
+` + body + `
+vec3 world(vec2 p) {
+${dispatch}
+}
+void main() {
+  px = 2./max(1.,uRes.y);
+  vec2 p = (vUv-.5)*uRes*px;
+  vec4 ak = uHasAkasha>.5 ? clamp(texture(uAkasha,vUv),-1.,1.) : vec4(0.);
+  flow = ak.ba;
+  wave = ak.r;
+  geom = clamp(luma(texture(uGeomAccum,vUv).rgb)*1.6,0.,1.);
+  vec4 z = clamp(uNeuralZ0,-1.,1.), w = clamp(uNeuralZ1,-1.,1.);
+  vec4 b = clamp(uPaniniB,vec4(0.),vec4(32.,8.,2.,2.));
+  vec4 c = clamp(uPaniniC,-1.,1.);
+  float seed = .31*uSymOrder+.17*b.x+TAU*c.x;
+  vec3 drift = sin(uTime*vec3(.081,.137,.189)+vec3(seed,w.y*2.+c.y,z.x+seed*.5));
+  t = uTime+.85*z.z+drift.x*.6+wave*.18;
+  order = 3.+.24*clamp(uSymOrder,2.,32.)+.11*b.x+1.4*drift.y+w.y;
+  density = clamp(.81+.057*b.y+.17*drift.x+.09*drift.z+.13*w.y+.055*z.x,.62,1.52);
+  bend = clamp(.48*drift.y+.31*drift.z+.24*w.w+.17*w.z+.22*(b.z-.62)+.1*w.x,-1.,1.);
+  tone = clamp(.18+.34*c.w+.16*c.y+.22*z.w+.24*drift.z+.1*drift.x,0.,1.);
+  p += (.026+.023*b.z)*flow+vec2(-p.y,p.x)*(.014*geom+.012*wave);
+  vec3 col = max(world(p),vec3(0.));
+  vec3 tint = mix(mix(uColA,uColB,tone),uColCross,.24+.35*geom);
+  col *= .88+.23*clamp(tint,0.,1.)+.06*c.z;
+  col *= (.74+.12*b.w+.13*z.y)*(.44+.56*smoothstep(.04,.91,length(p)))*(1.-.72*geom);
+  col *= (.2+.8*clamp(uVak,0.,1.))*clamp(uGain,0.,1.25);
+  col /= 1.+1.45*max(col.r,max(col.g,col.b));
+  if (uPaper>.5) col = min(luma(col),.34)*vec3(.32,.48,.86);
+  fragColor = vec4(col,1.);
+}
+`;
+}
+
+function mastersA(mode) {
+  return masterSource(39, mode, {
+    anadol: `
+// 39. Backtrace through the curl of a stack of moving stream functions.
+vec3 anadol(vec2 p) {
+  vec2 q = rot2Bg(p*density,.36*bend+.38)+.14*flow+.075*geom*vec2(-p.y,p.x);
+  q += .11*vec2(-dFdy(geom),dFdx(geom));
+  float k = 1.8+.14*order, silk = 0.;
+  for(int i=0;i<6;i++) {
+    vec2 a = k*q+vec2(.31,-.23)*t+float(i);
+    vec2 curl = vec2(sin(a.x)*cos(a.y),-cos(a.x)*sin(a.y));
+    q = rot2Bg(q+curl*(.86+.32*bend)/k,.89);
+    silk += .084*cos(q.x*k*2.+sin(q.y*k)-.7*t);
+    k *= 1.81;
+  }
+  float f = q.y+.16*sin(4.*q.x+t*.28);
+  float seam = sin(f*8.+silk);
+  float fibers = .5+.5*cos(f*290.+silk*6.+t)/(1.+95.*fwidth(f));
+  vec3 dye = mix(vec3(.012,.065,.38),vec3(.46,.018,.23),smoothstep(.1,.94,sin(f*4.+tone*4.)));
+  dye = mix(dye,mix(gold,pearl,tone),halo(seam,.19+.1*bend));
+  return dye*(.07+.7*sq(.5+.5*sin(f*16.+silk)))*(.43+.57*fibers)+pearl*.23*halo(seam,.042);
+}
+`,
+    horsthuis: `
+// 40. Repeated Kleinian inversions. Each inversion reflects the normal
+// through the sphere tangent plane and scales the distance estimate.
+vec3 horsthuis(vec2 p) {
+  vec3 ro = vec3(.09*sin(.21*t),.05*bend,.23*t);
+  vec3 rd = unit3(vec3(p,1.42+.18*bend));
+  rd.xz = rot2Bg(rd.xz,.17*sin(.12*t));
+  float travel = .12, fog = 0., light = 0., gilding = 0.;
+  float sphere = .86+.17*density+.08*bend;
+  for(int i=0;i<26;i++) {
+    vec3 x = ro+rd*travel;
+    vec3 z = x+vec3(0.,.18,0.);
+    mat3 J = mat3(1.);
+    float dr = 1.;
+    for(int j=0;j<4;j++) {
+      z = mod(z+1.,2.)-1.;
+      float r2 = max(dot(z,z),.075);
+      if(r2<sphere) {
+        float k = sphere/r2;
+        J -= outerProduct(z,z*J)*(2./r2);
+        z *= k;
+        dr *= k;
+      }
+    }
+    vec3 a = abs(z)-vec3(.85,.96,.85);
+    vec3 beam = abs(a.y)<abs(a.x) ? vec3(0.,a.yz) : vec3(a.x,0.,a.z);
+    float column = (length(beam)-.108)/dr;
+    float nave = .52-length(x.xy*vec2(1.,.77));
+    float d = max(column,nave);
+    fog += exp(-abs(d)*11.)*.009;
+    if(d<.002+.0015*travel) {
+      vec3 n = unit3(nave>column ? vec3(-x.x,-.593*x.y,0.) : (beam*sign(z))*J);
+      gilding = .5+.5*cos(log(dr)*3.+order*.21);
+      light = (.06+.94*sq(max(0.,dot(n,vec3(.42,.81,-.4)))))*exp(-.31*travel);
+      break;
+    }
+    travel += min(.42,d*.85);
+  }
+  return mix(vec3(.066,.075,.106),mix(gold,pearl,.47*tone),gilding*gilding)*light
+       + vec3(1.,.48,.14)*fog*min(1.,.2*travel);
+}
+`,
+    entangled: `
+// 41. Drifting colonies with fluted bells and trailing cilia at two depths.
+vec3 entangled(vec2 p) {
+  vec3 col = vec3(0.);
+  for(int i=0;i<2;i++) {
+    vec2 q = p*vec2(1.48,1.)*density*(.92+float(i)*.67);
+    q.y -= .065*t;
+    q.x += .13*sin(q.y*4.+t*.37)+float(i)*.53;
+    q.y += .42*sin(16.*floor(q.x));
+    float h = paperHash(floor(q));
+    q = fract(q)-.5;
+    float edge = 1.-smoothstep(.41,.5,max(abs(q.x),abs(q.y)));
+    q.x += (h-.5)*.21;
+    q.y += .128*sin(6.*h+t*.54);
+    q *= 1.41-.56*h;
+    float a = angleOf(q), fold = lobes(a,order+5.*h,t*.58);
+    float rad = length(q*vec2(.83,1.15));
+    float bell = rad-.22-.026*fold-.04*bend;
+    float skirt = smoothstep(-.16,.045,q.y);
+    float strand = q.x+.047*sin(12.*q.y+t+6.*h);
+    float cilia = halo(sin(strand*(48.+order*3.)+3.*q.y),.16)
+                * exp(-sq(strand*5.7))*smoothstep(-.49,-.13,q.y);
+    vec3 bio = mix(vec3(.026,.26,1.),mix(vec3(.02,1.,.56),vec3(.8,.19,1.),tone),h);
+    col += (bio*(skirt*(halo(bell,.018)+.26*halo(bell+.08,.06)*sq(fold))
+           +(1.-skirt)*cilia)+pearl*skirt*.38*halo(bell,.005))*(.67-.31*float(i))*edge;
+  }
+  return col;
+}
+`,
+    lomas: `
+// 42. Successively finer tangential growth buckles the preceding folds.
+vec3 lomas(vec2 p) {
+  vec2 q = p*density*.88;
+  q *= 1.+.14*lobes(angleOf(q),order,.21*t);
+  float strain = 0., k = 2.4+.14*order;
+  for(int i=0;i<5;i++) {
+    vec2 a = q.yx*k+vec2(.23,-.17)*t;
+    q = rot2Bg(q+sin(a)*(.77+.24*bend)/k,.87);
+    strain += cos(a.x)*cos(a.y)/(1.+float(i));
+    k *= 1.68;
+  }
+  float pleat = sin(7.*q.x+3.*q.y+.5*strain);
+  float height = sqrt(max(0.,1.-pleat*pleat));
+  vec3 n = unit3(vec3(-dFdx(height),-dFdy(height),px*9.));
+  float key = max(0.,dot(n,vec3(.63,.74,.23)));
+  return mix(vec3(.54,.24,.18),pearl,.44+.5*tone)*height*
+         (.044+.4*key*key+.35*sq(1.-n.z)*height)+pearl*.14*halo(pleat,.11);
+}
+`,
+    buyukberber: `
+// 43. Project a hemisphere into the (2,3,5) icosahedral reflection chamber.
+vec3 buyukberber(vec2 p) {
+  float r = length(p), a = angleOf(p);
+  float radius = .88+.095*bend;
+  vec2 disk = p/radius;
+  vec3 v = vec3(disk,sqrt(max(0.,1.-dot(disk,disk))));
+  v.xz = rot2Bg(v.xz,.19*t);
+  v.yz = rot2Bg(v.yz,.13*t);
+  const vec3 plane = vec3(-.5,-.809017,.309017);
+  for(int j=0;j<5;j++) {
+    v.xy = abs(v.xy);
+    v -= 2.*min(0.,dot(plane,v))*plane;
+  }
+  float edge = min(min(v.x,v.y),abs(dot(plane,v)));
+  float lattice = abs(sin((v.y+.57735*v.x)*(16.+2.*order)*density));
+  float rings = abs(fract((r-radius)*5.+.063*sin(t)+.09*lobes(a,order,t*.3))-.5);
+  float gate = smoothstep(.49,.85,r);
+  float glass = (halo(edge,.006)+.28*halo(lattice,.12))*(1.-smoothstep(.992,1.,length(disk)));
+  return mix(ice,pearl,tone*.62)*glass*.49+gold*gate*halo(rings,.041)*(.51+.4*cos(2.*a+t))
+       + pearl*(.7*line(r-radius,.003)+.17*halo(r-radius,.032));
+}
+`,
+  });
+}
+
+function mastersB(mode) {
+  return masterSource(44, mode, {
+    ikeda: `
+// 44. Prime-length registers, binary words and a travelling dropout.
+vec3 ikeda(vec2 p) {
+  vec2 q = p*vec2(1.,.8+.027*order)*density;
+  float row = floor(q.y*13.);
+  float tick = floor(t*9.+uNeuralZ0.x*4.);
+  float glitch = step(.93-.04*bend,paperHash(vec2(row,tick)));
+  q.x += .13*glitch*sin(tick)+.043*t*sign(sin(17.*row+1.));
+  float x = q.x*137., y = q.y*13.;
+  float word = floor(paperHash(vec2(floor(x/8.),row))*256.);
+  float bit = mod(floor(word/exp2(mod(floor(x),8.))),2.);
+  float prime = step(mod(floor(x)+row,17.),.5)+step(mod(floor(x)-row,31.),.5);
+  float mask = 1.-smoothstep(.15,.15+min(.33,px*63.),abs(fract(x)-.5));
+  float band = abs(fract(y)-.5);
+  float bar = bit*mask*step(band,.32)*step(.47,paperHash(vec2(row,3.)));
+  float scan = halo(fract(q.y*.46-.08*t)-.5,.008);
+  float dots = step(.56,paperHash(floor(vec2(x,y*9.))))*step(.86,fract(y*9.))*mask;
+  return mix(vec3(1.),ice,.14*tone+.48*glitch)*
+    (.68*bar+.42*prime*mask+.28*dots+.27*scan+.28*glitch*step(band,.09));
+}
+`,
+    kurokawa: `
+// 45. Reassemble nebular strata from independently delayed time slices.
+vec3 kurokawa(vec2 p) {
+  vec2 q = p;
+  float slit = floor(p.y*(88.+order*4.));
+  float delay = paperHash(vec2(slit,6.));
+  float shock = p.y-.38*sin(.43*t)-.12*bend;
+  float cut = p.x-.84*cos(.31*t);
+  q.x += (delay-.5)*(.08+.52*exp(-abs(shock)*12.))+.07*t;
+  q.y += .15*sign(cut)*exp(-abs(cut)*8.);
+  float cloud = 0., amp = .57;
+  q *= density*vec2(2.,5.);
+  for(int j=0;j<4;j++) {
+    cloud += amp*dustNoise(q);
+    q = rot2Bg(q*2.35,.67)+.05*t;
+    amp *= .52;
+  }
+  float strata = exp(-abs(p.y+.21*sin(p.x*3.+t*.21)+cloud-.5)*5.);
+  float dust = paperHash(floor(p*320.));
+  float fire = halo(shock,.003)+.57*halo(cut,.002);
+  vec3 smoke = mix(vec3(.17,.18,.21),vec3(1.,.39,.12),tone*delay);
+  return smoke*strata*(sq(cloud)*.61+step(.965,dust)*.72)
+       + pearl*(fire*(.22+.73*strata)+.25*halo(shock,.036)*dust);
+}
+`,
+    quayola: `
+// 46. Wind displaces a triangular mesh. Sample the blossom at each
+// triangle's centroid and scatter bright pollen on its vertices.
+vec3 quayola(vec2 p) {
+  p.x += (.09+.04*bend)*sin(3.*p.y+t*.41)+.035*sin(6.*p.x+4.*p.y+t*.64);
+  float k = 21.*density+order;
+  vec2 q = vec2(p.x-.57735*p.y,1.1547*p.y)*k;
+  vec2 f = fract(q);
+  vec2 tri = floor(q)+mix(1./3.,2./3.,step(1.,f.x+f.y));
+  vec2 x = vec2(tri.x+.5*tri.y,.866*tri.y)/k;
+  float h = paperHash(tri);
+  vec2 garden = x*2.35+vec2(.42*sin(4.*x.y),.071*t+.24*sin(3.*x.x));
+  vec2 bud = fract(garden)-.5;
+  float seed = paperHash(floor(garden));
+  bud += .32*(vec2(seed,fract(seed*37.))-.5);
+  float petal = lobes(angleOf(bud),order*.68+2.,seed*11.+t*.13);
+  float bloom = (1.-smoothstep(.07,.34,length(bud)-.085*petal-.075*bend))*smoothstep(.09,.39,seed);
+  vec3 leaf = mix(vec3(.007,.047,.02),vec3(.014,.3,.19),dustNoise(x*7.));
+  vec3 color = mix(leaf,mix(vec3(.87,.037,.24),mix(gold,pearl,tone),seed),bloom);
+  float point = halo(length(fract(q+.5)-.5),.107);
+  return color*(.08+.68*h*h)+point*(color+pearl*.24)*(.38+bloom);
+}
+`,
+    akten: `
+// 47. A bank of coupled pendulums. Each trail follows the orbit of its bob.
+vec3 akten(vec2 p) {
+  vec3 col = vec3(0.);
+  for(int i=0;i<18;i++) {
+    float j = float(i)/17.;
+    float phase = t*(.63+.32*j)+j*order+.54*sin(t*.4+j*9.);
+    float a = (.67+.19*bend)*sin(phase);
+    float len = .61+j*(.67+.27*density);
+    vec2 q = p-vec2((j-.5)*.81,.85);
+    vec2 bob = len*vec2(sin(a),-cos(a));
+    float arc = angleOf(vec2(-q.y,q.x))-a;
+    float trail = exp(-abs(arc)*4.)*halo(length(q)-len,.003+px*.43);
+    float d = length(q-bob);
+    col += mix(ice,mix(gold,pearl,tone),j)*(.32*trail+.66*halo(d,.018))
+         + pearl*.68*halo(d,.007);
+  }
+  return col;
+}
+`,
+    zhestkov: `
+// 48. Orthographic sphere instances on staggered rows. Gravity modulates
+// the projected centres, apparent radii and which row occludes the next.
+vec3 zhestkov(vec2 p) {
+  vec2 q = p*vec2(1.,1.47)*(5.7*density+.37*order);
+  vec3 col = vec3(.006,.007,.012);
+  float front = -10.;
+  for(int i=-1;i<=1;i++) {
+    float row = floor(q.y)+float(i);
+    vec2 id = vec2(floor(q.x+.5*mod(row,2.)),row);
+    float h = paperHash(id);
+    float lift = sin(id.x*.52+row*.36-t*.64)+.55*cos(row*.74+t*.38)+wave+.51*bend;
+    vec2 d = q-id-.5+vec2(.5*mod(row,2.),-.32*lift);
+    d.y *= .68;
+    float rad = .393+.056*lift;
+    float z = sqrt(max(0.,rad*rad-dot(d,d)));
+    float depth = z-float(i)*.45+.19*lift;
+    if(z>0. && depth>front) {
+      front = depth;
+      vec3 n = unit3(vec3(d,z));
+      float key = max(0.,dot(n,vec3(-.43,.72,.54)));
+      vec3 mat = h<.62 ? vec3(.038,.043,.063) : (h<.86 ? pearl : mix(gold,vec3(1.,.7,.18),tone));
+      col = mat*(.034+.47*key*key)+.14*sq(1.-n.z)*pearl
+          + mix(pearl,mat,.34)*pow(max(0.,dot(n,vec3(-.27,.41,.87))),35.);
+    }
+  }
+  return col;
+}
+`,
+  }, `
+// Hash the four corners together for the layered nebula.
+float dustNoise(vec2 p) {
+  float id = dot(floor(p),vec2(1.,157.));
+  vec4 h = fract(sin(id+vec4(0.,1.,157.,158.))*4375.5);
+  vec2 f = smoothstep(vec2(0.),vec2(1.),fract(p));
+  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+}
+`);
+}
+
+function mastersC(mode) {
+  return masterSource(49, mode, {
+    simonaa: `
+// 49. A procedural Physarum analogue. Nutrient cells feed a moving
+// transport network, with shorter activator stripes between trunks.
+vec3 simonaa(vec2 p) {
+  vec2 q = p*(2.6*density+.14*order);
+  float phase = .21*t;
+  for(int j=0;j<4;j++) {
+    float k = exp2(float(j));
+    q += (.47+.14*bend)*sin(q.yx*k*2.+cos(q*k)+vec2(phase,-phase))/k;
+  }
+  vec2 nearest = vec2(8.);
+  for(int i=0;i<9;i++) {
+    vec2 cell = floor(q)+vec2(i%3-1,i/3-1);
+    float h = paperHash(cell);
+    vec2 site = cell+.5+.31*sin(vec2(31.,63.)*h+phase);
+    float d = length(q-site);
+    nearest = vec2(min(nearest.x,d),min(nearest.y,max(nearest.x,d)));
+  }
+  float gap = nearest.y-nearest.x;
+  float vein = halo(gap,.038);
+  float stripes = halo(sin(29.*nearest.x+3.*sin(q.y*8.+phase)),.19);
+  float pulse = sq(.5+.5*cos(nearest.x*17.-t*1.1));
+  return vec3(.009,.015,.022)+mix(ice,gold,smoothstep(.22,.91,tone+.32*sin(q.y)))*
+      (vein*(.27+.68*pulse)+.16*stripes*exp(-2.*gap))+pearl*.38*halo(gap,.009);
+}
+`,
+    nervous: `
+// 50. Fold a tapered leaf about its midrib. Repeat in oblique local
+// coordinates along the daughter veins, then pierce the interstices.
+vec3 nervous(vec2 p) {
+  vec2 q = rot2Bg(p,.33*sin(.16*t)+.21*bend);
+  q.x += .13*sin(3.*q.y+.22*t);
+  q *= density*1.45;
+  float vein = 0., width = .023, k = 2.4+.12*order;
+  for(int j=0;j<4;j++) {
+    q.x = abs(q.x);
+    vein += halo(q.x,width)*exp(-float(j)*.43);
+    q.y -= q.x*(.54+.18*bend)+.17*sq(q.x);
+    q = vec2(fract(q.y*k+.5)-.5,q.x*k)*1.32;
+    width *= 1.21;
+    k = 1.64;
+  }
+  float pore = length(fract(q)-.5);
+  float lace = halo(pore-.36-.057*bend,.032);
+  return mix(vec3(.02,.38,.22),gold,tone)*(.12*lace+.13*smoothstep(.31,.48,pore))
+       + mix(vec3(.32,.68,.39),pearl,.4+.53*tone)*vein*.68;
+}
+`,
+    barri: `
+// 51. Project successive transparent score planes along the flight path.
+// Integer world indices keep constellations fixed as the camera passes.
+vec3 barri(vec2 p) {
+  vec3 col = vec3(0.);
+  float travel = t*.34;
+  for(int i=0;i<9;i++) {
+    float z = float(i)+1.-fract(travel);
+    float id = floor(travel)+float(i);
+    vec2 q = rot2Bg(p,.23*sin(id*1.6)+.14*bend)*z*.59*density;
+    q += vec2(.64*sin(.28*t),.42*cos(.23*t))+.23*id;
+    float h = paperHash(floor(q)+id);
+    vec2 d = fract(q)-.5+.29*sin(vec2(31.,45.)*h+.41*t);
+    float radius = .045+.114*sq(.5+.5*sin(id*order+h*9.+t*.73));
+    float l = length(d);
+    float sphere = halo(l-radius,.007)+.15*(1.-smoothstep(.0,radius,l));
+    float plane = halo(q.y-.23*id-.34*sin(id),.013);
+    float star = halo(l,.014)*step(.6,h);
+    vec3 hue = mix(vec3(.16,.33,1.),mix(ice,gold,tone),h);
+    float fog = smoothstep(.1,1.,z)*(1.-smoothstep(6.,9.,z))*exp(-.2*z);
+    col += fog*(hue*(sphere*.73+plane*.31)+pearl*star);
+  }
+  return col;
+}
+`,
+    kwok: `
+// 52. Nested golden-section partitions. A cell contracts its vector
+// before handing motion on to the four children.
+vec3 kwok(vec2 p) {
+  vec2 q = p*(.94+.5*density);
+  vec2 id = floor(q);
+  q = fract(q);
+  vec3 col = vec3(0.);
+  float visibility = 1.;
+  for(int j=0;j<5;j++) {
+    float h = paperHash(id);
+    float ph = t*.44+TAU*h+float(j)*.82;
+    vec2 split = .5+.118*sin(vec2(ph,ph+order));
+    float child = smoothstep(.16,.76,sin(ph*.63)+.46*bend+.94-.35*float(j));
+    float border = min(.5-abs(q.x-.5),.5-abs(q.y-.5));
+    vec2 v = rot2Bg(q-.5,ph+.57*sin(ph+q.x*.2));
+    float arrow = halo(abs(v.y)+v.x*.84-.16,.024)*step(.0,v.x);
+    float tail = halo(v.y,.024)*step(abs(v.x),.25);
+    vec3 ink = mix(gold,pearl,smoothstep(.21,.89,h+.36*tone));
+    col += visibility*ink*((tail+arrow)*(.85-.79*child)+.13*halo(border,.012));
+    visibility *= child;
+    if(visibility<.01) break;
+    vec2 side = step(split,q);
+    id = id*2.+side+17.;
+    q = (q-side*split)/mix(split,1.-split,side);
+  }
+  return col;
+}
+`,
+    xordev: `
+// 53. Accumulate spectral focal surfaces along a warped optical ray.
+vec3 xordev(vec2 p) {
+  vec3 col = vec3(0.);
+  vec3 ray = unit3(vec3(p,1.42));
+  for(int j=0;j<10;j++) {
+    vec3 q = ray*(1.46+.18*float(j))*density+vec3(0.,0.,.12*t);
+    for(int k=1;k<=5;k++) {
+      float f = float(k);
+      q += (.65+.19*bend)*sin(q*f+cos(q.yxz*f+.23*t))/f;
+      q = q.zxy;
+    }
+    float d = sin(dot(q,vec3(2.,-2.7,1.+.14*order)));
+    vec3 offsets = vec3(-.064,0.,.064)*(.74+tone);
+    vec3 lens = (d+offsets)*19.;
+    vec3 spectrum = .52+.48*cos(vec3(.2,2.4,4.4)+q.z*3.+tone*TAU);
+    col += spectrum/(1.+lens*lens)*.295;
+  }
+  return col*col*2.7;
+}
+`,
+  });
+}
+
+function mastersD(mode) {
+  return masterSource(54, mode, {
+    quilez: `
+// 54. Smooth union of orbiting drops with a twisted elliptical torus.
+float smin(float a, float b, float k) {
+  float h = clamp(.5+.5*(b-a)/k,0.,1.);
+  return mix(b,a,h)-k*h*(1.-h);
+}
+float mercury(vec3 p) {
+  vec3 q = p;
+  q.yz = rot2Bg(q.yz,.44+.29*bend);
+  q.xz = rot2Bg(q.xz,q.y*(.72+.05*order)+.24*t);
+  float d = length(vec2(length(q.xy*vec2(.78,1.))-.81,q.z))-.184;
+  vec3 a = vec3(.73,.64,.32)*sin(vec3(.41,.57,.34)*t+vec3(0.,2.,1.));
+  d = smin(d,length(p-a)-.34*density,.36);
+  return smin(d,length(p+a*1.21)-.43,.29+.07*bend);
+}
+vec3 quilez(vec2 p) {
+  vec3 ray = unit3(vec3(p,1.85)), x = vec3(0.,0.,-3.25);
+  float d = 1.;
+  x += ray*1.52;
+  for(int j=0;j<32;j++) {
+    d = mercury(x);
+    if(d<.003 || x.z>1.7) break;
+    x += ray*(.62*d);
+  }
+  if(d>.005) return vec3(.003,.005,.012);
+  // Three gradient probes followed by one occlusion sample along the normal.
+  vec3 n = vec3(0.), axis = vec3(1.,0.,0.);
+  float ao = 1.;
+  for(int i=0;i<4;i++) {
+    float sampleD = mercury(x+(i==3 ? n*.22 : axis*.003));
+    if(i==3) ao = clamp(sampleD*4.55,.09,1.);
+    else n += axis*(sampleD-d);
+    axis = axis.zxy;
+    if(i==2) n = unit3(n);
+  }
+  vec3 r = reflect(ray,n);
+  float fresnel = pow(clamp(1.+dot(ray,n),0.,1.),4.);
+  vec3 film = .54+.46*cos(TAU*(vec3(.02,.29,.61)+tone+.34*r.y+.23*x.x));
+  float strip = halo(r.y-.42,.09)+.53*halo(r.x+.58,.047);
+  return ao*(mix(film,pearl,.47)*(.052+.72*strip)+fresnel*(pearl+.36*film));
+}
+`,
+    maotik: `
+// 55. Near-to-far projected rows. Accumulate light above the occluding ridge.
+vec3 maotik(vec2 p) {
+  float scroll = t*.91, skyline = -3.;
+  vec3 col = vec3(0.);
+  for(int j=0;j<36;j++) {
+    float z = 1.4+(float(j)-fract(scroll))*.24;
+    float x = p.x*z;
+    float h = .32*sin(x*density+z*.91+t*.38)+.21*cos(.72*z-x*1.8+t*.56)
+            + (.13+.085*bend)*sin(2.6*x+z*1.6+.23*t);
+    float y = .37+(h-1.42)/z;
+    float d = p.y-y;
+    float dx = abs(fract(x*(1.9+.11*order)+.5)-.5)/z;
+    float node = halo(length(vec2(dx,d)),.017/z+.0015);
+    float wire = halo(d,.002+px*.27)+.28*halo(dx,.002)*halo(d,.13/z);
+    float vis = smoothstep(skyline-.009,skyline+.007,p.y);
+    col += mix(ice,mix(pearl,gold,tone),smoothstep(.0,.56,h))*
+           vis*(.23*wire+node*.89+.024*halo(d,.029))*exp(-.142*z);
+    skyline = max(skyline,y);
+  }
+  return col;
+}
+`,
+    griggs: `
+// 56. Projected columns and bead caps. Resolve overlap from back to front.
+vec3 griggs(vec2 p) {
+  vec2 q = rot2Bg(p,.19+.11*bend)*vec2(1.,1.48)*(14.*density+.55*order);
+  vec3 col = vec3(.005);
+  for(int j=0;j<6;j++) {
+    vec2 id = floor(q)-vec2(0.,float(j));
+    float h = .5+.26*sin(id.x*.37+t*.54+sin(id.y*.49))
+                +.24*cos(id.y*.31-id.x*.21-t*.43);
+    float height = h*(3.74+.61*bend);
+    vec2 d = q-id-.5;
+    float top = (d.y-height)*.68;
+    float bead = step(.58+.21*bend,paperHash(id));
+    vec3 metal = .51+.48*cos(vec3(.1,2.1,4.2)+h*5.+3.*tone);
+    if(bead<.5 && abs(d.x)<.45 && d.y>0. && top<0.)
+      col = metal*(.04+.13*sq(d.x+.5))*(.36+h);
+    vec2 cap = vec2(d.x,top);
+    float r = mix(max(abs(cap.x),abs(cap.y)*1.5),length(cap),bead);
+    if(r<.44) {
+      vec3 n = unit3(vec3(cap*bead,sqrt(max(.001,.194-r*r))));
+      float spec = pow(max(dot(n,vec3(-.39,.46,.79)),0.),23.);
+      col = (.19+.42*h)*metal*(.71+.46*n.y)+pearl*(spec+.27*smoothstep(.37,.44,r));
+    }
+  }
+  return col;
+}
+`,
+    kirklewski: `
+// 57. Separate LED dies and black module gaps under a moving beat pattern.
+vec3 kirklewski(vec2 p) {
+  vec2 grid = p*(29.*density+order);
+  vec2 id = floor(grid), q = fract(grid)-.5;
+  float sweep = halo(fract(.13*t+p.y*.41)-.5,.043);
+  float burst = step(.78,paperHash(vec2(floor(id.y/4.),floor(t*5.))));
+  vec2 v = id+vec2(burst*sweep*11.,0.);
+  float carrier = sin(length(v+18.*sin(.17*t))*(.81+.16*bend)+t);
+  float beat = sin(length(v-vec2(16.,-11.))*.91-t*.63);
+  vec3 phase = vec3(0.,2.1,4.2)*(.28+sweep+tone*.49);
+  vec3 light = .5+.5*cos(phase+carrier*2.7+beat*2.6+tone*5.);
+  float mask = 1.-smoothstep(.29,.33+min(.12,px*8.),length(q));
+  float module = mix(.48,1.,step(1.,min(mod(id.x,12.),mod(id.y,12.))));
+  return module*(light*light*light+.24*sweep)*(.58*mask+.12*halo(length(q),.42))
+       + pearl*.17*halo(length(q-vec2(-.09,.12)),.066);
+}
+`,
+    elekktronaut: `
+// 58. Re-evaluate the polar transform backwards through eight virtual
+// feedback frames. Each reflection disperses and attenuates independently.
+vec3 elekktronaut(vec2 p) {
+  float r = length(p), a = angleOf(p), amp = .63;
+  vec3 col = vec3(0.);
+  for(int j=0;j<8;j++) {
+    float delay = t-.41*float(j);
+    float ripple = lobes(a,order,.44*delay);
+    r = abs(r*(1.12+.047*bend)+.026+.043*ripple+.014*sin(23.*r-delay+4.*wave));
+    a += .24+.17*bend+.17*sin(r*4.+delay*.24);
+    float ring = sin(r*8.*density-delay*.48+.5*ripple);
+    vec3 film = .53+.47*cos(vec3(.1,2.2,4.3)+r*7.+tone*TAU+2.*ring);
+    col += amp*(mix(film,mix(vec3(.05,.16,.67),gold,tone),.31)*halo(ring,.084)
+              + pearl*.42*halo(ring,.023));
+    amp *= .83;
+  }
+  return col;
+}
+`,
+    jaenam: `
+// 59. Jae (@Jaenam97), Glass Ribbons. The luminous insert sits behind
+// the front winding, so the same optical path samples both light sources.
+float jaeInsert(vec2 p, float stars) {
+  float r = length(p);
+  vec2 a = abs(p-vec2(-.31,.045));
+  vec2 b = abs(p-vec2(.31,-.045));
+  float crossD = max(min(b.x,b.y)-.021,max(b.x,b.y)-.102);
+  float diamond = abs(a.x+a.y-.118)*.7071-.013;
+  float circle = abs(r-.095)-.016;
+  float d = min(circle,min(diamond,crossD));
+  float tri = max(-p.y,.866025*abs(p.x)+.5*p.y);
+  float ring = min(abs(r-.475),abs(r-.503));
+  float bindu = min(r,length(vec2(abs(p.x)-.2165,p.y+.125)));
+  bindu = min(bindu,length(p-vec2(0.,.25)));
+  float marks = halo(ring,.0028+.32*px)+halo(tri-.125,.003+.3*px);
+  return 5.*(1.-smoothstep(-.5*px,px,d))+.36*halo(max(d,0.),.026)
+       + stars*(1.55*marks+4.*halo(bindu,.013));
+}
+
+vec3 jaenam(vec2 p) {
+  float roll = -.46+.21*sin(.23*t);
+  vec2 q = rot2Bg(p,roll);
+  float coils = 5.5+1.5*sin(.092*t+.48*bend);
+  float chirality = sin(.117*t+.3*bend);
+  // A travelling pulse followed by a smaller rebound and a quiet interval.
+  float phase = 1.16*t-4.1*q.y+2.7*chirality*q.x+.65*wave+.5*bend;
+  float gate = smoothstep(-.35,.55,sin(.69*t+.42*bend));
+  float pulse = sq(sq(.5+.5*cos(phase)));
+  float spring = pulse+.14*sq(sq(.5+.5*cos(phase-2.25)));
+  float frost = clamp(gate*spring*(1.+.22*bend)+.28*abs(wave),0.,1.);
+  vec2 disk = q/(.735+.224*frost);
+  float r = length(disk);
+  float z = sqrt(max(0.,1.-r*r));
+  vec3 n = vec3(disk,z);
+  float tilt = .42+.21*sin(.32*t);
+  vec3 axis = vec3(0.,cos(tilt),sin(tilt));
+  float h = clamp(dot(n,axis),-1.,1.);
+  vec2 az = vec2(dot(n,vec3(0.,-axis.z,axis.y)),n.x);
+  float winding = coils*(asin(h)/PI+.5)-angleOf(az)/TAU-.075*t;
+  float strip = fract(winding+.5)-.5;
+  float edge = .374-abs(strip);
+  float aa = clamp(fwidth(winding)*.55,.002,.095);
+  float face = smoothstep(-aa,aa,edge);
+  float shell = 1.-smoothstep(1.-px,1.+px,r);
+  if(shell<=0.) return vec3(0.);
+
+  // The cut sidewall widens towards grazing incidence.
+  vec3 along = unit3(cross(axis,n));
+  vec3 across = unit3(axis-h*n-along*(.5/coils));
+  float side = smoothstep(-aa,aa,edge+.095*abs(across.z)) - face;
+  float bevel = sign(strip)*(1.-smoothstep(-.018,.102,edge));
+  vec3 normal = unit3(n+across*(.95*bevel+.13*strip+.11*frost));
+  vec3 refl = reflect(vec3(0.,0.,-1.),normal);
+  float fresnel = sq(sq(1.-clamp(normal.z,0.,1.)));
+  float softbox = halo(refl.y-.69+.27*refl.x,.053)+.7*halo(refl.x+.82,.032);
+  float glint = halo(edge,.009+aa*.45);
+  float rim = halo(1.-r,.004+px*.5);
+  vec3 film = .51+.49*cos(vec3(.1,2.18,4.27)+TAU*(strip+.46*refl.y+tone));
+  vec3 glass = vec3(.009,.014,.026)+vec3(.77,.87,1.)*
+    (.21*softbox+.37*fresnel+1.4*rim+glint*(.48+2.*softbox));
+  glass += film*(.57*glint+.38*side+.09*fresnel+frost*(.18+.46*softbox));
+
+  vec2 slope = normal.xy;
+  vec2 tangent = along.xy;
+  vec2 focus = q-face*(.104+.073*frost)*slope;
+  float indexDrift = .85+.25*sin(.28*t+tone*3.);
+  vec2 split = face*indexDrift*(.002+.008*abs(bevel)+.064*frost)*(slope+.42*tangent);
+  vec2 smear = face*frost*(.071*tangent+.026*slope);
+  float stars = .5+.5*sin(.19*t+1.7*density);
+  vec2 uvScale = (.5*uRes.y)/max(uRes,vec2(1.));
+  vec3 light = vec3(0.);
+  // A triangular five-tap kernel per wavelength, one tap in clear glass.
+  bool blur = frost*face>.025;
+  vec3 mask = vec3(1.,0.,0.);
+  for(int i=0;i<(blur ? 15 : 3);i++) {
+    float k = blur ? floor(float(i)*.333334)-2. : 0.;
+    vec2 sampleP = rot2Bg(focus+(mask.b-mask.r)*split+k*.5*smear,-roll);
+    vec2 uv = clamp(.5+sampleP*uvScale,0.,1.);
+    vec3 ink = clamp(textureLod(uGeomAccum,uv,0.).rgb,0.,5.);
+    float glyph = jaeInsert(rot2Bg(sampleP,.16*sin(.36*t)),stars);
+    light += mask*(2.6*ink+glyph)*(blur ? (3.-abs(k))*.111111 : 1.);
+    mask = mask.brg;
+  }
+  return shell*(light*(1.-.73*side-.25*face*frost)+glass*(face+.62*side));
+}
+`,
+  });
+}
+
+function mastersE(mode) {
+  return masterSource(60, mode, {
+    degribeauval: `
+// 60. Dipole field lines are level curves of the angle between two poles.
+vec3 degribeauval(vec2 p) {
+  vec2 q=rot2Bg(p,.25*bend+.13*sin(.16*t));
+  float r=length(q), a=angleOf(q), f=.56+.09*bend;
+  vec2 v=vec2(abs(q.x)-f,q.y);
+  float pole=length(v), ring=length(q*vec2(1.,2.6+.6*bend))-f;
+  float flux=angleOf(vec2(r*r-f*f,2.*f*q.y));
+  float field=lobes(flux,order+5.,.65*sin(4.*r-t)+wave);
+  vec3 plasma=mix(ice,gold,smoothstep(-.22,.22,q.x+.18*sin(t*.4)));
+  vec3 c=.036*ice*(line(fract(r*6.)-.5,.009)+line(lobes(a,24.,.05*t),.04))
+       +.38*pearl*dewPoints(gl_FragCoord.xy,17.,.87,t);
+  c*=smoothstep(.04,.1,abs(ring));
+  c+=plasma*(.62*halo(field,.075)+.09)*halo(r-f,.43)*smoothstep(.06,.17,abs(q.y)+pole);
+  c+=plasma*(.78*halo(abs(ring)-.071,.012)+.23*halo(ring,.09)+2.8*halo(pole,.047));
+  float arm=lobes(a,2.+density,10.*log(.04+r)-1.4*t);
+  return c+pearl*halo(r,.135)*(.44+1.6*halo(arm,.29)+2.*halo(r,.038));
+}
+`,
+    esipunk: `
+// 61. Stagger oval eyes along parallels of a rolling sphere.
+vec3 esipunk(vec2 p) {
+  vec2 q=p/(.87+.05*bend);
+  float r=length(q), z=sqrt(max(0.,1.-r*r));
+  vec2 uv=vec2(angleOf(vec2(z,q.x))+.12*t,asin(clamp(q.y,-1.,1.)));
+  uv*=vec2(2.5+.13*order,5.)*density;
+  uv.x+=.5*mod(floor(uv.y),2.);
+  vec2 e=fract(uv)-.5;
+  float d=length(e*vec2(1.,1.32+.23*sin(t+uv.x)));
+  float band=d*36.+2.*sin(uv.y*1.7-t)+3.*bend;
+  float moire=sin(band+2.*sin(5.*uv.x+2.*uv.y+t));
+  vec3 c=mix(vec3(.035,.06,.94),vec3(.99,.012,.075),.5+.5*cos(band*.47+tone*3.));
+  c=mix(c,vec3(1.,.04,.64),.5+.5*moire);
+  c=mix(c,pearl,smoothstep(.86,1.,cos(band)));
+  return (c*(.14+.79*smoothstep(-.55,.65,sin(band)))*smoothstep(.04,.11,d)*(.23+.77*z)
+          +ice*.23*halo(r-1.,.008))*(1.-smoothstep(.99,1.+px,r));
+}
+`,
+    aganvogh: `
+// 62. One quarter turn scales each orbit by phi.
+vec3 aganvogh(vec2 p) {
+  vec2 q=rot2Bg(p,.3*bend-.22);
+  q.y*=1.34+.23*bend;
+  float r=length(q), a=angleOf(q);
+  float arc=sin(2.*a-6.528*log(max(r,.004))+.38*t);
+  vec3 c=gold*(.48*halo(arc,.052)+.2*halo(sin(16.*r*density-.37*t),.065));
+  for(int i=0;i<14;i++){
+    float k=float(i), s=.12*exp(.189*k), ph=3.75994*k-.19*t;
+    vec2 v=q-s*vec2(cos(ph),sin(ph));
+    float size=.045+.115*paperHash(vec2(k,7.))+.024*bend;
+    float d=length(v)/size;
+    vec3 ink=mix(vec3(.025,.11,.84),mix(vec3(1.,.055,.019),gold,tone),step(.4,fract(.618*k)));
+    c+=pearl*line(v.x,.00055)*(.04+.36*halo(fract(v.y*7.)-.5,.048));
+    c+=ink*step(v.y,0.)*halo(v.x,.018)*halo(fract(v.y*26.)-.5,.13);
+    c=mix(c,ink,.64*(1.-smoothstep(.95,1.,d)))+pearl*.56*halo(d-.81,.038)+ink*halo(d,.29);
+  }
+  return c;
+}
+`,
+    drugondragon: `
+// 63. Adjacent spans share the same tower-top anchor.
+float tower(float i) {
+  return -.27+.96*paperHash(vec2(i,8.))+.12*sin(t*.24+i);
+}
+vec3 drugondragon(vec2 p) {
+  float x=p.x*(2.3+.1*order)+.14*t, i=floor(x+.5), dx=x-i;
+  float h=tower(i), y=p.y-h;
+  float u=fract(x), sag=.27+.08*bend;
+  float cable=p.y-mix(tower(floor(x)),tower(floor(x)+1.),u)
+             +sag*(3.08616-exp(2.*u-1.)-exp(1.-2.*u));
+  vec3 c=gold*(.035+.31*halo(p.y+.21,.34))*(.48+paperNoise(3.*p+.05*t));
+  c+=pearl*(.34*line(cable,.002)+.19*line(cable+.038,.001));
+  float width=.045+.051*floor(clamp(-y*9.,0.,5.));
+  if(y<0. && abs(dx)<width){
+    vec2 g=vec2(dx*22.,y*55.*density);
+    float w=paperHash(floor(g)+i);
+    c=mix(vec3(1.,.04,.008),gold,w)*step(.46,w)*step(length(fract(g)-.5),.31)*(.62+.28*sin(t+w*35.));
+    c+=gold*.25*line(abs(dx)-width,.006);
+  }
+  vec2 v=vec2(dx*.3,y-.085);
+  float r=length(v), rays=lobes(angleOf(v),order+6.,.5*t);
+  return c+gold*(line(v.x,.002)*step(0.,y)*step(y,.09)+.72*halo(r-.069-.036*rays,.006))
+         +pearl*(1.9*halo(r,.016)+.36*halo(rays,.13)*halo(r,.132));
+}
+`,
+    opia: `
+// 64. Orthographic ray clipped against the eight planes of an octahedron.
+// Each terminal cell samples one facet and emits a 3x5 bitmap.
+vec3 opia(vec2 p) {
+  float pitch=max(6.*px,.022/density);
+  vec2 g=p/(pitch*vec2(.72,1.)), uv=fract(g);
+  vec3 ro=vec3((floor(g)+.5)*pitch*vec2(.72,1.),0.), rd=vec3(0.,0.,1.);
+  ro.xz=rot2Bg(ro.xz,.29*t); rd.xz=rot2Bg(rd.xz,.29*t);
+  ro.yz=rot2Bg(ro.yz,.44+.41*bend); rd.yz=rot2Bg(rd.yz,.44+.41*bend);
+  float lo=-3., hi=3., light=0.;
+  for(int j=0;j<8;j++){
+    vec3 n=vec3(float(j&1),float((j>>1)&1),float(j>>2))*2.-1.;
+    float d=dot(n,rd), b=1.09-dot(n,ro);
+    if(d>0.) hi=min(hi,b/max(d,.00001));
+    else if(-b/max(-d,.00001)>lo){lo=-b/max(-d,.00001);light=.53+dot(n,vec3(.19,.21,-.105));}
+  }
+  float h=paperHash(floor(g)+floor(.31*t+g.y*.008+order*.2));
+  vec3 v=abs(ro+rd*lo);
+  bool edge=min(v.x,min(v.y,v.z))<pitch*.86;
+  // Five octal rows, top to bottom, with the low bit at the left.
+  int digits[10]=int[10](31599,9879,31183,31207,23524,29671,29679,31012,31727,31719);
+  int bits=digits[min(9,int(h*10.))];
+  if(edge) bits=h<.5?1488:5393;
+  ivec2 cell=ivec2(uv*vec2(4.,6.));
+  float glyph=cell.x<3 && cell.y<5 ? float((bits>>(cell.x+3*cell.y))&1) : 0.;
+  vec3 ink=mix(vec3(.01,.74,1.),vec3(.25,1.,.66),h);
+  return (lo<=hi ? (edge ? pearl*1.34 : ink*light) : ink*.052*step(.77,h))*(glyph+.065);
+}
+`,
+  });
+}
+
+function mastersF(mode) {
+  return masterSource(65, mode, {
+    zerobcd: `
+// 65. Equal angular lanes in log-polar space keep wings aligned to the spiral.
+vec3 zerobcd(vec2 p) {
+  float r=length(p), a=angleOf(p), eye=.34+.048*bend;
+  float lr=log(max(.01,r));
+  vec3 c=gold*.28*halo(r-eye,.016);
+  for(int j=0;j<3;j++){
+    float k=float(j), n=89.+55.*k;
+    float rows=14.+4.*k;
+    float row=lr*rows+.53*t;
+    // Sample the winding at the row centre so the shear preserves each wing.
+    float winding=3.264*(floor(row)+.5-.53*t)/rows;
+    vec2 g=vec2((a+winding-.068*t+.12*k)*n/TAU,row);
+    float h=paperHash(vec2(mod(floor(g.x),n),floor(g.y))+k);
+    vec2 v=fract(g)-.5;
+    v.x-=.37*v.y;
+    v.y+=.21*sin(h*54.+t*.55);
+    float wing=abs(v.x)*(.32+.28*sin(h*TAU+t*3.));
+    float bird=halo(v.y-wing,.049)*(1.-smoothstep(.32,.44,abs(v.x)));
+    c+=mix(vec3(.05,.19,1.),gold,step(.52+.18*bend,h))*bird*step(.49,h)*(.33+h);
+  }
+  vec3 ridge=vec3(0.);
+  for(int j=0;j<5;j++){
+    float k=float(j), y=p.y+.075+.034*k+.045*sin(p.x*12.+k*.52+t*.12)+.027*paperNoise(p*10.+k);
+    ridge+=mix(ice,gold,k*.22)*.16*halo(y,.004);
+  }
+  return mix(ridge,c,smoothstep(eye-.005,eye+.005,r));
+}
+`,
+    joeryba: `
+// 66. Two box-section links, threaded through each other's openings.
+float linkFrame(vec3 p) {
+  vec2 q=abs(p.xy)-vec2(.55,.41);
+  vec2 d=abs(vec2(max(q.x,q.y),p.z))-vec2(.085,.108);
+  return length(max(d,0.))+min(0.,max(d.x,d.y))-.009;
+}
+float links(vec3 p) {
+  p.xz=rot2Bg(p.xz,.32+.43*sin(t*.2));
+  p.xy=rot2Bg(p.xy,.21+.37*bend);
+  p.yz=rot2Bg(p.yz,.61+.24*sin(.27*t));
+  float s=.39+.04*bend;
+  return min(linkFrame(p-vec3(s,0.,0.)),linkFrame(p.xzy+vec3(s,0.,0.)));
+}
+vec3 joeryba(vec2 p) {
+  vec3 v=vec3(p,-1.6);
+  for(int i=0;i<36;i++){
+    float d=links(v);
+    if(d<.0016) break;
+    v.z+=d;
+    if(v.z>1.3) return vec3(0.);
+  }
+  float d=links(v);
+  if(d>.004) return vec3(0.);
+  vec2 e=vec2(.002,0.);
+  vec3 n=unit3(vec3(links(v+e.xyy),links(v+e.yxy),links(v+e.yyx))-d);
+  vec3 l=unit3(vec3(-.84,.92,-.42+.2*bend));
+  float shadow=1., travel=.014;
+  for(int j=0;j<8;j++){
+    float gap=links(v+n*.006+l*travel);
+    shadow=min(shadow,clamp(12.*gap/travel,0.,1.));
+    travel+=max(.016,gap);
+  }
+  float rim=sq(sq(1.-abs(n.z)));
+  return pearl*(.038+shadow*max(0.,dot(n,l))*.93)+mix(ice,pearl,tone)*rim*.61;
+}
+`,
+    mcwhae: `
+// 67. Quarter turns and woven crossings share the same five lane offsets.
+vec3 ribbon(float d) {
+  float lane=floor(d*14.+.5);
+  vec3 c=abs(lane)>1.5 ? (lane<0.?vec3(.31,1.,.71):vec3(.71,.34,1.))
+        : abs(lane)<.5 ? vec3(1.,.14,.32) : lane<0.?ice:vec3(1.,.78,.11);
+  return c*(.84*line(d-lane/14.,.016)+.22*halo(d-lane/14.,.033))*step(abs(lane),2.);
+}
+vec3 mcwhae(vec2 p) {
+  vec2 g=rot2Bg(p,.085*bend)*(2.6+.065*order)+vec2(.12,-.063)*t;
+  float h=paperHash(floor(g));
+  vec2 v=fract(g)-.5;
+  if(h<.38) v.x=-v.x;
+  vec3 c=vec3(.061,.009,.093);
+  if(h<.76){
+    float d=min(length(v+.5),length(v-.5))-.5;
+    c+=ribbon(d);
+    vec2 dots=abs(fract(g*16.)-.5);
+    c+=vec3(.98,.11,.21)*step(.244,abs(d))*step(max(dots.x,dots.y),.16);
+  } else {
+    if(h>.88) v=v.yx;
+    c+=ribbon(v.y)*smoothstep(.18,.26,abs(v.x))+ribbon(v.x);
+  }
+  return c*(.8+.2*sin(g.x*2.+t+g.y));
+}
+`,
+    ralenarc: `
+// 68. Fold printed columns into nested diamonds and radial corner fans.
+vec3 ralenarc(vec2 p) {
+  vec2 g=p*vec2(2.4+.68*density,1.13);
+  g.y+=.13*t+.16*sin(g.x*PI+.17*t);
+  vec2 v=abs(fract(g)-.5);
+  float h=paperHash(floor(g)), d=v.x+v.y;
+  vec3 blue=vec3(.022,.095,.59), teal=vec3(.034,.29,.32);
+  vec3 ink=mix(blue,teal,step(.5,h));
+  vec3 light=mix(pearl,vec3(.96,.53,.06),step(.5,fract(3.*h)));
+  float band=step(.49,fract(v.x*5.));
+  if(abs(d-.47)<.19+.055*bend) band=step(.46,fract(13.*d+.17*t));
+  vec2 corner=.5-v;
+  if(length(corner)<.32) band=step(0.,sin(angleOf(corner)*(22.+order)+t*.27));
+  float grain=paperHash(gl_FragCoord.xy)+.4*paperNoise(g*36.);
+  return mix(ink,light,band)*(.29+.27*grain)+gold*.3*line(d-.47,.005);
+}
+`,
+  });
+}
+
+function abexA(mode) {
+  return masterSource(69, mode, {
+    kandinsky: `
+// 69. Moving circle centres double as endpoints for musical chords.
+vec3 kandinsky(vec2 p) {
+  vec3 c=vec3(.016,.024,.075);
+  vec2 last=vec2(-1.,-.6);
+  for(int j=0;j<9;j++){
+    float k=float(j), a=k*2.4+.12*t+.28*bend;
+    vec2 center=vec2(1.34*cos(a),.83*sin(a))*(.48+.38*fract(.62*k));
+    vec2 v=p-center, dir=center-last;
+    float r=length(v), size=.12+.21*fract(.38*k)+.04*sin(k+t*.31);
+    vec3 ink=j%4==0 ? vec3(.98,.052,.016) : j%4==1 ? vec3(.025,.105,.95)
+              : j%4==2 ? vec3(.98,.72,.036) : vec3(.008,.53,.26);
+    c=mix(c,ink,.55*(1.-smoothstep(size,size+px,r)));
+    c+=ink*.61*line(r-size*.78,.009)+pearl*.44*line(r-size,.003);
+    c=mix(c,vec3(.003),line(r-size*.47,.013));
+    vec2 chord=v-dir*clamp(dot(v,dir)/max(.001,dot(dir,dir)),-1.,0.);
+    c*=1.-.96*line(length(chord),.004+.005*fract(k*.44));
+    last=center;
+  }
+  vec2 q=rot2Bg(p,.6+bend);
+  float tri=max(abs(q.x)*.89+.31*q.y-.19,-q.y-.41);
+  float brush=paperHash(gl_FragCoord.xy);
+  float arc=length((q-vec2(.31,-.23))*vec2(.69,1.))-.68;
+  return c+pearl*.46*line(tri,.005)+gold*brush*line(arc,.024)*smoothstep(-.4,.32,q.y)
+         *(.72+.28*lobes(angleOf(q),order,t));
+}
+`,
+    dekooning: `
+// 70. Advect bristles along successive curls of sin(x) sin(y).
+vec3 dekooning(vec2 p) {
+  vec2 q=rot2Bg(p,.64+bend+.23*geom);
+  float freq=2.7;
+  for(int j=0;j<4;j++){
+    vec2 v=q*freq+vec2(.34,-.25)*t+flow;
+    q+=1.17*vec2(sin(v.x)*cos(v.y),-cos(v.x)*sin(v.y))/freq;
+    freq*=2.13;
+  }
+  float stroke=q.y*6.*density+.65*sin(4.*q.x+t*.33);
+  float h=paperNoise(vec2(q.x*1.6,stroke));
+  vec3 c=mix(vec3(.016,.038,.47),vec3(.93,.018,.046),smoothstep(.32,.43,h));
+  c=mix(c,gold,smoothstep(.55,.64,h));
+  c=mix(c,pearl,smoothstep(.69,.78,h));
+  float ridges=paperNoise(vec2(q.x*5.,stroke*29.));
+  float height=ridges*.34+.58*abs(sin(stroke*PI))+.08*paperHash(gl_FragCoord.xy);
+  vec3 n=unit3(vec3(-dFdx(height),-dFdy(height),px*43.));
+  float sheen=sq(sq(max(0.,dot(n,vec3(-.69,.67,.26)))));
+  return c*(.17+.54*height)*smoothstep(.035,.21,fract(stroke))+gold*sheen*.83;
+}
+`,
+    pollock: `
+// 71. Nested pendulum paths fall under gravity, leaving satellite droplets.
+vec3 pollock(vec2 p) {
+  vec3 c=vec3(.039,.021,.013);
+  vec2 q=p+.055*flow;
+  for(int j=0;j<7;j++){
+    float k=float(j), s=1.+k*.52;
+    q=rot2Bg(q,2.4+.09*bend);
+    vec2 v=q*s;
+    float u=v.x+.32*sin(4.*v.y+t*.29+k);
+    float path=v.y+.22*u*u+.6*sin(3.*u+k+t*.21)+.16*sin(9.*u-t*.34)
+              +.046*sin(28.*u+k)+.14*wave-.065*uNeuralZ0.z;
+    vec3 ink=j%4==0 ? pearl : j%4==1 ? vec3(.045,.15,.93) : j%4==2 ? gold : vec3(.83,.22,.036);
+    float width=.008+.03*sq(sin(8.*u+k));
+    vec2 grid=v*9.;
+    float h=paperHash(floor(grid));
+    float drop=length(fract(grid)-.5+.24*sin(vec2(31.,87.)*h));
+    float fleck=(1.-smoothstep(.04,.19,drop))*step(.68,h);
+    c=mix(c,ink,.83*max(line(path,width),fleck*(.24+.76*halo(path,.52))));
+    c+=ink*.39*halo(path,.009);
+  }
+  return c;
+}
+`,
+    rothko: `
+// 72. Three veils bleed into a warm woven ground.
+vec3 rothko(vec2 p) {
+  float breath=sin(t*.19+bend);
+  float tooth=paperNoise(p*74.+.13*t)-.5;
+  float fiber=sin(gl_FragCoord.x*2.4)*sin(gl_FragCoord.y*2.8);
+  vec3 c=vec3(.13,.027,.016);
+  for(int j=0;j<3;j++){
+    float k=float(j), y=(k-1.)*.61+.034*breath;
+    vec2 q=p-vec2(.04*sin(t*.17+k),y);
+    vec2 edge=abs(q)-vec2(1.06+.12*sin(k+tone*3.),.255+.025*cos(t*.22+k));
+    float d=max(edge.x,edge.y)+.043*tooth+.068*(paperNoise(q*9.+t*.037)-.5);
+    vec3 ink=j==0 ? vec3(.026,.013,.21) : j==1 ? vec3(.84,.024,.034) : vec3(.97,.29,.039);
+    c=mix(c,ink*(.44+.14*sin(k+t*.18)+.13*paperNoise(q*4.)),1.-smoothstep(-.086,.092,d));
+    c+=ink*.095*halo(d,.13);
+  }
+  return c*(1.+.065*fiber+.14*tooth);
+}
+`,
+    richter: `
+// 73. A second scrape cuts windows into the first coat.
+vec3 richter(vec2 p) {
+  vec2 q=p+.065*vec2(sin(.18*t),cos(.23*t));
+  vec2 drag=vec2(paperNoise(q*vec2(1.7,31.)),paperNoise(q*vec2(26.,2.)));
+  vec2 hair=vec2(paperNoise(q*vec2(5.,374.)),paperNoise(q*vec2(290.,4.)));
+  vec3 under=mix(vec3(.025,.15,.87),vec3(1.,.07,.23),smoothstep(.3,.59,drag.y));
+  vec3 top=mix(vec3(.009,.17,.19),pearl,smoothstep(.43,.64,drag.x));
+  float cut=smoothstep(.59,.65,drag.x+.32*hair.x+.13*bend);
+  vec3 c=mix(top,under,cut)*(.21+.48*mix(hair.x,hair.y,cut));
+  c+=gold*.64*smoothstep(.76,.87,hair.x);
+  q=rot2Bg(q,.18*t);
+  float r=length(q), d=length(vec2(abs(q.x)-.29,q.y));
+  float spiral=sin(angleOf(q)-3.264*log(max(.002,r))+.23*t);
+  c=mix(c,q.x<0.?ice:gold,.34*(1.-smoothstep(.26,.29,d)));
+  return c+pearl*.41*line(sin(33.*d),.065)*(1.-smoothstep(.29,.48,d))
+         +gold*.92*halo(spiral,.049)*halo(r,.76);
+}
+`,
+  });
+}
+
 export function horizonFamilyForMode(mode) {
   if (mode <= 0.5) return null;
   if (mode < 8.5) return 'sacred';
   if (mode < 19.5) return 'trance';
   if (mode < 29.5) return 'synthesis';
   if (mode < 37.5) return 'neural';
-  return 'panini';
+  if (mode < 38.5) return 'panini';
+  if (mode < 43.5) return 'mastersA';
+  if (mode < 48.5) return 'mastersB';
+  if (mode < 53.5) return 'mastersC';
+  if (mode < 59.5) return 'mastersD';
+  if (mode < 64.5) return 'mastersE';
+  if (mode < 68.5) return 'mastersF';
+  if (mode < 73.5) return 'abexA';
+  return null;
 }
 
 export const HORIZON_FAMILY_SOURCES = {
@@ -1925,4 +2966,16 @@ export const HORIZON_FAMILY_SOURCES = {
   synthesis: BG_SYNTHESIS_FS,
   neural: BG_NEURAL_FS,
   panini: BG_PANINI_FS,
+  get mastersA() { return mastersA(); },
+  get mastersB() { return mastersB(); },
+  get mastersC() { return mastersC(); },
+  get mastersD() { return mastersD(); },
+  get mastersE() { return mastersE(); },
+  get mastersF() { return mastersF(); },
+  get abexA() { return abexA(); },
 };
+
+const MASTER_BUILDERS = { mastersA, mastersB, mastersC, mastersD, mastersE, mastersF, abexA };
+export function specializeMaster(family, mode) {
+  return MASTER_BUILDERS[family](mode);
+}

@@ -102,6 +102,7 @@ const HOLO_DEFAULTS = {
   parallax: 0.65,
   tempo: 1.0,
   layerSpread: 0.0,        // 0 = unified center; 1 = panoramic gallery separation (ultrawide-friendly)
+  ultrawideTrio: 'auto',   // 'auto' (3 simultaneous 3D geometries on ultrawide >=1.85) | 'on' | 'off'
   autoBalance: true,       // Automatically prevents overlapping layers/effects from turning into visual clutter
   toonLogo: false,         // In Studio standaard schoon op de geometrie; voor klassieke opening aan via versie/URL
 };
@@ -159,6 +160,8 @@ const STYLE_DEFAULTS = {
   lineStyle: 'nalicht',
   lineColorAlgo: 'uit',
   lineColorQuant: 'smooth',
+  abexStyle: 'uit',        // 'uit' | 'auto' | 'kandinsky' | 'dekooning' | 'pollock' | 'rothko' | 'richter'
+  abexAmt: 0.0,            // 0..1 neural cross-style fusion blend into every world
   lineWidth: 1.35,
   lineClarity: 1.28,
   lineFlex: 0.0,
@@ -284,8 +287,10 @@ let userMetalChoice = false;
 // when you move on to a world without its own default.
 let userLineChoice = false;
 let userFluidChoice = false;
+let userLineColorChoice = false;
 let lineFromWorld = false;
 let fluidFromWorld = false;
+let lineColorFromWorld = false;
 let userFlora = null;      // null = follow the world; a number = the user's own Sparkling Flowers amount
 let userPantheon = null;   // null = follow the world; a number = the user's own Living Pantheon overlay amount
 let userHexTunnel = null;  // null = follow the world; { amt, kind } = user's standalone Kinetic Tunnel element
@@ -298,6 +303,57 @@ let lingaExhibition = null;
 const bufLingaA = maakLingaBuf(14500, 1800);
 const bufLingaB = maakLingaBuf(14500, 1800);
 const bufLingaPerif = maakLingaBuf(4800, 600);
+const bufTrioL = maakLingaBuf(7500, 900);
+const bufTrioR = maakLingaBuf(7500, 900);
+const lingaTriptychEl = document.getElementById('linga-triptych');
+const camTrioL = {};
+const camTrioR = {};
+const drawOptsTrioL = { scaleMul: 0.34, revealR: 3.4, sharpMix: 0.78, centerXShift: -0.35, dofMul: 0.35 };
+const drawOptsTrioR = { scaleMul: 0.34, revealR: 3.4, sharpMix: 0.78, centerXShift: 0.35, dofMul: 0.35 };
+const TRIO_COMPANION_POOL = [
+  'sriyantra', 'tempel-brihadeeswarar', 'tempel-hoysala', 'tempel-angkor', 'inf-hilbert', 'inf-hopf',
+  'god-shiva', 'god-vishnu', 'god-krishna', 'dhyanalinga', 'linga-bhairavi',
+  'master-anadol', 'master-horsthuis', 'master-buyukberber', 'master-ikeda', 'master-akten',
+  'master-nervous', 'master-quilez', 'master-jaenam', 'master-degribeauval', 'master-joeryba',
+  'master-mcwhae', 'abex-kandinsky', 'abex-dekooning', 'abex-richter',
+];
+function pickTrioCompanions(currV, simT) {
+  const pool = TRIO_COMPANION_POOL.map(id => versieById.get(id)).filter(x => x && x.id !== currV.id);
+  if (pool.length < 2) return [null, null];
+  const baseIdx = (VERSIES.indexOf(currV) + Math.floor(simT / 22)) % pool.length;
+  const leftV = pool[((baseIdx % pool.length) + pool.length) % pool.length];
+  const rightV = pool[(((baseIdx + 7) % pool.length) + pool.length) % pool.length];
+  return [leftV, rightV && rightV.id !== leftV.id ? rightV : pool[(baseIdx + 1) % pool.length]];
+}
+function buildTrioWing(wingV, targetBuf, targetSlot, wingCam, wingT, weightW, extraTorsionRad, hyperAngle, symOrder, neuralOut, musicOn, musicFrame) {
+  clearLingaBuf(targetBuf);
+  if (!wingV) return false;
+  if (wingV.kind === 'master') {
+    if (artistWorldsMod && typeof artistWorldsMod.bouwMasterWorld3D === 'function') {
+      artistWorldsMod.bouwMasterWorld3D(wingV.geoId, wingT, targetBuf, targetBuf, wingCam, {
+        scale: 0.92, weight: weightW, torsionRad: extraTorsionRad * 0.75, hyperAngle: hyperAngle * 0.75,
+        curvature: math.curvature, symOrder: wingV.symOrder || symOrder,
+        variantPhase: (neuralOut?.panini?.generation || 0) * 0.618 + wingT * 0.08,
+        musicEnergy: musicOn ? musicFrame.energy : 0, musicKick: musicOn ? musicFrame.kickPulse : 0,
+      });
+      return true;
+    }
+    ensureArtistWorlds();
+  }
+  if (wingV.vorm === 'dhyanalinga') {
+    bouwDhyanalinga3D(wingT, targetBuf, targetBuf, wingCam, { scale: 0.92, weight: weightW, torsionRad: extraTorsionRad * 0.6, hyperAngle: hyperAngle * 0.6, curvature: math.curvature, pronunciation: 0.90 });
+    return true;
+  }
+  if (wingV.vorm === 'linga-bhairavi') {
+    bouwLingaBhairavi3D(wingT, targetBuf, targetBuf, wingCam, { scale: 0.92, weight: weightW, torsionRad: extraTorsionRad * 0.6, hyperAngle: hyperAngle * 0.6, curvature: math.curvature, pronunciation: 0.92 });
+    return true;
+  }
+  if (targetSlot !== null && wasm) {
+    bouwVormInSlot(wingV.id, wingT, targetSlot, wingCam, 0.92, weightW, extraTorsionRad * 0.7, hyperAngle * 0.7);
+    return false;
+  }
+  return false;
+}
 // Nada Shesha audio engine: created once, opens its AudioContext only on the first user gesture
 let nada = null;
 try { nada = createNadaAudio(); } catch (err) { console.warn('Nada Shesha audio unavailable:', err); nada = null; }
@@ -309,8 +365,8 @@ const autoWarp = {
   speed: 1.0,
   scope: 'all',      // 'all' | 'category'
   phase: 0,
-  holdSec: 2.8,
-  morphSec: 8.2,
+  holdSec: 7.0,
+  morphSec: 2.8,
   nextVersie: null,
   lastTitle: '',
 };
@@ -330,6 +386,14 @@ const HORIZON_MODE_MAP = {
   'neural-abyss': 30.0, 'neural-aurora': 31.0, 'neural-mandala': 32.0, 'neural-quantum': 33.0,
   'neural-kintsugi': 34.0, 'neural-nebula': 35.0, 'neural-cybergrid': 36.0, 'neural-lotus': 37.0,
   'panini-sutra': 38.0,
+  'master-anadol': 39.0, 'master-horsthuis': 40.0, 'master-entangled': 41.0, 'master-lomas': 42.0, 'master-buyukberber': 43.0,
+  'master-ikeda': 44.0, 'master-kurokawa': 45.0, 'master-quayola': 46.0, 'master-akten': 47.0, 'master-zhestkov': 48.0,
+  'master-simonaa': 49.0, 'master-nervous': 50.0, 'master-barri': 51.0, 'master-kwok': 52.0, 'master-xordev': 53.0,
+  'master-quilez': 54.0, 'master-maotik': 55.0, 'master-griggs': 56.0, 'master-kirklewski': 57.0, 'master-elekktronaut': 58.0,
+  'master-jaenam': 59.0,
+  'master-degribeauval': 60.0, 'master-esipunk': 61.0, 'master-aganvogh': 62.0, 'master-drugondragon': 63.0, 'master-opia': 64.0,
+  'master-zerobcd': 65.0, 'master-joeryba': 66.0, 'master-mcwhae': 67.0, 'master-ralenarc': 68.0,
+  'abex-kandinsky': 69.0, 'abex-dekooning': 70.0, 'abex-pollock': 71.0, 'abex-rothko': 72.0, 'abex-richter': 73.0,
 };
 const bgMorph = {
   initialized: false,
@@ -511,6 +575,23 @@ let lastSandhiState = sandhiField.getState();
 let lastWhisperUiMs = 0;
 
 let lingaExhibitionPromise = null;
+let artistWorldsMod = null;
+let artistWorldsPromise = null;
+function ensureArtistWorlds() {
+  if (artistWorldsMod) return Promise.resolve(artistWorldsMod);
+  if (!artistWorldsPromise) {
+    artistWorldsPromise = import('./artist-worlds.js').then((m) => {
+      artistWorldsMod = m;
+      requestRender();
+      return m;
+    }).catch((err) => {
+      console.warn('artist-worlds.js failed to load:', err);
+      artistWorldsPromise = null;
+      return null;
+    });
+  }
+  return artistWorldsPromise;
+}
 let musicReactor = null;
 let musicReactorPromise = null;
 let neuralBrain = null;
@@ -983,6 +1064,41 @@ const HORIZON_LABELS = {
   'dichroic-vault': 'STEPPED DICHROIC VAULT',
   'color-braid-ring': 'COLOR BRAID · SIMPLICITY → COMPLEXITY',
   'color-braid-yantra': 'CHROMATIC BRAID CATHEDRAL',
+  'master-anadol': '01 REFIK ANADOL · DATA SCULPTURE',
+  'master-horsthuis': '02 JULIUS HORSTHUIS · MANDELBOX',
+  'master-entangled': '03 ENTANGLED OTHERS · NEURAL CORAL',
+  'master-lomas': '04 ANDY LOMAS · MORPHOGENESIS',
+  'master-buyukberber': '05 CAN BUYUKBERBER · MORPHOSPACE',
+  'master-ikeda': '06 RYOJI IKEDA · DATAMATICS',
+  'master-kurokawa': '07 RYOICHI KUROKAWA · SUBASSEMBLIES',
+  'master-quayola': '08 QUAYOLA · FACETED SCULPTURE',
+  'master-akten': '09 MEMO AKTEN · HARMONIC PENDULUM',
+  'master-zhestkov': '10 MAXIM ZHESTKOV · PARTICLE WAVE',
+  'master-simonaa': '11 SIMON ALEXANDER-ADAMS · POLYCHROME',
+  'master-nervous': '12 NERVOUS SYSTEM · HYPHAE VENATION',
+  'master-barri': '13 TARIK BARRI · VERSUM SPACE',
+  'master-kwok': '14 RAVEN KWOK · RECURSIVE AUTOMATA',
+  'master-xordev': '15 XORDEV · VOLUMETRIC ALCHEMY',
+  'master-quilez': '16 INIGO QUILEZ · SDF CATHEDRAL',
+  'master-maotik': '17 MAOTIK · WAVE LATTICE TUNNEL',
+  'master-griggs': '18 LEE GRIGGS · XGEN TOPOGRAPHY',
+  'master-kirklewski': '19 KSAWERY KIRKLEWSKI · LED MATRIX',
+  'master-elekktronaut': '20 BILEAM TSCHEPE · CURL FEEDBACK',
+  'master-jaenam': '21 JAE (@JAENAM97) · GLASS RIBBONS ORB',
+  'master-degribeauval': '22 DEGRIBEAUVAL · TORIC MAGNETIC FIELD',
+  'master-esipunk': '23 ESPUNK · HYPNOTIC EYE-CELL ORB',
+  'master-aganvogh': '24 AGANVOGH · ORBITAL DISC SWEEP',
+  'master-drugondragon': '25 DRUGONDRAGON · CYBER-SPIRE ANTENNAS',
+  'master-opia': '26 OPIA · ASCII CRYSTAL MATRIX',
+  'master-zerobcd': '27 0XBCD · MURMURATION ECLIPSE VORTEX',
+  'master-joeryba': '28 JOE RYBA · CATOPTRIC SHADOW FRAMES',
+  'master-mcwhae': '29 ANDREW MCWHAE · WOVEN TRUCHET LOOM',
+  'master-ralenarc': '30 RALENARC · GEOMETRIC CHEVRON TAPESTRY',
+  'abex-kandinsky': 'KANDINSKY · POINT-LINE-PLANE NEURAL',
+  'abex-dekooning': 'DE KOONING · GESTURAL IMPASTO ACTION',
+  'abex-pollock': 'POLLOCK · FRACTAL DRIP-WEB LATTICE',
+  'abex-rothko': 'ROTHKO · LUMINOUS COLOR-FIELD VEIL',
+  'abex-richter': 'RICHTER & AF KLINT · SQUEEGEE SPIRAL',
   uit: 'NIGHT FIELD',
 };
 
@@ -1040,6 +1156,9 @@ function syncHorizonAssets(v) {
   if (eff.horizon === 'schilderij') laadSchilderij();
   if (eff.horizon === 'sterrentuin' || fx.sterrenbloem > 0.001 || style.lineStyle === 'sterrentuin') {
     laadFloraGarden();
+  }
+  if (v?.kind === 'master') {
+    ensureArtistWorlds();
   }
 }
 
@@ -1283,6 +1402,19 @@ function configureerVersie(versie, { reset = true, applyWorldDefaults = true } =
       } else if (lineFromWorld) {
         applyLineStylePreset('nalicht');
         lineFromWorld = false;
+      }
+    }
+    if (!userLineColorChoice) {
+      if (versie.defaultLineColorAlgo) {
+        style.lineColorAlgo = versie.defaultLineColorAlgo;
+        style.lineColorQuant = versie.defaultLineColorQuant || 'smooth';
+        lineColorFromWorld = true;
+        if (typeof syncHomeLineAlgoUI === 'function') syncHomeLineAlgoUI();
+      } else if (lineColorFromWorld) {
+        style.lineColorAlgo = 'uit';
+        style.lineColorQuant = 'smooth';
+        lineColorFromWorld = false;
+        if (typeof syncHomeLineAlgoUI === 'function') syncHomeLineAlgoUI();
       }
     }
     if (!userFluidChoice) {
@@ -1601,7 +1733,12 @@ function fluidArchetypeFor(v) {
   if (v.vorm === 'linga-bhairavi') return 1;
   if (v.vorm === 'dhyana-bhairavi-sangam') return 0.5;
   if (v.cat === 'tempels' || v.kind === 'tempel' || v.kind === 'ijzerwerk') return 2;
-  if (v.cat === 'hexeosis' || v.cat === 'pxlpshr' || v.cat === 'dimensies' || v.cat === 'lichtsmidse' || v.kind === 'dimensie') return 3;
+  if (v.cat === 'hexeosis' || v.cat === 'pxlpshr' || v.cat === 'dimensies' || v.cat === 'oneindig' || v.cat === 'lichtsmidse' || v.kind === 'dimensie') return 3;
+  if (v.kind === 'master') {
+    if (v.geoId === 'entangled' || v.geoId === 'lomas' || v.geoId === 'nervous') return 4;
+    if (v.geoId === 'horsthuis' || v.geoId === 'quayola' || v.geoId === 'griggs') return 2;
+    return 3;
+  }
   if (v.cat === 'bloemen' || v.kind === 'bloem') return 4;
   return 5;
 }
@@ -1694,18 +1831,42 @@ function tekenFrame(t, dt = 0.016) {
     ? neuralOut.panini.geomSandhi
     : (neuralBrain && holo.horizon === 'panini-sutra' ? neuralBrain.getOutput().panini.geomSandhi : null);
   const pranaBreath = (sandhiState.prana - 0.5) * 0.085;
+  const ABEX_MODE_MAP = { kandinsky: 69.0, dekooning: 70.0, pollock: 71.0, rothko: 72.0, richter: 73.0 };
+  const abexActiveAmt = (style.abexStyle && style.abexStyle !== 'uit') ? clamp(style.abexAmt || 0, 0, 1) : 0;
+  let abexTorsion = 0, abexHyper = 0;
+  if (abexActiveAmt > 0.01) {
+    const k = style.abexStyle;
+    if (k === 'kandinsky' || k === 'auto') {
+      abexTorsion = Math.sin(simT * 0.92) * 0.22 * abexActiveAmt;
+      abexHyper = Math.cos(simT * 0.64) * 0.28 * abexActiveAmt;
+    } else if (k === 'dekooning') {
+      abexTorsion = (Math.sin(simT * 1.65) + 0.5 * Math.cos(simT * 2.7)) * 0.34 * abexActiveAmt;
+      abexHyper = Math.sin(simT * 1.12) * 0.36 * abexActiveAmt;
+    } else if (k === 'pollock') {
+      abexTorsion = (Math.sin(simT * 2.4) * Math.cos(simT * 1.7)) * 0.42 * abexActiveAmt;
+      abexHyper = Math.sin(simT * 3.1) * 0.26 * abexActiveAmt;
+    } else if (k === 'rothko') {
+      abexTorsion = Math.sin(simT * 0.26) * 0.09 * abexActiveAmt;
+      abexHyper = Math.sin(simT * 0.19) * 0.14 * abexActiveAmt;
+    } else if (k === 'richter') {
+      abexTorsion = Math.sin(simT * 0.58) * 0.20 * abexActiveAmt;
+      abexHyper = Math.cos(simT * 0.41) * 0.32 * abexActiveAmt;
+    }
+  }
   const extraTorsionRad = (fx.torsie * Math.PI / 180) + motion.extraTorsion
-    + pranaBreath
+    + pranaBreath + abexTorsion
     + (geomSandhi ? geomSandhi.torsionBias * (0.28 + 0.52 * sandhiState.vak) : 0)
     + (musicOn ? (musicFrame.bass * 0.42 + Math.sin(musicFrame.beatPhase * Math.PI * 2) * 0.16 * musicFrame.energy) : 0);
-  const hyperAngle = (cam.hyperW > 0.001 ? t * cam.hyperW * 0.72 : 0) + motion.extraHyperW
+  const hyperAngle = (cam.hyperW > 0.001 ? t * cam.hyperW * 0.72 : 0) + motion.extraHyperW + abexHyper
     + (geomSandhi ? geomSandhi.curvatureBias * 0.55 : 0)
     + (musicOn ? (musicFrame.mid * 0.55 + musicFrame.harmonicChange * 0.48) : 0);
 
-  // Upload camera, mathematical constants & unified Fluid Line Warp 3D vertex flow to Rust WASM
+  // Upload camera, mathematical constants & Fluid Line Warp (Auto Mode keeps lines razor-sharp; manual slider keeps full range!)
   wasm.setCamera(activeCam);
   wasm.setMath(math);
-  const effMetaFlow = style.fluidMode !== 'uit' ? Math.max(style.metaFlow || 0, clamp(style.fluidRefract * 0.45, 0, 1)) : 0;
+  const effMetaFlow = style.fluidMode !== 'uit'
+    ? (autoOn ? Math.min(style.metaFlow || 0, 0.02) : clamp(style.metaFlow || 0, 0, 1))
+    : 0;
   wasm.setMetaFlow(style.fluidMode, effMetaFlow, simT);
 
   // Live Sefira + Palet + Veld-Resonantie
@@ -1843,6 +2004,27 @@ function tekenFrame(t, dt = 0.016) {
         bouwLingaBhairavi3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOpts, pronunciation: Math.max(0.45, fx.bhairaviAmt || 0.72), weight: lOpts.weight * 0.90 });
       }
       exposure = 1.04;
+    } else if (v.kind === 'master') {
+      if (artistWorldsMod && typeof artistWorldsMod.bouwMasterWorld3D === 'function') {
+        artistWorldsMod.bouwMasterWorld3D(v.geoId, simT, bufLingaA, bufLingaB, activeCam, {
+          scale: 0.98,
+          weight: 0.98 * wH * weightA,
+          torsionRad: extraTorsionRad,
+          hyperAngle,
+          curvature: math.curvature,
+          symOrder,
+          variantPhase: (neuralOut?.panini?.generation || 0) * 0.618 + simT * 0.08,
+          musicEnergy: musicOn ? musicFrame.energy : 0,
+          musicKick: musicOn ? musicFrame.kickPulse : 0,
+        });
+      } else {
+        ensureArtistWorlds();
+        wasm.setCamera(camWithTurntable(activeCam, 'y'));
+        clear2DBuf(bufTmp2D);
+        bouwYantra(idA, simT * 0.84, bufTmp2D, yOpts(simT * 0.04, 0.96, 0.72 * wH * weightA));
+        wasm.lift2DToSlot(bufTmp2D, SLOT_A, liftOpts(1, 0.54, extraTorsionRad, hyperAngle));
+      }
+      exposure = 1.02;
     } else if (v.kind === 'tempel' || v.kind === 'dimensie' || v.kind === 'god' || v.kind === 'bloem' || v.kind === 'ijzerwerk') {
       // True 3D temples, ∞D spaces, Vedantic deities, 4D+ flowers & 3D ironwork. No flat 2D disc behind them.
       bouwVormInSlot(v.id, simT, SLOT_A, activeCam, 0.98, 0.98 * wH * weightA, extraTorsionRad, hyperAngle);
@@ -1950,7 +2132,7 @@ function tekenFrame(t, dt = 0.016) {
     // Smoothly unfolds every Yantra out of a single pure primordial ring into full
     // multi-harmonic geometric complexity and back into austere stillness!
     // -----------------------------------------------------------------
-    if ((v.simplicityWarp || style.lineStyle === 'color-braid') && !tibetBuilt && v.vorm !== 'dhyanalinga' && v.vorm !== 'linga-bhairavi' && v.vorm !== 'dhyana-bhairavi-sangam') {
+    if ((v.simplicityWarp || style.lineStyle === 'color-braid') && !tibetBuilt && v.kind !== 'master' && v.vorm !== 'dhyanalinga' && v.vorm !== 'linga-bhairavi' && v.vorm !== 'dhyana-bhairavi-sangam') {
       const compCycle = 0.5 - 0.5 * Math.cos(simT * 0.52);
       const compFactor = smooth(clamp(compCycle * 1.15 - 0.05, 0, 1));
       clear2DBuf(bufTmp2D);
@@ -1990,14 +2172,32 @@ function tekenFrame(t, dt = 0.016) {
         if (autoWarp.phase > autoWarp.holdSec) {
           const linF = clamp((autoWarp.phase - autoWarp.holdSec) / autoWarp.morphSec, 0, 1);
           warpFactor = 0.5 - 0.5 * Math.cos(Math.PI * linF);
-          const isCurrLinga = v.vorm === 'dhyanalinga' || v.vorm === 'linga-bhairavi' || v.vorm === 'dhyana-bhairavi-sangam';
-          const isNextLinga = nextV.vorm === 'dhyanalinga' || nextV.vorm === 'linga-bhairavi' || nextV.vorm === 'dhyana-bhairavi-sangam';
+          const isCurrLinga = v.vorm === 'dhyanalinga' || v.vorm === 'linga-bhairavi' || v.vorm === 'dhyana-bhairavi-sangam' || v.kind === 'master';
+          const isNextLinga = nextV.vorm === 'dhyanalinga' || nextV.vorm === 'linga-bhairavi' || nextV.vorm === 'dhyana-bhairavi-sangam' || nextV.kind === 'master';
           if (isNextLinga) {
+            if (isCurrLinga) {
+              for (let i = 4; i < bufLingaA.segCount * 5; i += 5) bufLingaA.segBuf[i] *= (1 - warpFactor);
+              for (let i = 4; i < bufLingaB.segCount * 5; i += 5) bufLingaB.segBuf[i] *= (1 - warpFactor);
+              for (let i = 3; i < bufLingaA.cirCount * 4; i += 4) bufLingaA.cirBuf[i] *= (1 - warpFactor);
+              for (let i = 3; i < bufLingaB.cirCount * 4; i += 4) bufLingaB.cirBuf[i] *= (1 - warpFactor);
+            }
             const lOptsN = {
               scale: 0.98, weight: 0.98 * wH * weightA * warpFactor,
               torsionRad: extraTorsionRad, hyperAngle, curvature: math.curvature, stutiChakra: activeStutiChakra,
             };
-            if (nextV.vorm === 'dhyanalinga') bouwDhyanalinga3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOptsN, pronunciation: 0.92 });
+            if (nextV.kind === 'master') {
+              if (artistWorldsMod && typeof artistWorldsMod.bouwMasterWorld3D === 'function') {
+                artistWorldsMod.bouwMasterWorld3D(nextV.geoId, simT, bufLingaA, bufLingaB, activeCam, {
+                  ...lOptsN,
+                  symOrder: nextV.symOrder || symOrder,
+                  variantPhase: (neuralOut?.panini?.generation || 0) * 0.618 + simT * 0.08,
+                  musicEnergy: musicOn ? musicFrame.energy : 0,
+                  musicKick: musicOn ? musicFrame.kickPulse : 0,
+                });
+              } else {
+                ensureArtistWorlds();
+              }
+            } else if (nextV.vorm === 'dhyanalinga') bouwDhyanalinga3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOptsN, pronunciation: 0.92 });
             else if (nextV.vorm === 'linga-bhairavi') bouwLingaBhairavi3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOptsN, pronunciation: 0.95 });
             else {
               bouwDhyanalinga3D(simT, bufLingaA, bufLingaB, activeCam, { ...lOptsN, pronunciation: 0.72, weight: lOptsN.weight * 0.88 });
@@ -2040,6 +2240,18 @@ function tekenFrame(t, dt = 0.016) {
           actieveCat = nextV.cat || actieveCat;
           autoWarp.nextVersie = pickNextWarpVersie(nextV);
           actiefPalet = pasPaletToe(resolvePalette(nextV, t));
+          if (!userLineColorChoice) {
+            if (nextV.defaultLineColorAlgo) {
+              style.lineColorAlgo = nextV.defaultLineColorAlgo;
+              style.lineColorQuant = nextV.defaultLineColorQuant || 'smooth';
+              lineColorFromWorld = true;
+            } else if (lineColorFromWorld) {
+              style.lineColorAlgo = 'uit';
+              style.lineColorQuant = 'smooth';
+              lineColorFromWorld = false;
+            }
+            if (typeof syncHomeLineAlgoUI === 'function') syncHomeLineAlgoUI();
+          }
           syncHorizonAssets(nextV);
           if (viewerTitle) {
             autoWarp.lastTitle = nextV.naam;
@@ -2240,21 +2452,29 @@ function tekenFrame(t, dt = 0.016) {
   // =========================================================================
   if (renderer) {
     renderer.setQuality(fx.kwaliteit);
-    accumOpts.dof = cam.dof;
+    // Razor-sharp focus in Auto Mode so 3D lines are NEVER blurred out by DOF
+    accumOpts.dof = autoOn ? Math.min(cam.dof, 0.04) : cam.dof;
     accumOpts.focusZ = cam.focusZ;
     accumOpts.lineStyle = style.lineStyle;
-    accumOpts.lineWidth = style.lineWidth;
+    accumOpts.lineWidth = autoOn ? Math.max(style.lineWidth, 1.48) : style.lineWidth;
     accumOpts.lineFlex = audioOn
       ? Math.min(1, style.lineFlex + audioTel.rms * audioTel.coupling * 0.45)
       : style.lineFlex;
-    accumOpts.lineGrain = style.lineGrain;
+    accumOpts.lineGrain = autoOn ? Math.min(style.lineGrain, 0.18) : style.lineGrain;
     accumOpts.lineFlow = style.lineFlow;
     accumOpts.time = t * holo.tempo;
     renderer.beginAccum(accumOpts);
 
-    // Ultrawide-native Layer Spread & Smart Anti-Clutter Auto-Balance (zero GC per frame)
+    // Ultrawide Trio (3 full distinct 3D geometries side-by-side on desktop ultrawide >=2.05 & >=1600px,
+    // automatically pausing when the Linga Triptych article wings are visibly open!) + Layer Spread
+    const viewAspect = viewW / Math.max(viewH, 1);
+    const lingaPanelsOpen = !!(lingaTriptychEl && !lingaTriptychEl.hidden);
+    const trioActive = !singleFrameMode && (
+      (holo.ultrawideTrio === 'on' && viewAspect >= 1.40) ||
+      (holo.ultrawideTrio !== 'off' && holo.ultrawideTrio !== 'on' && !lingaPanelsOpen && viewAspect >= 2.05 && viewW >= 1600)
+    );
     const spread = clamp(holo.layerSpread || 0, 0, 1);
-    const aspectBoost = clamp((viewW / Math.max(viewH, 1)) / 1.55, 0.78, 1.85);
+    const aspectBoost = clamp(viewAspect / 1.55, 0.78, 1.85);
     const vSlotA = wasm.view(SLOT_A);
     const vSlotB = wasm.view(SLOT_B);
     const vSlotTree = wasm.view(SLOT_TREE);
@@ -2263,7 +2483,7 @@ function tekenFrame(t, dt = 0.016) {
     const hasB = vSlotB.segCount > 0 || vSlotB.cirCount > 0 || bufLingaB.segCount > 0 || bufLingaB.cirCount > 0 || drawMixSlotB;
     const hasPerif = vSlotPerif.segCount > 0 || vSlotPerif.cirCount > 0 || bufLingaPerif.segCount > 0 || bufLingaPerif.cirCount > 0;
 
-    const baseScale = 0.48;
+    const baseScale = trioActive ? 0.41 : 0.48;
     drawOptsPerif.centerXShift = 0; drawOptsPerif.scaleMul = baseScale;
     drawOptsA.centerXShift = 0;     drawOptsA.scaleMul = baseScale;
     drawOptsB.centerXShift = 0;     drawOptsB.scaleMul = baseScale;
@@ -2271,7 +2491,7 @@ function tekenFrame(t, dt = 0.016) {
     drawOptsSyn.centerXShift = 0;   drawOptsSyn.scaleMul = baseScale;
     drawOptsTree.centerXShift = 0;  drawOptsTree.scaleMul = baseScale;
 
-    if (spread > 0.002) {
+    if (!trioActive && spread > 0.002) {
       const dx = 0.21 * spread * aspectBoost;
       const shrink = 1.0 - 0.17 * spread;
       if (hasTree && hasB) {
@@ -2341,8 +2561,9 @@ function tekenFrame(t, dt = 0.016) {
     }
 
     // Layer 1 · Main form A on channel R ([1, 0, 0, 0])
+    const effSharpMix = autoOn ? Math.max(sharpMix, 0.80) : sharpMix;
     drawOptsA.revealR = revealA;
-    drawOptsA.sharpMix = sharpMix;
+    drawOptsA.sharpMix = effSharpMix;
     renderer.drawLayer(vSlotA, CHAN_A, drawOptsA);
     if (bufLingaA.segCount > 0 || bufLingaA.cirCount > 0) {
       renderer.drawLayer(bufLingaA, CHAN_A, drawOptsA);
@@ -2350,13 +2571,54 @@ function tekenFrame(t, dt = 0.016) {
 
     // Layer 1 · Main form B / second form on channel G ([0, 1, 0, 0])
     drawOptsB.revealR = revealB;
-    drawOptsB.sharpMix = sharpMix;
+    drawOptsB.sharpMix = effSharpMix;
     renderer.drawLayer(vSlotB, CHAN_B, drawOptsB);
     if (bufLingaB.segCount > 0 || bufLingaB.cirCount > 0) {
       renderer.drawLayer(bufLingaB, CHAN_B, drawOptsB);
     }
     if (drawMixSlotB) {
       renderer.drawLayer(wasm.view(SLOT_MIX_B), CHAN_B, drawOptsB);
+    }
+
+    // ULTRAWIDE TRIO: Render 2 full distinct companion 3D geometries on the left & right wings!
+    if (trioActive) {
+      const [leftV, rightV] = pickTrioCompanions(v, simT);
+      // Smooth 1.5s fade-in / fade-out across each 22s companion slot so wings NEVER hard-pop!
+      const slotPos = ((simT % 22) + 22) % 22;
+      const wingFade = smooth(clamp(slotPos / 1.5, 0, 1)) * smooth(clamp((22 - slotPos) / 1.5, 0, 1));
+      const wingShift = clamp(0.32 + (viewAspect - 2.05) * 0.06, 0.30, 0.38);
+      const wingScale = clamp(0.32 + (viewAspect - 2.05) * 0.02, 0.29, 0.35);
+      Object.assign(camTrioL, activeCam);
+      camTrioL.zoom = Math.min(activeCam.zoom || 1.0, 1.05);
+      camTrioL.yaw = activeCam.yaw - 0.58 - simT * 0.06;
+      camTrioL.pitch = clamp(activeCam.pitch + 0.08, -1.4, 1.4);
+      Object.assign(camTrioR, activeCam);
+      camTrioR.zoom = Math.min(activeCam.zoom || 1.0, 1.05);
+      camTrioR.yaw = activeCam.yaw + 0.58 + simT * 0.06;
+      camTrioR.pitch = clamp(activeCam.pitch - 0.06, -1.4, 1.4);
+
+      drawOptsTrioL.centerXShift = -wingShift;
+      drawOptsTrioL.scaleMul = wingScale;
+      drawOptsTrioL.sharpMix = Math.max(effSharpMix, 0.78);
+      drawOptsTrioR.centerXShift = wingShift;
+      drawOptsTrioR.scaleMul = wingScale;
+      drawOptsTrioR.sharpMix = Math.max(effSharpMix, 0.78);
+
+      const wingWeight = 0.90 * wH * weightA * Math.max(0.02, wingFade);
+      const useBufL = buildTrioWing(leftV, bufTrioL, SLOT_MIX_OUT, camTrioL, simT * 0.94 + 3.1, wingWeight, extraTorsionRad, hyperAngle, symOrder, neuralOut, musicOn, musicFrame);
+      if (useBufL) {
+        if (bufTrioL.segCount > 0 || bufTrioL.cirCount > 0) renderer.drawLayer(bufTrioL, CHAN_B, drawOptsTrioL);
+      } else {
+        renderer.drawLayer(wasm.view(SLOT_MIX_OUT), CHAN_B, drawOptsTrioL);
+      }
+
+      const useBufR = buildTrioWing(rightV, bufTrioR, SLOT_MIX_OUT, camTrioR, simT * 0.90 + 7.4, wingWeight, -extraTorsionRad, hyperAngle, symOrder, neuralOut, musicOn, musicFrame);
+      if (useBufR) {
+        if (bufTrioR.segCount > 0 || bufTrioR.cirCount > 0) renderer.drawLayer(bufTrioR, CHAN_PERIF, drawOptsTrioR);
+      } else {
+        renderer.drawLayer(wasm.view(SLOT_MIX_OUT), CHAN_PERIF, drawOptsTrioR);
+      }
+      wasm.setCamera(activeCam);
     }
 
     // 4D duoprism & synapses (fade out cleanly as components separate across the stage)
@@ -2400,8 +2662,10 @@ function tekenFrame(t, dt = 0.016) {
     c.dt = paused ? 0 : dt;
     const musicExpLift = musicOn ? (1.0 + musicFrame.kickPulse * 0.08 + musicFrame.dropPulse * 0.10) : 1.0;
     const effEchosForGuard = Math.min(3, Math.max(fx.echos || 0, (math.recursion || 1) - 1));
-    const echoExposureGuard = effEchosForGuard > 1 ? (1.0 / (1.0 + 0.16 * (effEchosForGuard - 1))) : 1.0;
-    c.exposure = clamp(exposure * holdDim * musicExpLift * echoExposureGuard * (deep.exposureMul || 1.0) * (style.lineClarity || 1.28) * (1.0 - 0.40 * crowd), 0.35, 3.2);
+    const echoExposureGuard = effEchosForGuard > 1 ? (1.0 / (1.0 + 0.14 * (effEchosForGuard - 1))) : 1.0;
+    // NEVER dim the 3D geometry lines by background crowd! Boost line clarity so geometry is ALWAYS the crisp hero.
+    const clarityGain = autoOn ? Math.max(style.lineClarity || 1.28, 1.72) : (style.lineClarity || 1.28);
+    c.exposure = clamp(exposure * holdDim * musicExpLift * echoExposureGuard * (deep.exposureMul || 1.0) * clarityGain, 0.55, 3.2);
     c.time = t * holo.tempo;
     c.symOrder = symOrder;
     c.neuralAmt = neuralAmt;
@@ -2495,40 +2759,40 @@ function tekenFrame(t, dt = 0.016) {
       c.colP = actiefPalet.colP || actiefPalet.colB;
       c.colCross = actiefPalet.colCross;
     }
-    // Light Forge shader factors (modulated deeply by Music Reactor when active)
-    c.phosphorAmt = reduced ? Math.min(0.3, fx.nalicht) : fx.nalicht;
+    // Light Forge shader factors (restrained music modulation so 3D lines NEVER become shiny blur!)
+    c.phosphorAmt = autoOn ? Math.min(fx.nalicht || 0, 0.06) : (reduced ? Math.min(0.3, fx.nalicht) : fx.nalicht);
     c.phosphorP7 = fx.fosforP7;
-    c.bloomAmt = clamp(fx.gloed + (musicOn ? musicFrame.sub * 0.32 + musicFrame.kickPulse * 0.24 : 0), 0, 2.2);
-    c.vortexAmt = clamp(fx.vortex + (musicOn ? musicFrame.bass * 0.22 + musicFrame.dropPulse * 0.32 : 0), 0, 1.5);
+    c.bloomAmt = clamp(fx.gloed + (musicOn ? musicFrame.sub * 0.14 + musicFrame.kickPulse * 0.12 : 0), 0, autoOn ? 0.38 : 1.35);
+    c.vortexAmt = clamp(fx.vortex + (musicOn ? musicFrame.bass * 0.08 + musicFrame.dropPulse * 0.10 : 0), 0, autoOn ? 0.10 : 1.2);
     c.inversionAmt = fx.inversie;
     c.kaleidoFold = math.symOverride >= 3 ? Math.max(fx.caleidoscoop, math.symOverride) : fx.caleidoscoop;
-    c.gravityLens = clamp(fx.zwaarte + (musicOn ? musicFrame.sub * 0.26 + musicFrame.dropPulse * 0.28 : 0), 0, 1.4);
-    c.dispersion = clamp(fx.dispersie + (musicOn ? musicFrame.snarePulse * 0.44 + musicFrame.flatness * 0.26 + musicFrame.dropPulse * 0.45 : 0), 0, 1.4);
-    c.iridescence = clamp(fx.iridescentie + (musicOn ? musicFrame.centroid * 0.38 + musicFrame.harmonicChange * 0.42 : 0), 0, 1.4);
+    c.gravityLens = clamp(fx.zwaarte + (musicOn ? musicFrame.sub * 0.10 + musicFrame.dropPulse * 0.12 : 0), 0, autoOn ? 0.08 : 1.2);
+    c.dispersion = clamp(fx.dispersie + (musicOn ? musicFrame.snarePulse * 0.14 + musicFrame.flatness * 0.08 + musicFrame.dropPulse * 0.14 : 0), 0, autoOn ? 0.12 : 1.0);
+    c.iridescence = clamp(fx.iridescentie + (musicOn ? musicFrame.centroid * 0.18 + musicFrame.harmonicChange * 0.18 : 0), 0, autoOn ? 0.24 : 1.1);
     const hActiveShader = math.harmonicP !== 3 || math.harmonicQ !== 5;
-    c.cymaticAmt = clamp(Math.max(fx.klank || 0, hActiveShader ? 0.56 : 0, musicOn ? musicFrame.energy * 0.65 + musicFrame.kickPulse * 0.35 : 0), 0, 1.2);
+    c.cymaticAmt = clamp(Math.max(fx.klank || 0, hActiveShader ? 0.42 : 0, musicOn ? musicFrame.energy * 0.22 + musicFrame.kickPulse * 0.14 : 0), 0, autoOn ? 0.18 : 0.9);
     c.cymaticMode = musicOn ? (musicFrame.dominantPitch + 1) : (hActiveShader ? ((math.harmonicP * 1.1 + math.harmonicQ * 0.7) % 12) + 1 : fx.toon);
-    c.causticsAmt = clamp(fx.caustics + (musicOn ? musicFrame.mid * 0.32 + musicFrame.air * 0.28 : 0), 0, 1.3);
-    c.floraAmt = fx.sterrenbloem || 0;
+    c.causticsAmt = clamp(fx.caustics + (musicOn ? musicFrame.mid * 0.12 + musicFrame.air * 0.10 : 0), 0, autoOn ? 0.16 : 1.0);
+    c.floraAmt = autoOn ? Math.min(fx.sterrenbloem || 0, 0.58) : (fx.sterrenbloem || 0);
     c.dhyanaAmt = fx.dhyanaAmt || 0;
     c.bhairaviAmt = fx.bhairaviAmt || 0;
-    c.hexTunnelAmt = fx.hexTunnelAmt || 0;
+    c.hexTunnelAmt = autoOn ? Math.min(fx.hexTunnelAmt || 0, 0.36) : (fx.hexTunnelAmt || 0);
     c.hexTunnelKind = fx.hexTunnelKind || 0;
     c.stutiChakra = activeStutiChakra;
-    c.fieldWarp = motion.fieldWarp + (musicOn ? musicFrame.kickPulse * 0.22 : 0);
-    // Line character & WebGL2 fluid dynamics (Navier-Stokes)
+    c.fieldWarp = motion.fieldWarp + (musicOn ? musicFrame.kickPulse * 0.12 : 0);
+    // Line character & WebGL2 fluid dynamics (Navier-Stokes — restrained refract so lines stay surgical!)
     c.lineStyle = style.lineStyle;
     c.lineColorAlgo = style.lineColorAlgo || 'uit';
     c.lineColorQuant = style.lineColorQuant || 'smooth';
-    c.lineWidth = style.lineWidth * (musicOn ? (1.0 + musicFrame.beatPulse * 0.24 + musicFrame.sub * 0.14) : 1.0);
-    c.lineGrain = style.lineGrain;
-    c.lineFlow = clamp(style.lineFlow + (musicOn ? musicFrame.presence * 0.36 + musicFrame.air * 0.24 : 0), 0, 1.6);
+    c.lineWidth = (autoOn ? Math.max(style.lineWidth, 1.48) : style.lineWidth) * (musicOn ? (1.0 + musicFrame.beatPulse * 0.18 + musicFrame.sub * 0.10) : 1.0);
+    c.lineGrain = autoOn ? Math.min(style.lineGrain, 0.18) : style.lineGrain;
+    c.lineFlow = clamp(style.lineFlow + (musicOn ? musicFrame.presence * 0.24 + musicFrame.air * 0.16 : 0), 0, 1.3);
     c.fluidMode = style.fluidMode;
-    c.fluidStrength = clamp(effFluidStrength + (musicOn && style.fluidMode !== 'uit' ? musicFrame.bass * 0.24 : 0), 0, 1.5);
-    c.fluidVorticity = style.fluidVorticity * (musicOn ? (1.0 + musicFrame.flux * 0.75 + musicFrame.snarePulse * 0.55) : 1.0);
+    c.fluidStrength = clamp(effFluidStrength + (musicOn && style.fluidMode !== 'uit' ? musicFrame.bass * 0.14 : 0), 0, autoOn ? 0.34 : 1.25);
+    c.fluidVorticity = style.fluidVorticity * (musicOn ? (1.0 + musicFrame.flux * 0.55 + musicFrame.snarePulse * 0.38) : 1.0);
     c.fluidDissipation = style.fluidDissipation;
     c.fluidBuoyancy = style.fluidBuoyancy;
-    c.fluidRefract = clamp(style.fluidRefract + (musicOn ? musicFrame.lowMid * 0.28 + musicFrame.dropPulse * 0.32 : 0), 0, 1.6);
+    c.fluidRefract = clamp(style.fluidRefract + (musicOn ? musicFrame.lowMid * 0.12 + musicFrame.dropPulse * 0.14 : 0), 0, autoOn ? 0.16 : 0.72);
     c.fluidPointer = pointerForFluid;
     // Deep geometry-to-fluid physics coupling (archetype, morph velocity, breath, spin, curvature, torsion, camera drag)
     const archCurr = fluidArchetypeFor(v);
@@ -2554,10 +2818,10 @@ function tekenFrame(t, dt = 0.016) {
     fluidGeoShape.camDragY = clamp(dragVelPitch * 24.0, -2, 2);
     c.fluidGeoState = fluidGeoState;
     c.fluidGeoShape = fluidGeoShape;
-    // PBR anisotropic metallic background (linked to geometry, Karaka-Karana alchemy & full spectrum)
+    // PBR anisotropic metallic background (restrained in Auto Mode so 3D geometry lines remain razor-sharp)
     c.metalMode = style.metalMode;
     c.metalTexture = style.metalTexture;
-    c.metalAmt = effMetalAmt;
+    c.metalAmt = autoOn ? Math.min(effMetalAmt, 0.28) : effMetalAmt;
     c.metalRough = style.metalRough;
     c.metalContrast = style.metalContrast;
     c.metalSpeed = style.metalSpeed * (musicOn ? (1.0 + musicFrame.energy * 0.85) : 1.0);
@@ -2577,13 +2841,16 @@ function tekenFrame(t, dt = 0.016) {
 
     // Live GPU Neuro-Symbolic Panini Ashtadhyayi SIREN Hypernetwork + Lopa + Neural Multi-Background Fusion
     if (neuralOut && neuralOut.neuralBgFuse > 0.02) {
-      c.bloomAmt = Math.min(c.bloomAmt, 1.05);
+      const bgCap = autoOn ? 0.46 : 0.78;
+      c.bloomAmt = Math.min(c.bloomAmt, autoOn ? 0.36 : 0.85);
       if (c.horizonMode < 0.5 || c.horizonGain < 0.05 || holo.horizon === 'preset') {
         c.horizonMode = neuralOut.bgModeA;
-        c.horizonGain = 0.84;
+        c.horizonGain = bgCap;
+      } else if (autoOn) {
+        c.horizonGain = Math.min(c.horizonGain, bgCap);
       }
       c.neuralBgModeB = neuralOut.bgModeB;
-      c.neuralBgGainB = 0.84;
+      c.neuralBgGainB = bgCap;
       c.neuralBgFuse = neuralOut.neuralBgFuse;
       c.neuralBgMix = neuralOut.neuralBgMix;
       c.neuralZ0 = neuralOut.z0;
@@ -2598,6 +2865,28 @@ function tekenFrame(t, dt = 0.016) {
       if (c.horizonMode > 37.5 && !neuralBrain) {
         ensureNeuralBrain();
       }
+    }
+    // Universal Abstract Expressionism Neural Style Cross-Morphing (fuses Kandinsky/De Kooning/Pollock/Rothko/Richter into ANY world!)
+    if (abexActiveAmt > 0.01) {
+      let abexMode = ABEX_MODE_MAP[style.abexStyle] || 69.0;
+      if (style.abexStyle === 'auto') {
+        const abexList = [69.0, 70.0, 71.0, 72.0, 73.0];
+        const idx = Math.floor((simT * 0.08 + (neuralOut?.panini?.generation || 0) * 0.5) % abexList.length);
+        abexMode = abexList[idx];
+      }
+      if (!neuralBrain) ensureNeuralBrain();
+      const abexGainCap = autoOn ? 0.46 : 0.90;
+      if (c.horizonMode < 0.5 || c.horizonGain < 0.04) {
+        c.horizonMode = abexMode;
+        c.horizonGain = Math.min(abexGainCap, 0.86 * abexActiveAmt);
+      } else {
+        c.neuralBgModeB = abexMode;
+        c.neuralBgGainB = abexGainCap * abexActiveAmt;
+        c.neuralBgFuse = clamp(Math.max(c.neuralBgFuse || 0, abexActiveAmt), 0, 1);
+        c.neuralBgMix = clamp(abexActiveAmt * 0.85, 0, 0.90);
+      }
+      c.iridescence = clamp((c.iridescence || 0) + abexActiveAmt * 0.18, 0, autoOn ? 0.24 : 1.1);
+      fluidGeoState.spin = clamp(fluidGeoState.spin + abexTorsion * 1.4, -3, 3);
     }
     if (activePanini) {
       c.paniniA = activePanini.pA;
@@ -3179,20 +3468,23 @@ const neuralBrainCallbacks = {
   getFluidMode: () => style.fluidMode,
   getWorldId: () => actieveVersie?.id || '',
   applyNeuralTypes: ({ lineStyle, fluidMode, metalMode, floraAmt, tunnelAmt, tunnelKind, pantheonAmt, moodLabel, bgPairLabel, isDrop }) => {
-    if (lineStyle && VALID_LINE_STYLES.has(lineStyle)) applyLineStylePreset(lineStyle, { fromUser: false });
-    if (fluidMode) applyFluidPreset(fluidMode, { fromUser: false });
-    if (metalMode) applyMetalPreset(metalMode, { fromUser: false });
-    if (typeof floraAmt === 'number') {
-      fx.sterrenbloem = floraAmt;
-      if (floraAmt > 0.05) laadFloraGarden();
-    }
-    if (typeof tunnelAmt === 'number') {
-      fx.hexTunnelAmt = tunnelAmt;
-      fx.hexTunnelKind = tunnelKind || 0;
-    }
-    if (typeof pantheonAmt === 'number') {
-      fx.pantheon = pantheonAmt;
-      if (pantheonAmt > 0.05) ensureLivingPantheon('pantheon', actieveVersie?.id || '');
+    const autoOwn = !!(autoDirector && autoDirector.isActive());
+    if (!autoOwn) {
+      if (lineStyle && VALID_LINE_STYLES.has(lineStyle)) applyLineStylePreset(lineStyle, { fromUser: false });
+      if (fluidMode) applyFluidPreset(fluidMode, { fromUser: false });
+      if (metalMode) applyMetalPreset(metalMode, { fromUser: false });
+      if (typeof floraAmt === 'number') {
+        fx.sterrenbloem = Math.min(floraAmt, 0.62);
+        if (fx.sterrenbloem > 0.05) laadFloraGarden();
+      }
+      if (typeof tunnelAmt === 'number') {
+        fx.hexTunnelAmt = Math.min(tunnelAmt, 0.42);
+        fx.hexTunnelKind = tunnelKind || 0;
+      }
+      if (typeof pantheonAmt === 'number') {
+        fx.pantheon = Math.min(pantheonAmt, 0.58);
+        if (fx.pantheon > 0.05) ensureLivingPantheon('pantheon', actieveVersie?.id || '');
+      }
     }
     if (isDrop && livingGarden && (fx.sterrenbloem || 0) > 0.15) {
       livingGarden.transformBouquet(0.5, 0.78, { force: true });
@@ -3340,11 +3632,11 @@ const btnStepEnter = document.getElementById('btn-step-enter');
 const hmRecipePill = document.getElementById('hm-recipe-pill');
 const familyBtns = [...document.querySelectorAll('#hm-family-tabs .hm-family-btn')];
 
-// 3 Major Form Families dividing the 10 categories cleanly in Step 1
+// 3 Major Form Families dividing the 12 categories cleanly in Step 1
 const FORM_FAMILIES = {
   sacred:    ['bron', 'tempels', 'goden', 'tibet'],
   nature:    ['bloemen', 'ijzerwerk'],
-  synthesis: ['dimensies', 'hexeosis', 'pxlpshr', 'lichtsmidse'],
+  synthesis: ['visuele-meesters', 'abstract-expr', 'oneindig', 'hexeosis', 'pxlpshr', 'lichtsmidse'],
 };
 let activeMainMode = 'build'; // 'auto' | 'build'
 let activeBuildStep = 1;      // 1..5
@@ -3400,14 +3692,23 @@ const CURATED_LINE_COLOR_ALGOS = [
   { id: 'dna-braid',         name: 'Double-Helix Braid',      sub: 'Twin chiral spectral strands', grad: 'linear-gradient(90deg, #ffa833, #f55cd6, #479eff)' },
   { id: 'hilbert-bitfield',  name: 'Morton Z-Order Bitfield', sub: 'Recursive digital bit mosaic', grad: 'repeating-linear-gradient(90deg, #4df2ff 0 15%, #9e5cff 15% 30%, #ffe65c 30% 45%)' },
   { id: 'akasha-sonar',      name: 'Akasha Wave Tomography',  sub: 'Live wave-equation sonar',     grad: 'linear-gradient(90deg, #1457ad, #2eebda, #ffe08f)' },
+  { id: 'kandinsky-chord',   name: 'Kandinsky Synesthesia',   sub: 'Bauhaus discs & gold chords',  grad: 'linear-gradient(90deg, #d82c20, #2358c8, #f2be35, #12141c)' },
+  { id: 'dekooning-impasto', name: 'De Kooning Impasto',      sub: 'Slashing oil brush ridges',    grad: 'linear-gradient(90deg, #183a8c, #cf2a1e, #f4c852, #f8f4e8)' },
+  { id: 'pollock-drip',      name: 'Pollock Fractal Drip',    sub: 'Ballistic action-paint web',   grad: 'repeating-linear-gradient(90deg, #f5e6c8 0 10%, #d96b27 10% 20%, #2a6898 20% 30%, #ffd85c 30% 42%)' },
+  { id: 'rothko-veil',       name: 'Rothko Color-Field',      sub: 'Breathing crimson & indigo',   grad: 'linear-gradient(90deg, #7a1218, #d4521e, #e89c30, #161c42)' },
+  { id: 'richter-squeegee',  name: 'Richter Squeegee Strata', sub: 'Scraped oil & Af Klint spiral',grad: 'repeating-linear-gradient(90deg, #1f549c 0 18%, #e8aa30 18% 34%, #b82c38 34% 48%, #48c8b8 48% 64%)' },
 ];
 
 const homePaletteChipsEl = document.getElementById('home-palette-chips');
 const homeLineAlgoChipsEl = document.getElementById('home-line-algo-chips');
 const selLineColorAlgo = document.getElementById('sel-line-color-algo');
 
-function setLineColorAlgorithm(id) {
+function setLineColorAlgorithm(id, { fromUser = true } = {}) {
   style.lineColorAlgo = id || 'uit';
+  if (fromUser) {
+    userLineColorChoice = style.lineColorAlgo !== 'uit' || style.lineColorQuant !== 'smooth';
+    lineColorFromWorld = false;
+  }
   if (style.lineColorAlgo !== 'uit') {
     ensureNeuralBrain().catch(() => {});
   }
@@ -3417,8 +3718,12 @@ function setLineColorAlgorithm(id) {
   return style.lineColorAlgo;
 }
 
-function setLineColorQuant(mode) {
+function setLineColorQuant(mode, { fromUser = true } = {}) {
   style.lineColorQuant = (mode === 'digital' || mode === 'hybrid') ? mode : 'smooth';
+  if (fromUser) {
+    userLineColorChoice = style.lineColorAlgo !== 'uit' || style.lineColorQuant !== 'smooth';
+    lineColorFromWorld = false;
+  }
   syncHomeLineAlgoUI();
   updateBuildRecipeSummary();
   requestRender();
@@ -3431,6 +3736,86 @@ if (selLineColorAlgo) {
 document.querySelectorAll('[data-line-quant]').forEach((btn) => {
   btn.addEventListener('click', () => setLineColorQuant(btn.dataset.lineQuant));
 });
+
+const selAbexStyle = document.getElementById('sel-abex-style');
+const slAbexAmt = document.getElementById('sl-abex-amt');
+const valAbexAmt = document.getElementById('val-abex-amt');
+const slHomeAbexAmt = document.getElementById('sl-home-abex-amt');
+const valHomeAbexAmt = document.getElementById('val-home-abex-amt');
+
+function syncAbexUI() {
+  const s = style.abexStyle || 'uit';
+  const pct = Math.round(clamp(style.abexAmt || 0, 0, 1) * 100);
+  if (selAbexStyle) selAbexStyle.value = s;
+  if (slAbexAmt) slAbexAmt.value = String(clamp(style.abexAmt || 0, 0, 1));
+  if (valAbexAmt) valAbexAmt.textContent = `${pct}%`;
+  if (slHomeAbexAmt) slHomeAbexAmt.value = String(clamp(style.abexAmt || 0, 0, 1));
+  if (valHomeAbexAmt) valHomeAbexAmt.textContent = `${pct}%`;
+  document.querySelectorAll('[data-abex-style]').forEach((b) => {
+    const on = b.dataset.abexStyle === s;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', String(on));
+  });
+}
+
+function setAbexFusion(painterId, amt) {
+  style.abexStyle = painterId || 'uit';
+  if (typeof amt === 'number' && Number.isFinite(amt)) {
+    style.abexAmt = clamp(amt, 0, 1);
+  } else if (style.abexStyle === 'uit') {
+    style.abexAmt = 0;
+  } else if ((style.abexAmt || 0) < 0.08) {
+    style.abexAmt = 0.52;
+  }
+  if (style.abexStyle !== 'uit') ensureNeuralBrain().catch(() => {});
+  syncAbexUI();
+  updateBuildRecipeSummary();
+  requestRender();
+}
+
+document.querySelectorAll('[data-abex-style]').forEach((btn) => {
+  btn.addEventListener('click', () => setAbexFusion(btn.dataset.abexStyle));
+});
+if (selAbexStyle) selAbexStyle.onchange = () => setAbexFusion(selAbexStyle.value);
+if (slAbexAmt) slAbexAmt.oninput = () => setAbexFusion(style.abexStyle === 'uit' ? 'auto' : style.abexStyle, parseFloat(slAbexAmt.value));
+if (slHomeAbexAmt) slHomeAbexAmt.oninput = () => setAbexFusion(style.abexStyle === 'uit' ? 'auto' : style.abexStyle, parseFloat(slHomeAbexAmt.value));
+
+// Ultrawide Trio (3 simultaneous 3D geometries) quick toggle & settings sync
+const btnTrioQuick = document.getElementById('btn-trio-quick');
+const selUltrawideTrio = document.getElementById('sel-ultrawide-trio');
+function syncTrioUI() {
+  const mode = holo.ultrawideTrio || 'auto';
+  const ww = window.innerWidth || 1280;
+  const viewAspect = ww / Math.max(window.innerHeight || 720, 1);
+  const activeNow = (mode === 'on' && viewAspect >= 1.40) || (mode === 'auto' && viewAspect >= 2.05 && ww >= 1600);
+  if (btnTrioQuick) {
+    btnTrioQuick.classList.toggle('active', activeNow);
+    btnTrioQuick.setAttribute('aria-pressed', String(activeNow));
+    const lbl = btnTrioQuick.querySelector('.tq-label');
+    if (lbl) lbl.textContent = mode === 'on' ? '3× Trio' : (mode === 'off' ? '1× Solo' : (activeNow ? '3× Auto' : '1× Auto'));
+  }
+  if (selUltrawideTrio) selUltrawideTrio.value = mode;
+}
+if (btnTrioQuick) {
+  btnTrioQuick.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const cur = holo.ultrawideTrio || 'auto';
+    holo.ultrawideTrio = cur === 'on' ? 'off' : (cur === 'off' ? 'auto' : 'on');
+    bewaarHoloInstellingen(holo);
+    syncTrioUI();
+    requestRender();
+  });
+}
+if (selUltrawideTrio) {
+  selUltrawideTrio.onchange = () => {
+    holo.ultrawideTrio = selUltrawideTrio.value || 'auto';
+    bewaarHoloInstellingen(holo);
+    syncTrioUI();
+    requestRender();
+  };
+}
+syncTrioUI();
+window.addEventListener('resize', syncTrioUI);
 
 function renderHomeLineAlgoChips() {
   if (!homeLineAlgoChipsEl) return;
@@ -4950,7 +5335,7 @@ function initStudioUI() {
   // =========================================================================
   const VALID_KERN = new Set(['preset', 'uit', 'bindu', ...SEFIROT.map(s => s.id)]);
   const VALID_PERIF = new Set(['preset', 'uit', 'itjing', 'sriyantra', 'girih', 'indrasnet', 'alle4', 'vastu-ring', 'hoysala-ster', 'angkor-ring', 'avudaiyar', 'bhairavi-yantra']);
-  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole', 'hex-prism', 'spiral-shard', 'op-art-quad', 'hex-dot-cathedral', 'tri-vortex', 'iso-diamond', 'pxl-strata', 'pxl-fm-sculpt', 'pxl-ferrofluid', 'pxl-optical-flow', 'pxl-lost-lands', 'pxl-twirl-veins', 'dichroic-cube', 'dichroic-vault', 'color-braid-ring', 'color-braid-yantra', 'panini-sutra']);
+  const VALID_HORIZON = new Set(['preset', 'uit', 'pantheon', 'naraka', 'vajra', 'schilderij', 'nakshatra', 'tempelhorizon', 'bardo', 'himalaya', 'sterrentuin', 'hexapool', 'dhyanalinga', 'linga-bhairavi', 'cobalt-trance', 'cathedral-glass', 'stained-tunnel', 'plasma-vortex', 'kaleido-wormhole', 'hex-prism', 'spiral-shard', 'op-art-quad', 'hex-dot-cathedral', 'tri-vortex', 'iso-diamond', 'pxl-strata', 'pxl-fm-sculpt', 'pxl-ferrofluid', 'pxl-optical-flow', 'pxl-lost-lands', 'pxl-twirl-veins', 'dichroic-cube', 'dichroic-vault', 'color-braid-ring', 'color-braid-yantra', 'neural-abyss', 'neural-aurora', 'neural-mandala', 'neural-quantum', 'neural-kintsugi', 'neural-nebula', 'neural-cybergrid', 'neural-lotus', 'panini-sutra', 'master-anadol', 'master-horsthuis', 'master-entangled', 'master-lomas', 'master-buyukberber', 'master-ikeda', 'master-kurokawa', 'master-quayola', 'master-akten', 'master-zhestkov', 'master-simonaa', 'master-nervous', 'master-barri', 'master-kwok', 'master-xordev', 'master-quilez', 'master-maotik', 'master-griggs', 'master-kirklewski', 'master-elekktronaut', 'master-jaenam', 'master-degribeauval', 'master-esipunk', 'master-aganvogh', 'master-drugondragon', 'master-opia', 'master-zerobcd', 'master-joeryba', 'master-mcwhae', 'master-ralenarc', 'abex-kandinsky', 'abex-dekooning', 'abex-pollock', 'abex-rothko', 'abex-richter']);
   const VALID_MIX_MODES = new Set(['superpositie', 'morph', 'duoprisma', 'harmonie']);
   const VALID_MOTION = new Set(BEWEGINGSWETTEN.map(b => b.id));
   // VALID_LINE_STYLES lives at module level (all 10 drawing styles), shared with the world defaults
@@ -6473,6 +6858,8 @@ function updateStudioUI() {
     versionBtns.forEach(b => b.classList.toggle('active', b.dataset.id === actieveVersie.id && !customA));
   }
   if (chkLockLayers) chkLockLayers.checked = lockLayers;
+  if (typeof syncAbexUI === 'function') syncAbexUI();
+  if (typeof syncTrioUI === 'function') syncTrioUI();
 
   selSefira.value = holo.kern;
   chkBliksem.checked = holo.bliksem;

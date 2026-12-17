@@ -588,6 +588,7 @@ body.light-paper #stuti-whisper .sw-meaning { color: rgba(34, 28, 20, .74); }
 #home-menu:not(.hidden) ~ #btn-save-quick,
 #home-menu:not(.hidden) ~ #btn-music-quick,
 #home-menu:not(.hidden) ~ #btn-auto-quick,
+#home-menu:not(.hidden) ~ #btn-trio-quick,
 #home-menu:not(.hidden) ~ #btn-zen-quick,
 #home-menu:not(.hidden) ~ #panini-whisper,
 #home-menu:not(.hidden) ~ #btn-linga-exhibit,
@@ -2066,7 +2067,7 @@ html.ingebed #btn-warp-quick { display: none; }
 html.ingebed #btn-save-quick { display: none; }
 
 /* Music Sync & Auto Alchemy pills in Viewer top bar */
-#btn-music-quick, #btn-auto-quick {
+#btn-music-quick, #btn-auto-quick, #btn-trio-quick {
   position: fixed;
   top: max(18px, env(safe-area-inset-top));
   z-index: 30;
@@ -2090,15 +2091,16 @@ html.ingebed #btn-save-quick { display: none; }
 }
 #btn-music-quick { left: calc(max(18px, env(safe-area-inset-left)) + 474px); }
 #btn-auto-quick  { left: calc(max(18px, env(safe-area-inset-left)) + 618px); }
-#btn-music-quick:hover, #btn-auto-quick:hover { opacity: 1; border-color: rgba(245, 214, 143, .65); color: #f5d68f; }
-#btn-music-quick:active, #btn-auto-quick:active { transform: scale(.95); }
+#btn-trio-quick  { left: calc(max(18px, env(safe-area-inset-left)) + 768px); }
+#btn-music-quick:hover, #btn-auto-quick:hover, #btn-trio-quick:hover { opacity: 1; border-color: rgba(245, 214, 143, .65); color: #f5d68f; }
+#btn-music-quick:active, #btn-auto-quick:active, #btn-trio-quick:active { transform: scale(.95); }
 #btn-music-quick.listening {
   opacity: .98;
   color: #9af0ff;
   border-color: rgba(110, 228, 255, .64);
   box-shadow: 0 8px 26px rgba(64, 196, 255, .24);
 }
-#btn-auto-quick.active {
+#btn-auto-quick.active, #btn-trio-quick.active {
   opacity: .98;
   color: #f5d68f;
   border-color: rgba(245, 214, 143, .68);
@@ -2129,7 +2131,7 @@ html.ingebed #btn-save-quick { display: none; }
   transition: height 48ms linear;
 }
 #btn-music-quick.listening .mq-bars i { opacity: 1; }
-html.ingebed #btn-music-quick, html.ingebed #btn-auto-quick { display: none; }
+html.ingebed #btn-music-quick, html.ingebed #btn-auto-quick, html.ingebed #btn-trio-quick { display: none; }
 
 /* True Zen / Cinema Mode (H hotkey, corner eye icon, & 5.5s idle chrome auto-fade) */
 #btn-zen-quick {
@@ -2615,10 +2617,14 @@ html.ingebed #btn-zen-quick, html.ingebed #panini-whisper { display: none; }
   font: 500 11px/1.3 "Segoe UI", system-ui, sans-serif;
   color: rgba(235, 224, 198, .85);
 }
+@media (max-width: 1060px) {
+  #btn-trio-quick { display: none; }
+}
 @media (max-width: 920px) {
   #btn-music-quick .mq-label, #btn-auto-quick .aq-label { display: none; }
   #btn-music-quick { left: calc(max(14px, env(safe-area-inset-left)) + 208px); padding: 0 10px; }
   #btn-auto-quick  { left: calc(max(14px, env(safe-area-inset-left)) + 266px); padding: 0 10px; }
+  #btn-trio-quick  { display: none; }
 }
 
 /* Floating toast for Saved Creations & Shared Links */
@@ -4258,7 +4264,7 @@ body.studio-open #lt-right-wing {
           </svg>
           <div>
             <h2 id="hm-title">Yantra Nalicht</h2>
-            <p class="hm-sub">96 three-dimensional forms in Rust WebAssembly · Living Pantheon, Kinetic Tunnels, PXLPSHR, Dichroic Crystal &amp; Color Braid</p>
+            <p class="hm-sub">131 three-dimensional forms in Rust WebAssembly · 30 Visual Masters, Abstract Expressionism, Living Pantheon, Kinetic Tunnels &amp; Light Forge</p>
           </div>
         </div>
         <div class="hm-actions">
@@ -4406,13 +4412,29 @@ body.studio-open #lt-right-wing {
           <div id="home-palette-chips" class="hss-chips" role="group" aria-label="Color palette"></div>
         </div>
         <div class="hm-step-subsec">
-          <div class="hm-step-subsec-title">Neural &amp; Generative Line Color Algorithm (16 Live Color Fields Inside the 3D Form)</div>
+          <div class="hm-step-subsec-title">Neural &amp; Generative Line Color Algorithm (21 Live Color Fields Inside the 3D Form)</div>
           <div class="hm-auto-pills" id="home-line-quant-pills" role="radiogroup" aria-label="Color texture style" style="margin-bottom:8px;">
             <button class="hm-pill-opt active" type="button" data-line-quant="smooth" aria-checked="true">〰 Smooth Fluid</button>
             <button class="hm-pill-opt" type="button" data-line-quant="hybrid" aria-checked="false">◧ Hybrid Combi</button>
             <button class="hm-pill-opt" type="button" data-line-quant="digital" aria-checked="false">▦ Digital Blocky</button>
           </div>
           <div id="home-line-algo-chips" class="hss-chips" role="group" aria-label="Neural line color algorithm"></div>
+        </div>
+        <div class="hm-step-subsec">
+          <div class="hm-step-subsec-title">Abstract Expressionism Neural Fusion (Morphs Painters With Every Visual Style)</div>
+          <div class="hm-auto-pills" id="home-abex-pills" role="radiogroup" aria-label="Abstract expressionism neural fusion" style="margin-bottom:8px;flex-wrap:wrap;">
+            <button class="hm-pill-opt active" type="button" data-abex-style="uit" aria-checked="true">Off</button>
+            <button class="hm-pill-opt" type="button" data-abex-style="auto" aria-checked="false">✦ Auto Neural Morph</button>
+            <button class="hm-pill-opt" type="button" data-abex-style="kandinsky" aria-checked="false">Kandinsky</button>
+            <button class="hm-pill-opt" type="button" data-abex-style="dekooning" aria-checked="false">De Kooning</button>
+            <button class="hm-pill-opt" type="button" data-abex-style="pollock" aria-checked="false">Pollock</button>
+            <button class="hm-pill-opt" type="button" data-abex-style="rothko" aria-checked="false">Rothko</button>
+            <button class="hm-pill-opt" type="button" data-abex-style="richter" aria-checked="false">Richter &amp; Af Klint</button>
+          </div>
+          <label style="display:block;max-width:340px;">
+            <span class="sp-lrow"><span>Neural Painter Blend</span><span id="val-home-abex-amt">0%</span></span>
+            <input id="sl-home-abex-amt" type="range" min="0" max="1" step="0.02" value="0">
+          </label>
         </div>
         <div class="hm-step-subsec">
           <div class="hm-step-subsec-title">Line Character</div>
@@ -4603,6 +4625,10 @@ body.studio-open #lt-right-wing {
 <button id="btn-auto-quick" class="vw-chrome" type="button" aria-pressed="false" title="Auto Alchemy Mode: continuously combines worlds, line styles, fluids, metals, flowers and tunnels with the music">
   <span class="aq-dot" aria-hidden="true"></span>
   <span class="aq-label">Auto Alchemy</span>
+</button>
+
+<button id="btn-trio-quick" class="vw-chrome" type="button" aria-pressed="false" title="Ultrawide Trio Layout: display 3 distinct 3D geometries simultaneously side-by-side (Auto on ultrawide, Force 3×, or Single)">
+  <span class="tq-label">3× Trio</span>
 </button>
 
 <button id="btn-zen-quick" class="vw-chrome" type="button" aria-pressed="false" title="Zen / Cinema Mode (shortcut: H) hides all controls for pure fullscreen contemplation">
@@ -4946,6 +4972,45 @@ body.studio-open #lt-right-wing {
               <option value="neural-cybergrid">Cybernetic Resonance Grid · Bass Cathedral</option>
               <option value="neural-lotus">Celestial Lotus Sanctum · Opening Petals</option>
             </optgroup>
+            <optgroup label="30 Visual Masters (Procedural &amp; Generative)">
+              <option value="master-anadol">01 · Refik Anadol · Latent Data Pigment</option>
+              <option value="master-horsthuis">02 · Julius Horsthuis · Mandelbox Cathedral</option>
+              <option value="master-entangled">03 · Entangled Others · Bioluminescent Coral</option>
+              <option value="master-lomas">04 · Andy Lomas · Cellular Morphogenesis</option>
+              <option value="master-buyukberber">05 · Can Buyukberber · Cybernetic Dome</option>
+              <option value="master-ikeda">06 · Ryoji Ikeda · Datamatics Matrix</option>
+              <option value="master-kurokawa">07 · Ryoichi Kurokawa · Seismic Subassemblies</option>
+              <option value="master-quayola">08 · Quayola · Faceted Computational Sculpture</option>
+              <option value="master-akten">09 · Memo Akten · Harmonic Pendulum Waves</option>
+              <option value="master-zhestkov">10 · Maxim Zhestkov · Particle Monolith Waves</option>
+              <option value="master-simonaa">11 · Simon Alexander-Adams · PolyChrome Feedback</option>
+              <option value="master-nervous">12 · Nervous System · Hyphae &amp; Radiolaria</option>
+              <option value="master-barri">13 · Tarik Barri · Versum Spatial Swarms</option>
+              <option value="master-kwok">14 · Raven Kwok · Recursive Quadtree Automata</option>
+              <option value="master-xordev">15 · XorDev · Volumetric GLSL Alchemy</option>
+              <option value="master-quilez">16 · Inigo Quilez · Signed Distance Cathedral</option>
+              <option value="master-maotik">17 · Maotik · Architectural Wave Tunnel</option>
+              <option value="master-griggs">18 · Lee Griggs · XGen Micro-Topography</option>
+              <option value="master-kirklewski">19 · Ksawery Kirklewski · Kinetic LED Matrix</option>
+              <option value="master-elekktronaut">20 · Bileam Tschepe · TouchDesigner Curl Bloom</option>
+              <option value="master-jaenam">21 · Jae (@Jaenam97) · Glass Ribbons Orb</option>
+              <option value="master-degribeauval">22 · Degribeauval · Toric Magnetic Field</option>
+              <option value="master-esipunk">23 · ESpunk · Hypnotic Eye-Cell Sphere</option>
+              <option value="master-aganvogh">24 · aGANVogh · Logarithmic Orbital Sweep</option>
+              <option value="master-drugondragon">25 · DrugonDragon · Cyber-Spire Constellation</option>
+              <option value="master-opia">26 · OPIA · ASCII Crystal Matrix</option>
+              <option value="master-zerobcd">27 · 0xbcd · Murmuration Eclipse Vortex</option>
+              <option value="master-joeryba">28 · Joe Ryba · Catoptric Shadow Frames</option>
+              <option value="master-mcwhae">29 · Andrew McWhae · Woven Truchet Loom</option>
+              <option value="master-ralenarc">30 · RalenArc · Geometric Chevron Tapestry</option>
+            </optgroup>
+            <optgroup label="Abstract Expressionism (Neural Living Canvas)">
+              <option value="abex-kandinsky">Kandinsky · Synesthetic Point-Line-Plane</option>
+              <option value="abex-dekooning">De Kooning · Gestural Impasto Action</option>
+              <option value="abex-pollock">Pollock · Fractal Drip-Web Lattice</option>
+              <option value="abex-rothko">Rothko · Luminous Color-Field Veil</option>
+              <option value="abex-richter">Richter &amp; Af Klint · Squeegee Strata &amp; Spiral</option>
+            </optgroup>
             <optgroup label="Sacred Sanctums">
               <option value="dhyanalinga">Dhyanalinga · 76-ft Terracotta Dome</option>
               <option value="linga-bhairavi">Linga Bhairavi · Sanctum Lamp Wall</option>
@@ -4985,7 +5050,7 @@ body.studio-open #lt-right-wing {
             </label>
             <label>Warp Path
               <select id="sel-warp-scope">
-                <option value="all" selected>All 86 Geometries</option>
+                <option value="all" selected>All 131 Geometries</option>
                 <option value="category">Current Category</option>
               </select>
             </label>
@@ -5183,6 +5248,33 @@ body.studio-open #lt-right-wing {
             <option value="dna-braid">Double-Helix Phase Braid · twin chiral spectral strands</option>
             <option value="hilbert-bitfield">Morton Z-Order Bitfield · recursive digital mosaic</option>
             <option value="akasha-sonar">Akasha Wave Tomography · live wave-equation sonar</option>
+            <option value="kandinsky-chord">Kandinsky Synesthesia · Bauhaus discs &amp; chords</option>
+            <option value="dekooning-impasto">De Kooning Impasto · slashing oil brush ridges</option>
+            <option value="pollock-drip">Pollock Fractal Drip · ballistic action-paint web</option>
+            <option value="rothko-veil">Rothko Color-Field · breathing crimson &amp; indigo</option>
+            <option value="richter-squeegee">Richter Squeegee Strata · scraped oil &amp; Af Klint spiral</option>
+          </select>
+        </label>
+        <label>Abstract Expressionism Neural Fusion
+          <select id="sel-abex-style">
+            <option value="uit" selected>Off · pure world style</option>
+            <option value="auto">Auto Neural Morph · cycles all 5 painters</option>
+            <option value="kandinsky">Kandinsky · Synesthetic Point-Line-Plane</option>
+            <option value="dekooning">De Kooning · Gestural Impasto Action</option>
+            <option value="pollock">Pollock · Fractal Drip-Web Lattice</option>
+            <option value="rothko">Rothko · Luminous Color-Field Veil</option>
+            <option value="richter">Richter &amp; Af Klint · Squeegee &amp; Spiral</option>
+          </select>
+        </label>
+        <label>
+          <span class="sp-lrow"><span>Neural Painter Blend</span><span id="val-abex-amt">0%</span></span>
+          <input id="sl-abex-amt" type="range" min="0" max="1" step="0.02" value="0">
+        </label>
+        <label>Ultrawide Multi-Geometry Layout
+          <select id="sel-ultrawide-trio">
+            <option value="auto" selected>Auto · 3 Geometries on Ultrawide (≥ 2.05:1)</option>
+            <option value="on">Always 3 Geometries (Trio Panorama)</option>
+            <option value="off">Single Center Geometry</option>
           </select>
         </label>
         <div class="sp-row" id="sp-line-quant-row" role="radiogroup" aria-label="Line color quantization">

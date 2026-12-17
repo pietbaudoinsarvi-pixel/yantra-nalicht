@@ -14,83 +14,112 @@ const ALCHEMY_CHAPTERS = [
   {
     name: 'Celestial Obsidian & Liquid Gold',
     lineStyles: ['nalicht', 'goudgravure', 'sterrenstof'],
-    fluids: ['vloeibaar-goud', 'wierook', 'dhyanalinga'],
+    fluids: ['vloeibaar-goud', 'wierook', 'uit'],
     metals: ['smederij', 'damast', 'uit'],
-    perifs: ['sriyantra', 'vastu-ring', 'uit'],
-    floraChance: 0.35,
-    tunnelChance: 0.25,
-    pantheonChance: 0.20,
-    optics: { dispersie: 0.22, iridescentie: 0.28, caustics: 0.36, echos: 2 },
+    perifs: ['uit', 'sriyantra', 'vastu-ring'],
+    floraChance: 0.30,
+    tunnelChance: 0.18,
+    pantheonChance: 0.18,
+    optics: { dispersie: 0.08, iridescentie: 0.24, caustics: 0.28, echos: 0 },
   },
   {
     name: 'Quantum Spirit Nocturnal Garden',
     lineStyles: ['sterrentuin', 'nalicht', 'sterrenstof', 'cobalt-trance'],
     fluids: ['nevel', 'inkt-water', 'uit'],
     metals: ['uit', 'titanium'],
-    perifs: ['sriyantra', 'indrasnet', 'uit'],
-    floraChance: 0.92,
-    tunnelChance: 0.15,
+    perifs: ['uit', 'sriyantra', 'indrasnet'],
+    floraChance: 0.85,
+    tunnelChance: 0.12,
     pantheonChance: 0.0,
-    optics: { dispersie: 0.26, iridescentie: 0.40, caustics: 0.30, echos: 2 },
+    optics: { dispersie: 0.10, iridescentie: 0.30, caustics: 0.24, echos: 0 },
   },
   {
     name: 'Dichroic Crystal & Prism Vault',
     lineStyles: ['dichroic-crystal', 'cathedral-glass', 'neon-laser'],
-    fluids: ['plasma', 'chroma-sfeer', 'inkt-water'],
-    metals: ['bismut', 'chroom', 'titanium'],
-    perifs: ['girih', 'hoysala-ster', 'itjing'],
-    floraChance: 0.18,
-    tunnelChance: 0.65,
+    fluids: ['chroma-sfeer', 'inkt-water', 'uit'],
+    metals: ['bismut', 'chroom', 'uit'],
+    perifs: ['uit', 'girih', 'hoysala-ster'],
+    floraChance: 0.14,
+    tunnelChance: 0.42,
     pantheonChance: 0.0,
-    optics: { dispersie: 0.56, iridescentie: 0.62, caustics: 0.54, echos: 3 },
+    optics: { dispersie: 0.14, iridescentie: 0.38, caustics: 0.34, echos: 1 },
   },
   {
     name: 'PXLPSHR Synthesis & Kinetic Portal',
     lineStyles: ['pxl-crt', 'cobalt-trance', 'chroma-sfeer', 'neon-laser'],
-    fluids: ['plasma', 'hexapool', 'chroma-sfeer'],
-    metals: ['chroom', 'bismut', 'uit'],
-    perifs: ['itjing', 'indrasnet', 'uit'],
-    floraChance: 0.10,
-    tunnelChance: 0.85,
+    fluids: ['hexapool', 'chroma-sfeer', 'uit'],
+    metals: ['chroom', 'uit'],
+    perifs: ['uit', 'itjing', 'indrasnet'],
+    floraChance: 0.08,
+    tunnelChance: 0.55,
     pantheonChance: 0.0,
-    optics: { dispersie: 0.64, iridescentie: 0.48, caustics: 0.32, echos: 4 },
+    optics: { dispersie: 0.16, iridescentie: 0.32, caustics: 0.24, echos: 1 },
   },
   {
     name: 'Color Braid Simplicity to Complexity',
     lineStyles: ['color-braid', 'dichroic-crystal', 'nalicht'],
     fluids: ['inkt-water', 'nevel', 'uit'],
-    metals: ['chroom', 'titanium', 'uit'],
-    perifs: ['sriyantra', 'girih', 'uit'],
-    floraChance: 0.28,
-    tunnelChance: 0.45,
+    metals: ['titanium', 'uit'],
+    perifs: ['uit', 'sriyantra', 'girih'],
+    floraChance: 0.22,
+    tunnelChance: 0.30,
     pantheonChance: 0.0,
-    optics: { dispersie: 0.38, iridescentie: 0.52, caustics: 0.44, echos: 2 },
+    optics: { dispersie: 0.12, iridescentie: 0.34, caustics: 0.28, echos: 0 },
   },
   {
     name: 'Sacred Devi Fire & Living Pantheon',
     lineStyles: ['linga-bhairavi', 'kalligrafie', 'goudgravure', 'nalicht'],
-    fluids: ['linga-bhairavi', 'vloeibaar-goud', 'wierook'],
+    fluids: ['linga-bhairavi', 'vloeibaar-goud', 'uit'],
     metals: ['linga-bhairavi', 'damast', 'uit'],
-    perifs: ['hoysala-ster', 'sriyantra', 'vastu-ring'],
-    floraChance: 0.45,
-    tunnelChance: 0.20,
-    pantheonChance: 0.72,
-    optics: { dispersie: 0.30, iridescentie: 0.34, caustics: 0.48, echos: 3 },
+    perifs: ['uit', 'hoysala-ster', 'sriyantra'],
+    floraChance: 0.36,
+    tunnelChance: 0.16,
+    pantheonChance: 0.60,
+    optics: { dispersie: 0.10, iridescentie: 0.26, caustics: 0.32, echos: 0 },
+  },
+  {
+    name: '30 Visual Masters · Generative Synthesis',
+    lineStyles: ['dichroic-crystal', 'neon-laser', 'chroma-sfeer', 'goudgravure', 'nalicht'],
+    fluids: ['chroma-sfeer', 'nevel', 'uit'],
+    metals: ['bismut', 'titanium', 'uit'],
+    perifs: ['uit', 'sriyantra'],
+    floraChance: 0.14,
+    tunnelChance: 0.24,
+    pantheonChance: 0.0,
+    optics: { dispersie: 0.14, iridescentie: 0.36, caustics: 0.30, echos: 1 },
+  },
+  {
+    name: 'Abstract Expressionism · Living Canvas',
+    lineStyles: ['kalligrafie', 'goudgravure', 'nalicht', 'dichroic-crystal'],
+    fluids: ['vloeibaar-goud', 'inkt-water', 'uit'],
+    metals: ['damast', 'uit'],
+    perifs: ['uit', 'sriyantra'],
+    floraChance: 0.18,
+    tunnelChance: 0.15,
+    pantheonChance: 0.0,
+    optics: { dispersie: 0.12, iridescentie: 0.32, caustics: 0.32, echos: 0 },
   },
 ];
 
-// High-impact curated worlds spanning every aesthetic family in Yantra Nalicht
+// High-impact curated worlds (100% verified real IDs in versies.js!) spanning every aesthetic family
 const SHOWCASE_WORLD_POOL = [
-  'hologram', 'sri-yantra-3d', 'metatron-kubus', 'merkabah-ster',
+  'hologram', 'sriyantra', 'girih', 'indrasnet', 'hypertorus',
   'dhyanalinga', 'linga-bhairavi', 'dhyana-bhairavi-sangam',
-  'brihadisvara-vimana', 'kailasa-ellora', 'hoysala-ster-tempel',
-  'tesseract-4d', 'calabi-yau-6d', 'hopf-vezeling', 'e8-rooster',
-  'nataraja-tandava', 'shri-chakra-devi', 'mahakala-vuur',
-  'tibet-mandala', 'pantheon-levend', 'kalachakra-3d',
+  'tempel-brihadeeswarar', 'tempel-hoysala', 'tempel-angkor', 'tempel-mahameru',
+  'inf-hilbert', 'inf-aleph', 'inf-hopf',
+  'god-shiva', 'god-shakti', 'god-vishnu', 'god-krishna', 'god-surya',
+  'tibet-living-pantheon', 'tibet-dorje-drolo', 'tibet-mahakala',
   'sterrentuin-hof', 'hexeosis-hex-prism', 'hexeosis-dot-cathedral',
   'pxl-strata', 'pxl-fm-sculpt', 'pxl-ferrofluid', 'pxl-twirl-veins',
   'dichroic-cube-yantra', 'dichroic-prism-vault',
   'color-braid-ring', 'color-braid-yantra',
+  'master-anadol', 'master-horsthuis', 'master-entangled', 'master-lomas', 'master-buyukberber',
+  'master-ikeda', 'master-kurokawa', 'master-quayola', 'master-akten', 'master-zhestkov',
+  'master-simonaa', 'master-nervous', 'master-barri', 'master-kwok', 'master-xordev',
+  'master-quilez', 'master-maotik', 'master-griggs', 'master-kirklewski', 'master-elekktronaut', 'master-jaenam',
+  'master-degribeauval', 'master-esipunk', 'master-aganvogh', 'master-drugondragon', 'master-opia',
+  'master-zerobcd', 'master-joeryba', 'master-mcwhae', 'master-ralenarc',
+  'abex-kandinsky', 'abex-dekooning', 'abex-pollock', 'abex-rothko', 'abex-richter',
 ];
 
 const PACE_CONFIG = {
@@ -194,20 +223,20 @@ export function createAutoDirector() {
     const useTunnel = influences.tunnelsAndPantheon && !useFlora && Math.random() < ch.tunnelChance;
     const usePantheon = influences.tunnelsAndPantheon && !useFlora && !useTunnel && Math.random() < ch.pantheonChance;
 
-    target.flora = useFlora ? (0.72 + Math.random() * 0.24) : 0;
-    target.tunnelAmt = useTunnel ? (0.68 + Math.random() * 0.28) : 0;
+    target.flora = useFlora ? (0.52 + Math.random() * 0.22) : 0;
+    target.tunnelAmt = useTunnel ? (0.34 + Math.random() * 0.18) : 0;
     target.tunnelKind = Math.floor(Math.random() * 6);
-    target.pantheon = usePantheon ? (0.78 + Math.random() * 0.18) : 0;
+    target.pantheon = usePantheon ? (0.56 + Math.random() * 0.18) : 0;
 
     target.dispersie = ch.optics.dispersie;
     target.iridescentie = ch.optics.iridescentie;
     target.caustics = ch.optics.caustics;
     target.echos = ch.optics.echos;
-    target.fluidIntensity = fluidMode === 'uit' ? 0 : (0.58 + Math.random() * 0.30);
-    target.metalIntensity = metalMode === 'uit' ? 0 : (0.46 + Math.random() * 0.34);
-    target.camZoom = 0.96 + Math.random() * 0.34;
-    target.camPitch = -0.22 + Math.random() * 0.48;
-    target.camHyperW = 0.16 + Math.random() * 0.42;
+    target.fluidIntensity = fluidMode === 'uit' ? 0 : (0.28 + Math.random() * 0.18);
+    target.metalIntensity = metalMode === 'uit' ? 0 : (0.24 + Math.random() * 0.18);
+    target.camZoom = 0.98 + Math.random() * 0.24;
+    target.camPitch = -0.18 + Math.random() * 0.38;
+    target.camHyperW = 0.08 + Math.random() * 0.22;
 
     cb.applyVisualState?.({
       lineStyle,

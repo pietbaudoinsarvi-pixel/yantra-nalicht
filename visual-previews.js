@@ -3311,6 +3311,111 @@ function drawHexeosisPreview(ctx, rnd, mode) {
   glowYantra(ctx, CX, CY, 14, '#ffffff', 'rgba(0,245,255,0.45)', 0.55, 3);
 }
 
+function drawMasterHorizonPreview(ctx, rnd, kind) {
+  const palettes = {
+    anadol:       ['#051226', '#1fd6ff', '#ff70c8', '#ffe48c'],
+    horsthuis:    ['#140d08', '#d99a4e', '#6f8fb8', '#ffe6b0'],
+    entangled:    ['#040c1a', '#24f0c8', '#7d4dff', '#ff8cc8'],
+    lomas:        ['#0e0814', '#f79cc8', '#ffe0a8', '#8ad6ff'],
+    buyukberber:  ['#050a1e', '#26ecff', '#8f5cff', '#ffffff'],
+    ikeda:        ['#020204', '#f2f7ff', '#78c8ff', '#ff3b5c'],
+    kurokawa:     ['#090807', '#f0c468', '#9eb4cc', '#ff6438'],
+    quayola:      ['#0c1210', '#c8e4d4', '#e8ba74', '#ffffff'],
+    akten:        ['#040c18', '#56e8ff', '#ffd670', '#a688ff'],
+    zhestkov:     ['#0a0c12', '#d2e2f8', '#f2b872', '#ffffff'],
+    simonaa:      ['#080614', '#ff48b0', '#20f4df', '#ffe066'],
+    nervous:      ['#051410', '#38e8a8', '#ffd468', '#68a4ff'],
+    barri:        ['#05081a', '#74c8ff', '#c88cff', '#fff4cc'],
+    kwok:         ['#030306', '#ffffff', '#28e6ff', '#ff2d68'],
+    xordev:       ['#0a0414', '#ff3898', '#22f0ff', '#ffbe38'],
+    quilez:       ['#0a0e1a', '#f5c872', '#52b8ff', '#ffffff'],
+    maotik:       ['#030a1c', '#1ce8ff', '#4c6cff', '#a65cff'],
+    griggs:       ['#0a0814', '#52f0f0', '#f678d4', '#ffd862'],
+    kirklewski:   ['#060410', '#ff3090', '#24f0ff', '#ffe866'],
+    elekktronaut: ['#090416', '#ff9e38', '#9c4dff', '#26f0ff'],
+    jaenam:       ['#04060c', '#d8f4ff', '#6cb8ff', '#ff90c8'],
+    degribeauval: ['#040710', '#f5c458', '#52b8ff', '#ffffff'],
+    esipunk:      ['#040206', '#ff2478', '#5a38ff', '#fff4e0'],
+    aganvogh:     ['#14100c', '#ff5424', '#2c58d8', '#ffd260'],
+    drugondragon: ['#100d0a', '#ff6428', '#e8d8b8', '#4888d8'],
+    opia:         ['#020a0c', '#2cf8e8', '#c8fff8', '#148898'],
+    zerobcd:      ['#030610', '#f6c860', '#4878e8', '#ffffff'],
+    joeryba:      ['#050506', '#f2f4f8', '#8c96a8', '#ffffff'],
+    mcwhae:       ['#1e0e32', '#64f4b8', '#ff6e98', '#68d8ff'],
+    ralenarc:     ['#0b1830', '#e8a828', '#3c78c8', '#f2e8d4'],
+    kandinsky:    ['#0b101a', '#e83424', '#2864d8', '#f8c838'],
+    dekooning:    ['#120c0a', '#cf281c', '#1c4cb8', '#f6d064'],
+    pollock:      ['#0a0908', '#f4e4c2', '#d86828', '#3c84c8'],
+    rothko:       ['#180608', '#b8201c', '#df7820', '#1e2860'],
+    richter:      ['#08101c', '#2c68b8', '#e8a830', '#48d4c0'],
+    panini:       ['#0b0816', '#f8d278', '#5ec8ff', '#d48cff'],
+    neural:       ['#050c1a', '#30e8d8', '#7868ff', '#ffd66c'],
+  };
+  const [bg, c1, c2, c3] = palettes[kind] || palettes.neural;
+  radialBg(ctx, c1 + '22', bg, CX, CY, 108);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  if (kind === 'ikeda' || kind === 'kurokawa' || kind === 'kwok') {
+    for (let i = 0; i < 28; i++) {
+      const x = Math.floor(rnd() * W);
+      const bw = kind === 'ikeda' ? (1 + (i % 4)) : (3 + Math.floor(rnd() * 14));
+      const bh = kind === 'kwok' ? bw : (10 + rnd() * 68);
+      const y = kind === 'ikeda' ? 8 + (i % 5) * 16 : rnd() * (H - bh);
+      ctx.fillStyle = (i % 3 === 0 ? c1 : i % 3 === 1 ? c2 : c3);
+      ctx.globalAlpha = 0.24 + rnd() * 0.56;
+      ctx.fillRect(x, y, bw, kind === 'ikeda' ? 11 : bh);
+    }
+  } else if (kind === 'horsthuis' || kind === 'quayola' || kind === 'griggs' || kind === 'quilez') {
+    for (let i = 0; i < 9; i++) {
+      const s = 10 + i * 9;
+      ctx.strokeStyle = i % 2 === 0 ? c1 : c2;
+      ctx.globalAlpha = 0.22 + (1 - i / 10) * 0.55;
+      ctx.lineWidth = i < 3 ? 1.2 : 0.8;
+      ctx.strokeRect(CX - s * 1.15, CY - s * 0.68, s * 2.3, s * 1.36);
+    }
+  } else if (kind === 'anadol' || kind === 'simonaa' || kind === 'elekktronaut' || kind === 'xordev') {
+    for (let k = 0; k < 14; k++) {
+      ctx.strokeStyle = k % 3 === 0 ? c1 : k % 3 === 1 ? c2 : c3;
+      ctx.globalAlpha = 0.42;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 6) {
+        const y = CY + Math.sin(x * 0.055 + k * 0.55) * (14 + k * 1.6) + Math.cos(x * 0.025 - k) * 9;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  } else if (kind === 'kirklewski' || kind === 'zhestkov' || kind === 'barri') {
+    for (let gy = 10; gy < H - 6; gy += 9) {
+      for (let gx = 10; gx < W - 6; gx += 10) {
+        const d = Math.hypot((gx - CX) / 68, (gy - CY) / 36);
+        const wv = 0.5 + 0.5 * Math.sin(d * 7.5 - gx * 0.05);
+        ctx.fillStyle = wv > 0.65 ? c3 : wv > 0.35 ? c1 : c2;
+        ctx.globalAlpha = 0.22 + 0.68 * wv;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 1.0 + wv * 1.9, 0, TAU);
+        ctx.fill();
+      }
+    }
+  } else {
+    for (let r = 8; r <= 68; r += 8) {
+      ctx.strokeStyle = r % 16 === 0 ? c1 : c2;
+      ctx.globalAlpha = 0.25 + 0.55 * (1 - r / 74);
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      for (let a = 0; a <= TAU + 0.1; a += 0.14) {
+        const mod = 1 + 0.16 * Math.sin(a * (kind === 'nervous' ? 7 : 6) + r * 0.14);
+        const px = CX + Math.cos(a) * r * mod * 1.15;
+        const py = CY + Math.sin(a) * r * mod * 0.72;
+        if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+  }
+  glowDot(ctx, CX, CY, 16, c3 + '88', c1 + '00');
+  ctx.restore();
+}
+
 const HORIZONS = {
   preset: horPreset,
   uit: horUit,
@@ -3347,6 +3452,50 @@ const HORIZONS = {
   'dichroic-vault': lsDichroicCrystal,
   'color-braid-ring': lsColorBraid,
   'color-braid-yantra': lsColorBraid,
+  'panini-sutra': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'panini'),
+  'neural-abyss': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'entangled'),
+  'neural-aurora': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'simonaa'),
+  'neural-mandala': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'panini'),
+  'neural-quantum': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'akten'),
+  'neural-kintsugi': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'kurokawa'),
+  'neural-nebula': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'anadol'),
+  'neural-cybergrid': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'maotik'),
+  'neural-lotus': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'lomas'),
+  'master-anadol': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'anadol'),
+  'master-horsthuis': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'horsthuis'),
+  'master-entangled': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'entangled'),
+  'master-lomas': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'lomas'),
+  'master-buyukberber': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'buyukberber'),
+  'master-ikeda': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'ikeda'),
+  'master-kurokawa': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'kurokawa'),
+  'master-quayola': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'quayola'),
+  'master-akten': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'akten'),
+  'master-zhestkov': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'zhestkov'),
+  'master-simonaa': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'simonaa'),
+  'master-nervous': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'nervous'),
+  'master-barri': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'barri'),
+  'master-kwok': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'kwok'),
+  'master-xordev': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'xordev'),
+  'master-quilez': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'quilez'),
+  'master-maotik': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'maotik'),
+  'master-griggs': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'griggs'),
+  'master-kirklewski': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'kirklewski'),
+  'master-elekktronaut': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'elekktronaut'),
+  'master-jaenam': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'jaenam'),
+  'master-degribeauval': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'degribeauval'),
+  'master-esipunk': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'esipunk'),
+  'master-aganvogh': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'aganvogh'),
+  'master-drugondragon': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'drugondragon'),
+  'master-opia': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'opia'),
+  'master-zerobcd': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'zerobcd'),
+  'master-joeryba': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'joeryba'),
+  'master-mcwhae': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'mcwhae'),
+  'master-ralenarc': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'ralenarc'),
+  'abex-kandinsky': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'kandinsky'),
+  'abex-dekooning': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'dekooning'),
+  'abex-pollock': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'pollock'),
+  'abex-rothko': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'rothko'),
+  'abex-richter': (ctx, rnd) => drawMasterHorizonPreview(ctx, rnd, 'richter'),
 };
 
 // ===========================================================================

@@ -454,6 +454,676 @@ function drawSacredMandala(ctx, cx, cy, r, sym = 8, seed = 1) {
   drawPoly2(ctx, cx, cy, r * 0.48, n, Math.PI / n);
 }
 
+function drawMaster3D(ctx, cx, cy, sc, geoId) {
+  const { sin, cos, PI, abs } = Math;
+  const gold = THUMB_GOLD(0.94), ice = THUMB_ICE(0.78), faint = THUMB_ICE(0.38);
+  const polar = (a, r, y) => [r * cos(a), y, r * sin(a)];
+  let yaw = 0.36, pitch = 0.32;
+  const P = (x, y, z) => proj3(x, y, z, cx, cy, sc, yaw, pitch);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  function curve(color, n, fn, width = 0.85) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    thumbCurve(ctx, P, n, fn);
+  }
+  function edge(a, b, color = ice, width = 0.8) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    line3(ctx, a, b, cx, cy, sc, yaw, pitch);
+  }
+  function node(q, size = 1.4, color = gold) {
+    const p = P(...q);
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.18;
+    thumbDot(ctx, p, size * 2.2);
+    ctx.globalAlpha = 1;
+    thumbDot(ctx, p, size);
+  }
+  function orb(q, radius, warm) {
+    const p = P(...q), r = radius * sc / (1 - p[2] * 0.62 / 2.8);
+    const g = ctx.createRadialGradient(p[0] - r * 0.35, p[1] - r * 0.42, 0, p[0], p[1], r);
+    g.addColorStop(0, '#fff5dc');
+    g.addColorStop(0.38, warm ? '#e0b56c' : '#71b6ef');
+    g.addColorStop(0.88, '#10192e');
+    g.addColorStop(1, warm ? gold : ice);
+    ctx.fillStyle = g;
+    thumbDot(ctx, p, r);
+  }
+  function box(x, y, z, r, color, height = 2 * r) {
+    const corner = (i, h) => [x + (i & 2 ? r : -r), y + h, z + ((i + 1) & 2 ? r : -r)];
+    for (let i = 0; i < 4; i++) {
+      edge(corner(i, 0), corner(i + 1, 0), faint);
+      edge(corner(i, 0), corner(i, height), color);
+      edge(corner(i, height), corner(i + 1, height), color);
+    }
+  }
+
+  switch (geoId) {
+    case 'anadol': {
+      pitch = 0.44;
+      for (let k = 0; k < 3; k++) {
+        const stream = (t, d) => {
+          const a = k * TAU / 3 + t * 4.2 + d;
+          return polar(a, 0.32 + t * t * 1.05, 0.35 * sin(2 * a) + d + 0.1);
+        };
+        for (let j = -3; j <= 3; j++)
+          curve(j === 3 ? gold : ice, 54, t => stream(t, j * 0.043));
+        for (const t of [0.48, 0.81, 1]) node(stream(t, 0.13));
+      }
+      node([0, 0, 0], 5);
+      orb([0, 0, 0], 0.16, true);
+      break;
+    }
+    case 'horsthuis': {
+      yaw = 0.21;
+      pitch = 0.12;
+      for (let i = 5; i >= 0; i--) {
+        const s = 0.79 ** i, z = 0.36 - i * 0.34;
+        for (const side of [-1, 1]) {
+          const x = side * s * 0.68;
+          for (const offset of [0, 0.09]) {
+            curve(offset ? ice : gold, 20, t => [
+              x * (1 + offset) * (1 - t * t), s * (0.08 + (0.82 + offset) * t), z
+            ], i ? 0.85 : 1.3);
+          }
+          box(x, -0.78 * s, z, s * 0.073, ice, 0.86 * s);
+          for (const h of [-0.8, -0.45, -0.06])
+            box(x, h * s, z, 0.13 * s, i ? faint : gold, 0.13 * s);
+        }
+      }
+      break;
+    }
+    case 'entangled': {
+      pitch = 0.18;
+      const bell = (a, t) => polar(a, (0.76 + 0.055 * cos(12 * a)) * sin(t * 1.6),
+        0.13 + 0.7 * cos(t * 1.6) + 0.07 * t * sin(12 * a));
+      for (let i = 0; i < 24; i++) {
+        const a = TAU * i / 24;
+        curve(i % 2 ? faint : ice, 20, t => bell(a, t));
+        if (i % 2) continue;
+        const tail = t => {
+          const [x, y, z] = bell(a, 1);
+          return [x * (1 - 0.55 * t) + 0.11 * sin(10 * t + a) * t,
+            y - t * (0.86 + 0.17 * cos(3 * a)), z * (1 - t)];
+        };
+        curve(i % 6 ? ice : gold, 28, tail);
+        node(tail(0.66 + 0.3 * sin(a)), 1.25);
+      }
+      for (const t of [0.6, 0.88, 1]) curve(t === 1 ? gold : ice, 96, u => bell(u * TAU, t));
+      break;
+    }
+    case 'lomas': {
+      pitch = 0.52;
+      const shell = (a, t) => {
+        const fold = sin(7 * a + 3 * t) + 0.55 * sin(17 * a - 2 * t);
+        return polar(a, 0.19 + t * (0.87 + 0.14 * fold),
+          -0.73 + 1.13 * t + t * t * (0.21 * fold + 0.09 * sin(29 * a)));
+      };
+      for (let i = 0; i < 42; i++) curve(faint, 14, t => shell(i * TAU / 42, t));
+      for (let i = 1; i <= 12; i++)
+        curve(i % 3 ? ice : gold, 144, t => shell(t * TAU, i / 12), i === 12 ? 1.5 : 0.75);
+      break;
+    }
+    case 'buyukberber': {
+      yaw = 0;
+      pitch = 0.21;
+      for (const s of [0.72, 1]) {
+        const vertex = (i, high) => polar(TAU * (i + (high ? 0.5 : 0)) / 5,
+          1.14 * s, -0.45 + (high ? 0.87 * s : 0));
+        for (let i = 0; i < 5; i++) {
+          const top = vertex(i, true), base = vertex(i, false);
+          edge(top, [0, 1.39 * s - 0.45, 0], ice);
+          edge(top, vertex(i + 1, true), ice);
+          edge(top, base, ice);
+          edge(top, vertex(i + 1, false), ice);
+          edge(base, vertex(i + 1, false), faint);
+          node(top, 1.2);
+        }
+      }
+      for (const r of [0.25, 0.35, 0.45])
+        curve(gold, 48, t => [r * cos(TAU * t), 0.02 + r * sin(TAU * t), 0.86], 1.1);
+      break;
+    }
+    case 'ikeda': {
+      for (let k = -1; k <= 1; k++) {
+        for (let i = 0; i < 16; i++) {
+          const x = k * 0.81 + (i - 8) * 0.037, z = -0.32 * k;
+          const h = 0.84 - 0.2 * abs(k);
+          edge([x, -h, z], [x, h, z], i % 3 ? faint : gold, i % 5 ? 0.75 : 2);
+          if ([2, 3, 5, 7, 11, 13].includes(i)) edge([x, h + 0.04, z], [x, h + 0.12, z], ice);
+        }
+      }
+      box(-0.49, -0.42, 0.65, 0.24, ice);
+      box(0.64, 0.02, 0.54, 0.29, ice);
+      break;
+    }
+    case 'kurokawa': {
+      yaw = 0.12;
+      for (let k = -3; k <= 3; k++) {
+        for (const side of [-1, 1]) {
+          const layer = (t, z) => [side * (0.1 + t * 1.26),
+            k * 0.17 + side * (0.1 + 0.33 * cos(t * 22 + k * 0.5 + z) * Math.exp(-4 * t)), z];
+          for (const z of [-0.44, 0, 0.44])
+            curve(z < 0 ? faint : ice, 48, t => layer(t, z));
+          edge(layer(1, -0.44), layer(1, 0.44), ice);
+        }
+      }
+      for (let i = -2; i <= 2; i++) {
+        const x = i * 0.084, h = 0.99 - abs(i) * 0.12;
+        edge([x, -h, 0], [x, h, 0], gold, i ? 0.85 : 2);
+      }
+      break;
+    }
+    case 'quayola': {
+      pitch = 0.18;
+      for (let k = -3; k <= 3; k++) {
+        const a = k * 0.41, length = 1.65 - abs(k) * 0.12;
+        const tip = [length * sin(a), length * cos(a) - 0.72, 0.38 * sin(5 * k)];
+        const base = [0, -0.78, 0];
+        const facet = i => {
+          const d = 0.23 * cos(i * TAU / 5);
+          return [tip[0] * 0.63 + d * cos(a), tip[1] * 0.63 - 0.26 - d * sin(a),
+            tip[2] * 0.63 + 0.22 * sin(i * TAU / 5)];
+        };
+        for (let i = 0; i < 5; i++) {
+          const q = facet(i);
+          edge(base, q, faint);
+          edge(q, facet(i + 1), ice);
+          edge(q, tip, i % 2 ? ice : gold);
+          if (i === 1) node(q);
+        }
+        node(tip, 1.8);
+      }
+      break;
+    }
+    case 'akten': {
+      yaw = 0.16;
+      pitch = 0.23;
+      const wave = t => [2.4 * t - 1.2 + 0.35 * sin(4 * PI * t),
+        -0.21 + 0.46 * sin(TAU * t), 0.6 * cos(4 * PI * t)];
+      edge([-1.2, 0.73, 0], [1.2, 0.73, 0], ice);
+      for (let i = 0; i < 14; i++) {
+        const t = i / 13, x = 2.4 * t - 1.2, bob = wave(t);
+        const swing = Math.hypot(bob[0] - x, bob[2]);
+        const length = Math.hypot(swing, bob[1] - 0.73);
+        const angle = Math.atan2(swing, 0.73 - bob[1]);
+        curve(faint, 24, u => {
+          const a = (2 * u - 1) * angle, d = length * sin(a) / swing;
+          return [x + d * (bob[0] - x), 0.73 - length * cos(a), d * bob[2]];
+        });
+        edge([x, 0.73, 0], bob, ice);
+        node(bob, 2);
+      }
+      curve(gold, 96, wave, 1.5);
+      break;
+    }
+    case 'zhestkov': {
+      pitch = 0.46;
+      const balls = [];
+      for (let i = -4; i <= 4; i++) for (let j = -2; j <= 2; j++) {
+        const h = cos(0.9 * i + 0.68 * j);
+        const q = [i * 0.3, h * 0.43, j * 0.35];
+        balls.push({ q, h, depth: P(...q)[2] });
+      }
+      balls.sort((a, b) => a.depth - b.depth);
+      for (const { q, h } of balls) orb(q, 0.13 + 0.056 * h, h > 0.6);
+      break;
+    }
+    case 'simonaa': {
+      pitch = 0.66;
+      const tube = (a, b) => polar(a, 0.88 + 0.27 * cos(b), 0.27 * sin(b));
+      for (let i = 0; i < 4; i++) curve(faint, 64, t => tube(TAU * t, i * PI / 2));
+      for (let i = 0; i < 15; i++) {
+        const a = i * TAU / 15;
+        const stem = t => tube(a + 0.4 * t + 0.07 * sin(10 * t + i), TAU * t);
+        curve(ice, 28, stem);
+        for (const t of [0.18, 0.49, 0.78]) {
+          const end = tube(a + 0.4 * t + 0.26, TAU * t + 0.7);
+          edge(stem(t), end, gold);
+          edge(end, stem(t + 0.22), ice);
+          node(end, 0.95 + 0.6 * sin(i + t));
+        }
+      }
+      break;
+    }
+    case 'nervous': {
+      pitch = 0.27;
+      const dome = (a, t) => polar(a, 1.17 * sin(1.45 * t), 0.82 - 1.39 * (1 - cos(1.45 * t)));
+      function rib(a, t, spread, length, depth) {
+        const branch = u => dome(a + spread * u, t + length * u);
+        curve(depth === 2 ? gold : ice, 12, branch, 0.6 + depth * 0.3);
+        if (!depth) return;
+        for (const u of [0.4, 0.68]) for (const side of [-1, 1])
+          rib(a + spread * u, t + length * u, side * depth * 0.16, length * (1 - u), depth - 1);
+      }
+      for (let i = 0; i < 9; i++) rib(i * TAU / 9, 0, 0, 1, 2);
+      curve(gold, 144, t => dome(TAU * t, 0.98 + 0.035 * cos(36 * TAU * t)));
+      node(dome(0, 0), 2);
+      break;
+    }
+    case 'barri': {
+      yaw = 0.24;
+      pitch = 0.1;
+      const corner = (i, t) => [(i & 2 ? 1 : -1) * (0.12 + t),
+        ((i + 1) & 2 ? 1 : -1) * (0.08 + 0.62 * t), -1.6 + 2.05 * t];
+      for (let i = 0; i < 4; i++) {
+        edge(corner(i, 0), corner(i, 1), faint);
+        for (let j = 0; j <= 8; j++)
+          edge(corner(i, j / 8), corner(i + 1, j / 8), j % 4 ? ice : gold);
+      }
+      for (let j = 1; j <= 5; j++)
+        orb([0.16 * j * cos(3 * j), 0.07 * j * sin(2 * j), -1.4 + j * 0.41], j * 0.045, j % 2);
+      break;
+    }
+    case 'kwok': {
+      cx -= sc * 0.21;
+      cy -= sc * 0.1;
+      function cell(x, y, r, depth) {
+        const z = 0.2 * depth;
+        if (depth && (depth === 2 || x * y > 0)) {
+          for (const dx of [-1, 1]) for (const dy of [-1, 1])
+            cell(x + dx * r / 2, y + dy * r / 2, r / 2, depth - 1);
+        } else if (x < 0) {
+          const q = i => [x + r * cos(i * PI / 2), y, z + r * sin(i * PI / 2)];
+          for (let i = 0; i < 4; i++) {
+            edge(q(i), q(i + 1), gold);
+            for (const d of [-1, 1]) edge(q(i), [x, y + d * r, z], ice);
+          }
+        } else box(x, y - 0.83 * r, z, 0.83 * r, ice);
+      }
+      cell(0, 0, 0.82, 2);
+      for (const y of [-0.46, 0, 0.46]) {
+        const tip = [1.24, y + 0.22, 0.18];
+        edge([0.74, y, 0.18], tip, gold, 1.4);
+        edge([1.03, y + 0.22, 0.18], tip, gold);
+        edge([1.1, y + 0.06, 0.18], tip, gold);
+      }
+      break;
+    }
+    case 'xordev': {
+      cy -= sc * 0.14;
+      pitch = 0.57;
+      for (let i = 0; i < 22; i++) {
+        curve(i % 5 ? THUMB_ICE(0.5) : gold, 128, t => {
+          const a = TAU * t, b = 4 * a + i * TAU / 22 + 0.54 * sin(7 * a);
+          return polar(a, 0.89 + 0.31 * cos(b) + 0.09 * cos(3 * b),
+            0.35 * sin(b) + 0.24 * sin(3 * a));
+        });
+      }
+      break;
+    }
+    case 'quilez': {
+      sc *= 0.93;
+      cy -= sc * 0.07;
+      yaw = 0.1;
+      pitch = 0.14;
+      const knot = a => [0.33 * (sin(a) + 2 * sin(2 * a)),
+        0.32 * (cos(a) - 2 * cos(2 * a)) + 0.13, -0.5 * sin(3 * a)];
+      // Paint short tube sections back to front to preserve the three crossings.
+      const sections = Array.from({ length: 96 }, (_, i) => {
+        const a = i * TAU / 96, q = knot(a);
+        return { a, q, depth: P(...q)[2] };
+      });
+      sections.sort((a, b) => a.depth - b.depth);
+      for (const { a, q, depth } of sections) {
+        const next = knot(a + TAU / 96);
+        const width = sc * (0.32 + depth * 0.08);
+        edge(q, next, '#080d19', width + 2);
+        edge(q, next, '#295577', width);
+        edge(q, next, '#649ac1', width * 0.56);
+      }
+      for (let i = 0; i < 36; i++) {
+        const a = TAU * i / 36, q = knot(a);
+        const angle = Math.atan2(-sin(a) + 4 * sin(2 * a), cos(a) + 4 * cos(2 * a));
+        if (q[2] < -0.35) continue;
+        curve(gold, 18, t => {
+          const d = 0.16 * cos(PI * t);
+          return [q[0] - d * sin(angle), q[1] + d * cos(angle), q[2] + 0.16 * sin(PI * t)];
+        });
+      }
+      break;
+    }
+    case 'maotik': {
+      pitch = 0.42;
+      const terrain = (x, z) => {
+        const peak = (u, v) => Math.exp(-5 * ((x - u) ** 2 + (z - v) ** 2));
+        return [x, 0.97 * peak(-0.49, -0.28) + 0.69 * peak(0.65, 0.14)
+          + 0.13 * sin(5 * x + 3 * z) - 0.35, z];
+      };
+      for (let j = -9; j <= 9; j++) {
+        curve(j % 3 ? faint : gold, 38, t => terrain(2.4 * t - 1.2, j * 0.1));
+        curve(ice, 30, t => terrain(j * 1.2 / 9, 1.8 * t - 0.9));
+      }
+      node(terrain(-0.49, -0.28), 2.4);
+      node(terrain(0.65, 0.14), 2);
+      break;
+    }
+    case 'griggs': {
+      sc *= 0.87;
+      yaw = 0.72;
+      pitch = 0.39;
+      for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+        const d = Math.hypot(i, j);
+        const h = 0.16 + 1.04 * Math.exp(-0.17 * d * d) + 0.23 * (1 + cos(2.9 * d));
+        const x = i * 0.18, z = j * 0.18;
+        box(x, -0.61, z, 0.069, THUMB_ICE(0.41), h);
+        node([x, h - 0.61, z], 1.1);
+      }
+      break;
+    }
+    case 'kirklewski': {
+      yaw = 0.54;
+      pitch = 0.36;
+      box(0, -0.58, 0, 0.58, faint);
+      for (let j = -3; j <= 3; j++) for (let k = -3; k <= 3; k++) {
+        const phase = sin(j * 2.4 + k * 0.57);
+        const shift = Math.round(phase * 2) * 0.15;
+        for (let i = -3; i <= 3; i++) {
+          const p = P(i * 0.19 + shift, j * 0.19, k * 0.19);
+          const on = abs(i - 2 * phase) < 0.85;
+          const size = on ? 2.7 : 1.55;
+          ctx.fillStyle = on ? gold : ice;
+          ctx.fillRect(p[0] - size / 2, p[1] - size / 2, size, size);
+        }
+      }
+      break;
+    }
+    case 'elekktronaut': {
+      yaw = 0;
+      pitch = 0;
+      const vortex = (a, t) => {
+        const r = 1.13 * 0.84 ** t, b = 0.46 * t - 0.26;
+        const x = r * cos(a), y = 0.63 * r * sin(a);
+        return [x * cos(b) - y * sin(b), x * sin(b) + y * cos(b),
+          0.72 * r * sin(a) - 0.08 * t];
+      };
+      for (let i = 0; i < 13; i++) {
+        for (const d of [0, 0.18])
+          curve(d ? faint : i % 2 ? ice : gold, 52, t => vortex(TAU * t, i + d), d ? 0.7 : 1.25);
+      }
+      for (let i = 0; i < 6; i++) curve(ice, 64, t => vortex(i * TAU / 6, 12 * t));
+      break;
+    }
+    case 'jaenam': {
+      yaw = 0.42;
+      pitch = 0.28;
+      // Thick helical glass ribbons wrapping a sphere, with one elastic flaring outer ribbon
+      for (let r = 0; r < 5; r++) {
+        const yOff = (r - 2) * 0.28;
+        const flare = r === 3 ? 0.24 : (r === 2 ? 0.08 : 0.0);
+        for (const edgeOff of [-0.075, 0.0, 0.075]) {
+          curve(edgeOff === 0 ? faint : (r === 3 ? gold : ice), 56, t => {
+            const a = t * TAU * 1.15 + r * 0.65;
+            const lat = Math.max(-1.25, Math.min(1.25, yOff + edgeOff + 0.18 * sin(a * 0.5)));
+            const rad = 0.84 * cos(lat) + flare * Math.pow(0.5 + 0.5 * sin(a - 0.8), 2.0);
+            return [rad * cos(a), 0.84 * sin(lat), rad * sin(a)];
+          }, edgeOff === 0 ? 0.65 : 1.15);
+        }
+      }
+      // Crisp glowing internal X, Triangle, Circle glyphs floating inside the glass orb
+      const glyphs = [
+        [-0.28, 0.22, 0.14, 0], [0.24, 0.20, 0.18, 1], [0.02, -0.02, 0.28, 2],
+        [-0.24, -0.22, 0.16, 1], [0.28, -0.20, 0.12, 0], [0.0, 0.34, -0.08, 2],
+      ];
+      for (const [gx, gy, gz, kindG] of glyphs) {
+        const s = 0.11;
+        if (kindG === 0) {
+          edge([gx - s, gy - s, gz], [gx + s, gy + s, gz], gold, 1.2);
+          edge([gx - s, gy + s, gz], [gx + s, gy - s, gz], gold, 1.2);
+        } else if (kindG === 1) {
+          edge([gx, gy + s, gz], [gx - s, gy - s * 0.85, gz], gold, 1.15);
+          edge([gx - s, gy - s * 0.85, gz], [gx + s, gy - s * 0.85, gz], gold, 1.15);
+          edge([gx + s, gy - s * 0.85, gz], [gx, gy + s, gz], gold, 1.15);
+        } else {
+          curve(gold, 16, t => [gx + cos(t * TAU) * s, gy + sin(t * TAU) * s, gz], 1.15);
+        }
+      }
+      break;
+    }
+    case 'degribeauval': {
+      yaw = 0.28; pitch = 0.48;
+      // Magnetohydrodynamic torus + symmetric dipole loops + central spiral core
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU;
+        curve(i % 2 ? ice : gold, 44, t => {
+          const u = t * TAU;
+          const R = 0.62 + 0.24 * cos(u);
+          return [R * cos(a + u * 0.25), 0.24 * sin(u), R * sin(a + u * 0.25)];
+        }, 0.9);
+      }
+      for (const side of [-1, 1]) {
+        for (let k = 1; k <= 3; k++) {
+          curve(k === 2 ? gold : ice, 32, t => {
+            const a = (t - 0.5) * PI * 1.6;
+            const r = 0.42 + k * 0.22;
+            return [side * (0.36 + cos(a) * r), sin(a) * r * 0.72, sin(a * 2) * 0.14];
+          }, 0.85);
+        }
+        node([side * 0.58, 0, 0], 2.2, gold);
+      }
+      curve(gold, 40, t => [cos(t * TAU * 2) * t * 0.26, 0.04 * sin(t * TAU), sin(t * TAU * 2) * t * 0.26], 1.1);
+      break;
+    }
+    case 'esipunk': {
+      yaw = 0.2; pitch = 0.2;
+      // Sphere tiled in concentric eye-cell rings
+      curve(ice, 48, t => [cos(t * TAU) * 0.84, sin(t * TAU) * 0.84, 0], 1.15);
+      for (let row = -2; row <= 2; row++) {
+        const y = row * 0.30;
+        const maxR = Math.sqrt(Math.max(0.05, 0.72 * 0.72 - y * y));
+        const cols = Math.max(2, Math.round(maxR * 5.2));
+        for (let c = 0; c < cols; c++) {
+          const x = ((c + 0.5) / cols - 0.5) * 2 * maxR * 0.92;
+          const z = Math.sqrt(Math.max(0.01, 0.74 * 0.74 - x * x - y * y));
+          for (const rad of [0.11, 0.055]) {
+            curve(rad > 0.08 ? ice : gold, 18, t => [x + cos(t * TAU) * rad * 1.25, y + sin(t * TAU) * rad * 0.85, z], rad > 0.08 ? 0.8 : 1.0);
+          }
+        }
+      }
+      break;
+    }
+    case 'aganvogh': {
+      yaw = 0.24; pitch = 0.18;
+      // Logarithmic sweeping arc + nested discs + vertical plumb-lines
+      for (let k = 0; k < 5; k++) {
+        curve(k % 2 ? ice : gold, 44, t => {
+          const a = -0.7 + t * 2.5;
+          const r = 0.18 + t * (0.68 + k * 0.08);
+          return [cos(a) * r - 0.18, sin(a) * r - 0.08, (k - 2) * 0.07];
+        }, k === 0 ? 1.2 : 0.75);
+      }
+      const discs = [[0.32, -0.42, 0.22], [0.14, -0.20, 0.13], [-0.18, 0.22, 0.14], [-0.42, 0.44, 0.09], [0.02, 0.0, 0.08]];
+      for (const [dx, dy, dr] of discs) {
+        curve(gold, 24, t => [dx + cos(t * TAU) * dr, dy + sin(t * TAU) * dr, 0.08], 1.15);
+      }
+      for (let i = -3; i <= 3; i++) {
+        edge([i * 0.11, -0.68, -0.05], [i * 0.11, 0.68, -0.05], faint, 0.55);
+      }
+      break;
+    }
+    case 'drugondragon': {
+      yaw = 0.22; pitch = 0.10;
+      // Rising monolith spires + catenary cables + starburst antennas
+      const towers = [[-0.64, 0.44, 0.09], [-0.30, 0.34, 0.08], [0.02, 0.52, 0.10], [0.38, 0.68, 0.11], [0.72, 0.86, 0.13]];
+      for (let idx = 0; idx < towers.length; idx++) {
+        const [tx, th, tw] = towers[idx];
+        box(tx, -0.78, (idx - 2) * 0.06, tw, idx >= 3 ? gold : ice, th * 1.15);
+        const topY = -0.78 + th * 1.15;
+        edge([tx, topY, 0], [tx, topY + 0.36, 0], gold, 0.9);
+        for (let r = 0; r < 6; r++) {
+          const a = (r / 6) * TAU;
+          edge([tx, topY + 0.34, 0], [tx + cos(a) * 0.14, topY + 0.34 + sin(a) * 0.14, 0], gold, 0.75);
+        }
+        node([tx, topY + 0.34, 0], 1.5, gold);
+      }
+      curve(faint, 20, t => [-0.64 + t * 1.36, -0.25 - 0.16 * sin(t * PI), 0.1], 0.75);
+      break;
+    }
+    case 'opia': {
+      yaw = 0.45; pitch = 0.32;
+      // Faceted hexagonal crystal filled with monospace numeric ticks
+      const hex = [];
+      for (let i = 0; i < 6; i++) hex.push([cos(i * TAU / 6 + PI / 6) * 0.76, sin(i * TAU / 6 + PI / 6) * 0.76, 0]);
+      for (let i = 0; i < 6; i++) {
+        edge(hex[i], hex[(i + 1) % 6], gold, 1.25);
+        edge([0, 0, 0.56], hex[i], ice, 0.85);
+      }
+      for (let y = -4; y <= 4; y++) {
+        for (let x = -3; x <= 3; x++) {
+          if (Math.hypot(x * 0.18, y * 0.14) < 0.62) {
+            const px = x * 0.18, py = y * 0.14;
+            edge([px - 0.03, py, 0.25], [px + 0.03, py, 0.25], (x + y) % 2 ? ice : gold, 0.8);
+          }
+        }
+      }
+      break;
+    }
+    case 'zerobcd': {
+      yaw = 0; pitch = 0;
+      // Fibonacci murmuration spiral around dark circular eclipse portal
+      curve(gold, 36, t => [cos(t * TAU) * 0.26, sin(t * TAU) * 0.26, 0], 1.2);
+      for (let s = 0; s < 10; s++) {
+        const baseA = (s / 10) * TAU;
+        curve(s % 2 ? ice : gold, 32, t => {
+          const r = 0.28 + t * 0.66;
+          const a = baseA + t * 2.4;
+          return [cos(a) * r, sin(a) * r, 0];
+        }, 0.85);
+      }
+      for (let h = -2; h <= 2; h++) {
+        curve(faint, 14, t => [(t - 0.5) * 0.42, -0.06 + h * 0.04 + 0.05 * cos((t - 0.5) * PI), 0], 0.65);
+      }
+      break;
+    }
+    case 'joeryba': {
+      yaw = 0.55; pitch = 0.36;
+      // Interlocking brutalist hollow rectangular frames
+      const drawFrame = (rotY, rotZ, col) => {
+        const pts = [[-0.58, -0.26], [0.58, -0.26], [0.58, 0.26], [-0.58, 0.26]];
+        const inner = [[-0.40, -0.11], [0.40, -0.11], [0.40, 0.11], [-0.40, 0.11]];
+        const xf = ([x, y, z]) => {
+          const x1 = x * cos(rotZ) - y * sin(rotZ), y1 = x * sin(rotZ) + y * cos(rotZ);
+          return [x1 * cos(rotY) - z * sin(rotY), y1, x1 * sin(rotY) + z * cos(rotY)];
+        };
+        for (let i = 0; i < 4; i++) {
+          const a = pts[i], b = pts[(i + 1) % 4], ia = inner[i], ib = inner[(i + 1) % 4];
+          edge(xf([a[0], a[1], 0.08]), xf([b[0], b[1], 0.08]), col, 1.25);
+          edge(xf([a[0], a[1], -0.08]), xf([b[0], b[1], -0.08]), faint, 0.8);
+          edge(xf([ia[0], ia[1], 0.08]), xf([ib[0], ib[1], 0.08]), col, 0.9);
+        }
+      };
+      drawFrame(0.0, 0.32, gold);
+      drawFrame(1.15, -0.45, ice);
+      drawFrame(-0.95, 1.10, gold);
+      break;
+    }
+    case 'mcwhae': {
+      yaw = 0.18; pitch = 0.16;
+      // Multi-lane woven Truchet tracks + dot clusters
+      for (let lane = -1; lane <= 1; lane++) {
+        const d = lane * 0.055;
+        const col = lane === 0 ? gold : ice;
+        curve(col, 32, t => [-0.72 + t * 1.44, 0.38 * sin(t * TAU * 1.5) + d, 0.04], 0.95);
+        curve(lane === 0 ? ice : gold, 32, t => [0.38 * cos(t * TAU * 1.5) + d, -0.68 + t * 1.36, -0.04], 0.95);
+      }
+      for (const [cx0, cy0] of [[-0.54, -0.42], [0.54, 0.42], [-0.54, 0.42], [0.54, -0.42]]) {
+        for (let i = 0; i < 4; i++) node([cx0 + (i % 2) * 0.09, cy0 + Math.floor(i / 2) * 0.09, 0.06], 1.1, gold);
+      }
+      break;
+    }
+    case 'ralenarc': {
+      yaw = 0.20; pitch = 0.14;
+      // Vertical architectural columns sliced by diagonal diamond-chevron ribbon
+      for (let c = -3; c <= 3; c++) {
+        edge([c * 0.24, -0.76, 0], [c * 0.24, 0.76, 0], c % 2 ? faint : ice, 0.9);
+      }
+      for (const off of [-0.16, 0.0, 0.16]) {
+        edge([-0.82, 0.36 + off, 0.06], [0.82, -0.36 + off, 0.06], off === 0 ? gold : ice, 1.2);
+      }
+      for (let i = -3; i <= 3; i++) {
+        const x = i * 0.22, y = -x * 0.44;
+        edge([x, y + 0.12, 0.08], [x + 0.10, y, 0.08], gold, 1.0);
+        edge([x + 0.10, y, 0.08], [x, y - 0.12, 0.08], gold, 1.0);
+        edge([x, y - 0.12, 0.08], [x - 0.10, y, 0.08], gold, 1.0);
+        edge([x - 0.10, y, 0.08], [x, y + 0.12, 0.08], gold, 1.0);
+      }
+      break;
+    }
+    case 'kandinsky': {
+      yaw = 0.16; pitch = 0.14;
+      // Concentric target discs + intersecting musical chords + acute triangle + sweeping arc
+      for (const [x0, y0, r0, col] of [[-0.42, 0.28, 0.24, gold], [0.40, -0.24, 0.20, ice], [0.06, 0.04, 0.32, gold]]) {
+        curve(col, 28, t => [x0 + cos(t * TAU) * r0, y0 + sin(t * TAU) * r0, 0.05], 1.15);
+        curve(faint, 20, t => [x0 + cos(t * TAU) * r0 * 0.55, y0 + sin(t * TAU) * r0 * 0.55, 0.08], 0.85);
+      }
+      edge([-0.78, -0.52, 0.1], [0.76, 0.56, 0.1], gold, 1.3);
+      edge([-0.52, 0.64, 0.08], [0.64, -0.58, 0.08], ice, 1.05);
+      edge([-0.24, -0.44, 0.12], [0.28, -0.44, 0.12], gold, 1.1);
+      edge([0.28, -0.44, 0.12], [0.02, 0.34, 0.12], gold, 1.1);
+      edge([0.02, 0.34, 0.12], [-0.24, -0.44, 0.12], gold, 1.1);
+      break;
+    }
+    case 'dekooning': {
+      yaw = 0.30; pitch = 0.22;
+      // Fierce gestural impasto strokes curving dynamically around core
+      for (let s = 0; s < 7; s++) {
+        const ph = s * 0.92;
+        for (const wOff of [-0.045, 0, 0.045]) {
+          curve(s % 2 ? gold : ice, 32, t => {
+            const a = ph + (t - 0.5) * 3.4;
+            const r = 0.28 + 0.52 * sin(t * PI) + wOff;
+            return [cos(a) * r + 0.16 * sin(t * 7 + s), sin(a) * r * 0.82, 0.28 * cos(t * 5 + ph)];
+          }, wOff === 0 ? 1.35 : 0.75);
+        }
+      }
+      break;
+    }
+    case 'pollock': {
+      yaw = 0.18; pitch = 0.18;
+      // Ballistic chaotic fractal drip trajectories + splatter nodes
+      for (let k = 0; k < 6; k++) {
+        curve(k % 2 ? gold : ice, 48, t => [
+          0.74 * sin(t * TAU * (2 + k * 0.5) + k),
+          0.66 * cos(t * TAU * (3 - k * 0.3) + k * 1.4),
+          0.25 * sin(t * TAU * 4 + k),
+        ], k < 2 ? 1.15 : 0.7);
+      }
+      for (let i = 0; i < 12; i++) {
+        const a = i * 2.39996;
+        node([cos(a) * 0.65 * ((i % 4 + 1) / 4), sin(a) * 0.55 * ((i % 3 + 1) / 3), 0.1], 1.25, i % 2 ? gold : ice);
+      }
+      break;
+    }
+    case 'rothko': {
+      yaw = 0.10; pitch = 0.08;
+      // Floating monumental feathered color-field horizon rectangles
+      const zones = [[0.42, 0.22, gold], [0.02, 0.24, ice], [-0.42, 0.24, gold]];
+      for (const [cy0, hh, col] of zones) {
+        for (let r = -2; r <= 2; r++) {
+          const y = cy0 + r * (hh * 0.36);
+          curve(Math.abs(r) === 2 ? faint : col, 24, t => [-0.72 + t * 1.44, y + 0.018 * sin(t * 9 + cy0 * 4), 0], Math.abs(r) === 2 ? 0.65 : 1.15);
+        }
+      }
+      break;
+    }
+    case 'richter': {
+      yaw = 0.16; pitch = 0.14;
+      // Horizontal scraped squeegee strata + Hilma af Klint mystical central spiral
+      for (let r = -5; r <= 5; r++) {
+        const y = r * 0.13;
+        curve(r % 3 === 0 ? gold : (r % 2 === 0 ? ice : faint), 26, t => [-0.82 + t * 1.64, y + 0.02 * sin(t * 5 + r), -0.06], r % 3 === 0 ? 1.2 : 0.75);
+      }
+      curve(gold, 44, t => [cos(t * TAU * 2.2) * (0.08 + t * 0.42), sin(t * TAU * 2.2) * (0.08 + t * 0.42), 0.12], 1.25);
+      curve(ice, 32, t => [cos(t * TAU) * 0.46, sin(t * TAU) * 0.46, 0.08], 0.95);
+      break;
+    }
+    default:
+      drawSacredMandala(ctx, cx, cy, sc * 0.95);
+  }
+}
+
 function renderFormCanvas(canvas, v) {
   const w = canvas.width || 160;
   const h = canvas.height || 92;
@@ -491,6 +1161,8 @@ function renderFormCanvas(canvas, v) {
     drawSefirot3D(ctx, cx, cy, r * 0.82);
   } else if (id === 'sefirot') {
     drawSefirot3D(ctx, cx, cy, r * 1.05);
+  } else if (kind === 'master') {
+    drawMaster3D(ctx, cx, cy, sc, v.geoId);
   } else if (kind === 'tempel') {
     drawTemple3D(ctx, cx, cy + 4, sc, v.geoId);
   } else if (id === 'itjing' || kind === 'ijzerwerk' || id.startsWith('dichroic-')) {
