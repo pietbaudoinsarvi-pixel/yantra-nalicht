@@ -1611,6 +1611,7 @@ export function createNadaAudio() {
   let session = null, pending = null, destroyed = false;
   let closing = Promise.resolve();
   let baseline = 0, lastTime = -1;
+  let primeMeter = false, recovering = null;
   const bins = new Uint8Array(FFT / 2);
   const samples = new Float32Array(FFT);
   const meter = {
@@ -1643,7 +1644,12 @@ export function createNadaAudio() {
     meter.raga = scale.id;
     meter.ragaName = scale.name;
     meter.coupling = settings.coupling;
-    if (!session || settings.preset === 'uit' || session.ctx.state !== 'running') {
+    meter.playbackState = session?.ctx.state ?? 'closed';
+    if (!session || settings.preset === 'uit' || meter.playbackState !== 'running') {
+      if (meter.playbackState === 'suspended' || meter.playbackState === 'interrupted') {
+        meter.active = false;
+        return meter;
+      }
       resetMeter();
       return meter;
     }
@@ -1668,9 +1674,25 @@ export function createNadaAudio() {
     meter.mid = band(bins, low, high);
     meter.high = band(bins, high, Math.min(bins.length, Math.ceil(12000 * step)));
     const power = meter.rms * 3 + meter.bass * 0.55 + meter.mid * 0.3;
+    if (primeMeter) {
+      baseline = power;
+      meter.pulse = 0;
+      primeMeter = false;
+    }
     baseline += (power - baseline) * (1 - Math.exp(-dt / 0.65));
     meter.pulse = Math.min(1, Math.max((power - baseline) * 2.8, meter.pulse * Math.exp(-dt / 0.24)));
     return meter;
+  }
+
+  async function resumePlayback() {
+    const current = session;
+    if (!current || settings.preset === 'uit') return;
+    primeMeter = true;
+    lastTime = -1;
+    if (current.ctx.state === 'running' || current.ctx.state === 'closed' || recovering === current) return;
+    recovering = current;
+    try { await resume(current.ctx); } catch { /* a later user gesture can resume playback */ }
+    finally { if (recovering === current) recovering = null; }
   }
 
   function autoScale(preset = settings.preset) {
@@ -1930,7 +1952,7 @@ export function createNadaAudio() {
     setPreset, setVolume, setRaga, setReverb,
     setJawari(v) { settings.jawari = unit(v, settings.jawari); shape.revision++; },
     setCoupling(v) { settings.coupling = unit(v, settings.coupling); },
-    updateContext, strike, nudge, advanceStuti, getTelemetry,
+    updateContext, strike, nudge, advanceStuti, getTelemetry, resumePlayback,
     getState() { return { ...settings }; },
     stop, destroy
   };

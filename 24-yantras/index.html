@@ -343,20 +343,30 @@
   // Reusable primitive buffers (zero per-frame GC churn!)
   const MAX_SEGS = 12000;
   const MAX_CIRS = 8000;
-  const segBuf = new Float32Array(MAX_SEGS * 5);
-  const cirBuf = new Float32Array(MAX_CIRS * 4);
+  const SEG_STRIDE = 6; // x1, y1, x2, y2, weight, rank
+  const CIR_STRIDE = 5; // cx, cy, r, weight, rank
+  const segBuf = new Float32Array(MAX_SEGS * SEG_STRIDE);
+  const cirBuf = new Float32Array(MAX_CIRS * CIR_STRIDE);
   let segCount = 0;
   let cirCount = 0;
 
+  // Optical hierarchy: every line carries a rank from the seed (0) to the whisper (4).
+  // Ranks are continuous: 1.5 is an even blend of Shiva and Shakti. A rank may only depend on
+  // a line's fixed identity or on a smooth function of its shape, so colors never pop in motion.
+  const BINDU = 0, SHIVA = 1, SHAKTI = 2, BHUPURA = 3, WHISPER = 4;
+  function rankBySize(r, rRef, perOctave) {
+    return Math.max(SHIVA, Math.min(WHISPER, SHIVA + perOctave * Math.log2(rRef / r)));
+  }
+
   function resetPrims() { segCount = 0; cirCount = 0; }
-  function addSeg(x1, y1, x2, y2, w) {
+  function addSeg(x1, y1, x2, y2, w, rank = SHIVA) {
     if (segCount >= MAX_SEGS) return;
     if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return;
-    const i = segCount * 5;
-    segBuf[i] = x1; segBuf[i + 1] = y1; segBuf[i + 2] = x2; segBuf[i + 3] = y2; segBuf[i + 4] = w;
+    const i = segCount * SEG_STRIDE;
+    segBuf[i] = x1; segBuf[i + 1] = y1; segBuf[i + 2] = x2; segBuf[i + 3] = y2; segBuf[i + 4] = w; segBuf[i + 5] = rank;
     segCount++;
   }
-  function addCir(cx, cy, r, w) {
+  function addCir(cx, cy, r, w, rank = SHIVA) {
     if (cirCount >= MAX_CIRS || r <= 0 || !Number.isFinite(r) || !Number.isFinite(cx) || !Number.isFinite(cy)) return;
     // Huge circle (e.g. Alspiegel mirror flattening to a line): convert to chord across [-1.35, 1.35]^2
     if (r > 5.5) {
@@ -366,11 +376,11 @@
       const d = dist - r; // signed closest point along (nx, ny)
       const px = d * nx, py = d * ny;
       const tx = -ny, ty = nx;
-      addSeg(px - 2.2 * tx, py - 2.2 * ty, px + 2.2 * tx, py + 2.2 * ty, w);
+      addSeg(px - 2.2 * tx, py - 2.2 * ty, px + 2.2 * tx, py + 2.2 * ty, w, rank);
       return;
     }
-    const i = cirCount * 4;
-    cirBuf[i] = cx; cirBuf[i + 1] = cy; cirBuf[i + 2] = r; cirBuf[i + 3] = w;
+    const i = cirCount * CIR_STRIDE;
+    cirBuf[i] = cx; cirBuf[i + 1] = cy; cirBuf[i + 2] = r; cirBuf[i + 3] = w; cirBuf[i + 4] = rank;
     cirCount++;
   }
 
@@ -673,7 +683,16 @@
         zTable[i*8 + j*2 + 1] = dot8(roots[i], planes[j][1]);
       }
     }
-    e8Cache = { zTable, edges: new Uint16Array(edges) };
+    // Rank per edge orbit: chord midpoint radius in the Coxeter plane, from seed rose to outer crown
+    let zMax = 0;
+    for (let i = 0; i < 240; i++) zMax = Math.max(zMax, Math.hypot(zTable[i*8], zTable[i*8+1]));
+    const ranks = new Float32Array(edges.length / 2);
+    for (let e = 0; e < edges.length; e += 2) {
+      const a = edges[e] * 8, c = edges[e + 1] * 8;
+      const mid = 0.5 * Math.hypot(zTable[a] + zTable[c], zTable[a+1] + zTable[c+1]) / zMax;
+      ranks[e / 2] = 0.45 + 2.9 * mid;
+    }
+    e8Cache = { zTable, edges: new Uint16Array(edges), ranks };
     return e8Cache;
   }
 
@@ -706,7 +725,18 @@
       const dot = verts[i][0]*verts[j][0]+verts[i][1]*verts[j][1]+verts[i][2]*verts[j][2]+verts[i][3]*verts[j][3];
       if (Math.abs(dot - target) < 1e-9) edges.push(i, j);
     }
-    h4Cache = { verts, edges: new Uint16Array(edges) };
+    // Left and right Hopf decagons of g = (φ, 1, 1/φ, 0)/2 are the two conjugate families.
+    // Edges lying on both are the shared axis circles; everything else is quiet vaulting.
+    const g = [PHI * 0.5, 0.5, invPhi * 0.5, 0];
+    const conj = q => [q[0], -q[1], -q[2], -q[3]];
+    const isStep = q => q[0]*g[0] + Math.abs(q[1]*g[1] + q[2]*g[2] + q[3]*g[3]) > 1 - 1e-6;
+    const ranks = new Float32Array(edges.length / 2);
+    for (let e = 0; e < edges.length; e += 2) {
+      const a = verts[edges[e]], b = verts[edges[e + 1]];
+      const left = isStep(qMul(b, conj(a))), right = isStep(qMul(conj(a), b));
+      ranks[e / 2] = left && right ? 0.3 : left ? SHIVA : right ? SHAKTI : 3.6;
+    }
+    h4Cache = { verts, edges: new Uint16Array(edges), ranks };
     return h4Cache;
   }
 
@@ -809,9 +839,13 @@
 
   // =========================================================================
   // ALL 24 YANTRAS
+  // mood:  palette register (see MOODS). Default 'solar'.
+  // focus: [x1, y1, x2, y2, radius, strength], the one or two true foci where any passing
+  //        line warms toward Bindu pearl. Default: the center.
   // =========================================================================
   const YANTRAS = [
     {
+      focus: [0, 0, 0, 0, 0.15, 0.7],
       id: 1, name: 'Turning Tide', dim: 'T⁴ ⊂ ℝ⁸', author: 'Astra & Fable', group: 'Prime Four',
       desc: '180 ruler-straight, rigid threads of identical length. Four irrational phases on a 4-torus in ℝ⁸ split and flow the curved nine-pointed light star without a single thread ever bending.',
       build(t) {
@@ -846,7 +880,8 @@
           const ay = ((g + 1) * ny + dg * vy - dy) * sc;
           const bx = ((g - 1) * nx + dg * vx - dx) * sc;
           const by = ((g - 1) * ny + dg * vy - dy) * sc;
-          addSeg(ax, ay, bx, by, 0.72);
+          // Nine axes of light, cooling through copper to bronze between them
+          addSeg(ax, ay, bx, by, 0.72, SHIVA + 1.15 * (1 - Math.cos(TAU * j / 20)));
         }
       }
     },
@@ -857,9 +892,9 @@
         const sc = 0.94;
         const tau = ((t / 8) % 1 + 1) % 1;
         // Fixed inner golden iris glow + Kepler-Bouwkamp boundary K
-        addCir(0, 0, KEPLER_K * sc, 1.35);
-        addCir(0, 0, (KEPLER_K + 0.004) * sc, 0.75);
-        addCir(0, 0, (KEPLER_K + 0.009) * sc, 0.45);
+        addCir(0, 0, KEPLER_K * sc, 1.35, BINDU);
+        addCir(0, 0, (KEPLER_K + 0.004) * sc, 0.75, BINDU);
+        addCir(0, 0, (KEPLER_K + 0.009) * sc, 0.45, BINDU);
         for (let j = 2; j <= 58; j++) {
           const x = j + tau;
           const rIn = naderingP(x + 1);
@@ -876,26 +911,31 @@
           const rNew = rIn / Math.cos(PI * tau / x);
           verts[j] = [rNew * Math.cos(psi) * sc, rNew * Math.sin(psi) * sc];
           const wEdge = w * Math.min(1.0, (rOut - rIn) * 60.0);
+          // Odd polygons Shiva, even Shakti; the opening frame is Bhupura, the inner crowd falls quiet
+          let rank = SHIVA + 0.5 - 0.5 * Math.cos(PI * (x - 3));
+          rank += (BHUPURA - rank) * (1 - sm(2.3, 3, x));
+          rank += (3.5 - rank) * sm(7, 18, x);
           for (let i = 0; i <= j; i++) {
             const a = verts[i], b = verts[(i + 1) % (j + 1)];
             // Clip giant outer j=2 polygon to viewport [-1.4, 1.4]
             if (Math.max(Math.abs(a[0]), Math.abs(a[1]), Math.abs(b[0]), Math.abs(b[1])) > 1.8) {
               const seg = clipLineBox(a[1] - b[1], b[0] - a[0], a[0]*b[1] - a[1]*b[0], 1.25);
-              if (seg) addSeg(seg[0], seg[1], seg[2], seg[3], wEdge);
+              if (seg) addSeg(seg[0], seg[1], seg[2], seg[3], wEdge, rank);
             } else {
-              addSeg(a[0], a[1], b[0], b[1], wEdge);
+              addSeg(a[0], a[1], b[0], b[1], wEdge, rank);
             }
           }
           // Accent thread segment from V_j to first tangency point
           if (j >= 3) {
             const th0 = psi - PI * tau / x;
             const tx = rIn * Math.cos(th0) * sc, ty = rIn * Math.sin(th0) * sc;
-            addSeg(verts[j][0], verts[j][1], tx, ty, wEdge * 0.9);
+            addSeg(verts[j][0], verts[j][1], tx, ty, wEdge * 0.9, 0.4);
           }
         }
       }
     },
     {
+      mood: 'lunar',
       id: 3, name: 'Sevenfold Tide', dim: '5D in ℤ⁷', author: 'Fable & Astra', group: 'Prime Four',
       desc: 'A 2D slice through the 7D lattice ℤ⁷ driven by a 5-dimensional phason wave through internal space. The unique 7-fold center opens into a heptagon while lines overtake each other and reconverge at one point every 16 seconds.',
       build(t) {
@@ -933,14 +973,19 @@
             }
             if (tMax > tMin + 1e-6) {
               const dist0 = Math.abs(m + shift);
-              const w = 0.72 + 0.65 * Math.exp(-dist0 * dist0 * 12.0);
-              addSeg(p0x + tMin * ux, p0y + tMin * uy, p0x + tMax * ux, p0y + tMax * uy, w);
+              const axis = Math.exp(-dist0 * dist0 * 12.0);
+              const w = 0.72 + 0.65 * axis;
+              // Lattice index mod 4 is a fixed identity: Shiva, hush, Shakti, hush
+              const base = (m & 1) ? 3.5 : (m & 2) ? SHAKTI : SHIVA;
+              addSeg(p0x + tMin * ux, p0y + tMin * uy, p0x + tMax * ux, p0y + tMax * uy, w, base + (0.2 - base) * axis);
             }
           }
         }
       }
     },
     {
+      // Foci: the two fixed points ±√3 of the loxodrome
+      mood: 'lunar', focus: [-SQRT3 * ALS_A, 0, SQRT3 * ALS_A, 0, 0.05, 0.85],
       id: 4, name: 'All-Mirror', dim: 'ℍ³ Loxodrome', author: 'Fable & Astra', group: 'Prime Four',
       desc: 'Eight kissing circular mirrors under a hyperbolic screw flow I_c∘I_a in ℍ³. One mirror swells into a straight line while the entire outer cosmos streams through a horizon point to the opposite side with zero crossings.',
       build(t) {
@@ -998,7 +1043,7 @@
           const g = ALS_GENS[k];
           const c0 = { b: 1, vx: g.cx, vy: g.cy, q: g.q };
           const [mx, my, mr] = mapCircle(g.cx, g.cy, 1.0);
-          addCir(mx, my, mr, 0.92);
+          addCir(mx, my, mr, 0.92, rankBySize(mr, ALS_A, 0.55));
           for (let j = 0; j < 8; j++) {
             if (j === k) continue;
             const c1 = invertIntCircle(c0, ALS_GENS[j]);
@@ -1009,7 +1054,7 @@
             const ratio = sr > 1e-6 && sr < 50 ? Math.min(0.99, cr / sr) : (1 / c1.b);
             const w = Math.pow(Math.min(1, cr / ALS_A), 0.25) * (1 - ratio);
             if (cr >= rMin || containsPole(px, py, rr)) {
-              if (cr >= rMin && Math.hypot(cx, cy) - cr < 1.6) addCir(cx, cy, cr, w * 0.92);
+              if (cr >= rMin && Math.hypot(cx, cy) - cr < 1.6) addCir(cx, cy, cr, w * 0.92, rankBySize(cr, ALS_A, 0.55));
               queue.push({ c: c1, sup: sup1, first: j, depth: 1 });
             }
           }
@@ -1030,7 +1075,7 @@
             if (cr >= rMin && Math.hypot(cx, cy) - cr < 1.55) {
               const ratio = Math.min(0.99, nsup.b / nc.b);
               const w = Math.pow(Math.min(1, cr / ALS_A), 0.25) * (1 - ratio);
-              addCir(cx, cy, cr, w * 0.92);
+              addCir(cx, cy, cr, w * 0.92, rankBySize(cr, ALS_A, 0.55));
             }
             if (cr >= rMin * 1.4 || inPole) {
               queue.push({ c: nc, sup: nsup, first: j0, depth: item.depth + 1 });
@@ -1040,6 +1085,7 @@
       }
     },
     {
+      mood: 'dual',
       id: 5, name: 'Fiber Wreath', dim: '4D Hopf S³', author: 'Claude Fable', group: "Fable's 10",
       desc: '192 exact Hopf fibers on S³ ⊂ ℂ² rendered as pure circles under complex perspective. An axis-free isoclinic 4D rotation turns all six wreaths smoothly inside out.',
       build(t) {
@@ -1056,6 +1102,8 @@
           const eta = (PI * 0.5) * j / 7;
           const ce = Math.cos(eta), se = Math.sin(eta);
           const dir = (j % 2 === 0) ? 1 : -1;
+          // Seed torus, counter-rotating Shiva and Shakti wreaths, enclosing torus
+          const rank = j === 1 ? 0.35 : j === 6 ? BHUPURA : dir < 0 ? SHIVA : SHAKTI;
           for (let n = 0; n < 32; n++) {
             const a = TAU * n / 32 + dir * TAU * t / 40;
             const u2r = se * Math.cos(a), u2i = se * Math.sin(a);
@@ -1067,7 +1115,7 @@
             const cx = (u1pr * u2pr + u1pi * u2pi) / den;
             const cy = (u1pi * u2pr - u1pr * u2pi) / den;
             const r = SQRT2 * Math.hypot(u1pr, u1pi) / den;
-            addCir(cx * 0.94, cy * 0.94, r * 0.94, 0.34);
+            addCir(cx * 0.94, cy * 0.94, r * 0.94, 0.34, rank);
           }
         }
       }
@@ -1093,6 +1141,8 @@
           for (let m = mMin; m <= mMax; m++) {
             const d = m + gam[i];
             if (Math.abs(d) >= rho) continue;
+            // Ribbons through the heart are Shiva; each ribbon further out sits deeper
+            const rank = Math.max(SHIVA, Math.min(WHISPER, SHIVA + 1.15 * (Math.abs(d) - 0.5)));
             const uLim = Math.sqrt(rho * rho - d * d);
             us.length = 0;
             for (let j = 0; j < 11; j++) {
@@ -1120,13 +1170,15 @@
                 const kj = (j === i) ? m : Math.ceil(ex[j] * x + ey[j] * y - gam[j]);
                 vx += kj * ex[j]; vy += kj * ey[j];
               }
-              addSeg(vx / 19.5, vy / 19.5, (vx + ex[i]) / 19.5, (vy + ey[i]) / 19.5, w * 0.78);
+              addSeg(vx / 19.5, vy / 19.5, (vx + ex[i]) / 19.5, (vy + ey[i]) / 19.5, w * 0.78, rank);
             }
           }
         }
       }
     },
     {
+      // Focus: the cusp at the bottom from which every fraction wells up
+      focus: [0, -0.94, 0, -0.94, 0.09, 0.85],
       id: 7, name: 'Fraction Well', dim: 'PSL(2,ℤ)', author: 'Claude Fable', group: "Fable's 10",
       desc: 'All Ford circles of rational fractions p/q on the Poincare disk under a continuous modular shear flow. Kissing circles well up from one point below as every fraction smoothly becomes its neighbor.',
       build(t) {
@@ -1135,8 +1187,10 @@
         const qMax = Math.floor(Math.sqrt(lim));
         const sc = 0.94;
         // q = 0, p = 1
-        addCir(0, -0.5 * sc, 0.5 * sc, 0.92);
+        addCir(0, -0.5 * sc, 0.5 * sc, 0.92, 0.6);
         for (let q = 1; q <= qMax; q++) {
+          // The denominator survives the shear p -> p + q, so it is each circle's true family
+          const rank = Math.min(WHISPER, SHIVA + 0.85 * Math.log2(q));
           const rem = Math.sqrt(lim - q * q);
           const pMin = Math.ceil(-rem - tau * q);
           const pMax = Math.floor(rem - tau * q);
@@ -1148,12 +1202,13 @@
             const rho = 1 / (1 + r2);
             const th = -PI * 0.5 - 2 * Math.atan2(q, P);
             const w = sm(1 / 1101, 1 / 550, rho) * 0.88;
-            addCir((1 - rho) * Math.cos(th) * sc, (1 - rho) * Math.sin(th) * sc, rho * sc, w);
+            addCir((1 - rho) * Math.cos(th) * sc, (1 - rho) * Math.sin(th) * sc, rho * sc, w, rank);
           }
         }
       }
     },
     {
+      mood: 'lunar',
       id: 8, name: 'Pearl Cut', dim: 'ℝ⁴˒¹ / ℍ³', author: 'Claude Fable', group: "Fable's 10",
       desc: 'A 2D cross-section through the entire 3D Soddy sphere packing gliding through hyperbolic space ℍ³. Pearls emerge from nothing as sparks of light, swell, kiss their neighbors, and vanish without ever overlapping.',
       build(t) {
@@ -1179,11 +1234,15 @@
           const r = Math.sqrt(1 - zp * zp) / abp;
           if (r < 0.009) continue;
           const w = sm(0.009, 0.018, r) * 0.88;
-          addCir((x1 / bp) * sc, (vy / bp) * sc, r * sc, w);
+          // Enclosing sphere is Bhupura; pearls rank by own curvature and are born as Bindu sparks
+          let rank = b < 0 ? BHUPURA : Math.min(WHISPER, SHIVA + 0.5 * Math.log2(b / 2));
+          if (b > 0) rank *= 1 - 0.85 * sm(0.9, 1, Math.abs(zp));
+          addCir((x1 / bp) * sc, (vy / bp) * sc, r * sc, w, rank);
         }
       }
     },
     {
+      mood: 'dual',
       id: 9, name: 'Fifth Root', dim: 'ℂ² Calabi-Yau', author: 'Claude Fable', group: "Fable's 10",
       desc: 'The complex Fermat quintic z₁⁵ + z₂⁵ = 1 across 25 holomorphic sheets in ℝ⁴. Under U(2) phase rotation, all 25 orthogonal glass sheets glide through one another untorn and trade places every 14 seconds.',
       build(t) {
@@ -1212,21 +1271,25 @@
         const xis = [-1, -0.5, 0, 0.5, 1];
         for (let k1 = 0; k1 < 5; k1++) {
           for (let k2 = 0; k2 < 5; k2++) {
+            // The five diagonal sheets map onto each other under the fivefold turn
+            const diag = k1 === k2;
             for (let j = 0; j < 4; j++) {
               const th = (PI * 0.5) * (j + 0.5) / 4;
               let prev = evalPt(k1, k2, -1, th);
               for (let m = 1; m <= 10; m++) {
                 const cur = evalPt(k1, k2, -1 + 2 * m / 10, th);
-                addSeg(prev[0], prev[1], cur[0], cur[1], 0.34);
+                addSeg(prev[0], prev[1], cur[0], cur[1], 0.34, diag ? SHAKTI : 3.7);
                 prev = cur;
               }
             }
             for (const xi of xis) {
+              // Real spine, inner contours, sheet rims
+              const rank = xi === 0 ? (diag ? 0.3 : SHIVA) : Math.abs(xi) === 1 ? BHUPURA : (diag ? SHIVA : SHAKTI);
               let prev = evalPt(k1, k2, xi, 0);
               for (let m = 1; m <= 7; m++) {
                 const th = (PI * 0.25) * (1 - Math.cos(PI * m / 7));
                 const cur = evalPt(k1, k2, xi, th);
-                addSeg(prev[0], prev[1], cur[0], cur[1], 0.34);
+                addSeg(prev[0], prev[1], cur[0], cur[1], 0.34, rank);
                 prev = cur;
               }
             }
@@ -1235,6 +1298,7 @@
       }
     },
     {
+      mood: 'lunar',
       id: 10, name: 'Horizon Turn', dim: 'ℝP² Projective', author: 'Claude Fable', group: "Fable's 10",
       desc: 'The 31 great circles of the icosahedron as straight lines in the projective plane ℝP². Lines sweep past the infinite horizon and return inverted from the opposite side while every 5- and 3-star closes exactly.',
       build(t) {
@@ -1246,11 +1310,13 @@
           const my = cb * vy - sb * vz;
           const mz = sb * vy + cb * vz;
           const seg = clipLineBox(mx, my, 0.55 * mz, 0.96);
-          if (seg) addSeg(seg[0], seg[1], seg[2], seg[3], w * 1.05);
+          // 15 mirror circles, 6 fivefold circles, 10 threefold circles
+          if (seg) addSeg(seg[0], seg[1], seg[2], seg[3], w * 1.05, w > 0.9 ? SHIVA : w > 0.7 ? SHAKTI : 3.4);
         }
       }
     },
     {
+      mood: 'dual',
       id: 11, name: 'Curl Cascade', dim: '∞D Torus', author: 'Claude Fable', group: "Fable's 10",
       desc: 'A quadratic Gauss sum drawn as a chain of 2,048 segments, each rotating at speed (k+½)², tracing a straight line on an infinite-dimensional torus. One straight ray coils into a cascade of Euler temples.',
       build(t) {
@@ -1272,8 +1338,10 @@
         for (let k = 0; k < N; k++) {
           const w = (1 - 0.5 * (k / N) * (k / N)) * 0.85;
           const ax = xs[k] * s, ay = ys[k] * s, bx = xs[k+1] * s, by = ys[k+1] * s;
-          addSeg(ax, ay, bx, by, w);
-          addSeg(-ax, -ay, -bx, -by, w);
+          // Two conjugate arms leaving one shared seed
+          const open = sm(0, 0.03, k / N);
+          addSeg(ax, ay, bx, by, w, SHIVA * open);
+          addSeg(-ax, -ay, -bx, -by, w, SHAKTI * open);
         }
       }
     },
@@ -1309,9 +1377,11 @@
         }
         for (let j = 0; j < 4; j++) {
           for (let jp = j + 1; jp < 4; jp++) {
+            // Neighboring rings along the coupling chain lead; the cross-couplings only whisper
+            const rank = jp === j + 1 ? SHIVA + j : 3.7;
             for (let k = 0; k < 12; k++) {
               for (let kp = 0; kp < 12; kp++) {
-                addSeg(rx[j][k], ry[j][k], rx[jp][kp], ry[jp][kp], 0.28);
+                addSeg(rx[j][k], ry[j][k], rx[jp][kp], ry[jp][kp], 0.28, rank);
               }
             }
           }
@@ -1319,6 +1389,8 @@
       }
     },
     {
+      // Foci: source and sink of the hyperbolic translation on the horizon
+      focus: [-0.94, 0, 0.94, 0, 0.08, 0.85],
       id: 13, name: 'Golden Drift', dim: 'ℍ² {5,4}', author: 'Claude Fable', group: "Fable's 10",
       desc: 'Hyperbolic tiling of right-angled pentagons with exact golden-ratio edge length cosh ℓ = φ. Pentagons swell endlessly from the left boundary point, cross the center, and dissolve into infinite fineness on the right.',
       build(t) {
@@ -1341,12 +1413,13 @@
           if (diff <= PI) { delta = 0.5 * diff; mu = a2 + delta; }
           else { diff = TAU - diff; delta = 0.5 * diff; mu = b2 + delta; }
           if (Math.abs(PI * 0.5 - delta) < 1e-4) {
-            addSeg(Math.cos(a2) * sc, Math.sin(a2) * sc, Math.cos(b2) * sc, Math.sin(b2) * sc, 0.85);
+            addSeg(Math.cos(a2) * sc, Math.sin(a2) * sc, Math.cos(b2) * sc, Math.sin(b2) * sc, 0.85, SHIVA);
             continue;
           }
           const r = Math.tan(delta);
           const w = sm(0.008, 0.016, r) * 0.85;
           if (w < 1e-3) continue;
+          const rank = rankBySize(r, 1.2, 0.55);
           const cd = 1 / Math.cos(delta);
           const cx = Math.cos(mu) * cd, cy = Math.sin(mu) * cd;
           const span = PI - 2 * delta;
@@ -1357,7 +1430,7 @@
           for (let k = 1; k <= nSeg; k++) {
             const psi = psi0 + (psi1 - psi0) * k / nSeg;
             const nx = (cx + r * Math.cos(psi)) * sc, ny = (cy + r * Math.sin(psi)) * sc;
-            addSeg(px, py, nx, ny, w);
+            addSeg(px, py, nx, ny, w, rank);
             px = nx; py = ny;
           }
         }
@@ -1399,10 +1472,12 @@
         for (let k = 0; k < 9; k++) {
           const wk = 0.38 * Math.pow(Math.max(0.05, rho), 0.5 * k);
           const bit = 1 << k;
+          // Every third edge direction forms a triad, which keeps the rose symmetric
+          const rank = k % 3 === 0 ? SHIVA : k % 3 === 1 ? SHAKTI : 3.4;
           for (let m = 0; m < 512; m++) {
             if ((m & bit) === 0) {
               const m2 = m | bit;
-              addSeg(vx[m] * sc, vy[m] * sc, vx[m2] * sc, vy[m2] * sc, wk);
+              addSeg(vx[m] * sc, vy[m] * sc, vx[m2] * sc, vy[m2] * sc, wk, rank);
             }
           }
         }
@@ -1412,7 +1487,7 @@
       id: 15, name: 'Thirty-Crown', dim: '8D E₈', author: 'Codex Astra', group: "Astra's 10",
       desc: 'The 8-dimensional E₈ Gosset root system (240 roots, 840 edges). At t = 0 it forms the exact 30-fold Coxeter plane; then the orthogonal viewing plane tilts across all four eigenplanes of ℝ⁸ simultaneously.',
       build(t) {
-        const { zTable, edges } = getE8();
+        const { zTable, edges, ranks } = getE8();
         const u = [uClock(1, t), uClock(2, t), uClock(3, t), uClock(4, t)];
         const d = [1, 0.38 * Math.sin(u[1]), 0.32 * Math.sin(u[2]), 0.26 * Math.sin(u[3])];
         const dNorm = Math.hypot(d[0], d[1], d[2], d[3]);
@@ -1431,15 +1506,16 @@
         }
         for (let e = 0; e < edges.length; e += 2) {
           const i = edges[e], j = edges[e + 1];
-          addSeg(px[i], py[i], px[j], py[j], 0.32);
+          addSeg(px[i], py[i], px[j], py[j], 0.32, ranks[e / 2]);
         }
       }
     },
     {
+      mood: 'dual',
       id: 16, name: 'Inner Vault', dim: '4D H₄', author: 'Codex Astra', group: "Astra's 10",
       desc: 'The 4-dimensional 600-cell (120 unit quaternions, 720 edges) under double left-and-right isoclinic SO(4) rotation. The entire cathedral turns continuously inside out without ever distorting in 4D.',
       build(t) {
-        const { verts, edges } = getH4();
+        const { verts, edges, ranks } = getH4();
         const s2 = 1 / SQRT2;
         const ql = qExp(s2, 0, s2, uClock(1, t));
         const qr = qExp(0, 1, 0, uClock(2, t));
@@ -1450,11 +1526,12 @@
         }
         for (let e = 0; e < edges.length; e += 2) {
           const i = edges[e], j = edges[e + 1];
-          addSeg(px[i], py[i], px[j], py[j], 0.36);
+          addSeg(px[i], py[i], px[j], py[j], ranks[e / 2] < BHUPURA ? 0.56 : 0.36, ranks[e / 2]);
         }
       }
     },
     {
+      mood: 'dual',
       id: 17, name: 'Twin Heart', dim: '4D F₄', author: 'Codex Astra', group: "Astra's 10",
       desc: 'The self-dual 4D 24-cell (bright) with its exact dual (soft) and 96 triangular rays. Every 10 seconds, left multiplication by (1+i)/√2 performs an exact swap between the two.',
       build(t) {
@@ -1465,15 +1542,15 @@
         const pb = B.map(q => projD(qMul(qMul(ql, q), qr)));
         for (let e = 0; e < edgesA.length; e += 2) {
           const a = pa[edgesA[e]], b = pa[edgesA[e + 1]];
-          addSeg(a[0], a[1], b[0], b[1], 0.70);
+          addSeg(a[0], a[1], b[0], b[1], 0.70, SHIVA);
         }
         for (let e = 0; e < edgesB.length; e += 2) {
           const a = pb[edgesB[e]], b = pb[edgesB[e + 1]];
-          addSeg(a[0], a[1], b[0], b[1], 0.30);
+          addSeg(a[0], a[1], b[0], b[1], 0.42, SHAKTI);
         }
         for (let r = 0; r < rays.length; r++) {
           const p = projD(qMul(qMul(ql, rays[r]), qr));
-          addSeg(0, 0, p[0], p[1], 0.16);
+          addSeg(0, 0, p[0], p[1], 0.24, WHISPER);
         }
       }
     },
@@ -1497,15 +1574,18 @@
               const v = [0,0,0,0,0,0]; v[i] = si * s2; v[j] = sj * s2;
               return rp(v);
             });
+            // 3 squares inside a rotation plane, 6 joining like axes, 6 joining unlike axes
+            const rank = (i % 2 === 0 && j === i + 1) ? 0.4 : (j - i) % 2 === 0 ? SHIVA : SHAKTI;
             for (let k = 0; k < 4; k++) {
               const a = pts[k], b = pts[(k + 1) & 3];
-              addSeg(a[0], a[1], b[0], b[1], 0.78);
+              addSeg(a[0], a[1], b[0], b[1], 0.78, rank);
             }
           }
         }
       }
     },
     {
+      mood: 'lunar',
       id: 19, name: 'Twelve-Beat', dim: '24D SO(24)', author: 'Codex Astra', group: "Astra's 10",
       desc: 'The 48 vertices of the 24-dimensional orthoplex across twelve mutually orthogonal rotating planes. Twelve irrational prime clocks send bright light nodes overtaking one another along an undrawn circle.',
       build(t) {
@@ -1518,19 +1598,21 @@
             vy[j * 4 + a] = 0.94 * Math.sin(ang);
           }
         }
-        const specs = [[1, 0, 0.36], [3, 1, 0.52], [5, 2, 0.76]];
+        const specs = [[1, 0, 0.36, BHUPURA], [3, 1, 0.52, SHAKTI], [5, 2, 0.76, SHIVA]];
         for (let j = 0; j < 12; j++) {
           for (let a = 0; a < 4; a++) {
             const i0 = j * 4 + a;
-            for (const [dj, da, w] of specs) {
+            for (const [dj, da, w, rank] of specs) {
               const i1 = ((j + dj) % 12) * 4 + ((a + da) & 3);
-              addSeg(vx[i0], vy[i0], vx[i1], vy[i1], w);
+              addSeg(vx[i0], vy[i0], vx[i1], vy[i1], w, rank);
             }
           }
         }
       }
     },
     {
+      // Focus: the eccentric iris, so the eyelid caustic itself warms
+      mood: 'lunar', focus: [0.485, 0, 0.485, 0, 0.15, 0.85],
       id: 20, name: 'Skew Lock', dim: 'Poncelet T⁴', author: 'Codex Astra', group: "Astra's 10",
       desc: '24 seven-pointed Poncelet light chains between an undrawn circle and an eccentric inner ellipse. A 4-phase wave glides every ray around the eyelid while each chain closes after exactly seven bounces.',
       build(t) {
@@ -1543,11 +1625,13 @@
         for (let r = 0; r < 24; r++) {
           const sr = TAU * r / 24;
           const beta = 0.23 * t + (sr + 0.48 * Math.sin(sr + u1) + 0.22 * Math.sin(2 * sr + u2) + 0.10 * Math.sin(3 * sr + u3) + 0.04 * Math.sin(4 * sr + u4)) / 7;
+          // Four lead chains; their neighbors recede smoothly toward the hush between them
+          const rank = SHIVA + 1.3 * (1 - Math.cos(4 * sr));
           const pts = [];
           for (let k = 0; k < 7; k++) pts.push(mapF(beta + 4 * PI * k / 7));
           for (let k = 0; k < 7; k++) {
             const p0 = pts[k], p1 = pts[(k + 1) % 7];
-            addSeg(p0[0], p0[1], p1[0], p1[1], 0.52);
+            addSeg(p0[0], p0[1], p1[0], p1[1], 0.52, rank);
           }
         }
       }
@@ -1565,11 +1649,14 @@
             + 0.065 * Math.sin(2 * s) * cu[1]
             + (0.13 / 3) * Math.sin(3 * s) * cu[2]
             + 0.0325 * Math.sin(4 * s) * cu[3];
-          addSeg(0.94 * Math.cos(th), 0.94 * Math.sin(th), 0.94 * Math.cos(k * th), 0.94 * Math.sin(k * th), 0.56);
+          // Full diameters are Shiva; the shorter the chord, the closer to the bronze rim
+          const rank = SHIVA + 2.3 * (1 - Math.abs(Math.sin(0.5 * (k - 1) * th)));
+          addSeg(0.94 * Math.cos(th), 0.94 * Math.sin(th), 0.94 * Math.cos(k * th), 0.94 * Math.sin(k * th), 0.56, rank);
         }
       }
     },
     {
+      mood: 'lunar',
       id: 22, name: 'Six-Breath', dim: 'T⁶ in 12D', author: 'Codex Astra', group: "Astra's 10",
       desc: 'A closed Fibonacci geodesic (1, 2, 3, 5, 8, 13) on the flat 6-torus in ℝ¹² with six incommensurate clocks and a fine chord weave. The curve stays closed forever as its loops endlessly exchange places.',
       build(t) {
@@ -1593,12 +1680,13 @@
         const sc = Math.min(1.22, 0.94 / rMax);
         for (let j = 0; j < 384; j++) {
           const j1 = (j + 1) % 384, j2 = (j + 29) % 384;
-          addSeg(xs[j]*sc, ys[j]*sc, xs[j1]*sc, ys[j1]*sc, 0.90);
-          addSeg(xs[j]*sc, ys[j]*sc, xs[j2]*sc, ys[j2]*sc, 0.28);
+          addSeg(xs[j]*sc, ys[j]*sc, xs[j1]*sc, ys[j1]*sc, 0.90, SHIVA);
+          addSeg(xs[j]*sc, ys[j]*sc, xs[j2]*sc, ys[j2]*sc, 0.28, (j & 1) ? 3.7 : SHAKTI);
         }
       }
     },
     {
+      mood: 'dusk',
       id: 23, name: 'Ghost Weave', dim: '4D S³ Tori', author: 'Codex Astra', group: "Astra's 10",
       desc: 'Two families of golden hoops on two disjoint Clifford tori in S³ (η = π/7 and η = π/3). In 4D they never touch; in 2D the bundles glide straight through each other like two ghost waves.',
       build(t) {
@@ -1619,8 +1707,8 @@
           }
           for (let k = 0; k < N; k++) {
             const kn = (k + 1) % N;
-            addSeg(ptsA[k][0], ptsA[k][1], ptsA[kn][0], ptsA[kn][1], 0.55);
-            addSeg(ptsB[k][0], ptsB[k][1], ptsB[kn][0], ptsB[kn][1], 0.40);
+            addSeg(ptsA[k][0], ptsA[k][1], ptsA[kn][0], ptsA[kn][1], 0.55, SHIVA);
+            addSeg(ptsB[k][0], ptsB[k][1], ptsB[kn][0], ptsB[kn][1], 0.40, SHAKTI);
           }
         }
       }
@@ -1653,9 +1741,12 @@
             }
           }
           for (let h = 0; h < 4; h++) {
+            // Lowest tone nearest the seed, highest as outer wall; uncoupled guides only whisper
+            const tone = h === 0 ? 0.6 : h;
+            const rank = WHISPER + (tone - WHISPER) * sm(0, 1, g);
             for (let k = 0; k < N; k++) {
               const kn = (k + 1) % N;
-              addSeg(rx[h][k], ry[h][k], rx[h][kn], ry[h][kn], w);
+              addSeg(rx[h][k], ry[h][k], rx[h][kn], ry[h][kn], w, rank);
             }
           }
         }
@@ -1672,11 +1763,7 @@
     document.body.innerHTML = '<div style="padding:40px;color:#f5d68f">WebGL2 is not supported by this browser.</div>';
     return;
   }
-  const extFloat = gl.getExtension('EXT_color_buffer_float');
-  const extHalf = gl.getExtension('EXT_color_buffer_half_float');
-  let useFloat = Boolean(extFloat || extHalf);
-  let fboInternal = useFloat ? gl.RGBA16F : gl.RGBA8;
-  let fboType = useFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+  let useFloat, fboInternal, fboType;
 
   function compile(type, src) {
     const s = gl.createShader(type);
@@ -1687,28 +1774,87 @@
   }
   function makeProg(vs, fs) {
     const p = gl.createProgram();
-    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
-    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    const vertex = compile(gl.VERTEX_SHADER, vs);
+    const fragment = compile(gl.FRAGMENT_SHADER, fs);
+    gl.attachShader(p, vertex);
+    gl.attachShader(p, fragment);
     gl.linkProgram(p);
+    gl.detachShader(p, vertex);
+    gl.detachShader(p, fragment);
+    gl.deleteShader(vertex);
+    gl.deleteShader(fragment);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     return p;
   }
 
+  // Luminance hierarchy. Each family is [r, g, b, halo]: rgb is its own Nalicht absorption curve
+  // (the classic gold is 0.60, 0.28, 0.08), halo is the share of energy that blooms outside the core.
+  const BASE_C = [0.60, 0.28, 0.08];
+  const FAMILY = {
+    pearl:    [1.05, 0.74, 0.40, 0.150], // Bindu: incandescent gold pearl
+    gold:     [0.66, 0.42, 0.17, 0.075], // Shiva: metallic champagne
+    sapphire: [0.34, 0.44, 0.60, 0.075], // Shiva: sapphire silver
+    copper:   [0.56, 0.145, 0.060, 0.050], // Shakti: copper vermilion
+    amethyst: [0.50, 0.16, 0.30, 0.050], // Shakti: rose amethyst
+    bronze:   [0.30, 0.18, 0.075, 0.025], // Bhupura: temple bronze
+    slate:    [0.24, 0.175, 0.11, 0.025], // Bhupura: slate gold
+    ash:      [0.10, 0.115, 0.14, 0.0]   // Whisper: silver ash, no fluorescence
+  };
+  // Order = rank: Bindu, Shiva, Shakti, Bhupura, Whisper
+  const MOODS = {
+    solar: ['pearl', 'gold', 'copper', 'bronze', 'ash'],
+    lunar: ['pearl', 'sapphire', 'amethyst', 'slate', 'ash'],
+    dual:  ['pearl', 'sapphire', 'copper', 'bronze', 'ash'],
+    dusk:  ['pearl', 'gold', 'amethyst', 'bronze', 'ash']
+  };
+  const PALETTES = {};
+  for (const mood of Object.keys(MOODS)) {
+    PALETTES[mood] = new Float32Array(MOODS[mood].flatMap(name => {
+      const f = FAMILY[name];
+      return [f[0] / BASE_C[0], f[1] / BASE_C[1], f[2] / BASE_C[2], f[3]];
+    }));
+  }
+  const DEFAULT_FOCUS = [0, 0, 0, 0, 0.06, 0.85];
+
+  const GLSL_RANK = `
+    uniform vec4 uPal[5];
+    vec4 familyLight(float rank) {
+      float x = clamp(rank, 0.0, 4.0);
+      int i = int(min(floor(x), 3.0));
+      return mix(uPal[i], uPal[i + 1], x - float(i));
+    }
+  `;
+  const GLSL_GLOW = `
+    uniform vec4 uPal[5];
+    uniform vec4 uFoci;      // two focal points in pixels (equal when there is one)
+    uniform vec2 uFocus;     // 1 / (2 r^2) in pixels, strength
+    vec3 glow(vec4 light, vec2 p, float d2) {
+      vec2 f1 = p - uFoci.xy, f2 = p - uFoci.zw;
+      float c = uFocus.y * exp(-min(dot(f1, f1), dot(f2, f2)) * uFocus.x);
+      light = mix(light, uPal[0], c);
+      return light.rgb * ((1.0 - light.a) * exp(-d2 * uInv2S1) + light.a * exp(-d2 * uInv2S2));
+    }
+  `;
+
   // Pass 1: Instanced Line Segments with exact double-Gaussian Nalicht kernel
-  const segProg = makeProg(`#version 300 es
+  const segSources = [`#version 300 es
     precision highp float;
     layout(location = 0) in vec2 aQuad;      // x in [0,1] along seg, y in [-1,1] perp
     layout(location = 1) in vec4 aSeg;       // (x1, y1, x2, y2) in world [-1,1]
     layout(location = 2) in float aW;
+    layout(location = 3) in float aRank;
     uniform vec2 uRes;
     uniform vec2 uCenter;
     uniform float uScale;
     uniform float uPad;
+    ${GLSL_RANK}
     out vec2 vP;
     out vec2 vA;
     out vec2 vB;
     out float vW;
+    flat out vec4 vLight;
     void main() {
+      vLight = familyLight(aRank);
       vec2 A = vec2(uCenter.x + aSeg.x * uScale, uCenter.y + aSeg.y * uScale);
       vec2 B = vec2(uCenter.x + aSeg.z * uScale, uCenter.y + aSeg.w * uScale);
       vec2 d = B - A;
@@ -1726,10 +1872,12 @@
     in vec2 vA;
     in vec2 vB;
     in float vW;
+    flat in vec4 vLight;
     uniform float uInv2S1;
     uniform float uInv2S2;
     uniform float uPad2;
     uniform float uHdrScale;
+    ${GLSL_GLOW}
     out vec4 fragColor;
     void main() {
       vec2 ab = vB - vA;
@@ -1738,25 +1886,28 @@
       vec2 e = (vP - vA) - t * ab;
       float d2 = dot(e, e);
       if (d2 > uPad2) discard;
-      float k = 0.94 * exp(-d2 * uInv2S1) + 0.06 * exp(-d2 * uInv2S2);
-      fragColor = vec4(vW * k * uHdrScale, 0.0, 0.0, 1.0);
+      fragColor = vec4(glow(vLight, vP, d2) * (vW * uHdrScale), 1.0);
     }
-  `);
+  `];
 
   // Pass 2: Instanced Circles with exact double-Gaussian Nalicht kernel
-  const cirProg = makeProg(`#version 300 es
+  const cirSources = [`#version 300 es
     precision highp float;
     layout(location = 0) in vec2 aQuad;      // [-1,1]^2
     layout(location = 1) in vec4 aCir;       // (cx, cy, r, w) in world [-1,1]
+    layout(location = 3) in float aRank;
     uniform vec2 uRes;
     uniform vec2 uCenter;
     uniform float uScale;
     uniform float uPad;
+    ${GLSL_RANK}
     out vec2 vP;
     out vec2 vC;
     out float vR;
     out float vW;
+    flat out vec4 vLight;
     void main() {
+      vLight = familyLight(aRank);
       vec2 C = vec2(uCenter.x + aCir.x * uScale, uCenter.y + aCir.y * uScale);
       float R = aCir.z * uScale;
       vec2 pos = C + aQuad * (R + uPad);
@@ -1770,22 +1921,23 @@
     in vec2 vC;
     in float vR;
     in float vW;
+    flat in vec4 vLight;
     uniform float uInv2S1;
     uniform float uInv2S2;
     uniform float uPad2;
     uniform float uHdrScale;
+    ${GLSL_GLOW}
     out vec4 fragColor;
     void main() {
       float d = abs(length(vP - vC) - vR);
       float d2 = d * d;
       if (d2 > uPad2) discard;
-      float k = 0.94 * exp(-d2 * uInv2S1) + 0.06 * exp(-d2 * uInv2S2);
-      fragColor = vec4(vW * k * uHdrScale, 0.0, 0.0, 1.0);
+      fragColor = vec4(glow(vLight, vP, d2) * (vW * uHdrScale), 1.0);
     }
-  `);
+  `];
 
   // Pass 3: Exact Nalicht Tonemap -> sRGB
-  const toneProg = makeProg(`#version 300 es
+  const toneSources = [`#version 300 es
     precision highp float;
     out vec2 vUv;
     void main() {
@@ -1801,56 +1953,14 @@
     uniform float uInvHdrScale;
     out vec4 fragColor;
     void main() {
-      float S = texture(uAccum, vUv).r * uInvHdrScale * uExposure;
+      vec3 S = texture(uAccum, vUv).rgb * uInvHdrScale * uExposure; // energy per family color, in units of C
       vec3 B = vec3(0.00182, 0.00212, 0.00304);
-      vec3 C = vec3(0.60, 0.28, 0.08);
+      vec3 C = vec3(${BASE_C.map(v => v.toFixed(4)).join(', ')});
       vec3 lin = B + (1.0 - B) * (1.0 - exp(-C * S));
       vec3 srgb = mix(12.92 * lin, 1.055 * pow(max(lin, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lin));
       fragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
     }
-  `);
-
-  // Geometry buffers & VAOs
-  const segQuadVBO = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, segQuadVBO);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,-1, 1,-1, 0,1, 1,1]), gl.STATIC_DRAW);
-
-  const cirQuadVBO = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, cirQuadVBO);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
-
-  const segInstVBO = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, segInstVBO);
-  gl.bufferData(gl.ARRAY_BUFFER, segBuf.byteLength, gl.DYNAMIC_DRAW);
-
-  const cirInstVBO = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, cirInstVBO);
-  gl.bufferData(gl.ARRAY_BUFFER, cirBuf.byteLength, gl.DYNAMIC_DRAW);
-
-  const segVAO = gl.createVertexArray();
-  gl.bindVertexArray(segVAO);
-  gl.bindBuffer(gl.ARRAY_BUFFER, segQuadVBO);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, segInstVBO);
-  gl.enableVertexAttribArray(1);
-  gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 20, 0);
-  gl.vertexAttribDivisor(1, 1);
-  gl.enableVertexAttribArray(2);
-  gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16);
-  gl.vertexAttribDivisor(2, 1);
-
-  const cirVAO = gl.createVertexArray();
-  gl.bindVertexArray(cirVAO);
-  gl.bindBuffer(gl.ARRAY_BUFFER, cirQuadVBO);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, cirInstVBO);
-  gl.enableVertexAttribArray(1);
-  gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 16, 0);
-  gl.vertexAttribDivisor(1, 1);
-
-  const emptyVAO = gl.createVertexArray();
+  `];
 
   // HDR FBO with safe RGBA8 fallback for mobile GPUs without float-FBO support
   let fbo = null, accumTex = null, fboW = 0, fboH = 0;
@@ -1880,32 +1990,101 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  // Uniform locations
-  const uSeg = {
-    res: gl.getUniformLocation(segProg, 'uRes'),
-    center: gl.getUniformLocation(segProg, 'uCenter'),
-    scale: gl.getUniformLocation(segProg, 'uScale'),
-    pad: gl.getUniformLocation(segProg, 'uPad'),
-    inv2S1: gl.getUniformLocation(segProg, 'uInv2S1'),
-    inv2S2: gl.getUniformLocation(segProg, 'uInv2S2'),
-    pad2: gl.getUniformLocation(segProg, 'uPad2'),
-    hdr: gl.getUniformLocation(segProg, 'uHdrScale')
-  };
-  const uCir = {
-    res: gl.getUniformLocation(cirProg, 'uRes'),
-    center: gl.getUniformLocation(cirProg, 'uCenter'),
-    scale: gl.getUniformLocation(cirProg, 'uScale'),
-    pad: gl.getUniformLocation(cirProg, 'uPad'),
-    inv2S1: gl.getUniformLocation(cirProg, 'uInv2S1'),
-    inv2S2: gl.getUniformLocation(cirProg, 'uInv2S2'),
-    pad2: gl.getUniformLocation(cirProg, 'uPad2'),
-    hdr: gl.getUniformLocation(cirProg, 'uHdrScale')
-  };
-  const uTone = {
-    accum: gl.getUniformLocation(toneProg, 'uAccum'),
-    exp: gl.getUniformLocation(toneProg, 'uExposure'),
-    invHdr: gl.getUniformLocation(toneProg, 'uInvHdrScale')
-  };
+  function initGpu() {
+    const extFloat = gl.getExtension('EXT_color_buffer_float');
+    const extHalf = gl.getExtension('EXT_color_buffer_half_float');
+    useFloat = Boolean(extFloat || extHalf);
+    fboInternal = useFloat ? gl.RGBA16F : gl.RGBA8;
+    fboType = useFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+    const segProg = makeProg(...segSources);
+    const cirProg = makeProg(...cirSources);
+    const toneProg = makeProg(...toneSources);
+
+    // Geometry buffers & VAOs
+    const segQuadVBO = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, segQuadVBO);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,-1, 1,-1, 0,1, 1,1]), gl.STATIC_DRAW);
+
+    const cirQuadVBO = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, cirQuadVBO);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+
+    const segInstVBO = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, segInstVBO);
+    gl.bufferData(gl.ARRAY_BUFFER, segBuf.byteLength, gl.DYNAMIC_DRAW);
+
+    const cirInstVBO = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, cirInstVBO);
+    gl.bufferData(gl.ARRAY_BUFFER, cirBuf.byteLength, gl.DYNAMIC_DRAW);
+
+    const segVAO = gl.createVertexArray();
+    gl.bindVertexArray(segVAO);
+    gl.bindBuffer(gl.ARRAY_BUFFER, segQuadVBO);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, segInstVBO);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, SEG_STRIDE * 4, 0);
+    gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, SEG_STRIDE * 4, 16);
+    gl.vertexAttribDivisor(2, 1);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, SEG_STRIDE * 4, 20);
+    gl.vertexAttribDivisor(3, 1);
+
+    const cirVAO = gl.createVertexArray();
+    gl.bindVertexArray(cirVAO);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cirQuadVBO);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cirInstVBO);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, CIR_STRIDE * 4, 0);
+    gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, CIR_STRIDE * 4, 16);
+    gl.vertexAttribDivisor(3, 1);
+
+    const emptyVAO = gl.createVertexArray();
+
+    // Uniform locations
+    const uSeg = {
+      res: gl.getUniformLocation(segProg, 'uRes'),
+      center: gl.getUniformLocation(segProg, 'uCenter'),
+      scale: gl.getUniformLocation(segProg, 'uScale'),
+      pad: gl.getUniformLocation(segProg, 'uPad'),
+      inv2S1: gl.getUniformLocation(segProg, 'uInv2S1'),
+      inv2S2: gl.getUniformLocation(segProg, 'uInv2S2'),
+      pad2: gl.getUniformLocation(segProg, 'uPad2'),
+      hdr: gl.getUniformLocation(segProg, 'uHdrScale'),
+      pal: gl.getUniformLocation(segProg, 'uPal'),
+      foci: gl.getUniformLocation(segProg, 'uFoci'),
+      focus: gl.getUniformLocation(segProg, 'uFocus')
+    };
+    const uCir = {
+      res: gl.getUniformLocation(cirProg, 'uRes'),
+      center: gl.getUniformLocation(cirProg, 'uCenter'),
+      scale: gl.getUniformLocation(cirProg, 'uScale'),
+      pad: gl.getUniformLocation(cirProg, 'uPad'),
+      inv2S1: gl.getUniformLocation(cirProg, 'uInv2S1'),
+      inv2S2: gl.getUniformLocation(cirProg, 'uInv2S2'),
+      pad2: gl.getUniformLocation(cirProg, 'uPad2'),
+      hdr: gl.getUniformLocation(cirProg, 'uHdrScale'),
+      pal: gl.getUniformLocation(cirProg, 'uPal'),
+      foci: gl.getUniformLocation(cirProg, 'uFoci'),
+      focus: gl.getUniformLocation(cirProg, 'uFocus')
+    };
+    const uTone = {
+      accum: gl.getUniformLocation(toneProg, 'uAccum'),
+      exp: gl.getUniformLocation(toneProg, 'uExposure'),
+      invHdr: gl.getUniformLocation(toneProg, 'uInvHdrScale')
+    };
+
+    return { segProg, cirProg, toneProg, segInstVBO, cirInstVBO, segVAO, cirVAO, emptyVAO, uSeg, uCir, uTone };
+  }
+
+  let gpu = initGpu();
 
   // =========================================================================
   // UI & STATE
@@ -1960,6 +2139,7 @@
     dragHintEl.style.display = y.interactive ? 'block' : 'none';
     if (history.replaceState) history.replaceState(null, '', '#' + y.id);
     document.body.classList.remove('mobile-nav-open');
+    scheduleFrame();
   }
 
   const hudBottomEl = document.getElementById('hud-bottom');
@@ -2001,6 +2181,7 @@
     if (r > 0.99) { x = x / r * 0.99; y = y / r * 0.99; }
     drakenManual = true;
     drakenLambda.x = x; drakenLambda.y = y;
+    scheduleFrame();
   }
   canvas.addEventListener('pointerdown', e => {
     if (YANTRAS[currentIdx].interactive) {
@@ -2008,6 +2189,7 @@
       if (now - lastTapTime < 320) {
         drakenManual = false;
         lastTapTime = 0;
+        scheduleFrame();
         return;
       }
       lastTapTime = now;
@@ -2032,29 +2214,34 @@
     }
   });
   window.addEventListener('pointercancel', () => { dragging = false; swipeStart = null; });
-  canvas.addEventListener('dblclick', () => { drakenManual = false; });
+  canvas.addEventListener('dblclick', () => { drakenManual = false; scheduleFrame(); });
 
   // Controls
   const playBtn = document.getElementById('btn-play');
   function togglePlay() {
     playing = !playing;
     playBtn.textContent = playing ? 'Pause' : 'Play';
+    scheduleFrame();
   }
+  function resetPose() { simTime = 0; drakenManual = false; scheduleFrame(); }
   playBtn.onclick = togglePlay;
   document.getElementById('btn-prev').onclick = () => selectYantra(currentIdx - 1);
   document.getElementById('btn-next').onclick = () => selectYantra(currentIdx + 1);
-  document.getElementById('btn-reset').onclick = () => { simTime = 0; drakenManual = false; };
+  document.getElementById('btn-reset').onclick = resetPose;
   document.getElementById('sl-speed').oninput = e => {
     speed = parseFloat(e.target.value);
     document.getElementById('val-speed').textContent = speed.toFixed(2) + '×';
+    scheduleFrame();
   };
   document.getElementById('sl-exp').oninput = e => {
     exposure = parseFloat(e.target.value);
     document.getElementById('val-exp').textContent = exposure.toFixed(2) + '×';
+    scheduleFrame();
   };
   document.getElementById('sl-lw').oninput = e => {
     lineThickness = parseFloat(e.target.value);
     document.getElementById('val-lw').textContent = lineThickness.toFixed(2) + '×';
+    scheduleFrame();
   };
   const restoreBtn = document.getElementById('hud-restore');
   function updateRestoreLabel() {
@@ -2068,6 +2255,7 @@
       document.body.classList.remove('mobile-nav-open');
     }
     updateRestoreLabel();
+    scheduleFrame();
   }
   restoreBtn.onclick = toggleHud;
   updateRestoreLabel();
@@ -2077,11 +2265,13 @@
     const open = infoCardEl.classList.toggle('expanded');
     infoToggleBtn.textContent = open ? 'Close' : 'Info';
     infoToggleBtn.setAttribute('aria-expanded', String(open));
+    scheduleFrame();
   };
   extraToggleBtn.onclick = () => {
     const open = controlsBarEl.classList.toggle('extra-open');
     extraToggleBtn.classList.toggle('active-toggle', open);
     extraToggleBtn.setAttribute('aria-expanded', String(open));
+    scheduleFrame();
   };
 
   const fsBtn = document.getElementById('btn-fs');
@@ -2112,6 +2302,7 @@
     }
   };
   function saveSnapshot() {
+    if (!gpu || gl.isContextLost()) return;
     const y = YANTRAS[currentIdx];
     const link = document.createElement('a');
     link.download = `yantra_${String(y.id).padStart(2, '0')}_${y.name.toLowerCase()}.png`;
@@ -2125,24 +2316,50 @@
     else if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
     else if (e.key === 'h' || e.key === 'H') toggleHud();
     else if (e.key === 'f' || e.key === 'F') document.getElementById('btn-fs').click();
-    else if (e.key === 'r' || e.key === 'R') { simTime = 0; drakenManual = false; }
+    else if (e.key === 'r' || e.key === 'R') resetPose();
     else if (e.key === 's' || e.key === 'S') saveSnapshot();
   });
 
   // Render loop
-  const hashNum = parseInt(location.hash.replace('#', ''), 10);
-  selectYantra(Number.isFinite(hashNum) && hashNum >= 1 && hashNum <= YANTRAS.length ? hashNum - 1 : 0);
-  let lastNow = performance.now();
-  let fpsAccum = 0, fpsFrames = 0, lastFpsTick = lastNow;
+  let rafId = 0, lastNow = null;
+  let fpsFrames = 0, lastFpsTick = null, lastStill = '';
+
+  function scheduleFrame() {
+    if (!rafId && gpu && !document.hidden) rafId = requestAnimationFrame(frame);
+  }
+
+  function stopFrames() {
+    cancelAnimationFrame(rafId);
+    rafId = fpsFrames = 0;
+    lastNow = lastFpsTick = null;
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopFrames();
+    else scheduleFrame();
+  });
+  window.addEventListener('resize', scheduleFrame, { passive: true });
+  const layoutObserver = new ResizeObserver(scheduleFrame);
+  layoutObserver.observe(canvas);
+  layoutObserver.observe(hudBottomEl);
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    stopFrames();
+    gpu = fbo = accumTex = null;
+    fpsEl.textContent = 'Renderer paused';
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    gpu = initGpu();
+    lastStill = '';
+    scheduleFrame();
+  });
 
   function frame(now) {
-    if (document.hidden) {
-      lastNow = now;
-      requestAnimationFrame(frame);
-      return;
-    }
-    const dt = Math.min(0.05, Math.max(0, (now - lastNow) * 0.001));
+    rafId = 0;
+    if (document.hidden || !gpu || gl.isContextLost()) return;
+    const dt = lastNow == null ? 0 : Math.min(0.05, Math.max(0, (now - lastNow) * 0.001));
     lastNow = now;
+    lastFpsTick ??= now;
     if (playing) simTime += dt * speed;
 
     const cssW = canvas.clientWidth || window.innerWidth;
@@ -2154,13 +2371,26 @@
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w; canvas.height = h;
     }
+    const layout = getCanvasLayout(cssW, cssH);
+    // The preserved drawing buffer also serves snapshots. While stopped,
+    // redraw only when a control, the layout or the Dragon Rose changes.
+    const still = !playing || speed === 0;
+    if (still) {
+      const key = [currentIdx, simTime, w, h, dpr, layout.cx, layout.cyGl, layout.rad,
+        lineThickness, exposure, drakenManual, drakenLambda.x, drakenLambda.y].join('|');
+      if (key === lastStill) {
+        stopFrames();
+        return;
+      }
+      lastStill = key;
+    } else lastStill = '';
     ensureFBO(w, h);
+    const { segProg, cirProg, toneProg, segInstVBO, cirInstVBO, segVAO, cirVAO, emptyVAO, uSeg, uCir, uTone } = gpu;
 
     // Build current geometry primitives
     resetPrims();
     YANTRAS[currentIdx].build(simTime);
 
-    const layout = getCanvasLayout(cssW, cssH);
     const cx = layout.cx * dpr;
     const cy = layout.cyGl * dpr;
     const scale = layout.rad * dpr;
@@ -2171,6 +2401,14 @@
     const inv2S1 = 1 / (2 * s1 * s1);
     const inv2S2 = 1 / (2 * s2 * s2);
     const hdrScale = useFloat ? 1.0 : 0.05;
+    const pal = PALETTES[YANTRAS[currentIdx].mood || 'solar'];
+    const fo = YANTRAS[currentIdx].focus || DEFAULT_FOCUS;
+    const foR = fo[4] * scale;
+    function setLight(u) {
+      gl.uniform4fv(u.pal, pal);
+      gl.uniform4f(u.foci, cx + fo[0] * scale, cy + fo[1] * scale, cx + fo[2] * scale, cy + fo[3] * scale);
+      gl.uniform2f(u.focus, 1 / (2 * foR * foR), fo[5]);
+    }
 
     // Accumulate HDR additive Nalicht energy
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -2184,7 +2422,7 @@
       gl.useProgram(segProg);
       gl.bindVertexArray(segVAO);
       gl.bindBuffer(gl.ARRAY_BUFFER, segInstVBO);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, segBuf, 0, segCount * 5);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, segBuf, 0, segCount * SEG_STRIDE);
       gl.uniform2f(uSeg.res, w, h);
       gl.uniform2f(uSeg.center, cx, cy);
       gl.uniform1f(uSeg.scale, scale);
@@ -2193,6 +2431,7 @@
       gl.uniform1f(uSeg.inv2S2, inv2S2);
       gl.uniform1f(uSeg.pad2, pad * pad);
       gl.uniform1f(uSeg.hdr, hdrScale);
+      setLight(uSeg);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, segCount);
     }
 
@@ -2200,7 +2439,7 @@
       gl.useProgram(cirProg);
       gl.bindVertexArray(cirVAO);
       gl.bindBuffer(gl.ARRAY_BUFFER, cirInstVBO);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, cirBuf, 0, cirCount * 4);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, cirBuf, 0, cirCount * CIR_STRIDE);
       gl.uniform2f(uCir.res, w, h);
       gl.uniform2f(uCir.center, cx, cy);
       gl.uniform1f(uCir.scale, scale);
@@ -2209,6 +2448,7 @@
       gl.uniform1f(uCir.inv2S2, inv2S2);
       gl.uniform1f(uCir.pad2, pad * pad);
       gl.uniform1f(uCir.hdr, hdrScale);
+      setLight(uCir);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cirCount);
     }
 
@@ -2227,18 +2467,20 @@
 
     // Telemetry
     fpsFrames++;
-    fpsAccum += dt;
-    if (now - lastFpsTick > 350) {
-      const fps = fpsAccum > 0 ? Math.round(fpsFrames / fpsAccum) : 60;
+    if (still || now - lastFpsTick > 350) {
+      // Simulation time is capped at 50 ms. FPS must include longer frames.
+      const fps = still ? 0 : Math.round(1000 * fpsFrames / (now - lastFpsTick));
       fpsEl.textContent = `FPS: ${fps} (${useFloat ? 'HDR16F' : '8-bit'})`;
       primEl.textContent = `Primitives: ${segCount > 0 ? segCount + ' seg' : ''}${segCount > 0 && cirCount > 0 ? ' + ' : ''}${cirCount > 0 ? cirCount + ' cir' : ''}`;
-      fpsFrames = 0; fpsAccum = 0; lastFpsTick = now;
+      fpsFrames = 0; lastFpsTick = now;
     }
     timeEl.textContent = `t = ${simTime.toFixed(2)} s`;
 
-    requestAnimationFrame(frame);
+    if (still) stopFrames();
+    else scheduleFrame();
   }
-  requestAnimationFrame(frame);
+  const hashNum = parseInt(location.hash.replace('#', ''), 10);
+  selectYantra(Number.isFinite(hashNum) && hashNum >= 1 && hashNum <= YANTRAS.length ? hashNum - 1 : 0);
 })();
 </script>
 </body>

@@ -1,0 +1,1492 @@
+import { threeFrame } from './three-host.js';
+
+// Edition palettes are linear RGB. Only the renderer's canvas transfer is sRGB.
+function edition(index, name, subtitle, params, background, primary, secondary, accent) {
+  return { index, id: name.toLowerCase().replaceAll(' ', '-'), name, subtitle,
+    params, colors: { void: background, primary, secondary, accent } };
+}
+
+export const WORLDS = [
+  {
+    id: 'toric-plasma',
+    name: 'Toric Plasma',
+    short: 'Plasma',
+    renderer: 'three',
+    defaultWarp: 0,
+    macroBias: [0.72, 0.58, 0.74, 0.71],
+    source: { handle: '@degribeauval', url: 'https://x.com/degribeauval/status/2133314074297380872' },
+    variations: [
+      edition(0, 'Magnetic Genesis', 'Amber currents encircle an electric blue singularity',
+        [0,1.72,.46,1.65,2.0,6,9,1.65], [.002,.005,.009],[1,.49,.11],[.09,.61,1],[1,.91,.72]),
+      edition(1, 'Hopf Communion', 'Two linked magnetic rings exchange their luminous tides',
+        [1,1.32,.29,1.42,3.0,4,7,1.32], [.004,.003,.012],[.94,.27,.54],[.12,.78,.91],[1,.84,.48]),
+      edition(2, 'Eventide Accretion', 'A flattened solar disc circles a lightless center',
+        [2,1.91,.24,1.16,5.0,4,14,.82], [.001,.001,.003],[1,.32,.045],[.57,.105,.035],[1,.86,.54]),
+      edition(3, 'Emerald Magnetosphere', 'Polar auroras climb above a tilted planetary ring',
+        [3,1.66,.42,2.12,2.5,6,11,1.26], [.001,.009,.009],[.045,.92,.44],[.48,.10,.95],[.65,1,.86]),
+      edition(4, 'Prominence', 'Eight crimson eruptions break the containment field',
+        [4,1.58,.51,1.83,4.0,8,16,1.88], [.012,.001,.002],[1,.045,.012],[.91,.28,.025],[1,.79,.38]),
+      edition(5, 'Trefoil Dynamo', 'A knotted plasma tube braids opposing currents',
+        [5,1.48,.22,1.34,3.0,6,8,1.34], [.003,.002,.013],[.12,.56,1],[.96,.14,.67],[1,.82,.39]),
+      edition(6, 'Cryogenic Silence', 'Sparse ice filaments arc across an elliptical reactor',
+        [6,1.85,.34,1.49,1.0,4,5,1.04], [.002,.007,.015],[.28,.73,1],[.52,.88,.95],[.91,.98,1]),
+      edition(7, 'Binary Reconnection', 'Two inclined reactors meet in a white magnetic bridge',
+        [7,1.18,.32,1.57,2.0,8,10,1.92], [.006,.002,.006],[1,.19,.075],[.08,.46,1],[1,.96,.85]),
+      edition(8, 'Corona Aurea', 'Upright golden arches rise into a ceremonial crown',
+        [8,1.59,.31,2.24,6.0,8,12,1.51], [.008,.005,.001],[1,.65,.14],[.83,.47,.12],[1,.98,.79]),
+      edition(9, 'Hurricane Engine', 'Dense spiral storms consume the central vortex',
+        [9,1.74,.57,1.92,7.0,8,23,2.05], [.002,.004,.008],[.94,.37,.075],[.09,.42,.76],[.84,.96,1]),
+    ],
+    createWorld: plasma,
+  },
+  {
+    id: 'signal-spires',
+    name: 'Signal Spires',
+    short: 'Spires',
+    renderer: 'three',
+    defaultWarp: 1,
+    macroBias: [0.61, 0.29, 0.47, 0.62],
+    source: { handle: '@drugondragon', url: 'https://x.com/drugondragon/status/2133174050344296503' },
+    variations: [
+      edition(0, 'Vermilion Frequency', 'Slender aerials carry a vermilion message across a parchment dawn',
+        [0,7,1,1,.64,28,.058,0], [.92,.78,.52],[.004,.003,.005],[.024,.095,.16],[1,.105,.012]),
+      edition(1, 'Tokyo After Rain', 'Eleven illuminated towers converge above a rain canyon',
+        [1,11,1.18,.76,.49,20,.089,-.32], [.009,.013,.043],[.004,.006,.014],[.04,.46,.91],[1,.055,.32]),
+      edition(2, 'Kyoto Carrier', 'Staggered rooftop terraces receive the setting sun',
+        [2,8,.84,1.12,.78,18,.096,.27], [.98,.49,.18],[.035,.014,.009],[.24,.058,.021],[1,.78,.22]),
+      edition(3, 'Concrete Weather', 'Broad monoliths dissolve into layers of white fog',
+        [3,6,1.07,1.72,.92,12,.185,.05], [.61,.65,.63],[.045,.049,.048],[.19,.25,.24],[.92,.38,.12]),
+      edition(4, 'Twin Transmitters', 'Two immense broadcasting towers frame a luminous passage',
+        [4,5,1.36,1.27,.52,36,.054,-.51], [.57,.66,.82],[.006,.012,.026],[.08,.18,.31],[1,.40,.08]),
+      edition(5, 'Floating Exchange', 'Suspended radio citadels exchange signals over cloud',
+        [5,9,.88,.91,.39,24,.124,1.36], [.51,.79,.74],[.008,.075,.069],[.12,.36,.33],[1,.68,.21]),
+      edition(6, 'Eclipse Relay', 'A crimson solar disc passes behind skeletal aerials',
+        [6,7,1.22,.72,.68,32,.078,.18], [.39,.018,.009],[.004,.001,.002],[.17,.012,.009],[1,.24,.055]),
+      edition(7, 'Transmission Draft', 'Exposed lattice towers trace a cyan engineering drawing',
+        [7,10,1.06,.65,.83,26,.046,.64], [.006,.034,.095],[.09,.49,.83],[.27,.71,.88],[.87,.98,1]),
+      edition(8, 'Amber Inversion', 'A descending ridge of masts disappears into industrial haze',
+        [8,9,.94,1.18,.57,16,.146,.41], [.79,.32,.075],[.022,.009,.004],[.24,.085,.014],[1,.72,.29]),
+      edition(9, 'Polar Listening', 'Five observatories turn their radial receivers toward the stars',
+        [9,5,1.09,.83,.72,36,.073,.96], [.012,.026,.067],[.023,.072,.126],[.25,.55,.72],[.73,1,.96]),
+    ],
+    createWorld: spires,
+  },
+  {
+    id: 'murmuration',
+    name: 'Murmuration',
+    short: 'Flock',
+    renderer: 'three',
+    defaultWarp: 1,
+    macroBias: [0.79, 0.46, 0.59, 0.58],
+    source: { handle: '@0xbcd_', url: 'https://x.com/0xbcd_/status/2133060550330568736' },
+    variations: [
+      edition(0, 'The Witness', 'A solitary figure watches fourteen thousand circling wings',
+        [0,14000,11,4.8,.23,5.6,0,1], [.001,.002,.004],[.12,.31,.83],[1,.62,.19],[.77,.89,1]),
+      edition(1, 'Phoenix Passage', 'Four rising flame-shaped currents surround an ascending bird',
+        [1,16000,4,6.2,.19,6.4,1,1.32], [.008,.001,.002],[.84,.033,.016],[1,.37,.035],[1,.83,.38]),
+      edition(2, 'Pelagic Choir', 'Bioluminescent wings dive around a floating ray',
+        [2,15000,7,3.7,.26,7.8,2,.81], [.001,.008,.018],[.018,.34,.78],[.025,.91,.76],[.56,1,.97]),
+      edition(3, 'The Double Helix', 'Two opposing migrations wind toward a distant gate',
+        [3,18000,2,8.4,.21,8.1,3,1.08], [.003,.002,.011],[.34,.14,.93],[1,.41,.13],[.93,.89,1]),
+      edition(4, 'Winter Parliament', 'Silver starlings circle a pine on a frozen ridge',
+        [4,14000,13,3.1,.29,4.3,4,.72], [.009,.017,.031],[.44,.65,.84],[.81,.88,.93],[1,1,1]),
+      edition(5, 'Aurora Ferryman', 'Luminous curtains sweep above a crescent boat',
+        [5,15500,6,5.2,.25,6.7,5,.95], [.002,.008,.012],[.024,.69,.36],[.48,.18,.94],[.62,1,.83]),
+      edition(6, 'Fibonacci Pilgrimage', 'Golden-angle phyllotaxis gathers around a single seed',
+        [6,17800,21,2.399963,.18,3.2,6,.86], [.007,.004,.001],[1,.49,.075],[.59,.31,.045],[1,.94,.63]),
+      edition(7, 'The Square Beyond', 'Angular currents frame a silent architectural monolith',
+        [7,14500,8,4.0,.24,5.1,7,.91], [.002,.002,.005],[.33,.46,.69],[.93,.33,.13],[.94,.98,1]),
+      edition(8, 'Cyclone Cathedral', 'Turbulent outer flocks orbit the still eye of a storm',
+        [8,18000,17,7.3,.16,9.2,8,1.51], [.001,.004,.008],[.061,.23,.47],[.95,.51,.15],[.66,.88,1]),
+      edition(9, 'Last Migration', 'Two travelers remain beneath a slow twilight procession',
+        [9,14000,5,2.6,.32,4.7,9,.48], [.013,.008,.028],[.29,.19,.55],[.96,.46,.25],[1,.82,.65]),
+    ],
+    createWorld: flock,
+  },
+];
+
+const zero = [0, 0, 0, 0];
+const defaultCam = [0, .14, 4.2, 0];
+const common = `
+uniform vec4 a, b, cam, sound, brain;
+uniform vec3 ink, hot, cold, glow;
+uniform vec2 viewport;
+uniform float phase, density, resonance, light;
+const float tau = 6.28318530718;
+const float golden = 2.39996323;
+int mode() { return int(a.x + .5); }
+float hash(float n) {
+  vec3 q = fract(vec3(n) * vec3(.1031,.11369,.13787));
+  q += dot(q, q.yzx + 19.19);
+  return fract((q.x + q.y) * q.z);
+}
+mat2 turn(float t) {
+  float c = cos(t), s = sin(t);
+  return mat2(c,s,-s,c);
+}
+// Exact (group, member) indices, also when a GPU divides by reciprocal.
+vec2 split(float i, float n) {
+  float k = floor((i+.5)/n);
+  return vec2(k,i-k*n);
+}
+// Bright skies are scaled, not clipped: the hue survives and every channel
+// stays under the downstream bloom knee at .85. Edition 0 warms to parchment.
+vec3 air() {
+  vec3 tone = ink*min(1.0,.78/max(.001,max(ink.r,max(ink.g,ink.b))));
+  return mode()==0 ? tone*vec3(1.0,.855,.77) : tone;
+}
+float day() { return smoothstep(.12,.4,dot(ink,vec3(.2126,.7152,.0722))); }
+// Aerial perspective: ink first turns to the secondary wash, then to sky.
+vec3 veil(vec3 c, float clear) {
+  return mix(air(),mix(c,cold,.8*day()*(1.0-sqrt(clear))),clear);
+}
+`;
+const output = `
+out vec4 fragColor;
+void paint(vec3 linear, float opacity) {
+  fragColor = linearToOutputTexel(vec4(max(linear, vec3(0.0)), clamp(opacity,0.0,1.0)));
+}
+`;
+
+// All instance seeds, buffers and uniforms live for the lifetime of the scene.
+function studio(T, index, fov) {
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(fov, 1, .05, 100);
+  const background = scene.background = new T.Color();
+  const u = {};
+  for (const key of ['a','b','cam','sound','brain']) u[key] = { value: new T.Vector4() };
+  for (const key of ['ink','hot','cold','glow']) u[key] = { value: new T.Vector3() };
+  for (const key of ['phase','density','resonance','light']) u[key] = { value: 0 };
+  u.viewport = { value: new T.Vector2() };
+  const resources = new Set();
+  const palette = new T.Vector3();
+  let started = false;
+
+  function draw(geometry, vs, fs, options = {}, Type = T.Mesh) {
+    const material = new T.ShaderMaterial({
+      uniforms: u, glslVersion: T.GLSL3, toneMapped: false,
+      vertexShader: common + vs, fragmentShader: common + output + fs,
+      side: T.DoubleSide, forceSinglePass: true, ...options,
+    });
+    resources.add(geometry);
+    resources.add(material);
+    const object = new Type(geometry, material);
+    object.frustumCulled = false; // vertices are positioned by the GPU
+    scene.add(object);
+    return object;
+  }
+
+  function color(channel, variation, global, mix) {
+    channel.value.fromArray(variation);
+    if (global && mix) channel.value.lerp(palette.fromArray(global), mix);
+  }
+
+  function update(state, w, h, dt) {
+    const edition = WORLDS[index].variations[state.varIndex ?? state.var0?.[0]] ??
+      WORLDS[index].variations[0];
+    const c = edition.colors, mix = state.paletteMix ?? 0;
+    color(u.ink, state.varVoid ?? c.void, state.colVoid, mix);
+    color(u.hot, state.varPrimary ?? c.primary, state.colPrimary, mix);
+    color(u.cold, state.varSecondary ?? c.secondary, state.colSecondary, mix);
+    color(u.glow, state.varAccent ?? c.accent, state.colAccent, mix);
+    background.setRGB(u.ink.value.x, u.ink.value.y, u.ink.value.z);
+    u.a.value.fromArray(state.var0 ?? edition.params);
+    u.b.value.fromArray(state.var1 ?? edition.params, state.var1 ? 0 : 4);
+    u.cam.value.fromArray(state.cam ?? defaultCam);
+    u.cam.value.z = threeFrame(state);
+    // Sound arrives low-passed: a short attack, a longer release, never a step.
+    const heard = state.audio ?? zero, gap = Math.min(.1, Math.max(0, dt ?? 0));
+    const rise = 1 - Math.exp(-gap / .10), fall = 1 - Math.exp(-gap / .30);
+    for (let i = 0; i < 4; ++i) {
+      const now = u.sound.value.getComponent(i), aim = Math.min(1.5, Math.max(0, heard[i] || 0));
+      u.sound.value.setComponent(i, now + (aim - now) * (aim > now ? rise : fall));
+    }
+    u.brain.value.fromArray(state.neural ?? zero);
+    u.viewport.value.set(w, h);
+    u.density.value = Math.max(0, Math.min(1, state.density ?? .5));
+    u.resonance.value = state.resonance ?? .5;
+    u.light.value = .52 + .85 * (state.light ?? .6) + .21 * u.sound.value.w;
+    const rate = .18 + .82 * (state.flow ?? .5) + .12 * u.sound.value.y;
+    if (!started) u.phase.value = (state.time ?? 0) * rate;
+    else u.phase.value += Math.min(.1, Math.max(0, dt ?? 0)) * rate;
+    started = true;
+    camera.aspect = w / h;
+    camera.zoom = Math.min(1, camera.aspect) / u.cam.value.z;
+    camera.updateProjectionMatrix();
+    return u.phase.value;
+  }
+
+  function dispose() {
+    scene.clear();
+    for (const item of resources) item.dispose();
+    resources.clear();
+  }
+
+  return { scene, camera, update, dispose, draw, u,
+    additive: { transparent: true, depthWrite: false, blending: T.AdditiveBlending } };
+}
+
+// Unit grids double as ribbons. A real instanced attribute establishes the
+// instance capacity, even for shaders needing just a stable numerical seed.
+function geometry(T, positions, indices, count = 0) {
+  const g = count ? new T.InstancedBufferGeometry() : new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  if (indices) g.setIndex(indices);
+  if (count) {
+    const seed = new Float32Array(count);
+    for (let i = 0; i < count; ++i) seed[i] = i;
+    g.setAttribute('serial', new T.InstancedBufferAttribute(seed, 1));
+    g.instanceCount = count;
+  }
+  return g;
+}
+
+function grid(T, nx, ny, count = 0) {
+  const vertices = [], indices = [];
+  for (let j = 0; j <= ny; j++) {
+    for (let i = 0; i <= nx; i++) {
+      vertices.push(i / nx, j / ny, 0);
+      const k = i + j * (nx + 1);
+      if (i && j) indices.push(k-nx-2,k-nx-1,k, k-nx-2,k,k-1);
+    }
+  }
+  return geometry(T, vertices, indices, count);
+}
+
+function seeds(T, n) {
+  const points = new Float32Array(n * 3);
+  let seed = 894723;
+  for (let i = 0; i < points.length; ++i) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    points[i] = seed / 4294967296;
+  }
+  return geometry(T, points);
+}
+
+const quad = `
+out vec2 v;
+void main() {
+  v = position.xy * 2.0 - 1.0;
+  gl_Position = vec4(v, .99999, 1.0);
+}
+`;
+const colorFragment = `
+in vec4 tint;
+void main() { paint(tint.rgb, tint.a); }
+`;
+const spark = `
+in vec4 tint;
+void main() {
+  vec2 p = gl_PointCoord * 2.0 - 1.0;
+  float r = max(0.0, 1.0-dot(p,p));
+  paint(tint.rgb, tint.a*r*r);
+}
+`;
+
+// Toric Plasma. Shared moving frames keep the eddies, dipoles and jets
+// attached to the same tube, including both halves of the linked editions.
+const magnet = `
+const float lanes = 12.0; // nested field lines per magnetic arcade
+void frame(float t, float side, out vec3 center, out vec3 radial, out vec3 up) {
+  int m = mode();
+  float c = cos(t), s = sin(t);
+  radial = vec3(c,0.0,s);
+  up = vec3(0,1,0);
+  center = a.y * radial;
+  if (m == 5) {
+    vec2 h = vec2(sin(2.0*t),cos(2.0*t));
+    center = .51*a.y*vec3(s+2.0*h.x,-sin(3.0*t),c-2.0*h.y);
+    vec3 tangent = normalize(vec3(c+4.0*h.y,-3.0*cos(3.0*t),-s+4.0*h.x));
+    radial = normalize(cross(up,tangent));
+    up = cross(tangent,radial);
+  } else if (m == 6) {
+    center.z *= .61;
+    radial = normalize(vec3(c,0.0,s/.61));
+  } else if (m == 9) {
+    center.y = .22*sin(3.0*t+phase*.6);
+  }
+  float tilt = .10*sin(phase*.31)+.17*cam.w;
+  if (m == 1) tilt += side * .76;
+  if (m == 3) tilt += .64;
+  if (m == 7) tilt += side * .48;
+  if (m == 8) tilt += .38;
+  mat2 rot = turn(tilt);
+  center.yz = rot * center.yz;
+  radial.yz = rot * radial.yz;
+  up.yz = rot * up.yz;
+  if (m == 1 || m == 7) center.x += side * (m == 1 ? .63 : 1.03);
+  mat2 spin = turn(.092*phase+.18*brain.x);
+  center.xz = spin*center.xz;
+  radial.xz = spin*radial.xz;
+  up.xz = spin*up.xz;
+}
+float polarity(float i) { return mod(i,2.0)*2.0-1.0; }
+// Temperature order of the reactor: ignition at the feet and in the central
+// eye, silk along the arches, a whisper in the outermost loops.
+vec3 pearl() { return mix(hot,glow,.70); }
+float ignite(float s) {
+  float foot = min(s,1.0-s);
+  return exp(-13.0*max(0.0,foot-.13))*smoothstep(0.0,.05,foot);
+}
+float hush(float i, float s) {
+  vec2 k = split(i,lanes);
+  float si = sin(.16+2.821593*s);
+  return 1.0-.78*smoothstep(.42,.90,(.28+.40*hash(k.x)+.025*k.y)*si*si);
+}
+vec3 field(float i, float s) {
+  vec2 k = split(i,lanes);
+  float id = k.x, lane = k.y;
+  float t = id*golden + .019*(lane-5.5) + .12*phase;
+  vec3 C, R, U;
+  frame(t,polarity(id),C,R,U);
+  float theta = .16 + 2.821593*s;
+  float si = sin(theta);
+  float shell = a.w*(.28+.40*hash(id)+.025*lane)*(1.0+.07*sound.y);
+  float r = shell * si * si;
+  float phi = t*b.x+.41*phase+.035*lane+.33*brain.y+(.18+.55*hash(i+91.0))*(s-.5);
+  if (mode()==8) phi = 1.32+.25*sin(phi);
+  vec3 direction = R*cos(phi) + U*sin(phi);
+  vec3 axis = cross(R,U);
+  vec3 p = C + (a.z*.73+r*si)*direction + axis*r*cos(theta)*(1.55+.18*brain.x);
+  if (mode()==2) p.y *= .29;
+  return p;
+}
+vec3 current(float i) {
+  return mix(mix(hot,cold,step(.57,hash(split(i,lanes).x+7.0))),glow,.18);
+}
+// Depth cue for the arcades: 0 in front of the ring, 1 well behind it.
+float beyond(vec4 v) {
+  return smoothstep(-.10,1.05,(viewMatrix[3].z-v.z)/a.y);
+}
+// Lines behind the reactor turn toward the cold ink and sink into the dark.
+vec3 recede(vec3 c, float back) {
+  return mix(c,mix(c,cold,.5)*vec3(.58,.78,1.0),back)*mix(1.10,.36,back);
+}
+`;
+
+function plasma(T, { particleScale = 1 } = {}) {
+  const s = studio(T, 0, 37);
+  const { scene, camera, draw, dispose, u, additive } = s;
+  // Vertex budget: the ripples close 13 times around the ring, so 160 segments
+  // still give each one twelve. The marbling itself lives in the fragment.
+  const skin = grid(T, 160, 40, 2);
+  draw(skin, magnet + `
+    in float serial;
+    out vec2 coords;
+    out vec3 N, V;
+    void main() {
+      float t = position.x*tau, v = position.y*tau;
+      vec3 C,R,U;
+      frame(t,polarity(serial),C,R,U);
+      float r = a.z * (1.0+.035*sin(7.0*t+3.0*v+phase)+.018*cos(13.0*t-5.0*v-1.3*phase));
+      N = cos(v)*R+sin(v)*U;
+      vec3 p = C + N*r;
+      if (mode()==2) p.y *= .29;
+      V = cameraPosition - p;
+      coords = vec2(t,v);
+      gl_Position = projectionMatrix * viewMatrix * vec4(p,1.0);
+    }
+  `, `
+    in vec2 coords;
+    in vec3 N,V;
+    void main() {
+      float x = coords.x, y = coords.y;
+      float z = phase*(.6+.1*brain.z);
+      vec3 n = normalize(N), view = normalize(V);
+      float facing = abs(dot(n,view)), rim = 1.0-facing;
+
+      // Staggered cells hold one storm each. Its reach ends inside the cell,
+      // so the rotated coordinates stay continuous over every boundary.
+      vec2 count = vec2(b.z,3.0), radius = a.yz;
+      vec2 extent = tau*radius/count;
+      float unit = min(extent.x,extent.y);
+      vec2 uv = vec2(x,y+.22*sin(5.0*x+.6*z))*count/tau;
+      float row = mod(floor(uv.y),3.0);
+      uv.x += .37*row;
+      float seed = mod(floor(uv.x),b.z)+31.0*row+b.z;
+      float power = smoothstep(.28,.5,hash(seed+5.0));
+      vec2 center = .39+.22*vec2(hash(seed+11.0),hash(seed+17.0));
+      vec2 q = (fract(uv)-center)*extent/unit;
+      float d = length(q)/(.27+.11*hash(seed+23.0));
+      float pull = max(0.0,1.0-d);
+      float spin = hash(seed+2.0)<.5 ? -1.0 : 1.0;
+      vec2 bent = turn(spin*power*pull*pull*(8.5+1.2*sin(z+seed)))*q;
+      vec2 s = vec2(x,y)+(bent-q)*unit/radius;
+
+      // Marbled streamlines. Integer harmonics close both torus seams.
+      float warp = sin(3.0*s.x+2.0*s.y+.5*z)
+        +.60*sin(7.0*s.x-3.0*s.y-.7*z+1.4*sin(2.0*s.y+.3*z))
+        +.35*sin(13.0*s.x+5.0*s.y+z);
+      float wide = 19.0*s.y+4.6*warp, narrow = 53.0*s.y+11.0*warp;
+      float broad = .5+.5*sin(4.0*s.y+1.7*warp-.25*z);
+      float silk = pow(.5+.5*cos(wide),5.0)*(1.0-smoothstep(1.2,3.0,fwidth(wide)));
+      float thread = pow(.5+.5*cos(narrow),3.0)*(1.0-smoothstep(1.2,3.0,fwidth(narrow)));
+      vec3 vein = mix(cold,hot,.55*smoothstep(.45,.9,.5+.5*sin(2.0*s.x-s.y+.9*warp)));
+
+      // Dark marble: the grooves stay deep, a slow breath circles the ring.
+      vec3 skin = ink*.36+cold*(.004+.024*broad*broad);
+      skin += vein*(.16*silk+.09*thread)*(.10+.90*broad*broad)*(.55+.45*light)
+        *(1.0+.09*sin(x-.55*phase));
+      skin *= .36+.64*smoothstep(0.0,1.0,facing);
+      float sheen = pow(max(0.0,dot(n,normalize(view+vec3(-.35,.9,.25)))),38.0);
+      skin += cold*sheen*(.035+.10*silk);
+      // The singularity lights the inner wall. Grazing edges catch the arches.
+      float inner = max(0.0,-cos(y));
+      skin += glow*inner*inner*(.018+.10*silk)*light;
+      skin += mix(cold,hot,.5+.5*sin(x))*rim*rim*rim*rim*.22;
+
+      float angle = atan(q.y,q.x+.00001);
+      float arms = pow(.5+.5*cos(2.0*angle+spin*(7.0*log(d+.07)-1.4*z)),3.0);
+      float eye = 1.5*exp(-42.0*d*d)+.62*arms*exp(-3.4*d)+.20*exp(-26.0*abs(d-.40));
+      eye *= power*(1.0-smoothstep(.6,1.0,d));
+      // Surface storms simmer in color; pearl heat belongs to the central eye.
+      vec3 iris = mix(hash(seed+41.0)<.55 ? cold : hot,glow,.50*exp(-6.0*d));
+      paint(skin+iris*eye*(.32+.46*resonance)*light,1.0);
+    }
+  `);
+
+  const strands = grid(T, 44, 1, 384);
+  draw(strands, magnet + `
+    in float serial;
+    out vec4 tint;
+    void main() {
+      float q = position.x;
+      vec3 p = field(serial,q);
+      vec4 v = viewMatrix*vec4(p,1.0);
+      vec2 t = (mat3(viewMatrix)*(field(serial,q+.001)-p)).xy;
+      gl_Position = projectionMatrix*v;
+      float weight = hash(serial+5.0), side = polarity(split(serial,lanes).x);
+      gl_Position.xy += vec2(-t.y,t.x)/max(.000001,length(t)) *
+        (position.y-.5)*(1.55+1.25*step(.82,weight))*gl_Position.w/viewport;
+      // Incandescent where a line leaves the skin, with a slow travelling pulse.
+      float ember = ignite(q);
+      float pulse = pow(.5+.5*sin(tau*(1.5*q-.16*phase*side)+serial*golden),6.0);
+      float arch = (.07+.17*weight*weight+.10*pulse)*hush(serial,q)
+        *smoothstep(0.0,.05,min(q,1.0-q));
+      tint = vec4(recede(mix(current(serial),pearl(),.85*ember),beyond(v)),
+        1.2*(arch+ember*(.20+.10*pulse))*light);
+    }
+  `, colorFragment, additive);
+
+  const particles = seeds(T,20480);
+  draw(particles, magnet + `
+    out vec4 tint;
+    void main() {
+      // A few arcades carry most of the matter: filled loops, not even noise.
+      // The strands draw 144 to 240 lines, so no grain may ride a line beyond 239.
+      float i = floor(pow(position.x,1.6)*239.99);
+      float q = fract(position.y + phase*(.084+.093*position.z)*polarity(split(i,lanes).x));
+      vec3 p = field(i,q);
+      float rare = position.z*position.z*position.z;
+      p += (.005+.055*rare)*sin(vec3(13,71,35)*position.y+phase+vec3(i));
+      vec4 v = viewMatrix*vec4(p,1.0);
+      gl_Position = projectionMatrix*v;
+      gl_PointSize = clamp((.009+.021*rare)*min(viewport.x,viewport.y)/max(1.0,-v.z),1.25,6.5);
+      float ember = ignite(q);
+      tint = vec4(recede(mix(mix(current(i),glow,.20*rare),pearl(),.8*ember),beyond(v)),
+        1.3*light*((.15+.44*rare)*sin(3.141593*q)*hush(i,q)+.12*ember));
+    }
+  `, spark, additive, T.Points);
+
+  // Twelve intersecting, advected sheets integrate each flare's glowing
+  // cross-section without a fullscreen volume march. A needle spends them all
+  // on one axis. A prominence spends them on four nested loops of three.
+  const jets = grid(T, 48, 1, 96);
+  draw(jets, magnet + `
+    in float serial;
+    out vec4 jet;
+    flat out vec3 surge; // light envelope, drainage, nesting level
+    void main() {
+      vec2 k = split(serial,12.0);
+      float i = k.x, layer = k.y;
+      float q = position.x, x = position.y*2.0-1.0;
+      // Two opposing prominences dominate. The others remain slender needles.
+      vec2 rank = split(i,max(1.0,floor(b.y*.5)));
+      bool major = rank.y<.5, upright = mode()==8;
+      float t = tau*i/b.y+.19*phase, side = polarity(i);
+      float roll = i*golden+.25*phase, breath = 1.0+.07*sin(phase*2.1+i)+.09*sound.y;
+      vec3 C,R,U;
+      if (major) {
+        vec2 nest = split(layer,3.0);
+        float level = nest.x/3.0;
+        // Rise, hang, drain. Light is exactly zero at the wrap, where the next
+        // eruption may choose another spot on the ring.
+        float cycle = .062*phase+.5*rank.x+.17, life = fract(cycle);
+        float rise = smoothstep(0.0,.34,life), drain = smoothstep(.64,1.0,life);
+        surge = vec3(smoothstep(0.0,.15,life)*(1.0-smoothstep(.80,1.0,life)),drain,level);
+        side = rank.x<.5 ? -1.0 : 1.0;
+        t += 1.4*hash(floor(cycle)+17.0*rank.x);
+        // Both feet stand on the tube: the frame travels along it with q.
+        float run = 1.5*mix(.46,1.0,level);
+        float span = run/(a.y*(mode()==5 ? 2.0 : 1.0));
+        frame(t+span*(q-.5),side,C,R,U);
+        float angle = upright ? 1.5 : .62+.30*sin(roll)+.18*(level-.5);
+        vec3 D = cos(angle)*R+sin(angle)*U, axis = cross(R,U), normal = cross(axis,D);
+        float size = (.92+.12*sin(phase*.73+i*2.1))*breath*(mode()==2 ? .50 : .64)
+          *mix(.42,1.0,level)*mix(.30,1.0,rise)*(1.0-.16*drain);
+        float arc = max(.0001,sin(3.141593*q)), high = a.w*size;
+        float reach = high*pow(arc,.8);
+        float slope = high*2.513274*cos(3.141593*q)*pow(max(arc,.03),-.2);
+        float along = run*(1.0+reach/a.y);
+        // The ribbon stays square to its own path, from the feet to the apex.
+        vec3 across = normalize(D*along-axis*slope);
+        vec3 p = C+D*(a.z*.91+reach);
+        p += normal*high*(upright ? .07 : .20)*sin(tau*q);
+        p += axis*high*.15*arc*arc*sin(.43*phase+2.0*i);
+        p += normal*.030*arc*sin(9.0*q-1.8*phase+2.1*level+i);
+        float twist = nest.y*1.047198+2.5*q-.6*phase+level;
+        float body = .100*(.26+.74*arc)*mix(.75,1.0,level)+.006;
+        p += body*x*(across*cos(twist)+normal*sin(twist));
+        if (mode()==2) p.y *= .29;
+        gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+      } else {
+        surge = vec3(1.0,0.0,0.0);
+        frame(t,side,C,R,U);
+        // The root stays put. The tip bends away with the square of the length.
+        float angle = upright ? 1.5 : .92+.63*sin(roll)+.50*side*q*q;
+        vec3 D = cos(angle)*R+sin(angle)*U, axis = cross(R,U), normal = cross(axis,D);
+        float reach = a.w*q*(.38+.36*hash(i+3.0))*breath*(mode()==2 ? .5 : .89);
+        vec3 p = C+D*(a.z*.91+reach)+axis*q*q*(.21+resonance);
+        float twist = layer*golden+4.0*q-phase*2.4;
+        float body = .055*(.35+1.9*q)*(1.0-q)+.010;
+        p += body*x*(axis*cos(twist)+normal*sin(twist));
+        p += .045*q*sin(17.0*q-phase*4.0+i+layer*.35)*normal;
+        if (mode()==2) p.y *= .29;
+        gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+      }
+      jet = vec4(x,q,i,major ? 1.0 : 0.0);
+    }
+  `, `
+    in vec4 jet;
+    flat in vec3 surge;
+    void main() {
+      float w = 1.0-abs(jet.x), q = jet.y, ww = w*w;
+      float id = floor(jet.z+.5);
+      bool cool = id<.5 || (jet.w<.5 && split(id,2.0).y<.5);
+      vec3 tone = cool ? cold : hot;
+      if (jet.w>.5) {
+        // Matter siphons from foot to foot. When the loop dies it runs off the
+        // apex first, and the last light goes out in the footpoints.
+        float arc = max(0.0,sin(3.141593*q));
+        float strand = .64+.36*sin(9.0*jet.x+19.0*q-3.4*phase+2.0*id+4.1*surge.z);
+        float level = 1.3*(1.0-surge.y);
+        float full = 1.0-smoothstep(level-.30,level,arc);
+        float ember = exp(-14.0*min(q,1.0-q));
+        float beam = (.050*ww*strand+.130*ww*ww)*(.30+.70*arc)*full+.150*ember*ww;
+        vec3 flame = mix(mix(tone,glow,.55*ww*ww),mix(hot,glow,.70),.85*ember);
+        paint(flame,beam*surge.x*mix(1.15,.85,surge.z)*light);
+      } else {
+        // Twelve sheets overlap on the axis, so each one stays faint.
+        float left = 1.0-q;
+        float strand = .62+.38*sin(11.0*jet.x+9.0*q-6.0*phase+2.0*id);
+        float core = ww*ww*left;
+        paint(mix(tone,glow,.70*core),(.028*ww*strand+.062*core)*left*left*.7*light);
+      }
+    }
+  `, additive);
+
+  draw(grid(T,1,1), `
+    out vec2 v;
+    void main() {
+      v = position.xy*2.0-1.0;
+      int m = mode();
+      float size = m==5 ? .52 : min(1.3,.95*(a.y-a.z));
+      vec4 p = viewMatrix*vec4(0,0,0,1);
+      if (m==1 || m==5 || m==7) p.xy += v*size;
+      else {
+        // The galaxy lies in the plane of its reactor and shares its tilt.
+        vec3 plane = vec3(v.x,0.0,v.y)*size;
+        float tilt = .10*sin(phase*.31)+.17*cam.w;
+        if (m==3) tilt += .64;
+        if (m==8) tilt += .38;
+        plane.yz = turn(tilt)*plane.yz;
+        p = viewMatrix*vec4(plane,1.0);
+      }
+      gl_Position = projectionMatrix*p;
+    }
+  `, `
+    in vec2 v;
+    void main() {
+      float d = length(v);
+      float theta = atan(v.y,v.x+.00001), wind = log(d+.03);
+      float arms = pow(.5+.5*cos(2.0*theta+8.5*wind-1.6*phase+.4*brain.w),3.0);
+      float threads = pow(.5+.5*cos(9.0*theta+21.0*wind-2.2*phase+1.5*sin(2.0*theta+5.0*wind)),6.0);
+      float disc = exp(-4.2*d)*(.03+.60*arms+.46*threads*(.35+arms));
+      if (mode()==2) disc = (disc*1.5+.95*exp(-abs(d-.20)*70.0))*smoothstep(.16,.19,d);
+      else disc += 1.9*exp(-24.0*d);
+      // White heat in the pupil, pearl amber around it, then the cooler arms.
+      vec3 heart = mix(hot,glow,.55+.45*exp(-9.0*d));
+      vec3 matter = mix(mix(cold,hot,.25+.6*arms),heart,exp(-4.6*d));
+      paint(matter,.8*disc*b.w*light*(1.0-smoothstep(.7,1.0,d)));
+    }
+  `, additive);
+
+  draw(seeds(T,4096), `
+    out vec4 tint;
+    void main() {
+      float t = position.x*tau/.48+phase*(.25+position.z);
+      float r = .17+position.y*position.y*1.06;
+      vec3 p = vec3(r*cos(t),.05*sin(3.0*t)+.14*(position.z-.5),r*sin(t));
+      if (position.x>.48) p = (position-.5)*vec3(19,13,9)-vec3(4.5,0,4);
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+      gl_PointSize = 1.0+2.8*position.z;
+      // Distant dust stays a whisper behind the orbiting sparks.
+      tint = vec4(mix(cold,glow,position.z),
+        (.28+.26*sin(t*4.0))*light*(position.x>.48 ? .5 : 1.0));
+    }
+  `, spark, additive, T.Points);
+
+  function update(state, w, h, dt) {
+    const t = s.update(state,w,h,dt);
+    const m = u.a.value.x, cam = u.cam.value;
+    skin.instanceCount = m === 1 || m === 7 ? 2 : 1;
+    jets.instanceCount = u.b.value.y * 12;
+    // Fewer, slightly brighter grains and lines carry the same light. Arcades
+    // hold twelve lanes, so they come and go whole.
+    particles.setDrawRange(0, Math.floor((12288 + 8192*u.density.value)*particleScale));
+    strands.instanceCount = 12 * (12 + Math.floor(8*u.density.value));
+    const yaw = cam.x*.65 + .19*Math.sin(.071*t);
+    const pitch = (m === 8 ? .94 : .57) + cam.y*.44 + .025*u.brain.value.y;
+    const d = m === 7 ? 9.1 : 8.35;
+    camera.position.set(d*Math.sin(yaw)*Math.cos(pitch), d*Math.sin(pitch), d*Math.cos(yaw)*Math.cos(pitch));
+    camera.lookAt(0,0,0);
+  }
+  return { scene, camera, update, dispose };
+}
+
+// Signal Spires. Each tower is (x, crown height, z, width). The same
+// coordinates drive masonry, trusses, molecular receivers and cable anchors.
+const city = `
+uniform vec4 towers[11];
+in float serial;
+vec3 rod(vec3 from, vec3 to, float width) {
+  // Steel never gets thinner than one pixel, so distant filigree does not flicker.
+  float pixel = 2.0*max(1.0,cameraPosition.z-from.z)/(projectionMatrix[1][1]*viewport.y);
+  width = max(width,pixel);
+  vec3 delta = to-from;
+  vec3 axis = delta * inversesqrt(max(dot(delta,delta), 1e-10));
+  vec3 side = abs(axis.z)>.94 ? vec3(1,0,0) : vec3(0,0,1);
+  vec3 x = cross(axis, side);
+  x *= inversesqrt(max(dot(x,x), 1e-10));
+  vec3 z = cross(x,axis);
+  return mix(from,to,position.y+.5)+width*(position.x*x+position.z*z);
+}
+// Every tower owns a heading and a point where stone hands over to open steel,
+// so a skyline shows two faces of each shaft and never repeats one outline.
+// Both come from the CPU: stone and steel are separate programs, and a hash
+// evaluated twice may not land on the same roof.
+uniform vec2 seats[11];
+float heading(float id) { return seats[int(id+.5)].x; }
+float roofline(float id) { return seats[int(id+.5)].y; }
+// The legs lean in along a curve, wide at the shoulders and almost closed on top.
+float girth(vec4 tower, float level) {
+  return tower.w*(.045+.245*pow(1.0-clamp(level,0.0,1.0),1.7));
+}
+float storey(vec4 tower, float id, float level) {
+  return tower.y*mix(roofline(id)-.02,.955,level);
+}
+vec3 spoke(vec4 tower, float id) {
+  float y = (id+.5)/b.y*2.0-1.0;
+  float r = sqrt(max(0.0,1.0-y*y));
+  float ang = golden*id+phase*.074;
+  vec3 axis = vec3(cos(ang)*r,y,sin(ang)*r);
+  if (mode()==9) axis.y = .8*(1.0-y*y)-.42;
+  float scale = (.29+.44*hash(id+2.0))*(.91+.2*resonance+.1*brain.y);
+  return tower.xyz+axis*scale*sqrt(tower.w);
+}
+// Haze gathers with distance and pools around the foundations. Foreground ink
+// stays dense while the far towers lift off the ground as ghosts.
+float haze(vec3 p) {
+  float away = max(0.0,.38-p.z);
+  float low = exp(-.34*max(0.0,p.y+1.0));
+  return exp(-b.z*away*(.78+.03*away)*1.44*(.88+.60*low)*(1.0+.19*brain.z));
+}
+// One slow breath (about five seconds) travels from beacon to beacon.
+float breath(float id) { return .5+.5*sin(phase*2.9-id*.9); }
+// The parchment edition prints one indigo tower and one ochre ghost.
+vec3 pigment(float id) {
+  if (mode()==0 && id<.5) return cold;
+  if (mode()==0 && id>4.5 && id<5.5) return air()*vec3(.7,.33,.1);
+  return hot;
+}
+// By day ink and vermilion receivers alternate. At night all are lit.
+vec3 receiver(float id) {
+  return mix(pigment(id),glow*light*.92,max(1.0-day(),split(id,2.0).y));
+}
+// Small molecules branching off the mast below each crown.
+vec3 atom(vec4 t, float k) {
+  float side = split(k,2.0).y*2.0-1.0;
+  float r = (.20+.42*hash(k+t.w*91.0))*sqrt(t.w);
+  return vec3(t.x+side*r,t.y*(.72+.027*k)+.14*sin(k*2.4),t.z+.16*sin(k*golden+phase*.2));
+}
+`;
+// Haze between the viewer and a tower is lit by the low sun. It only shows where
+// there is haze to light, and by day it stays under the bloom knee like the sky.
+const sunlit = `
+vec3 sunlit(vec3 c, float clear) {
+  vec2 p = (2.0*gl_FragCoord.xy-viewport)/min(viewport.x,viewport.y);
+  float sun = length(p-vec2(-.49+.09*sin(.12*phase),.28));
+  vec3 warm = .88*mix(air(),glow,mix(.30,.34,day()));
+  return mix(c,warm,(1.0-clear)*(.46*exp(-1.5*sun)+.10*exp(-3.0*max(0.0,p.y+.9))));
+}
+`;
+const sheetFn = `
+// Light paper stays under the bloom knee and below threeToHDR's 0.925 sRGB boost.
+// Night ink is left alone.
+vec3 sheet(vec3 c) {
+  float paper = day();
+  float peak = max(c.r, max(c.g, c.b));
+  return c * mix(1.0, min(1.0, .8398 / max(peak, 1e-4)), paper);
+}
+`;
+const cityFragment = `
+in float fog;
+in vec3 color;
+${sunlit}
+${sheetFn}
+void main() { paint(sheet(sunlit(veil(color,fog),fog)),1.0); }
+`;
+
+function instancedShape(T, shape, count) {
+  const geo = new T.InstancedBufferGeometry().copy(shape);
+  shape.dispose();
+  const ids = new Float32Array(count);
+  for (let i=0; i<count; ++i) ids[i]=i;
+  geo.setAttribute('serial', new T.InstancedBufferAttribute(ids,1));
+  geo.instanceCount = count;
+  return geo;
+}
+
+function spires(T) {
+  const s = studio(T,1,44);
+  const { scene, camera, draw, dispose, u, additive } = s;
+  const towers = Array.from({ length: 11 }, () => new T.Vector4());
+  u.towers = { value: towers };
+  // Heading and roof height per tower, shared by the masonry and the steel on top.
+  const seats = Array.from({ length: 11 }, () => new T.Vector2());
+  u.seats = { value: seats };
+  const fract = x => x-Math.floor(x);
+  const grit = n => {
+    const x = fract(n*.1031), y = fract(n*.11369), z = fract(n*.13787);
+    const d = x*(y+19.19)+y*(z+19.19)+z*(x+19.19);
+    return fract((x+y+2*d)*(z+d));
+  };
+  const roofs = { 2:.64, 3:.82, 5:.68, 6:.40, 7:.36 };
+  const box = count => instancedShape(T,new T.BoxGeometry(),count);
+
+  draw(grid(T,1,1),quad,`
+    in vec2 v;
+    void main() {
+      vec2 p = v*viewport/min(viewport.x,viewport.y);
+      float y = clamp(.5+.5*v.y,0.0,1.0);
+      float grain = hash(dot(floor(gl_FragCoord.xy),vec2(.031,19.37)))-.5;
+      float sun = length(p-vec2(-.49+.09*sin(.12*phase),.28));
+      float bright = day();
+      // Night skies fall away to a deep zenith, paper skies only cool a little.
+      vec3 sky = air()*(1.0-mix(.52,.11,bright)*y*y);
+      sky += mix(ink,glow,.32)*mix(1.0,.4,bright)
+           * (.19*exp(-2.2*sun)+mix(.32,.12,bright)*exp(-6.0*abs(y-.27)));
+      // Warm air: the horizon takes the color of the lamp, more so on the sun side.
+      vec3 warm = .9*mix(air(),glow,.36);
+      sky = mix(sky,warm,mix(.20,.34,bright)*exp(-3.4*abs(y-.24))*(.45+.55*exp(-.9*sun)));
+      // Slow shafts fan out from the sun. Seamless: both waves close on a full turn.
+      vec2 away = p-vec2(-.49+.09*sin(.12*phase),.28);
+      float ray = atan(away.y,away.x);
+      float shafts = (.5+.5*sin(9.0*ray+.11*phase))*(.5+.5*sin(16.0*ray-.07*phase));
+      sky += warm*shafts*mix(.085,.045,bright)*smoothstep(.05,.45,sun)*exp(-1.15*sun);
+      // Broad washes and a soft deckle keep the parchment from reading flat.
+      if (mode()==0) sky *= 1.0-.045*smoothstep(.7,1.9,length(p))
+        +.012*sin(2.3*p.x+1.7*sin(1.9*p.y))*sin(3.1*p.y+p.x);
+      if (mode()==2 || mode()==6) {
+        float disk = 1.0-smoothstep(.34,.343,sun);
+        sky += glow*.39*exp(-abs(sun-.34)*18.0);
+        sky = mix(sky,mode()==6 ? hot : glow,disk);
+      }
+      if (mode()==7) {
+        vec2 line = abs(fract(p*12.0)-.5);
+        sky += cold*.045*(1.0-smoothstep(.0,.028,min(line.x,line.y)));
+      }
+      if (mode()==9) sky += cold*.27*exp(-8.0*abs(p.y-.38-.19*sin(3.0*p.x+.16*phase)));
+      // Leave headroom for the fine dust layer and 8-bit rounding.
+      sky = max(sky+grain*.009,vec3(0.0));
+      paint(sky*min(1.0,.78/max(.001,max(sky.r,max(sky.g,sky.b)))),1.0);
+    }
+  `,{ depthWrite:false }).renderOrder = -10;
+
+  // Eight setbacks, projecting cornices, vertical illuminated sign panels, and one
+  // solid slab across the roof that carries all four legs of the steel.
+  const buildings = box(11*20);
+  draw(buildings,city+`
+    out vec2 facade;
+    out vec4 details;
+    out vec3 body;
+    void main() {
+      vec2 part = split(serial,20.0);
+      float n = part.y, floorId = mod(n,8.0);
+      vec4 t = towers[int(part.x)];
+      body = pigment(part.x);
+      float roof = t.y*roofline(part.x);
+      float bottom = mode()==5 ? roof-t.y*.16 : -2.0;
+      float stepH = (roof-bottom)/8.0;
+      // Tapered shaft with a gentle swell. The last tier is as wide as the steel above it.
+      float w = t.w*(mode()==3 ? 1.12-.035*floorId
+        : .60+.56*pow(1.0-floorId/7.0,1.35)+.07*(hash(floorId*7.1+part.x*3.3)-.5));
+      vec3 size = vec3(w,stepH,w*.86);
+      vec3 origin = vec3(t.x,bottom+stepH*(floorId+.5),t.z);
+      float kind = 0.0;
+      // Extend the foundation past the lower edge even in portrait.
+      if (n==0.0 && mode()!=5) {
+        size.y += 40.0;
+        origin.y -= 20.0;
+      }
+      if (n==7.0) {
+        // The penthouse overlaps the tier below and reaches into the steel footing.
+        size = vec3(t.w*.64,stepH*1.10+t.y*.013,t.w*.60);
+        origin.y = roof-.55*stepH;
+      }
+      if (n>=8.0 && n<16.0) {
+        kind = 1.0;
+        size *= mode()==2 ? vec3(1.62,.095,1.58) : vec3(1.10,.040,1.10);
+        origin.y += .46*stepH;
+      } else if (n>18.5) {
+        // The legs stand .29 of the width from the axis, wider than the last tier is
+        // deep. The slab reaches past them and swallows their feet.
+        kind = 1.0;
+        size = vec3(t.w*.68,t.y*.052,t.w*.68);
+        origin = vec3(t.x,roof-t.y*.014,t.z);
+      } else if (n>=16.0) {
+        kind = 2.0;
+        float j = n-16.0;
+        size = vec3(t.w*.115,stepH*1.5,.06);
+        origin = vec3(t.x+t.w*(j==1.0 ? -.36 : .33),roof-stepH*(1.21+j*1.87),t.z+t.w*(.35+.075*j));
+      }
+      vec3 p = origin+size*position;
+      vec3 side = normal;
+      mat2 facing = turn(heading(part.x));
+      p.xz = t.xz+facing*(p.xz-t.xz);
+      side.xz = facing*side.xz;
+      facade = uv*vec2(max(2.0,floor(w*13.0)),max(2.0,floor(size.y*12.0)));
+      if (kind==2.0) facade = uv*vec2(1,6);
+      details = vec4(part.x*19.0+n,kind,haze(p),dot(side,vec3(-.42,.70,.30)));
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+    }
+  `,sunlit+sheetFn+`
+    in vec2 facade;
+    in vec4 details;
+    in vec3 body;
+    void main() {
+      // The interpolated block id is rounded before it seeds any hash.
+      float block = floor(details.x+.5);
+      vec2 cell = floor(facade), f = fract(facade), aa = max(fwidth(facade),vec2(.002));
+      float seed = hash(dot(cell,vec2(17.0,89.0))+block*13.7);
+      // The sun side takes a warm wash, the far side keeps its ink.
+      float lit = max(0.0,details.w);
+      vec3 col = body*(1.0+.8*details.w)+cold*(.025+.05*details.w)
+        + mix(cold,glow,.45)*lit*lit*mix(.17,.10,day());
+      // Paper-colored lamps by day, mixed neon and warm interiors by night.
+      vec3 cream = mix(ink,vec3(1.0,.88,.62),.65);
+      vec3 lamp = mix(mix(cold,glow,.25+.6*fract(seed*37.0)),cream,day());
+      if (details.y<.5 && details.w<.6) {
+        // Whole floors are busier or darker, so the grid reads as inhabited.
+        float story = hash(cell.y*3.1+block*7.3);
+        float on = step(.84-.30*density-.28*story-.06*sound.z-.05*brain.x,seed);
+        vec2 m = smoothstep(.17-aa,.17+aa,f)*(1.0-smoothstep(vec2(.74,.62)-aa,vec2(.74,.62)+aa,f));
+        float pane = mix(m.x*m.y,.26,smoothstep(.4,.9,max(aa.x,aa.y)));
+        lamp = mix(lamp,glow,step(.955,fract(seed*71.0)));
+        col = mix(col,lamp*light*(.86+.10*sin(seed*400.0+phase)),on*pane);
+      } else if (details.y>1.5) {
+        float stroke = min(abs(f.x-.43),abs(f.y-.63));
+        stroke = min(stroke,abs(f.x+(seed>.5 ? f.y : 1.0-f.y)-.94));
+        float marks = (1.0-smoothstep(.04,.087,stroke))*step(.13,min(f.y,1.0-f.y))*step(.14,min(f.x,1.0-f.x));
+        vec2 edge = min(facade,vec2(1,6)-facade);
+        float frame = max(1.0-step(.09,edge.x),1.0-step(.11,edge.y));
+        // Ink boards with burning glyphs alternate with burning boards.
+        float solid = step(.5,hash(block+3.0));
+        vec3 fire = glow*light;
+        col = mix(mix(body*.6,fire*.9,solid),mix(fire,cream*light,solid),max(marks,frame));
+      }
+      paint(sheet(sunlit(veil(col,details.z),details.z)),1.0);
+    }
+  `);
+
+  // Fourteen tiers of four legs, four diagonals and four rings, then mast and yards.
+  const lattice = box(11*174);
+  draw(lattice,city+`
+    out vec3 color;
+    out float fog;
+    vec3 corner(vec4 t,float id,float j,float level) {
+      float r = girth(t,level);
+      vec2 offset = turn(j*1.57079633+heading(id))*vec2(r,r);
+      return vec3(t.x+offset.x,storey(t,id,level),t.z+offset.y);
+    }
+    void main() {
+      vec2 part = split(serial,174.0);
+      vec4 t = towers[int(part.x)];
+      float n = part.y, j = split(n,4.0).y;
+      vec2 brace = split(n,12.0);
+      float band = brace.x, kind = split(brace.y,4.0).x;
+      // Alternate tiers brace the other way, which draws a zigzag up each face.
+      float flip = split(band,2.0).y*step(.5,kind)*(1.0-step(1.5,kind));
+      vec3 start = corner(t,part.x,j+flip,band/14.0);
+      vec3 end = corner(t,part.x,j+step(.5,kind)-flip,(band+1.0-step(1.5,kind))/14.0);
+      float w = (kind==0.0 ? .019 : .0085)*mix(1.25,.70,band/14.0)*sqrt(max(t.w,.5));
+      // Heavier feet where the steel enters the roof slab.
+      if (band<.5 && kind<.5) w *= 1.55;
+      if (n>=168.0) {
+        start = t.xyz;
+        end = start-vec3(0,t.y*.30,0);
+        w = .030;
+        if (n>168.0) {
+          start.y *= .80+.036*(n-169.0);
+          // Yards shorten toward the crown and share the heading of the tower.
+          float reach = t.w*(.40-.055*(n-169.0));
+          vec2 yard = turn(heading(part.x))*vec2(reach,0.0);
+          end = start + vec3(yard.x,0,yard.y);
+          start.xz -= yard;
+          w = .015;
+        }
+      }
+      vec3 p = rod(start,end,w);
+      fog = haze(p);
+      // Night masts need a trace of reflected light to separate from the sky.
+      color = pigment(part.x) + cold*mix(.17,.036,day());
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+    }
+  `,cityFragment);
+
+  // Vertical aerials stand in rings of eight on three platforms. Ink at the foot,
+  // light at the tip, and the light climbs from ring to ring.
+  const aerials = box(11*24);
+  draw(aerials,city+`
+    out vec3 color;
+    out float fog;
+    void main() {
+      vec2 part = split(serial,24.0), ring = split(part.y,8.0);
+      vec4 t = towers[int(part.x)];
+      float level = ring.x<.5 ? .015 : ring.x<1.5 ? .43 : .74;
+      float ang = heading(part.x)+ring.y*.78539816;
+      // The lowest ring stands on the roof slab, the upper two on their platforms.
+      bool rooftop = ring.x<.5;
+      float r = rooftop ? t.w*.30 : girth(t,level)*1.42+.045*sqrt(t.w);
+      float foot = rooftop ? t.y*(roofline(part.x)+.006) : storey(t,part.x,level);
+      vec3 start = vec3(t.x+cos(ang)*r,foot,t.z+sin(ang)*r);
+      float tall = (.17+.38*hash(serial+5.0))*sqrt(t.w)*(1.25-.45*level);
+      vec3 p = rod(start,start+vec3(0,tall,0),.0095);
+      float tip = smoothstep(-.35,.5,position.y);
+      color = mix(pigment(part.x)+cold*.05,glow*light*(.80+.34*breath(ring.x*1.6+part.x)),tip*mix(1.0,.82,day()));
+      fog = pow(haze(p),mix(1.0,.55,tip));
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+    }
+  `,cityFragment);
+
+  const antennae = box(11*36);
+  draw(antennae,city+`
+    out vec3 color;
+    out float fog;
+    void main() {
+      vec2 part = split(serial,b.y);
+      vec4 t = towers[int(part.x)];
+      vec3 p = rod(t.xyz,spoke(t,part.y),.0095);
+      color = receiver(part.x);
+      fog = haze(t.xyz);
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+    }
+  `,cityFragment);
+
+  // Eight bonds reach out from the mast, four more close the molecules.
+  const bonds = box(11*12);
+  draw(bonds,city+`
+    out vec3 color;
+    out float fog;
+    void main() {
+      vec2 part = split(serial,12.0);
+      vec4 t = towers[int(part.x)];
+      float k = part.y;
+      vec3 start = k<7.5 ? vec3(t.x,t.y*(.70+.027*k),t.z) : atom(t,k-8.0);
+      vec3 p = rod(start,atom(t,k<7.5 ? k : k-6.0),.008);
+      color = receiver(part.x);
+      fog = haze(t.xyz);
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+    }
+  `,cityFragment);
+  const atoms = instancedShape(T,new T.SphereGeometry(1,10,8),11*8);
+  draw(atoms,city+`
+    out vec3 color;
+    out float fog;
+    void main() {
+      vec2 part = split(serial,8.0);
+      vec4 t = towers[int(part.x)];
+      float size = hash(serial+3.0);
+      float swell = breath(part.x+.35*part.y);
+      vec3 p = atom(t,part.y)+position*(.022+.062*size*size*size)*(.94+.12*swell);
+      color = split(part.y,3.0).y<.5 ? glow*light*(.84+.28*swell) : receiver(part.x);
+      fog = sqrt(haze(t.xyz));
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+    }
+  `,cityFragment);
+
+  const nodes = instancedShape(T,new T.SphereGeometry(1,12,8),11*37);
+  draw(nodes,city+`
+    out vec3 color;
+    out float fog;
+    void main() {
+      vec2 part = split(serial,b.y+1.0);
+      vec4 t = towers[int(part.x)];
+      float i = part.y;
+      bool hub = i>b.y-.5;
+      vec3 p = hub ? t.xyz : spoke(t,i);
+      float beat = .5+.5*sin(length(t.xyz-p)*12.0-phase*3.0);
+      float swell = breath(part.x);
+      p += position*(hub ? .070+.010*swell : .012+.024*hash(i+1.0));
+      fog = sqrt(haze(t.xyz));
+      // A pulse leaves the hub and reaches every fifth tip as an ember.
+      color = receiver(part.x);
+      if (!hub && split(i,5.0).y<.5) color = mix(color,glow*light*1.15,min(1.0,.35+.65*beat+.25*sound.w));
+      color *= (.90+.12*normal.y)*(hub ? .88+.24*swell : 1.0);
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+    }
+  `,cityFragment);
+
+  const spans = grid(T, 40, 1, 60);
+  draw(spans,city+`
+    out vec3 color;
+    out float fog;
+    void main() {
+      vec2 part = split(serial,6.0);
+      int i = int(part.x);
+      float lane = part.y;
+      vec3 A = towers[i].xyz, B = towers[i+1].xyz;
+      A.y *= .91-.041*lane;
+      B.y *= .91-.041*lane;
+      float D = max(.01,length(B.xz-A.xz));
+      float scale = D*b.x*(.81+.071*lane-.022*sound.y);
+      float x0 = .5*D-scale*asinh((B.y-A.y)/(2.0*scale*sinh(.5*D/scale)));
+      float q = position.x, t = (q*D-x0)/scale;
+      vec3 p = mix(A,B,q);
+      p.y = A.y+scale*(cosh(t)-cosh(x0/scale));
+      vec2 axis = (B.xz-A.xz)/D;
+      p.xz += vec2(-axis.y,axis.x)*sin(3.141593*q)*(.036+.03*resonance)*sin(phase+3.0*q+serial);
+      vec2 tangent = (mat3(viewMatrix)*vec3(axis.x,sinh(t),axis.y)).xy;
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+      gl_Position.xy += (position.y-.5)*vec2(-tangent.y,tangent.x)/max(.001,length(tangent))
+                      * gl_Position.w * (lane<.5 ? 3.0 : 1.75)/viewport;
+      fog = haze(p);
+      color = mix(mix(hot,mix(cold,glow,.3),.38),hot,day());
+      // A message of light glides along each cable at its own unhurried pace.
+      float pulse = pow(.5+.5*cos(tau*(q-phase*(.035+.02*hash(serial+4.0))-hash(serial))),22.0);
+      color = mix(color,glow*light*1.05,pulse*mix(.92,.70,day()));
+      fog = mix(fog,sqrt(fog),pulse);
+    }
+  `,cityFragment);
+
+  const signals = instancedShape(T,new T.SphereGeometry(1,20,14),11*12);
+  draw(signals,city+`
+    out vec3 color;
+    out float fog;
+    void main() {
+      vec4 t = towers[int(split(serial,12.0).x)];
+      float q = fract(hash(serial)+phase*(.036+.018*hash(serial+31.0)));
+      float ang = serial*golden+q*2.0;
+      vec3 center = t.xyz + vec3(cos(ang)*(.41+q),t.y*(q-.43),sin(ang));
+      // Many embers, few lanterns. Nearly flat, like discs of printed ink.
+      float size = hash(serial+11.0);
+      float swell = breath(serial*1.7);
+      float radius = (.022+.125*size*size*size)*sin(q*3.141593)*(.94+.12*swell);
+      vec3 p = center+position*radius;
+      color = mix(glow,vec3(1.0,.62,.30),.16*max(0.0,normal.y))*light*(.90+.26*swell);
+      fog = pow(haze(p),.36);
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+    }
+  `,cityFragment);
+
+  draw(seeds(T,4096),`
+    out vec4 tint;
+    void main() {
+      float q = fract(position.y+phase*(mode()==1 ? -.58 : .014));
+      vec3 p = vec3((position.x-.5)*21.0,q*14.0-1.0,position.z*15.0-12.0);
+      // Motes wander on the warm air. They fade in and out at the ends of their climb.
+      float idle = mode()==1 ? 0.0 : 1.0;
+      p.x += idle*.42*sin(phase*.13+position.z*17.0+q*5.0);
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+      gl_PointSize = mode()==1 ? 9.0 : (1.2+position.z*2.2)*max(1.0,viewport.y/1080.0);
+      float mote = mix(.20,.014,day())*smoothstep(0.0,.12,q)*(1.0-smoothstep(.75,1.0,q))
+        *(.55+.45*sin(phase*.7+position.x*61.0));
+      tint = vec4(mix(cold,glow,.35+.65*position.z),mode()==9 ? .48 : mode()==1 ? .17 : mote);
+    }
+  `,`
+    in vec4 tint;
+    void main() {
+      vec2 p = gl_PointCoord-.5;
+      if (mode()==1) p.x = (p.x+.18*p.y)*8.0;
+      paint(tint.rgb,tint.a*max(0.0,1.0-4.0*dot(p,p)));
+    }
+  `,additive,T.Points);
+
+  function update(state,w,h,dt) {
+    const time = s.update(state,w,h,dt);
+    const a = u.a.value, b = u.b.value, cam = u.cam.value;
+    const m = a.x, n = a.y;
+    for (let i=0; i<n; i++) {
+      const q = i/(n-1), edge = Math.abs(q*2-1);
+      const noise = .5+.5*Math.sin(i*21.23+1.3);
+      let x = -6.7+13.4*q, y = 2.97+noise*2.32+2.11*q*q*q*q;
+      let z = -2.5-3.1*(1+Math.cos(i*17.6)), width = .66+noise*.58;
+      if (m===0) {
+        // One slender transmitter left of center, an ochre answer on the right,
+        // and a receding chorus between them.
+        x = -6.9+13.8*q; y = 3.5+1.9*noise; z = -4.2-6.4*noise; width = .62+.34*noise;
+        if (i===2) { x=-2.25; y=6.5; z=-.2; width=1.42; }
+        if (i===5) { x=4.35; y=6.05; z=-2.7; width=1.12; }
+      }
+      if (m===1) { z=-12+edge*12; y+=edge*2.41; x*=.75; }
+      if (m===2) { z=-6+5*q; y+=1.3+1.48*(i%2); }
+      if (m===3) { x*=.84; z=-.34-1.1*(i%3)*3; y+=1.76; }
+      if (m===4 && (i===1 || i===3)) { z=.1; x*=.78; y=5.94; width=1.31; }
+      if (m===5) { y+=1.4+1.82*Math.sin(i*3.68); z=-.3-i%3*3.1; }
+      if (m===6) { y+=.63; z=-1.52*noise; }
+      if (m===7) { z=-3*noise; width*=1.33; y+=1.33; }
+      if (m===8) { y=8.4-4.47*q+noise; z=-11*q; x*=.74; }
+      if (m===9) { y=5.87+1.76*noise; z=-2.4-3.1*(i%2); width*=1.59; }
+      towers[i].set(x,y*a.z,z,width*a.w);
+      seats[i].set((grit(i*5.3+m*1.7+2)-.5)*1.15, roofs[m] ?? .44+.17*grit(i*3.7+m));
+    }
+    buildings.instanceCount = 20*n;
+    lattice.instanceCount = 174*n;
+    aerials.instanceCount = 24*n;
+    antennae.instanceCount = b.y*n;
+    bonds.instanceCount = 12*n;
+    atoms.instanceCount = 8*n;
+    nodes.instanceCount = (b.y+1)*n;
+    signals.instanceCount = 12*n;
+    spans.instanceCount = (n-1)*6;
+    camera.position.set(.45*Math.sin(time*.084)+.66*Math.sin(cam.x)+.21*cam.w,
+      2.15+b.w+.49*cam.y,10.8);
+    camera.lookAt(.15,4.7+.26*cam.y,-2.8);
+  }
+  return { scene, camera, update, dispose };
+}
+
+// Murmuration. The projected portal stays centered while the perspective
+// camera travels through the flock. The terrain has its own shallow depth.
+const portal = `
+float shape(vec2 p) { return mode()==7 ? max(abs(p.x),abs(p.y)) : length(p); }
+vec2 aperture() {
+  return b.x*min(viewport.x,viewport.y)/viewport / cam.z;
+}
+float ridge(float x, float depth) {
+  float slope = .2+.032*sin(phase*.12)+.05*brain.z;
+  return -.14 + slope*x - .17*x*x + .046*sin(5.0*x+depth*4.0)
+       + .015*sin(12.0*x-depth*6.0)-depth*.89 + depth*.11*cos(4.0*x+depth*7.0);
+}
+`;
+const clipPortal = `
+in vec2 v;
+in vec4 tint;
+void main() {
+  float r = shape(v);
+  if (r>.982) discard;
+  paint(tint.rgb,tint.a*(1.0-smoothstep(.90,.982,r)));
+}
+`;
+
+function flock(T) {
+  const s = studio(T,2,39);
+  const { scene, camera, draw, dispose, u } = s;
+  // Three triangles per articulated wing, two for the tapered body.
+  const wings = [
+    -.085,-.39,0, .085,-.39,0, .085,.32,0, -.085,.32,0,
+    -.47,.03,0, -1,.37,0, -.55,-.28,0,
+     .47,.03,0,  1,.37,0,  .55,-.28,0,
+  ], faces = [0,1,2, 0,2,3, 0,3,4, 0,4,6, 6,4,5, 1,7,2, 1,9,7, 7,9,8];
+  const birds = geometry(T, wings, faces, 18000);
+
+  draw(birds,`
+    in float serial;
+    out vec4 tint;
+    void main() {
+      float id = serial+1.0;
+      float seed = hash(id), speed = hash(id+120.0);
+      // Birds fly in single file. The pitch of the spiral decides how many
+      // files share one arm, so gaps along and across the flow stay alike.
+      float files = max(2.0,floor(230.0/(a.z*sqrt(1.0+a.w*a.w))+.5));
+      vec2 rank = split(serial,a.z*files), wing = split(rank.y,files);
+      float arm = wing.x;
+      float direction = mode()==3 && arm<.5 ? -1.0 : 1.0;
+      // Speed belongs to the file: neighbors never collide or drift apart.
+      float s = fract((rank.x+hash(rank.y+29.0)+.24*(seed-.5))*a.z*files/a.y
+                      -direction*phase*(.010+.003*hash(rank.y+120.0)));
+      // Five density waves per arm, slanted over its files. The warp has slope
+      // 1+.62*cos, so it stays monotone: crests hold about four times the birds
+      // of the troughs, yet nobody overtakes. It fixes both ends of the arm, and
+      // the waves drift with the birds, slowly enough that none ever backs up.
+      float beat = tau*5.0*s+direction*.10*phase-2.1*arm-2.6*wing.y/files;
+      float rest = direction*.10*phase-2.1*arm-2.6*wing.y/files;
+      s = clamp(s+.62/(tau*5.0)*(sin(beat)-sin(rest)),0.0,1.0);
+      float crest = .5-.5*cos(beat), surge = sin(beat+.9);
+      // Log radius in the image plane, scaled back to physical tunnel depth.
+      float q = pow(s,.82);
+      float z = -b.y*pow(max(0.0,1.0-q),1.45);
+      float logR = q*log(2.42/b.x);
+      float radius = b.x*exp(logR)*(6.4-z)*.35412;
+      // Each crest swells into a slim lens, each trough draws the stream in.
+      float scatter = ((wing.y+.5)/files-.5)*(.70+.24*density)*mix(.92,1.07,crest);
+      float theta = tau*(arm+scatter)/a.z + a.w*logR
+                  + direction*phase*.12 + .003*sin(id*golden) + .08*brain.x;
+      theta += (.028+.038*resonance)*sin(logR*6.0+arm+phase*.51);
+      float wave = sin(2.0*theta+3.0*q+phase*.37);
+      if (mode()==1) theta += .33*sin(4.0*logR+arm*2.0+phase*.6);
+      if (mode()==2) z += 1.1*wave;
+      if (mode()==3) { theta += direction*.27*brain.y; z += direction*.72; }
+      if (mode()==4) radius *= 1.0+.08*sin(theta*5.0);
+      if (mode()==5) theta += .23*wave;
+      if (mode()==6) {
+        q = sqrt(id/a.y);
+        z = -b.y*(1.0-q);
+        theta = id*golden+phase*.105+a.w*q;
+        radius = (.14+q*1.72)*(6.4-z)*.35412;
+        // The golden angle stays pure. Only light and scale travel through it.
+        wave = sin(13.0*q-.50*phase);
+        surge = sin(13.0*q-.50*phase+.9);
+      }
+      if (mode()==7) radius /= max(abs(cos(theta)),abs(sin(theta)));
+      if (mode()==8) theta += q*q*.41*sin(id*24.0+phase*.6);
+      vec3 radial = vec3(cos(theta),sin(theta),0);
+      float drift = .17*wave+.10*(speed-.5);
+      vec3 center = radius*radial*(1.0-drift/(6.4-z));
+      center.z = z+drift;
+      if (mode()==5) center.y += .14*sin(center.x*3.1+phase);
+      if (mode()==9) center.y *= .73;
+      vec3 forward = direction*normalize(vec3(radial.x-a.w*radial.y,radial.y+a.w*radial.x,.38));
+      vec3 span = normalize(cross(forward,vec3(0,0,1)));
+      vec3 normal = cross(span,forward);
+      // Whole bands roll together. A small personal tremor keeps them alive.
+      float bank = .52*wave+.66*surge+.22*sin(id*golden+phase)+.13*cam.w;
+      span = cos(bank)*span+sin(bank)*normal;
+      float flap = sin(id*golden+phase*(4.1+2.3*speed)*b.w+.30*sound.y*sin(13.0*q-phase));
+      float tip = abs(position.x);
+      vec3 local = span*position.x + forward*(position.y+.22*flap*tip)
+                 + normal*(.43*flap*tip);
+      // Sized in the image plane, so deep birds remain legible silhouettes.
+      float size = (.0095+.0165*q)*(1.0-z/6.4)*(.82+.36*hash(id+37.0))*(.81+.38*density);
+      size *= smoothstep(0.0,.03,q)*(1.0-smoothstep(.97,1.0,q));
+      if (mode()==6) size *= 1.0+.20*surge;
+      gl_Position = projectionMatrix*viewMatrix*vec4(center+size*local,1.0);
+      // Whole currents turn color. Only their borders dissolve bird by bird.
+      // The warm share swells toward the collar and thins along the outer arms.
+      float collar = exp(-34.0*q*q), outer = smoothstep(.22,.62,q);
+      float amber = step(.42,sin(arm*2.51+.65*wave+.25)+.55*scatter+.40*(seed-.5)
+                            +1.1*collar-.34*outer);
+      if (mode()==3) amber = arm;
+      amber = max(amber,step(q+.05*(seed-.5),.075)); // halo around the aperture
+      vec3 feather = mix(hot,cold,amber);
+      // Twilight follows the screen itself, so every aspect ratio gets corners.
+      float dusk = smoothstep(.80,1.42,length(gl_Position.xy/gl_Position.w));
+      feather = mix(feather,hot,.40*dusk);
+      // Backs catch the light on one side of the roll, bellies go dark on the other.
+      float turned = smoothstep(-.80,.85,sin(1.35*bank));
+      float lit = (.70+.34*seed)*mix(.34,1.22,turned)*(.92+.10*cos(bank+flap*.33));
+      lit *= (1.0+.40*collar+.16*outer*(1.0-amber))*mix(1.0,.24,dusk);
+      tint = vec4(mix(feather,glow,.07*speed*speed+.18*exp(-20.0*q))*lit*light,1.0);
+    }
+  `,colorFragment);
+
+  // All overlays are transparent, so renderOrder alone decides.
+  const overlay = { depthTest:false, depthWrite:false, transparent:true };
+  draw(grid(T,1,1),portal+`
+    out vec2 v;
+    void main() {
+      v = (position.xy*2.0-1.0)*1.30; // room for the halo outside the rim
+      gl_Position = vec4(v*aperture(),0,1);
+    }
+  `,portal+`
+    in vec2 v;
+    void main() {
+      float r = shape(v), feather = max(.045,2.0*fwidth(r));
+      float n = a.x, h = v.y-ridge(v.x,0.0); // height above the front crest
+      int m = mode();
+
+      // The vision: a sky that glows at the horizon and goes dark overhead.
+      float low = exp(-3.0*max(h,0.0));
+      vec3 dawn = mix(mix(hot,cold,.55),glow,.22);
+      vec3 sky = ink*.35+mix(hot,dawn,low)*(.008+.105*low);
+
+      // One low sun or crescent moon, always beside the figure.
+      bool sun = m==1 || m==3 || m==6 || m==8 || m==9;
+      float flank = hash(n+3.0)<.5 ? -1.0 : 1.0;
+      float size = .095+.045*hash(n+19.0);
+      vec2 seat = vec2(flank*(.44+.14*hash(n+7.0)),0.0);
+      seat.y = ridge(seat.x,0.0)+.25+.08*hash(n+13.0);
+      vec2 o = v-seat;
+      float d = length(o)-size, soft = max(.005,fwidth(d));
+      float phaseOfMoon = smoothstep(-.03,.05,length(o+size*vec2(.55*flank,-.35))-size*.95);
+      float shade = sun ? mix(.62,1.0,smoothstep(-size,size,o.y)) : mix(.14,1.0,phaseOfMoon);
+      vec3 orb = sun ? mix(cold,glow,.35) : mix(glow,vec3(1.0),.25);
+      sky += orb*.055*exp(-7.5*max(d,0.0));
+      sky = mix(sky,orb*shade*(sun ? .46 : .38),1.0-smoothstep(-soft,soft,d));
+
+      // Three ranges of hills, far to near, each standing in its own mist.
+      for (int j=0; j<3; j++) {
+        float f = float(2-j);
+        float top = .055+.075*f+.032*sin(3.1*v.x+2.3*f+1.7*n)+.013*sin(7.3*v.x-1.9*f+.10*phase);
+        float edge = .008+.010*f;
+        vec3 mist = mix(ink*.30+hot*.006,dawn*(.030+.020*f),.35+.65*smoothstep(0.0,.11,top-h));
+        sky = mix(sky,mist,(1.0-smoothstep(-edge,edge,h-top))*(.93-.16*f));
+      }
+      vec3 ground = ink*.35+hot*.010*exp(-7.0*dot(v-vec2(0,.12),v-vec2(0,.12)));
+      vec3 view = mix(ground,sky*light,smoothstep(-.010,.015,h));
+      view *= 1.0-.55*smoothstep(.55,1.0,r);
+
+      // The rim streams with the vortex: bright on one flank, almost out on the
+      // other. Whole harmonics of the angle keep the ring free of a seam.
+      float angle = atan(v.y,v.x+.00001), e = r-1.0;
+      float whirl = .5+.5*sin(angle+.23*phase+.7);
+      float comb = .5+.5*sin(3.0*angle+.41*phase+1.3*sin(angle+.17*phase));
+      float flow = .10+.66*whirl*whirl+.24*comb*comb*comb;
+      vec3 gleam = mix(cold,glow,.35+.40*comb)*flow*light;
+      float crease = (e+.030)/.020;
+      view += gleam*(.50*exp(-crease*crease)+.07*exp(9.0*min(e,0.0)));
+
+      float body = 1.0-smoothstep(1.0-feather,1.0+.3*feather,r);
+      float halo = (1.0-body)*.42*flow*exp(-13.0*max(e,0.0))*(1.0-smoothstep(1.14,1.28,r));
+      float cover = body+halo;
+      paint((view*body+gleam*.55*halo)/max(cover,.0001),cover);
+    }
+  `,overlay).renderOrder = 1;
+
+  // Separate projected strips at increasing depths with a common circular clip.
+  draw(grid(T,160,1,26),portal+`
+    in float serial;
+    out vec2 v;
+    out vec4 tint;
+    void main() {
+      float z = serial/25.0;
+      float x = 2.64*position.x-1.32;
+      vec3 p = vec3(x,ridge(x,z),-.37*z+.086*x*sin(cam.w));
+      float w = 1.0-.54*p.z;
+      v = p.xy/w;
+      vec2 extent = aperture();
+      v.y += (position.y-.5)*(serial<.5 ? 3.4 : 2.1)/(viewport.y*extent.y);
+      gl_Position = vec4(v*extent*w,0,w);
+      // The crest carries the light. Lower contours sink into the void.
+      // Every fifth line is an index contour, brightest below the figure.
+      vec3 contour = mix(glow,hot,smoothstep(0.0,.16,z));
+      float index = split(serial,5.0).y<.5 ? 1.0 : 0.0;
+      float focus = exp(-3.2*x*x);
+      tint = vec4(mix(contour,glow,.14*index)*light*(1.05-.58*z)*(.74+.36*focus+.12*index),
+        serial<.5 ? 1.0 : .88-.42*z);
+    }
+  `,portal+clipPortal,overlay).renderOrder = 2;
+
+  // Signed distances in ridge coordinates keep the tiny figures sharp at
+  // changing viewport sizes. The observer's feet are fixed on ridge(0,0).
+  draw(grid(T,1,1),portal+`
+    out vec2 p;
+    void main() {
+      p = (position.xy-.5)*vec2(.88,.77)+vec2(0,.27);
+      gl_Position = vec4((p+vec2(0,ridge(0.0,0.0)))*aperture(),0,1);
+    }
+  `,`
+    in vec2 p;
+    float segment(vec2 q,vec2 x,vec2 y) {
+      vec2 d = y-x;
+      return length(q-x-d*clamp(dot(q-x,d)/max(dot(d,d),.00001),0.0,1.0));
+    }
+    float walker(vec2 q) {
+      q.x = abs(q.x);
+      float head = length(q-vec2(0,.275))-.031;
+      float coat = segment(q,vec2(0,.117),vec2(0,.214))-.028;
+      float arm = segment(q,vec2(.019,.22),vec2(.047,.132))-.011;
+      float leg = segment(q,vec2(.012,.116),vec2(.028,.003))-.011;
+      return min(min(head,coat),min(arm,leg));
+    }
+    void main() {
+      int icon = int(b.z+.5);
+      vec2 q = vec2(abs(p.x),p.y);
+      float d = walker(q);
+      if (icon==1 || icon==2) {
+        float wing = icon==1 ? .28+q.x*.65 : .41-q.x*.42;
+        d = max(abs(q.y-wing)-.066+.2*q.x,q.x-.32);
+        d = min(d,segment(q,vec2(0,.14),vec2(.0,.385))-.019);
+      }
+      if (icon==3) {
+        d = min(segment(q,vec2(.15,0),vec2(.15,.43))-.022,
+            min(max(abs(q.y-.41-.39*q.x*q.x)-.026,q.x-.26),max(abs(q.y-.32)-.013,q.x-.21)));
+      }
+      if (icon==4) {
+        d = min(max(q.x-.013,abs(q.y-.23)-.23),
+                max(q.x-.17+.29*q.y+.031*fract(q.y*9.0),.09-q.y));
+      }
+      if (icon==5) {
+        d = max(length(q-vec2(0,.27))-.264,.32-length(q-vec2(0,.39)));
+        d = min(d,max(q.x-.012,abs(q.y-.19)-.145));
+      }
+      if (icon==6) d = length(q-vec2(0,.22))-.07;
+      if (icon==7) d = max(q.x-.093,abs(q.y-.24)-.24);
+      if (icon==8) {
+        q.y = abs(q.y-.25);
+        d = min(length(q)-.057,abs(length(q+vec2(0,.31))-.45)-.011);
+      }
+      if (icon==9) {
+        float x = p.x<0.0 ? -.103 : .103;
+        d = walker((p-vec2(x,.43*x))*(p.x<0.0 ? 1.15 : 1.39));
+      }
+      float aa = max(.001,fwidth(p.y)*.62);
+      float mask = 1.0-smoothstep(-aa,aa,d);
+      // Crisp figure, thin aura: the eye lands here before anything else.
+      // Light settles from the crown toward the feet.
+      float crown = mix(1.10,1.38,smoothstep(0.0,.30,p.y));
+      paint(mix(mix(hot,glow,.45),glow,mask)*light*crown,max(mask,.18*exp(-30.0*max(0.0,d))));
+    }
+  `,overlay).renderOrder = 3;
+
+  // A few birds leave the vortex and cross in front of the portal, so the disc
+  // hangs inside the flock instead of on top of it. They fly well before the
+  // stream, in three loose groups, along a shallow arc above the figure.
+  draw(geometry(T, wings, faces, 240),`
+    in float serial;
+    out vec4 tint;
+    void main() {
+      float id = serial+1.0;
+      float seed = hash(id+301.0), speed = hash(id+421.0), lane = hash(id+541.0);
+      float direction = mode()==3 && lane<.5 ? -1.0 : 1.0;
+      float group = floor(3.0*hash(id+661.0));
+      float s = fract((group+.62*seed)/3.0+.031*phase);
+      float x = 3.4*s-1.7;
+      float sway = 2.2*x-.50*phase+4.0*lane;
+      float y = b.x*(.35+.95*lane+.16*sin(sway))-.16*x*x;
+      float slope = b.x*.35*cos(sway)-.32*x;
+      // The crossing leans slowly, always in the sense of the vortex.
+      float lean = .34*sin(.07*phase)+.08*brain.x;
+      vec2 along = vec2(cos(lean),sin(lean)), up = vec2(-along.y,along.x);
+      vec2 place = along*direction*x+up*y, course = along*direction+up*slope;
+      float z = .8+1.4*speed+.22*sin(1.7*x+.30*phase);
+      vec3 center = vec3(place*(6.4-z)*.35412,z);
+      // The wings are swept, so the model flies toward its own negative y.
+      vec3 forward = -normalize(vec3(course,.22));
+      vec3 span = normalize(cross(forward,vec3(0,0,1)));
+      vec3 normal = cross(span,forward);
+      float bank = .70*sin(1.9*x-.35*phase+2.0*group)+.20*sin(id*golden+phase)+.13*cam.w;
+      span = cos(bank)*span+sin(bank)*normal;
+      float flap = sin(id*golden+phase*(3.6+1.7*speed)*b.w);
+      float tip = abs(position.x);
+      vec3 local = span*position.x+forward*(position.y+.22*flap*tip)+normal*(.43*flap*tip);
+      float size = (.022+.013*speed)*(.81+.38*density);
+      size *= smoothstep(0.0,.08,s)*(1.0-smoothstep(.92,1.0,s));
+      gl_Position = projectionMatrix*viewMatrix*vec4(center+size*local,1.0);
+      float turned = smoothstep(-.80,.85,sin(1.35*bank));
+      vec3 feather = mix(group<.5 ? cold : hot,glow,.22);
+      tint = vec4(feather*(.70+.34*seed)*mix(.30,1.15,turned)*light,1.0);
+    }
+  `,colorFragment,{ transparent:true }).renderOrder = 4;
+
+  function update(state,w,h,dt) {
+    const time = s.update(state,w,h,dt);
+    const cam = u.cam.value;
+    birds.instanceCount = u.a.value.y;
+    camera.position.set(.12*Math.sin(time*.13)+.26*Math.sin(cam.x),
+      .19*Math.sin(cam.y)+.08*u.brain.value.y,6.4);
+    camera.lookAt(0,0,0);
+    camera.rotateZ(.069*Math.sin(time*.081)+.076*cam.w);
+  }
+  return { scene, camera, update, dispose };
+}
