@@ -1,5 +1,5 @@
 // Network-first, with a complete app shell for offline starts and deep links.
-const CACHE = 'yantra-nalicht-shell-v11';
+const CACHE = 'yantra-nalicht-shell-v12';
 const SCOPE = self.registration.scope;
 const INDEX = new URL('index.html', SCOPE).href;
 const GALLERY = new URL('24-yantras/index.html', SCOPE).href;

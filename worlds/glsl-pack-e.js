@@ -22,7 +22,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -128,16 +128,17 @@ void main(){
   float px = max(0.5 * (length(dFdx(q)) + length(dFdy(q))), 1e-5);
   float jScale = 1.0;
 
-  // 1. Gentle water-surface breeze (smooth curl-like drift giving organic floating-ink flow)
-  float breeze = draft * (0.145 + 0.075 * uFlow + 0.03 * uAudio.y);
+  // 1. Gentle water-surface breeze (surges organically with bass & musical flow)
+  float breeze = (draft + 0.28 * uPulse.x) * (0.145 + 0.085 * uFlow + 0.22 * uPulse.x + 0.14 * uPulse.w);
   vec2 bPhase = vec2(0.24 * T + 0.5 * uCam.w, -0.19 * T + 0.4 * uNeural.x);
   q += breeze * vec2(sin(q.y * 1.65 + bPhase.x) + 0.42 * cos(q.x * 1.15 - bPhase.y),
                      cos(q.x * 1.55 + bPhase.y) + 0.42 * sin(q.y * 1.25 + bPhase.x));
   jScale *= 1.0 + breeze * 1.5;
 
   // 2. Inverse analytical vortex twist (off-center so concentric rings truly wind into cyclone spirals!)
-  if (abs(swirl) > 0.01) {
-    float sAmp = swirl * (0.88 + 0.34 * uFlow + 0.14 * sin(0.22 * T) + 0.08 * uAudio.y);
+  if (abs(swirl) > 0.01 || uPulse.x > 0.04) {
+    float baseSwirl = abs(swirl) > 0.01 ? swirl : 0.42 * uPulse.x * (uNeural.x >= 0.0 ? 1.0 : -1.0);
+    float sAmp = baseSwirl * (0.88 + 0.34 * uFlow + 0.14 * sin(0.22 * T) + 0.48 * uPulse.x + 0.36 * uPulse.w);
     if (comp == 2 && swirl < 0.0) {
       // Counter Current: twin opposed vortices
       for (int v = 0; v < 2; v++) {
@@ -173,7 +174,7 @@ void main(){
 
   // 3. Inverse comb raking (smooth C^inf 5-tine superposition: exact area-preserving, zero seams!)
   if (combAmp > 0.01) {
-    float cStr = combAmp * (0.58 + 0.24 * sin(0.19 * T + uNeural.y) + 0.14 * uFlow);
+    float cStr = combAmp * (0.58 + 0.24 * sin(0.19 * T + uNeural.y) + 0.14 * uFlow + 0.38 * uPulse.x + 0.28 * uPulse.z);
     float span = 2.20;
     float pitch = span / max(tines, 1.0);
     float wTine = max(0.085, 0.38 * pitch);
@@ -224,10 +225,10 @@ void main(){
   float baseR = mix(0.26, 0.16, float(rings - 4) / 26.0) * compScale * (0.85 + 0.30 * uDensity);
 
   vec3 waterCol = cV;
-  vec3 finalCol = waterCol;
+  vec3 accumCol = vec3(0.0);
+  float remain = 1.0;
   float inkCover = 0.0;
   float edgeGlow = 0.0;
-  bool hit = false;
 
   for (int i = 0; i < 30; i++) {
     if (i >= rings) break;
@@ -266,8 +267,9 @@ void main(){
 
     vec2 d = q - C;
     float r2 = dot(d, d);
+    float r = sqrt(r2);
     float R2 = R * R;
-    float aa = px * jScale * 1.15;
+    float aa = px * jScale * 1.25;
 
     // Determine palette ink for this drop
     vec3 dropInk = waterCol;
@@ -280,27 +282,30 @@ void main(){
       dropInk = mix(dropInk, mix(cP, cS, h2.x), 0.16);
     }
 
-    if (r2 < R2) {
-      float r = sqrt(r2);
-      float inside = fillAA(r - R, aa);
+    // Exact two-sided front-to-back AA compositing across [R - 0.5*aa, R + 0.5*aa]:
+    // inside R - 0.5*aa is opaque; across the 1px rim we blend smoothly over the exact underlying rings.
+    float R_in = max(R - 0.5 * aa, 1e-4);
+    if (r < R + 0.5 * aa) {
+      float inside = sat((R + 0.5 * aa - r) / max(aa, 1e-6));
       float fadeOld = (i == rings - 1) ? (1.0 - frac) : 1.0;
       float alpha = inside * fadeOld;
-      // Subtle darker pigment meniscus right along the ink edge (characteristic of real sumi!)
-      float rim = lineAA(R - r, max(aa * 1.4, 0.004), aa) * (isInk ? 1.0 : 0.35);
+      float rim = lineAA(abs(R - r), max(aa * 1.35, 0.004), aa) * (isInk ? 1.0 : 0.35);
       vec3 shade = isInk ? dropInk * (1.0 - 0.16 * rim * isPaper) : waterCol;
-      finalCol = mix(waterCol, shade, alpha);
-      inkCover = isInk ? alpha : 0.0;
-      edgeGlow = rim * (isInk ? 1.0 : 0.2);
-      hit = true;
-      break;
-    } else {
-      float invArg = max(1.0 - R2 / max(r2, 1e-6), 1e-4);
+      accumCol += remain * alpha * shade;
+      inkCover += remain * (isInk ? alpha : 0.0);
+      edgeGlow += remain * rim * (isInk ? 1.0 : 0.2);
+      remain *= (1.0 - alpha);
+      if (remain < 0.01) break;
+    }
+    if (r > R_in) {
+      float invArg = max(1.0 - (R_in * R_in) / max(r2, 1e-6), 1e-4);
       float s = sqrt(invArg);
       q = C + d * s;
       // Radial inverse stretch factor (bounded so far-past rings never blow up AA)
       jScale = min(jScale / max(s, 0.18), 48.0);
     }
   }
+  vec3 finalCol = accumCol + remain * waterCol;
 
   // Subtle Nyquist haze only when extremely fine hairlines compress below 1px
   float fineFade = smoothstep(14.0, 44.0, jScale);
@@ -404,7 +409,7 @@ void main(){
   bool antinode = gPar > 1.5;
 
   // Continuous eigenmode rotation: nodal curves connect and split with zero jumps
-  gTheta = 0.24 * T + 0.55 * sin(uCam.w) + 0.35 * uNeural.x + 0.22 * uAudio.z;
+  gTheta = 0.24 * T + 0.55 * sin(uCam.w) + 0.35 * uNeural.x + 0.45 * uAudio.z + 0.35 * uPulse.x;
 
   vec2 q = card(p, 0.0);
   float px = max(0.5 * (length(dFdx(q)) + length(dFdy(q))), 1e-5);
@@ -442,7 +447,7 @@ void main(){
     float pitch = max(pxSteady * grainPx * 1.85, 0.0048);
     vec2 gPos = q / pitch;
     ivec2 cell0 = ivec2(floor(gPos));
-    float audioBuzz = 0.08 * uAudio.y + 0.12 * uAudio.w;
+    float audioBuzz = 0.18 * uAudio.y + 0.55 * uPulse.x + 0.65 * uPulse.y + 0.38 * uPulse.z;
     float grainSum = 0.0;
     float specSum = 0.0;
     vec3 grainTint = vec3(0.0);
@@ -459,14 +464,14 @@ void main(){
         float dNode = abs(uC) / gMag;
         float settle = antinode
           ? smoothstep(0.06, 0.30, abs(uC))
-          : exp(-dNode * dNode / (0.00055 + 0.0028 * sandLoad));
-        // Acoustic jump-scatter: grains on antinodes dance gently with sound
-        float buzz = (1.0 - settle) * audioBuzz * 0.45 * pitch;
+          : exp(-dNode * dNode / (0.00055 + 0.0028 * sandLoad + 0.0022 * uPulse.x));
+        // Acoustic jump-scatter: grains on antinodes dance dramatically with kicks & snares
+        float buzz = (1.0 - settle * 0.72) * audioBuzz * 0.62 * pitch;
         cWorld += buzz * vec2(sin(T * 5.0 + h.z * TAU), cos(T * 4.3 + h2.x * TAU));
 
         float presence = smoothstep(1.0 - sandLoad * 0.92, 1.02 - sandLoad * 0.92, settle * 0.86 + 0.26 * h.z);
         if (presence < 0.02) continue;
-        float rad = pitch * (0.16 + 0.27 * h2.y) * (0.55 + 0.55 * settle) * (0.82 + 0.35 * uResonance);
+        float rad = pitch * (0.16 + 0.27 * h2.y) * (0.55 + 0.55 * settle) * (0.82 + 0.35 * uResonance + 0.24 * uPulse.x);
         vec2 dg = q - cWorld;
         float d = length(dg) - rad;
         float cov = fillAA(d, px * 0.95) * presence;
@@ -475,7 +480,7 @@ void main(){
           vec3 gn = normalize(vec3(dg / max(rad, 1e-4), 0.72));
           vec3 ld = normalize(vec3(-0.45, 0.55, 0.70));
           float glint = pow(max(dot(gn, ld), 0.0), 10.0) * (0.4 + 0.6 * h2.z);
-          vec3 colG = mix(cP, cA, 0.22 + 0.55 * h2.z + 0.22 * settle);
+          vec3 colG = mix(cP, cA, 0.22 + 0.55 * h2.z + 0.22 * settle + 0.25 * uPulse.z);
           grainTint += colG * cov;
           grainSum += cov;
           specSum += glint * cov;
@@ -485,7 +490,8 @@ void main(){
 
     float gCov = sat(grainSum) * onPlate;
     vec3 sandCol = grainSum > 1e-4 ? (grainTint / grainSum) : cP;
-    sandCol = sandCol * (0.76 + 0.65 * uLight) + mix(cA, vec3(1.0), 0.55) * specSum * (1.0 - isPaper) * (0.45 + 0.85 * uLight + 0.35 * uAudio.w);
+    sandCol = sandCol * (0.76 + 0.65 * uLight + 0.35 * uPulse.x * (1.0 - isPaper))
+      + mix(cA, vec3(1.0), 0.55) * specSum * (1.0 - isPaper) * (0.45 + 0.85 * uLight + 0.95 * uPulse.y + 0.75 * uPulse.z + 0.85 * uPulse.w);
     plateCol = mix(plateCol, sandCol, gCov);
   }
 
@@ -540,7 +546,7 @@ void main(){
   int model = clamp(int(floor(uVar0.z + 0.5)), 0, 3);
   int motif = clamp(int(floor(uVar0.w + 0.5)), 0, 4);
   float lineW = max(0.004, uVar1.x);
-  float flightR = clamp(uVar1.y * (0.78 + 0.35 * uFlow), 0.05, 0.55);
+  float flightR = clamp(uVar1.y * (0.78 + 0.35 * uFlow + 0.28 * uPulse.x), 0.05, 0.55);
   float spinRate = uVar1.z;
   float wythoff = sat(uVar1.w);
   float isPaper = smoothstep(0.14, 0.34, lum(uVarVoid));
@@ -667,18 +673,18 @@ void main(){
     float dOrigin = length(z);
 
     float par = float(flips & 1);
-    float ringPhase = (model == 2 ? 0.0 : 0.45 * depthAcc) - 0.5 * T + 1.4 * uAudio.z;
+    float ringPhase = (model == 2 ? 0.0 : 0.45 * depthAcc) - 0.5 * T + 1.8 * uAudio.z + 1.4 * uPulse.z;
     float ringWave = 0.5 + 0.5 * cos(ringPhase);
     vec3 tileA = mix(cP, cS, 0.28 + 0.44 * ringWave);
-    vec3 tileB = mix(cV * 1.35 + 0.08 * cS, cS, 0.35 + 0.25 * uResonance);
+    vec3 tileB = mix(cV * 1.35 + 0.08 * cS, cS, 0.35 + 0.25 * uResonance + 0.28 * uPulse.x);
     if (isPaper > 0.5) {
-      tileA = mix(cV, cP, 0.14);
-      tileB = mix(cV, cS, 0.08);
+      tileA = mix(cV, cP, 0.14 + 0.08 * uPulse.x);
+      tileB = mix(cV, cS, 0.08 + 0.06 * uPulse.z);
     }
 
     vec3 surf = mix(tileA, tileB, par);
-    float wLine = lineW * (0.78 + 0.55 * uDensity);
-    float glowAmt = 0.0;
+    float wLine = lineW * (0.78 + 0.55 * uDensity + 0.35 * uPulse.x);
+    float glowAmt = (0.45 * uPulse.y + 0.35 * uPulse.w) * (1.0 - isPaper);
 
     if (motif == 0) {
       // Parity stained-glass facets with delicate brass ribs

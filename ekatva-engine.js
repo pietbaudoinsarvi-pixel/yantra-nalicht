@@ -53,7 +53,7 @@ export function createEkatvaEngine(canvas) {
   if (!gl) throw new Error('Ekatva requires WebGL 2');
   const tier = detectGpuTier(gl);
   const gpu = tier.gpu;
-  let maxDim = Math.min(1920,tier.maxRenderDim), fastTime = 0, viewport;
+  let maxDim = tier.maxRenderDim, viewport;
   let chorusEngine = null, chorusFrame = 0;
   const chorusTargets = [];
   const relightSpares = [];
@@ -83,6 +83,8 @@ export function createEkatvaEngine(canvas) {
   let threeUploads = [];
   let lastActiveKey = null;
   let lastLight = null;
+  const lastAudio = new Float32Array(4);
+  const lastPulse = new Float32Array(4);
   // Bumping frameGen invalidates a held picture. presentedGen is the picture still on the GPU.
   let frameGen = 0, presentedGen = -1;
   let previous = 0, frameMs = 0, renderW = 0, renderH = 0;
@@ -96,7 +98,7 @@ export function createEkatvaEngine(canvas) {
     time: 0, density: 0.5, flow: 0.25, resonance: 0.5, light: 0.5, paletteMix: 0,
     viewportHeight: null,
     cam: defaults.cam, yawUser: 0, cam4DExtra: defaults.cam4DExtra,
-    k0: zero, k1: zero, audio: zero, neural: zero, neuralExtra: zero, panini: defaults.panini,
+    k0: zero, k1: zero, audio: zero, pulse: zero, neural: zero, neuralExtra: zero, panini: defaults.panini,
     varIndex: 0, var0: defaultVar0, var1: defaultVar1,
     colVoid: defaults.colVoid, colPrimary: defaults.colPrimary,
     colSecondary: defaults.colSecondary, colAccent: defaults.colAccent,
@@ -107,7 +109,7 @@ export function createEkatvaEngine(canvas) {
   // Pre-allocated morph state wrapper
   const morphState = {
     time: 0, density: 0.5, flow: 0.25, resonance: 0.5, light: 0.5,
-    neural: zero, neuralExtra: zero, audio: zero,
+    neural: zero, neuralExtra: zero, audio: zero, pulse: zero,
     colPrimary: defaults.colPrimary, colSecondary: defaults.colSecondary, colAccent: defaults.colAccent,
     snapshot: false, transitionKey: '',
   };
@@ -449,6 +451,7 @@ export function createEkatvaEngine(canvas) {
     if (u.uK0) gl.uniform4fv(u.uK0, state.k0 ?? zero);
     if (u.uK1) gl.uniform4fv(u.uK1, state.k1 ?? zero);
     if (u.uAudio) gl.uniform4fv(u.uAudio, state.audio ?? zero);
+    if (u.uPulse) gl.uniform4fv(u.uPulse, state.pulse ?? zero);
     if (u.uNeural) gl.uniform4fv(u.uNeural, state.neural ?? zero);
     if (u.uPanini) gl.uniform4fv(u.uPanini, state.panini ?? defaults.panini);
     if (u.uColVoid) gl.uniform3fv(u.uColVoid, state.colVoid ?? defaults.colVoid);
@@ -542,6 +545,7 @@ export function createEkatvaEngine(canvas) {
       threeState.k0 = state.k0 ?? zero;
       threeState.k1 = state.k1 ?? zero;
       threeState.audio = state.audio ?? zero;
+      threeState.pulse = state.pulse ?? zero;
       threeState.neural = state.neural ?? zero;
       threeState.neuralExtra = state.neuralExtra ?? zero;
       threeState.panini = state.panini ?? defaults.panini;
@@ -754,7 +758,7 @@ export function createEkatvaEngine(canvas) {
     return ok;
   }
 
-  function runPostAndPresent(light) {
+  function runPostAndPresent(light, audio = zero, pulse = zero) {
     gl.bindVertexArray(vao);
     gl.activeTexture(gl.TEXTURE0);
     // Horizontal bloom: targets[2] (compositeHDR) -> targets[3] (bloomH)
@@ -767,10 +771,10 @@ export function createEkatvaEngine(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, targets[3].texture);
     gl.uniform1i(b.uSource, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    present(light);
+    present(light, audio, pulse);
   }
 
-  function present(light) {
+  function present(light, audio = lastAudio, pulse = lastPulse) {
     gl.bindVertexArray(vao);
     gl.activeTexture(gl.TEXTURE0);
     // ACES Filmic composite: targets[2] + targets[4] -> screen
@@ -781,6 +785,8 @@ export function createEkatvaEngine(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, targets[4].texture);
     gl.uniform1i(c.uBloom, 1);
     gl.uniform1f(c.uLight, light);
+    if (c.uAudio) gl.uniform4fv(c.uAudio, audio ?? zero);
+    if (c.uPulse) gl.uniform4fv(c.uPulse, pulse ?? zero);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(null);
@@ -860,8 +866,12 @@ export function createEkatvaEngine(canvas) {
         const both = canA && canB;
         if (both) {
           gl.activeTexture(gl.TEXTURE0);
-          targets[0] ??= createHdrTarget(renderW, renderH);
-          targets[1] ??= createHdrTarget(renderW, renderH);
+          // Render dual morph inputs at 0.78x while warp frontier + composite run at full native 1080p:
+          // ~40% less dual-raymarch cost during transitions -> silky 60 FPS morphs with crisp edges!
+          const mw = Math.max(1, Math.round(renderW * 0.78));
+          const mh = Math.max(1, Math.round(renderH * 0.78));
+          targets[0] ??= createHdrTarget(mw, mh);
+          targets[1] ??= createHdrTarget(mw, mh);
         }
         const okA = canA && renderWorldToTarget(a, 0, state, targets[both ? 0 : 2], dt, snapshot);
         const okB = canB && renderWorldToTarget(b, 1, state, targets[both ? 1 : 2], dt, snapshot);
@@ -877,6 +887,7 @@ export function createEkatvaEngine(canvas) {
           morphState.neural = state.neural ?? zero;
           morphState.neuralExtra = state.neuralExtra ?? zero;
           morphState.audio = state.audio ?? zero;
+          morphState.pulse = state.pulse ?? zero;
           morphState.colPrimary = state.colPrimary ?? defaults.colPrimary;
           morphState.colSecondary = state.colSecondary ?? defaults.colSecondary;
           morphState.colAccent = state.colAccent ?? defaults.colAccent;
@@ -905,9 +916,10 @@ export function createEkatvaEngine(canvas) {
         }
         if (!rendered && (okA || okB) && !gl.isContextLost()) {
           // A context can go away after readiness was checked. Reuse the surviving draw.
-          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets[okA ? 0 : 1].fbo);
+          const srcT = targets[okA ? 0 : 1];
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, srcT.fbo);
           gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets[2].fbo);
-          gl.blitFramebuffer(0, 0, renderW, renderH, 0, 0, renderW, renderH, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+          gl.blitFramebuffer(0, 0, srcT.width, srcT.height, 0, 0, renderW, renderH, gl.COLOR_BUFFER_BIT, gl.LINEAR);
           rendered = true;
           lastActiveKey = okA ? `fallbackA:${a}` : `fallbackB:${b}`;
         }
@@ -926,7 +938,11 @@ export function createEkatvaEngine(canvas) {
     }
 
     if (!rendered || gl.isContextLost()) return false;
-    runPostAndPresent(light);
+    const audioNow = state.audio ?? zero;
+    const pulseNow = state.pulse ?? zero;
+    lastAudio.set(audioNow);
+    lastPulse.set(pulseNow);
+    runPostAndPresent(light, audioNow, pulseNow);
     presentedGen = frameGen;
     lastLight = light;
     return !gl.isContextLost();
@@ -955,10 +971,6 @@ export function createEkatvaEngine(canvas) {
     const now = performance.now();
     const gap = previous ? now - previous : 0;
     const elapsed = gap > 0 && gap <= 250 ? gap : 0;
-    if (maxDim < tier.maxRenderDim && viewport) {
-      fastTime = elapsed && elapsed < 11 ? fastTime + elapsed : 0;
-      if (fastTime >= 5000) { maxDim = tier.maxRenderDim; resize(...viewport); }
-    }
     const presented = draw(state, false, dt ?? Math.min(0.1, elapsed / 1000));
     if (!presented) holdFrame();
     if (presented && elapsed) frameMs = frameMs ? frameMs * 0.9 + elapsed * 0.1 : elapsed;

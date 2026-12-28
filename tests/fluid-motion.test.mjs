@@ -76,6 +76,27 @@ test('live step response uses the same attack and release at 30, 60 and 120 Hz',
   }
 });
 
+test('musical pulse envelope stays smooth and frame-rate independent at 30, 60 and 120 Hz', () => {
+  const results = [];
+  for (const fps of [30, 60, 120]) {
+    const brain = createEkatvaBrain({ family: 9, seed: 108 });
+    brain.setLocked(true);
+    const reactor = createMusicReactor();
+    reactor.startDemoPulse();
+    const frame = reactor.sample(0);
+    for (const key of ['sub', 'bass', 'energy', 'flux', 'presence', 'air', 'kickPulse', 'snarePulse', 'melodicPulse', 'dropPulse']) frame[key] = 0;
+    for (let i = 0; i < 4 * fps; i++) brain.step(1 / fps, frame);
+    for (const key of ['sub', 'bass', 'energy', 'flux', 'presence', 'air', 'kickPulse', 'snarePulse', 'melodicPulse', 'dropPulse']) frame[key] = 1;
+    for (let i = 0; i < Math.round(0.1 * fps); i++) brain.step(1 / fps, frame);
+    results.push([...brain.getState().pulse]);
+    reactor.destroy();
+  }
+  for (let i = 0; i < 4; i++) {
+    assert.ok(results[1][i] > 0.95 && results[1][i] <= 1.5, `pulse[${i}] should rise briskly: ${results[1][i]}`);
+    assert.ok(Math.abs(results[0][i] - results[1][i]) < 0.01 && Math.abs(results[1][i] - results[2][i]) < 0.01);
+  }
+});
+
 test('Spectral DNA follows the assigned role and conserves squared gain', () => {
   const gains = (...weights) => [...spectralGains(weights.map(p => ({ p })), [4, 1, 2])];
   assert.deepEqual(gains(1, 1, 1), [1, 1, 1]);

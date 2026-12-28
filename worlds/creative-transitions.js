@@ -1,20 +1,23 @@
 // Linear RGBA16F in and out. Each mode is a single fullscreen triangle.
 export const CREATIVE_MODES = [
-  { id: 'mirrors',  name: 'Turning Mirrors', short: 'Mirrors',  desc: 'Beveled mirror shards turn in a slow wind, carrying the next world on their backs' },
-  { id: 'diptych',  name: 'Gallery Diptych', short: 'Diptych',  desc: 'Two worlds hang side by side, held by a single line of light at the golden section' },
-  { id: 'skyspace', name: 'Skyspace Window', short: 'Skyspace', desc: 'A knife edged window opens in one world while the light of the other floods the room' },
-  { id: 'loom',     name: 'Sacred Loom',     short: 'Loom',     desc: 'One world is the warp, the other the weft, woven thread over thread into one cloth' },
-  { id: 'relief',   name: 'Bas-Relief',      short: 'Relief',   desc: 'One world becomes carved stone, the other becomes the lamp that reveals it' },
+  { id: 'mirrors',  name: 'Turning Mirrors', short: 'Mirrors',  desc: 'Crystal shards turn in curved waves, splitting both worlds into prism light' },
+  { id: 'diptych',  name: 'Gallery Diptych', short: 'Diptych',  desc: 'A living rift near the golden section bends space while the next world unfolds from its light' },
+  { id: 'skyspace', name: 'Skyspace Window', short: 'Skyspace', desc: 'Four nested lens rings turn against each other and draw the next world up from the deep' },
+  { id: 'loom',     name: 'Sacred Loom',     short: 'Loom',     desc: 'Curved silk waves of both worlds braid through each other in iridescent interference' },
+  { id: 'relief',   name: 'Bas-Relief',      short: 'Relief',   desc: 'One world swells into liquid metal and the other erupts through its glowing fault lines' },
   { id: 'yantra',   name: 'Yantra Fold',     short: 'Yantra',   desc: 'Concentric mirrors sweep through both worlds until they interlock as one living yantra' },
 ];
 
+// Music law for every mode: uPulse and uAudio only scale bounded amplitudes
+// and light. They never multiply uTime, so a beat can never tear a phase.
 const header = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
 layout(location=0) out vec4 color;
 uniform sampler2D uTexA,uTexB;
-uniform vec2 uSize,uAudio;
+uniform vec2 uSize;
+uniform vec4 uAudio,uPulse;
 uniform vec3 uAccent;
 uniform float uTime,uMorph;
 uniform int uSeed;
@@ -38,15 +41,28 @@ vec3 at(sampler2D tex,vec2 p){
   vec2 uv=.5+.5*p/extent();
   return textureLod(tex,1.-abs(mod(uv,2.)-1.),0.).rgb;
 }
+// One world through a prism: red and blue leave on opposite sides.
+vec3 prism(sampler2D tex,vec2 p,vec2 d){
+  return vec3(at(tex,p+d).r,at(tex,p).g,at(tex,p-d).b);
+}
+vec3 iris(float x){return .5+.5*cos(TAU*(x+vec3(0.,.33333,.66667)));}
 float edge(float d){return sat(.5+d/px());}
-// Exact half-plane integral over a square pixel. Use symmetry on the
-// positive side to avoid cancellation near axis-aligned edges.
-float coverage(float d,vec2 normal){
-  vec2 g=abs(normal);
-  float a=max(g.x,g.y),b=min(g.x,g.y);
-  float x=max(.5*(a+b)-abs(d)/px(),0.);
-  float tail=x<b ? x*x/max(2.*a*b,1.e-12) : (x-.5*b)/max(a,1.e-6);
-  return d<0. ? tail : 1.-tail;
+// x bass impact, y snare flash, z melodic air, w drop. The slow bands keep
+// a little life in the picture between the beats.
+vec4 beat(){
+  return clamp(uPulse+vec4(.22,.16,.22,0.)*clamp(uAudio,0.,1.),0.,1.5);
+}
+// Integer hash: identical on every driver, without sine banding.
+vec2 rnd(ivec2 p,int salt){
+  uvec2 v=uvec2(p+ivec2(8192))+uvec2(uint(uSeed)&1023u,uint(salt)*977u);
+  v=v*1664525u+1013904223u;
+  v.x+=v.y*1664525u;
+  v.y+=v.x*1664525u;
+  v^=v>>16u;
+  v.x+=v.y*1664525u;
+  v.y+=v.x*1664525u;
+  v^=v>>16u;
+  return vec2(v&65535u)/65535.;
 }
 // Reserve one half-float rounding step at the paper ceiling. Keep native
 // HDR radiance, but do not turn a bright sheet into a bloom emitter.
@@ -60,6 +76,8 @@ vec3 gild(vec3 c,vec3 light){
 vec3 metal(){return mix(vec3(.94,.88,.76),uAccent,.32);}
 `;
 
+// The envelope e is zero at both ends. Every warp and every light carries
+// it, so each mode starts as exactly world A and lands as exactly world B.
 const main = `
 void main(){
   ivec2 pixel=ivec2(gl_FragCoord.xy);
@@ -73,297 +91,374 @@ void main(){
 `;
 
 const mirrors = `
-const float K=.86602540378, PITCH=.34, EYE=1.65;
-// The triangular lattice is the union of two rectangular grids. The
-// closer of their two nearest points owns this pixel, including for y<0.
-vec2 cell(vec2 p){
-  vec2 period=PITCH*vec2(1.,2.*K);
-  vec2 a=period*floor(p/period+.5),b=period*(floor(p/period)+.5);
-  return dot(p-a,p-a)<dot(p-b,p-b)?a:b;
+const float PITCH=.46;
+// Seats stay within .28 of their cell center. That bound makes a 3x3 search
+// exact for the nearest seat and sufficient for its Voronoi border.
+vec2 seat(ivec2 k){
+  vec2 h=rnd(k,1);
+  return vec2(k)+.5+.28*sin(TAU*h+uTime*(.11+.13*h.yx));
 }
-// In hinge coordinates the projected point is EYE*(u,c*v)/(D-s*v).
-// The hexagon is symmetric across every allowed hinge. Thus (u,c*v)
-// lies on the segment from (u,v) to (u,-v), inside by convexity.
-// D=EYE+R*abs(s), |v|<=R, so perspective only contracts toward the
-// center. The back is registered by reversing v after the half-turn.
-// Substitute the inverse into n.q<=h and multiply by the positive
-// denominator. Each silhouette edge is now affine in screen space.
-vec3 side(vec2 n,vec2 xy,float h,float c,float s,float D){
-  vec2 g=vec2(n.x*c*D,n.y*D-h*s);
-  float inv=inversesqrt(max(dot(g,g),1.e-14));
-  return vec3(g*inv,(h*c*EYE-dot(g,xy))*inv);
+vec2 nearest(vec2 g,out ivec2 id){
+  ivec2 b=ivec2(floor(g));
+  vec2 best=vec2(0.);
+  float least=1.e6;
+  id=b;
+  for(int j=-1;j<=1;++j) for(int i=-1;i<=1;++i){
+    ivec2 k=b+ivec2(i,j);
+    vec2 d=seat(k)-g;
+    float l=dot(d,d);
+    if(l<least){least=l;best=d;id=k;}
+  }
+  return best;
+}
+// Outward normal and distance of the closest facet border.
+vec3 facet(vec2 g,ivec2 id,vec2 best){
+  vec3 side=vec3(1.,0.,8.);
+  for(int j=-1;j<=1;++j) for(int i=-1;i<=1;++i){
+    if(i==0&&j==0) continue;
+    vec2 d=seat(id+ivec2(i,j))-g,n=d-best;
+    n*=inversesqrt(max(dot(n,n),1.e-8));
+    float t=dot(.5*(best+d),n);
+    if(t<side.z) side=vec3(n,t);
+  }
+  return side;
 }
 vec3 compose(vec2 p,float m,float e){
-  vec2 o=cell(p);
-  float row=round(o.y/(PITCH*K)),col=round(o.x/PITCH-.5*row);
-  float group=mod(3.*col+7.*row+float(uSeed%17),17.);
-  float wind=.083*sin(.24*uTime)+.014*sin(.37*uTime-dot(o,vec2(1.7,.9)));
-  // Long overlapping turns: about five groups are in motion at once.
-  float center=.17+.66*group/16.;
+  vec4 z=beat();
+  // The lattice itself is bent, so no shard keeps a ruler straight border.
+  vec2 w=p+.060*e*vec2(sin(2.1*p.y+.23*uTime),cos(1.8*p.x-.19*uTime));
+  ivec2 id;
+  vec2 g=w/PITCH,best=nearest(g,id);
+  vec3 side=facet(g,id,best);
+  vec2 h=rnd(id,2),k=rnd(id,3);
+  vec2 o=(g+best)*PITCH,l=w-o;
+
+  // A curved wave of depth decides when each shard turns. Its window lies
+  // inside (.03,.97), so both ends are at rest whatever the music does.
+  float lean=TAU*fract(float(uSeed%97)*.618034),far=length(o);
+  vec2 course=axis(lean);
+  float bow=1.9*dot(o,course)+1.1*sin(1.5*dot(o,perp(course))+lean);
+  float delay=.22+.56*mix(.5+.5*sin(bow),h.x,.30);
   float breeze=ramp(.12,.32,m)*(1.-ramp(.68,.88,m));
-  float phase=ramp(center-.11,center+.11,m+breeze*wind);
-  bool back=phase>.5;
-  float angle=PI*(back?phase-1.:phase);
-  float s=sin(angle),c=max(0.,cos(angle)),moving=abs(s);
-  mat2 basis=turn((PI/3.)*mod(col+3.*row+float(uSeed%3),3.));
-  vec2 xy=(p-o)*basis;
-  // Half a pixel diagonal of clearance also contains the AA footprint.
-  float h=max(.01,.5*PITCH-.74*px()-.006*moving);
-  float D=EYE+(h/K)*moving;
-  float sx=xy.x<0.?-1.:1.;
-  vec3 a=side(vec2(sx,0.),xy,h,c,s,D);
-  vec3 b=side(vec2(.5*sx,K),xy,h,c,s,D);
-  vec3 d=side(vec2(.5*sx,-K),xy,h,c,s,D);
-  vec3 nearSide=a.z<b.z?a:b;
-  nearSide=nearSide.z<d.z?nearSide:d;
-  float den=c*EYE+xy.y*s;
-  float cover=coverage(nearSide.z,basis*nearSide.xy);
-  // Integrate both sides when the whole face is narrower than one pixel.
-  if(c*PITCH<3.*px()) cover*=coverage(max(b.z,d.z),basis*(b.z>d.z?b.xy:d.xy));
-  cover*=smoothstep(0.,.35*px(),c*PITCH)*step(1.e-6,den);
-  float reveal=ramp(.0005,.065,m)*(1.-ramp(.935,.9995,m));
-  cover=mix(1.,cover,reveal);
-  vec3 receiver=.072*(at(uTexA,p)+at(uTexB,p));
-  if(cover<=0.) return receiver;
-  vec3 face;
-  vec3 N=vec3(-s*basis[1],c);
-  vec3 V=normalize(vec3(o-p,EYE));
-  if(moving<.00001){
-    face=back?at(uTexB,p):at(uTexA,p);
-  }else{
-    vec2 q=xy*vec2(c,1.)*D/max(den,.00001);
-    vec2 src=o+basis*q;
-    face=back?at(uTexB,src):at(uTexA,src);
-    if(c<.80){
-      vec2 f=.34*px()*D*c/max(den*den,.000001)*(basis*vec2(-xy.x*s,EYE));
-      f*=min(1.,.055/max(length(f),.00001));
-      vec3 pair=back?at(uTexB,src+f)+at(uTexB,src-f):at(uTexA,src+f)+at(uTexA,src-f);
-      face=mix(face,.5*pair,.667*(1.-smoothstep(.42,.80,c)));
-    }
-    vec3 R=reflect(-V,N);
-    vec2 env=p+1.35*R.xy/(.55+abs(R.z));
-    vec3 reflection=back?at(uTexA,env):at(uTexB,env);
-    float ci=sat(dot(V,N)),ct=sqrt(1.-(1.-ci*ci)/(1.52*1.52));
-    vec2 F=(vec2(ci,ct)-1.52*vec2(ct,ci))/(vec2(ci,ct)+1.52*vec2(ct,ci));
-    face=mix(face,reflection,moving*(.32+.34*dot(F,F)))*(1.-.32*s*s);
-  }
-  float bevel=reveal*(1.-smoothstep(0.,max(.011,1.8*px()),nearSide.z));
-  // Hand ground bevels differ by a hair from shard to shard.
-  float grind=.56+.05*sin(dot(o,vec2(23.1,41.7)));
-  vec3 Nb=normalize(N+grind*bevel*vec3(basis*nearSide.xy,0.));
-  vec3 H=normalize(V+vec3(-.44+.16*sin(.31*uTime),.55+.10*uAudio.x,.76));
-  // The flash lives on the ground edge only. It wakes with the turn and
-  // rests before the shard becomes a sliver, so no face ever sparkles.
-  float flash=bevel*smoothstep(.03,.42,moving)*smoothstep(0.,9.*px(),c*PITCH);
-  float facing=sat(dot(Nb,H));
-  float shine=flash*(.66*pow(facing,110.)+.13*pow(facing,26.));
-  vec3 silver=mix(vec3(.91,.94,.96),metal(),.38);
-  return mix(receiver,gild(face*(1.-.14*bevel),silver*(shine+.032*bevel)),cover);
+  float sweep=.026*sin(.31*uTime-3.*far)+.040*z.x*sin(4.6*far-1.1*uTime);
+  float phase=ramp(delay-.19,delay+.19,m+breeze*sweep);
+  float c=abs(cos(PI*phase));
+  float lift=sat(sin(PI*phase)+e*(.06+.22*z.x+.16*z.w)*(.35+.65*h.y));
+
+  // Each shard foreshortens around its own hinge and folds what it carries
+  // into a small kaleidoscope while it is in flight.
+  mat2 R=turn(TAU*h.y+.35*sin(.21*uTime+TAU*k.x));
+  vec2 n=R[0],u=l*R;
+  vec2 q=vec2(u.x/max(c,.36),u.y),f=abs(q);
+  const vec2 crease=vec2(-.5,.866025404);
+  f-=2.*crease*max(0.,dot(f,crease));
+  q=mix(q,f,.85*smoothstep(.30,.95,lift));
+
+  float d=max(0.,side.z)*PITCH;
+  float inset=lift*(.014+.028*k.x+.020*z.x);
+  float bevel=lift*(1.-smoothstep(0.,.050,d-inset));
+  vec2 depth=(h-.5)*lift*(.22+.10*z.w);
+  vec2 spread=lift*(.006+.012*k.y+.016*z.y+.010*z.x)*(n+1.4*bevel*side.xy);
+  vec2 src=p-w+o+R*q-.060*bevel*side.xy;
+  vec3 a=prism(uTexA,src+depth,spread),b=prism(uTexB,src-depth,-spread);
+
+  // The next world crosses the facet behind a blade of light.
+  float blade=mix(-.70,.70,phase)-.5*tanh(2.2*dot(l,n)/PITCH);
+  float own=smoothstep(-.14,.14,blade);
+  vec3 face=mix(a,b,own);
+  vec2 env=p+n*(.55+.25*h.x)*lift-.35*l;
+  vec3 mirrored=mix(at(uTexB,env),at(uTexA,env),own);
+  float fresnel=.10+.62*(1.-c)*(1.-c);
+  face=mix(face,mirrored,lift*fresnel)*(1.-.16*bevel);
+
+  vec3 N=normalize(vec3(.90*lift*n+.80*bevel*side.xy,.30+c));
+  vec3 H=normalize(vec3(-.42+.16*sin(.31*uTime),.54,.80));
+  float facing=sat(dot(N,H));
+  vec3 rainbow=iris(.8*facing+h.x+2.2*d);
+  vec3 silver=mix(metal(),rainbow,.42);
+  float shine=lift*(.50*pow(facing,64.)+.16*pow(facing,12.))*(1.+1.5*z.y);
+  float lip=lift*exp(-70.*max(0.,d-inset));
+  float blaze=lift*exp(-9.*abs(blade));
+  float crest=e*pow(.5+.5*sin(5.2*length(p)-1.1*uTime),8.);
+  vec3 light=silver*(shine+lip*(.10+.35*z.x+.95*z.y+.60*z.w))
+    +rainbow*(blaze*(.16+.50*z.y+.45*z.w)+crest*(.16*z.x+.12*z.w));
+  vec3 crystal=gild(face,light);
+  float cover=mix(1.,edge(d-inset),smoothstep(0.,.05,lift));
+  if(cover>=.999) return crystal;
+
+  // Between lifted shards a second, larger lattice shows far below.
+  ivec2 deepId;
+  nearest(w/.78+vec2(3.7,1.9),deepId);
+  vec2 v=rnd(deepId,4)-.5,well=p*(1.-.14*lift)+.24*lift*v;
+  float under=smoothstep(-.12,.12,m-.5-.5*v.x);
+  vec3 deep=.36*mix(at(uTexA,well),at(uTexB,well),under);
+  deep=gild(deep,lift*(.04+.24*z.y+.22*z.w)*rainbow);
+  return mix(deep,crystal,cover);
 }
 `;
 
-// In panel coordinates x follows the long axis. Pure translations keep
-// both pictures at native scale and keep each subject centered.
 const diptych = `
+// Height and exact slope of the rift, as a function of its length. A
+// hyperbola carries the long bend, slow waves keep it alive.
+vec2 fissure(float y,vec4 z,float salt){
+  float a0=1.7*y+.23*uTime+salt,a1=3.9*y-.31*uTime+2.1*salt;
+  float a2=8.3*y+.47*uTime+.7*salt,a3=2.6*y-.60*uTime;
+  float arm=sqrt(.09+y*y);
+  float ripple=.020+.014*z.y,surge=.075*z.x+.055*z.w;
+  return vec2(
+    .130*sin(a0)+.060*sin(a1)+ripple*sin(a2)+surge*sin(a3)+.22*(arm-.55)+.16*y,
+    .221*cos(a0)+.234*cos(a1)+8.3*ripple*cos(a2)+2.6*surge*cos(a3)+.22*y/arm+.16);
+}
 vec3 compose(vec2 p,float m,float e){
+  vec4 z=beat();
   vec2 as=extent();
-  bool tall=as.y>as.x;
   float span=max(as.x,as.y);
-  bool altar=!tall&&(span>1.9||(span>1.3&&(uSeed&1)==1));
-  vec2 along=tall?vec2(0.,1.):vec2(1.,0.);
+  vec2 along=as.y>as.x?vec2(0.,1.):vec2(1.,0.);
   if((uSeed&4)!=0) along=-along;
-  float x=dot(p,along);
-  float balance=altar||(uSeed&2)==0?.61803399:.38196601;
-  balance+=.016*sin(.17*uTime)+.062*(m-.5);
+  vec2 across=perp(along);
+  float y=dot(p,across);
+  float balance=(uSeed&2)==0?.61803399:.38196601;
+  balance+=.016*sin(.17*uTime)+.16*(m-.5);
   float w=mix(balance*ramp(.0005,.35,m),1.,ramp(.65,.9995,m));
-  float sg=x<0.?-1.:1.;
-  float d=altar?span*w-abs(x):x-span*(1.-2.*w);
-  vec2 pa=p+along*(span*w*(altar?-sg:1.));
-  vec2 pb=p-along*(altar?0.:span*(1.-w));
-  vec3 c=mix(at(uTexA,pa),at(uTexB,pb),edge(d));
-  vec2 seam=p-along*(altar?-sg*d:d);
-  vec3 a=at(uTexA,seam+pa-p),b=at(uTexB,seam+pb-p);
-  float contact=e*exp(-abs(d)*47.);
-  float line=e*exp(-abs(d)/(1.08*px()));
-  float ink=smoothstep(.22,.65,dot(c,Y));
-  c*=1.-.26*contact-.52*ink*line;
-  // Each room lends the other its light, warmed a little on the way.
-  // The altar samples two seams, so its light rests on the center axis.
-  const vec3 warm=vec3(1.07,.985,.86);
-  float meet=altar?smoothstep(0.,.10,abs(x)):1.;
-  vec3 bridge=mix(b,a,edge(d));
-  bridge=mix(bridge,dot(bridge,Y)*warm,.28);
-  float reach=.072*exp(-abs(d)*9.)+.050*exp(-abs(d)*30.);
-  vec3 thread=.46*(a+b)*warm+.26*metal();
-  return gild(c,e*meet*reach*bridge+meet*line*(1.-ink)*thread);
+  vec2 curve=e*fissure(y,z,TAU*fract(float(uSeed%89)*.618034));
+  float inv=inversesqrt(1.+curve.y*curve.y);
+  // Signed distance to the rift, positive inside the arriving world.
+  float d=(dot(p,along)-span*(1.-2.*w)-curve.x)*inv,ad=abs(d);
+  vec2 N=(along-curve.y*across)*inv,T=perp(N);
+
+  // Softened gravitational lens. It is odd in d, so both skies bend toward
+  // the rift and close to it the picture folds over, as around a real mass.
+  float mass=e*(.0075+.0090*z.x+.0080*z.w);
+  float wake=exp(-5.5*ad),wave=24.*d+2.*y-1.4*uTime;
+  float pull=mass*d/(d*d+.011);
+  float pleat=e*wake*(.012+.020*z.x+.010*z.w)*sin(wave);
+  float slip=e*wake*(.050+.050*z.z)*sin(2.3*y-.37*uTime);
+  vec2 q=p-N*(pull+pleat);
+  float outward=max(d,0.);
+  vec2 pa=q+T*slip+N*(.10*e*w);
+  vec2 pb=turn(e*(1.-w)*(.16+.08*sin(.19*uTime)))*(q-T*slip)
+    +N*(.55*e*outward*exp(-2.5*outward));
+  vec2 spread=N*(e*(.0025+wake*(.010+.008*z.x+.022*z.y+.012*z.w)));
+  float own=edge(d);
+  vec3 c=vec3(0.);
+  if(own<1.) c+=(1.-own)*prism(uTexA,pa,spread);
+  if(own>0.) c+=own*prism(uTexB,pb,-spread);
+  c*=1.-.20*e*wake*(.5+.5*z.x)*(.5+.5*cos(wave));
+
+  // The throat of the rift. Both worlds hang inside it, small and inverted.
+  float gap=e*(.010+.020*z.x+.014*z.y+.034*z.w)*(.62+.38*sin(3.1*y+.41*uTime));
+  float inside=e*(1.-smoothstep(.55*gap,gap+2.5*px(),ad));
+  float t=clamp(d/(gap+2.*px()),-1.,1.);
+  vec3 film=iris(.42*t+.55*y+.06*uTime);
+  vec2 well=.72*p+.30*t*N;
+  vec3 ga=at(uTexA,well),gb=at(uTexB,-well);
+  vec3 throatCol=limitLight((ga+gb)*(.26+.40*film),max(.8394,max(dot(ga,Y),dot(gb,Y))));
+  c=mix(c,throatCol,.80*inside);
+
+  float rim=abs(ad-gap);
+  c*=1.-.32*e*exp(-38.*rim);
+  vec3 seam=mix(metal(),film,.48);
+  vec3 light=exp(-rim/(1.4*px()))*(.55+.90*z.y+.50*z.w)*seam
+    +exp(-13.*ad)*(.07+.34*z.x+.30*z.y+.45*z.w)*seam
+    +exp(-4.2*ad)*(.05+.06*z.x+.10*z.w)*(ga+gb)
+    +inside*(.20+.40*z.y+.50*z.w)*film;
+  return gild(c,e*light);
 }
 `;
 
 const skyspace = `
-// Signed distance and outward normal of the same rounded opening on
-// two parallel planes. The visible difference is the depth of the jamb.
-vec3 windowEdge(vec2 p,vec2 box,float r){
-  vec2 w=abs(p)-box+r;
-  vec2 v=max(w,0.);
-  float l=length(v);
-  vec2 n=l>1.e-6?v/l:(w.x>w.y?vec2(1.,0.):vec2(0.,1.));
-  return vec3(n*sign(p),l+min(max(w.x,w.y),0.)-r);
+// A circle leaning toward an octagon. Homogeneous, so gauge(v)=R is the rim.
+float gauge(vec2 v){
+  vec2 q=abs(v);
+  return mix(length(v),max(max(q.x,q.y),.70710678*(q.x+q.y)),.42);
+}
+// Rings open from the outside in and leave from the inside out: the visitor
+// travels through them. At the end every rim lies beyond the corners.
+float rimOf(float n,float m,float e,vec4 z){
+  float open=ramp(.0005+.045*n,.33+.045*n,m),leave=ramp(.76-.045*n,.9995,m);
+  float R=(.94-.18*n)*open-.02;
+  R+=e*open*(.018*sin(.33*uTime+1.7*n)+(.040+.012*n)*z.x+(.045+.010*n)*z.w
+    +.016*z.z*sin(1.1*uTime+2.4*n));
+  return mix(R,1.12*length(extent())+.10,leave);
 }
 vec3 compose(vec2 p,float m,float e){
-  float open=ramp(.0005,.36,m),leave=ramp(.64,.9995,m);
-  float rho=.54+.46*sin(.046*uTime+float(uSeed%7));
-  float radius=.65+.23*(m-.5)+.018*sin(.18*uTime);
-  vec2 box=mix(vec2(-.02),vec2(radius)+vec2(.085,-.04)*(1.-rho),
-               vec2(open*open,1.-(1.-open)*(1.-open)));
-  box=mix(box,vec2(length(extent())+.10),leave);
-  float r=rho*max(0.,min(box.x,box.y));
-  vec2 eye=vec2(sin(.121*uTime),.68*cos(.087*uTime));
-  vec2 ctr=.077*e*eye;
-  vec2 offset=e*(.040*eye+vec2(.009,-.017));
-  vec3 front=windowEdge(p-ctr,box,r);
-  vec3 rear=windowEdge(p-ctr+offset,box,r);
-  float hole=coverage(-front.z,front.xy);
-  float through=min(hole,coverage(-rear.z,rear.xy));
-  float rim=sat(1.+rear.z/.055);
-  vec2 bend=.074*e*rim*rim*rear.xy;
-  vec2 q=p*(1.+.17*e)-1.4*ctr;
-  vec3 glass=vec3(at(uTexB,q-.93*bend).r,at(uTexB,q-bend).g,at(uTexB,q-1.07*bend).b);
-  vec2 k=.44*min(max(box,vec2(0.)),extent());
-  vec2 l=vec2(k.x,-k.y);
-  vec3 ambient=.2*(at(uTexB,ctr)+at(uTexB,ctr+k)+at(uTexB,ctr-k)
-                    +at(uTexB,ctr+l)+at(uTexB,ctr-l));
-  vec3 a=at(uTexA,p);
-  // A close wash hugs the opening, a long one crosses the wall and
-  // warms slightly as it goes, like daylight over lime plaster.
-  float away=max(front.z,0.);
-  float wash=.66*exp(-1.30*away)+.34*exp(-4.4*away);
-  vec3 plaster=mix(vec3(1.05,1.,.92),vec3(1.),exp(-2.6*away));
-  vec3 spill=ambient*plaster*(.045+.86*a/(1.+dot(a,Y)))*wash;
-  vec3 wall=gild(a*(1.-e*(.40-.06*wash)),spill*e*(1.+.28*uAudio.y));
-  float depth=sat(-front.z/max(rear.z-front.z,1.e-5));
-  vec3 jamb=(.13*a+.31*ambient+.09*glass)*(.48+.52*depth);
-  vec3 c=(1.-hole)*wall+(hole-through)*jamb+through*glass;
-  float line=exp(-abs(front.z)/(1.25*px()));
-  return gild(c,e*line*(.44*ambient+.13*metal()));
+  vec4 z=beat();
+  vec2 foot=.045*e*vec2(sin(.121*uTime),.68*cos(.087*uTime));
+  vec2 k=.42*extent(),l=vec2(k.x,-k.y);
+  vec3 ambient=.25*(at(uTexB,k)+at(uTexB,-k)+at(uTexB,l)+at(uTexB,-l));
+
+  // The room bends toward the opening and catches its light.
+  vec2 v0=p-foot,out0=v0/max(length(v0),1.e-4);
+  float near0=exp(-4.6*max(0.,gauge(turn(.07*uTime)*v0)-rimOf(0.,m,e,z)));
+  vec3 a=prism(uTexA,p+out0*(e*near0*(.055+.060*z.x+.050*z.w)),
+               out0*(e*near0*(.006+.016*z.y+.006*z.w)));
+  vec3 spill=ambient*(.05+.85*a/(1.+max(0.,dot(a,Y))))*near0;
+  vec3 c=gild(a*(1.-e*(.34-.10*near0)),e*(1.+1.1*z.x+.8*z.w)*spill);
+
+  for(int i=0;i<4;++i){
+    float n=float(i),way=(i&1)==0?1.:-1.;
+    vec2 v=p-foot*(1.+.9*n),dir=v/max(length(v),1.e-4);
+    float R=rimOf(n,m,e,z);
+    float d=R-gauge(turn(way*.07*uTime+.39*n)*v),hole=edge(d);
+    vec3 film=iris(.21*n+.9*d+.05*uTime);
+    if(hole>0.){
+      // Every ring holds a lens at its own depth, turned against the last.
+      float lens=exp(-max(d,0.)/.085);
+      float spin=way*e*(.10+.05*n)*(sin(.16*uTime+n)+.9*z.z);
+      float zoom=1.+e*(.10+.13*(3.-n)-.05*z.x);
+      vec2 q=turn(spin)*v*zoom-dir*(e*lens*(.10+.07*z.x+.06*z.w));
+      vec3 glass=prism(uTexB,q,dir*(e*(.004+lens*(.014+.030*z.y+.012*z.w))));
+      float veil=e*.16*(3.-n);
+      if(veil>0.) glass=mix(glass,at(uTexA,.82*q+.10*dir),veil);
+      // A lit jamb, and the shadow it throws on the lens behind it.
+      float jamb=e*(.018+.012*z.x);
+      glass*=1.-.46*e*exp(-11.*max(d-jamb,0.));
+      float lamp=.35+.9*(.5+.5*dot(dir,vec2(-.6,.8)));
+      vec3 wall=(.12*a+.36*ambient+.10*glass)*lamp;
+      c=mix(c,mix(glass,wall,e*edge(jamb-d)),hole);
+    }
+    float line=exp(-abs(d)/(1.35*px())),glow=exp(-24.*abs(d));
+    vec3 light=line*(.34*ambient+(.22+.80*z.y+.50*z.w)*mix(metal(),film,.45))
+      +glow*(.035+.20*z.x+.16*z.y+.30*z.w)*film;
+    c=gild(c,e*smoothstep(0.,.06,R)*light);
+  }
+  return c;
 }
 `;
 
 const loom = `
-float shuttle(float i,float salt){
-  return fract(52.982*fract(i*.06711+float(uSeed%71)*.00584+salt));
+// Phase and exact gradient of one family of curved silk. The bends run along
+// the ribbon, so no thread is ever straight.
+vec3 silk(vec2 p,vec2 a,float freq,float salt,vec4 z){
+  vec2 b=perp(a);
+  float t=dot(p,b);
+  float k0=1.7*t+salt+.23*uTime,k1=3.9*t-1.3*salt-.31*uTime,k2=2.7*t+.6*salt-.52*uTime;
+  float swell=.065*z.x+.040*z.w;
+  float s=dot(p,a)+.19*sin(k0)+.072*sin(k1)+swell*sin(k2);
+  float ds=.323*cos(k0)+.2808*cos(k1)+2.7*swell*cos(k2);
+  return vec3(freq*s,freq*(a+ds*b));
 }
-// Integrate the periodic band over the whole pixel, including a subpixel gap.
-float cloth(float x,float width){
-  float cell=floor(x);
-  return cell*width+min(fract(x),width);
-}
-float band(float x,float width,float aa){
-  float start=x+.5*(width-aa);
-  return sat((cloth(start+aa,width)-cloth(start,width))/aa);
+// Kajiya-Kay: a fiber shines across its tangent, never along a normal.
+float strand(vec2 n,float twist,float power){
+  vec3 T=normalize(vec3(perp(n),.62*twist));
+  float h=dot(T,vec3(-.339,.499,.798));
+  return pow(max(0.,1.-h*h),power);
 }
 vec3 compose(vec2 p,float m,float e){
-  float pitch=max(2./17.,6.*px());
-  vec2 g=p/pitch,id=floor(g+.5),q=g-id;
-  vec2 sg=1.-2.*mod(id,2.);
-  float ha=shuttle(id.x,.73),hb=shuttle(id.y,.23);
-  vec2 span=extent()+pitch;
-  float enter=ramp(.015+.14*hb,.215+.14*hb,m);
-  float leave=ramp(.645+.14*ha,.845+.14*ha,m);
-  float tension=.027*sin(.28*uTime)+.20*(m-.5)+.009*sin(.41*uTime);
-  vec2 w=clamp(1.-e*(.11+vec2(tension,-tension)),.70,1.);
-  float a=band(g.x,w.x,px()/pitch)*edge(sg.x*p.y-span.y*(2.*leave-1.));
-  float b=band(g.y,w.y,px()/pitch)*edge(span.x*(2.*enter-1.)-sg.y*p.x);
-  float z=cos(PI*g.x)*cos(PI*g.y);
-  float over=edge((z-1.55*tension)*pitch/PI);
-  vec2 crown=sqrt(max(vec2(0.),1.-pow(abs(2.*q/w),vec2(2.))));
-  vec2 shadow=abs(fract(g+.5+.17*abs(z)*vec2(-.55,.76))-.5);
-  vec2 shade=1.-smoothstep(.5*w-.07,.5*w+.07,shadow);
-  vec2 slope=.60*sg*sin(PI*g.yx);
-  vec2 h=(vec2(.343,-.249)+.906*vec2(-slope.x,slope.y))*inversesqrt(1.+slope*slope);
-  // Kajiya-Kay in two lobes: a tight one off the surface, and a broad
-  // shifted one that has passed through the dyed fiber.
-  vec2 silk=pow(max(vec2(0.),1.-h*h),vec2(38.));
-  vec2 inner=h+.17;
-  vec2 dyed=pow(max(vec2(0.),1.-inner*inner),vec2(9.));
-  vec3 A=at(uTexA,p+vec2(0.,.016*e*sin(.23*uTime+TAU*ha)));
-  vec3 B=at(uTexB,p+vec2(.016*e*sin(.19*uTime+TAU*hb),0.));
-  vec3 ground=.043*(A+B);
-  float za=.36*(1.-crown.x)+.075*(1.-z)+.29*b*(1.-over)*shade.y;
-  float zb=.36*(1.-crown.y)+.075*(1.+z)+.29*a*over*shade.x;
-  vec3 warpLight=metal(),weftLight=mix(warpLight,warpLight.bgr,.70);
-  A=gild(A*(1.-e*za),e*crown.x*(.092*silk.x*warpLight+.075*dyed.x*A/(1.+dot(A,Y))));
-  B=gild(B*(1.-e*zb),e*crown.y*(.092*silk.y*weftLight+.075*dyed.y*B/(1.+dot(B,Y))));
-  return A*a*(1.-b*(1.-over))+B*b*(1.-a*over)+ground*(1.-a)*(1.-b);
+  vec4 z=beat();
+  float tilt=.35+TAU*fract(float(uSeed%83)*.618034);
+  vec3 U=silk(p,axis(tilt),8.6,1.3,z),V=silk(p,axis(tilt+.62),12.4,4.1,z);
+  // Close angles and unequal pitch give long moving interference lenses. The
+  // second family is phase modulated by the first, which braids them.
+  float u=U.x-.26*uTime,v=V.x+.21*uTime+.65*sin(u);
+  vec2 gv=V.yz+.65*cos(u)*U.yz;
+  vec2 na=U.yz*inversesqrt(max(dot(U.yz,U.yz),1.e-6));
+  vec2 nb=gv*inversesqrt(max(dot(gv,gv),1.e-6));
+  float ha=cos(u)*(1.+e*(.10+.24*z.x)),hb=cos(v)*(1.+e*(.10+.24*z.z));
+  // The higher crest is on top. The gate lifts the weft from fully below to
+  // fully above; without e the crests span only 2, inside its 2.6.
+  float current=sin(1.4*dot(p,axis(tilt+1.1))+.17*uTime);
+  float weave=mix(-2.6,2.6,dwell(m))+.55*e*current+hb-ha;
+  float own=smoothstep(-.09,.09,weave);
+
+  vec3 A=prism(uTexA,p+na*(e*(.022+.030*z.x+.014*z.w)*sin(u)),
+               na*(e*(.003+.010*z.y+.007*z.z)));
+  vec3 B=prism(uTexB,p+nb*(e*(.020+.022*z.x+.020*z.z)*sin(v)),
+               nb*(-e*(.003+.010*z.y+.007*z.z)));
+  float ta=.5+.5*cos(15.*u),tb=.5+.5*cos(11.*v);
+  A*=1.-e*(.15*(1.-cos(u))+.11*(1.-ta));
+  B*=1.-e*(.15*(1.-cos(v))+.11*(1.-tb));
+  vec3 c=mix(A,B,own)*(1.-.34*e*exp(-6.*abs(weave)));
+
+  float moire=.5+.5*cos(3.*u-2.*v);
+  vec3 filmA=iris(.16*u+.22*moire),filmB=iris(.5+.13*v-.22*moire);
+  float power=mix(30.,14.,sat(.6*z.z));
+  float sa=strand(na,1.1*sin(u)+.30*sin(15.*u),power)*(.45+.55*ta);
+  float sb=strand(nb,1.1*sin(v)+.30*sin(11.*v),power)*(.45+.55*tb);
+  float gain=.17+.24*z.y+.55*z.z+.25*z.w;
+  vec3 film=mix(filmA,filmB,own);
+  vec3 light=gain*mix(sa*mix(metal(),filmA,.50),sb*mix(metal().bgr,filmB,.50),own)
+    +exp(-10.*abs(weave))*(.12+.25*z.x+.55*z.y+.45*z.w)*mix(metal(),film,.45)
+    +pow(moire,6.)*(.02+.20*z.z+.10*z.w)*film;
+  return gild(c,e*light);
 }
 `;
 
 const relief = `
-// Five bilinear samples per axis cover nine consecutive texels. Pair
-// weights approximate a Gaussian (sigma ~2 px). Accumulate both odd
-// derivative kernels from the same footprint, before any lighting.
-const float offset[5]=float[5](-3.30,-1.41,0.,1.41,3.30);
-const float weight[5]=float[5](.094,.304,.204,.304,.094);
 float heightOf(vec3 c){
   float y=max(0.,dot(c,Y));
   return y/(.54+y);
 }
-vec3 stone(vec2 uv,out vec3 albedo){
-  albedo=vec3(0.);
-  vec3 sum=vec3(0.);
-  for(int j=0;j<5;++j){
-    for(int i=0;i<5;++i){
-      vec2 d=vec2(offset[i],offset[j]);
-      vec3 ink=textureLod(uTexA,uv+d/uSize,0.).rgb;
-      float w=weight[i]*weight[j];
-      albedo+=w*ink;
-      sum+=w*heightOf(ink)*vec3(d,1.);
-    }
-  }
-  return sum;
-}
-float ridge(vec2 uv){
-  vec2 k=.72/uSize;
-  return heightOf(.25*(textureLod(uTexA,uv+k,0.).rgb+textureLod(uTexA,uv-k,0.).rgb
-    +textureLod(uTexA,uv+vec2(k.x,-k.y),0.).rgb+textureLod(uTexA,uv+vec2(-k.x,k.y),0.).rgb));
+// Rounded ridge crest, so the metal has a highlight instead of a crease.
+float vein(float x){float s=sin(x);return 1.-sqrt(s*s+.010);}
+// The sculpted ore, in [0,.81]. Domain warping makes its faults branch.
+float ore(vec2 p){
+  vec2 q=p+.30*sin(1.9*p.yx+vec2(.17,-.13)*uTime+float(uSeed%13));
+  q+=.15*sin(4.3*q.yx+vec2(-.21,.19)*uTime);
+  float a=vein(2.3*q.x+1.2*sin(1.6*q.y)),b=vein(2.7*q.y-1.3*q.x+.8);
+  return .58*a*a+.42*b*b;
 }
 vec3 compose(vec2 p,float m,float e){
-  vec2 uv=gl_FragCoord.xy/uSize;
-  vec3 albedo;
-  vec3 carved=stone(uv,albedo);
-  float h=carved.z;
-  float lift=ramp(.015,.33,m)*(1.-ramp(.67,.985,m));
-  float height=lift*min(.115,44.*px());
+  vec4 z=beat();
+  float lift=ramp(.015,.30,m)*(1.-ramp(.70,.985,m));
   vec2 dir=axis(.071*uTime+.44*float(uSeed%13));
-  float rise=.58+.28*uAudio.y+.10*sin(.103*uTime)+.38*(m-.5);
-  vec3 L=normalize(vec3(dir,rise));
-  vec3 N=normalize(vec3(-height*carved.xy/(3.26*px()),1.));
-  float occ=0.;
-  for(int i=1;i<=3;++i){
-    float t=.013*float(i*(i+1));
-    float obstacle=ridge(uv+dir*t/(px()*uSize));
-    // Crisp at the contact, softer the further the shadow has fallen.
-    occ=max(occ,smoothstep(.005,.024+.16*t,height*(obstacle-h)-.46*t*rise));
-  }
-  vec3 a=at(uTexA,p),b=at(uTexB,p-.33*height*(h-.32)*dir);
-  float y=max(0.,dot(b,Y));
-  float lamp=y/(.28+y);
-  // Smooth shoulders approach .29 and 1.43 without flat clipped planes.
-  // Cast shadow keeps a little red, so the stone rests in umber.
-  float tilt=1.06*(dot(N,L)/L.z-1.);
-  float shoulder=tilt<0.?2.:5.4;
-  vec3 f=(1.+tilt*inversesqrt(1.+shoulder*tilt*tilt))*(1.-lift*occ*vec3(.44,.48,.53));
-  float field=.55-.31*lamp+.12*(h-.35)-.09*dot(dir,p)/length(extent());
-  float x=smoothstep(field-.32,field+.32,mix(-.23,1.23,dwell(m)));
-  vec3 pigment=mix(a,b,x);
-  // Bounce preserves the engraved silhouette even under a dark lamp.
-  vec3 mineral=mix(mix(albedo,a,.24),vec3(h),.32);
-  vec3 stoneColor=mineral*(.48+.38*lamp-.23*x)+b*(.30+.40*h+.44*x);
-  vec3 c=mix(pigment,stoneColor*f,lift);
-  float glint=pow(sat(dot(N,normalize(L+vec3(0.,0.,1.)))),28.);
-  c+=lift*(.014+.105*glint)*metal()*(1.-occ);
-  // No material tag is passed by the engine. Cap the entire carved
-  // surface after specular and shadow, releasing native HDR at the ends.
-  return limitLight(c,.8394+(1.-e)*max(0.,dot(pigment,Y)-.841));
+  // Two fixed point steps of parallax. The surface leans over as it rises.
+  vec2 view=dir*(lift*(.16+.12*z.x+.10*z.w));
+  vec2 q=p+view*(ore(p)-.4);
+  q=p+view*(ore(q)-.4);
+  const float D=.012;
+  float h=ore(q);
+  vec2 rise=vec2(ore(q+vec2(D,0.)),ore(q+vec2(0.,D)))-h;
+
+  // Both pictures engrave the metal with their own light.
+  float s=5.*px();
+  vec2 sx=vec2(s,0.),sy=vec2(0.,s);
+  vec4 la=vec4(heightOf(at(uTexA,q+sx)),heightOf(at(uTexA,q-sx)),
+               heightOf(at(uTexA,q+sy)),heightOf(at(uTexA,q-sy)));
+  vec4 lb=vec4(heightOf(at(uTexB,q+sx)),heightOf(at(uTexB,q-sx)),
+               heightOf(at(uTexB,q+sy)),heightOf(at(uTexB,q-sy)));
+  float ha=dot(la,vec4(.25)),hb=dot(lb,vec4(.25));
+  vec4 both=.5*(la+lb);
+  vec2 engraved=(both.xz-both.yw)/(2.*s);
+  vec2 slope=lift*((.11+.10*z.x+.08*z.w)*rise/D+.018*engraved);
+  slope/=1.+.25*length(slope);
+  vec3 N=normalize(vec3(-slope,1.));
+
+  // The highest ore breaks first. The bounds keep both ends pure.
+  float field=.62*h+.22*ha+.22*hb;
+  float g=mix(-.14,1.12,dwell(m))-1.+field+lift*.05*(z.x+z.w)*(h-.3);
+  float width=.05+.05*lift;
+  float own=smoothstep(-width,width,g);
+  float fault=lift*exp(-20.*abs(g)),core=lift*exp(-85.*abs(g));
+
+  vec2 spread=lift*(.003+.014*fault+.012*z.y+.006*z.w)*(N.xy+.3*dir);
+  vec3 a=prism(uTexA,q+.10*lift*N.xy,spread);
+  vec3 b=prism(uTexB,q-.13*lift*N.xy+.5*view*clamp(g,-1.,1.),-spread);
+  vec3 pigment=mix(a,b,own);
+
+  // Mercury: each world is mirrored in the skin of the other.
+  vec3 R=2.*N.z*N-vec3(0.,0.,1.);
+  vec2 env=q+.9*R.xy;
+  vec3 mirrored=mix(at(uTexB,env),at(uTexA,env),own);
+  vec3 mercury=mix(vec3(dot(mirrored,Y)),mirrored,.45)*vec3(.90,.94,1.)+.035;
+  float metallic=.85*lift*sat(.16+.9*(1.-N.z)+.62*fault);
+  vec3 L=normalize(vec3(dir,.62));
+  float tilt=dot(N,L)/L.z-1.;
+  float shade=1.+.9*tilt*inversesqrt(1.+3.*tilt*tilt);
+  float occ=smoothstep(.02,.40,ore(q+.07*dir)-h);
+  vec3 c=mix(pigment,mercury,metallic)*mix(1.,shade,lift)*(1.-.45*lift*occ);
+
+  float glint=pow(sat(dot(N,normalize(L+vec3(0.,0.,1.)))),40.);
+  float caustic=pow(sat(1.15*ore(1.9*q+.30*N.xy+3.1)),5.);
+  vec3 film=iris(1.3*h+.5*N.x+.05*uTime);
+  vec3 light=glint*(1.-.7*occ)*(.24+.90*z.y+.50*z.w)*mix(metal(),film,.25)
+    +core*(.55+1.10*z.y+.90*z.w)*mix(metal(),film,.50)
+    +fault*(.06+.30*z.x+.35*z.w)*film
+    +caustic*(.05+.30*z.y+.34*z.w)*film;
+  // No material tag is passed by the engine. Cap the entire sculpted
+  // surface after its lights, releasing native HDR at the ends.
+  return limitLight(gild(c,lift*light),
+    .8394+(1.-e)*max(0.,dot(pigment,Y)-.841));
 }
 `;
 
@@ -388,16 +483,19 @@ vec2 wedge(vec2 q,int n,float offset){
 // Line light follows depth: 0 is the bindu, 1 the outer sanctuary.
 // Hues are normalized to equal luminance, so the exponential alone sets
 // the hierarchy: gold pearl, warm copper, sapphire, silver bronze.
-vec3 avarana(float depth){
+vec3 avarana(float depth,vec4 z){
   vec3 hue=mix(vec3(1.,.86,.62),vec3(.94,.50,.25),smoothstep(0.,.30,depth));
   hue=mix(hue,vec3(.25,.43,.92),smoothstep(.30,.58,depth));
   hue=mix(hue,vec3(.66,.61,.54),smoothstep(.62,1.,depth));
   hue=mix(hue,uAccent,.45*depth*(1.-depth));
-  // One slow breath travels outward, too shallow to reorder the rings.
-  float breath=1.+.08*sin(.38*uTime-2.2*depth)+.06*uAudio.x;
+  hue=mix(hue,iris(.8*depth+.05*uTime),sat(.12+.24*z.z+.14*z.y));
+  // One slow breath travels outward. The kick lights the heart, the snare
+  // the outer courts, and a drop ignites the whole sanctuary.
+  float breath=1.+.08*sin(.38*uTime-2.2*depth)
+    +1.10*z.x*(1.-.6*depth)+1.30*z.y*(.35+depth)+1.40*z.w;
   return hue*(1.35*breath*exp(-2.6*depth)/max(dot(hue,Y),.05));
 }
-vec3 petals(vec2 p,float layer,float m,int n){
+vec3 petals(vec2 p,float layer,float m,int n,vec4 z){
   float depth=.25*layer;
   float order=.25*(4.-layer);
   float x=sat(1.18*m-.18*order);
@@ -408,8 +506,14 @@ vec3 petals(vec2 p,float layer,float m,int n){
   vec2 sector=wedge(q,n,0.);
   float offset=(1.-k)*length(extent());
   float roam=.85*sin(.043*uTime+.67*layer);
-  vec2 a=turn(lay+k*roam)*wedge(q,n,offset);
-  vec2 b=turn(lay+al-k*roam)*wedge(turn(-al)*q,n,offset);
+  // Every court hangs at its own depth. The two worlds shift in opposite
+  // directions, and a kick pulls the courts further apart.
+  float stage=k*(.055+.050*z.x+.030*z.w)*(layer-2.);
+  vec2 a=turn(lay+k*roam)*wedge(q,n,offset)*(1.+stage);
+  vec2 b=turn(lay+al-k*roam)*wedge(turn(-al)*q,n,offset)*(1.-stage);
+  // Lateral color grows with the radius, as in real glass. It is a scale of
+  // the sample point, so it stays continuous over every crease.
+  float glass=k*(.010+.022*z.y+.012*z.z+.014*z.w);
   // The A and B centers are one half-sector apart. Signed perpendicular
   // distance to their moving divider stays continuous at both creases.
   float share=dwell(x);
@@ -418,33 +522,46 @@ vec3 petals(vec2 p,float layer,float m,int n){
   float center=smoothstep(0.,max(.038,5.*px()),length(p));
   float own=mix(1.-share,edge(d),center);
   own=mix(1.-share,own,ramp(0.,.08,x)*(1.-ramp(.92,1.,x)));
-  vec3 c=mix(at(uTexB,b),at(uTexA,a),own);
+  vec3 c=mix(prism(uTexB,b,-glass*b),prism(uTexA,a,glass*a),own);
   float groove=k*center*exp(-36.*abs(d));
   float seam=k*center*exp(-abs(d)/(mix(1.30,1.02,depth)*px()));
-  return gild(c*(1.-mix(.27,.19,depth)*groove),seam*avarana(depth));
+  // Jewel veins: a soft glow beside the seam that only the music wakes.
+  float jewel=k*center*exp(-30.*abs(d))*(.10*z.x+.26*z.y+.30*z.w);
+  return gild(c*(1.-mix(.27,.19,depth)*groove),(seam+jewel)*avarana(depth,z));
 }
 vec3 compose(vec2 p,float m,float e){
+  vec4 z=beat();
   int pick=uSeed%3,n=pick==0?6:(pick==1?8:12);
+  // The kick pushes the rings outward from the bindu, strongest at the
+  // heart. The scale stays monotonic in the radius, so no ring can fold.
+  float r0=length(p);
+  p/=1.+e*((.085*z.x+.070*z.w)*exp(-.9*r0)
+    +.012*(.3+z.x)*sin(7.*r0-1.3*uTime));
   float r=length(p);
   float stepR=.077+.006*sin(.088*uTime);
   float t=sqrt(r/stepR);
   float layer=min(4.,floor(t));
   float joint=clamp(floor(t+.5),1.,4.);
   float d=r-stepR*joint*joint;
-  vec3 c=petals(p,layer,m,n);
+  vec3 c=petals(p,layer,m,n,z);
   if(abs(d)<px()){
     float other=d<0.?joint:joint-1.;
-    c=mix(c,petals(p,other,m,n),.5*(1.-abs(d)/px()));
+    c=mix(c,petals(p,other,m,n,z),.5*(1.-abs(d)/px()));
   }
   float depth=(joint-1.)/3.;
   float ring=e*exp(-abs(d)/(mix(1.34,.98,depth)*px()));
   // A narrow contact shadow keeps the rings legible on paper. Its width
   // is capped so it has vanished before the nearest joint changes.
   float bed=e*exp(-abs(d)/min(4.*px(),.012));
+  // Beads sit where a sector axis meets a ring and spark on the snare.
+  vec2 spoke=wedge(turn(.045*uTime)*p,n,0.);
+  float gem=smoothstep(.994,.9995,spoke.x/max(r,1.e-4));
+  float bead=e*gem*exp(-abs(d)/.007)*(.12+.80*z.y+.60*z.w);
   // Only the bindu ring fluoresces. Its distance never switches joint.
   float glow=e*exp(-42.*abs(r-stepR));
   return gild(c*(1.-mix(.24,.15,depth)*bed),
-              .62*ring*avarana(depth)+.12*glow*avarana(0.));
+              (.62*ring+bead)*avarana(depth,z)
+              +glow*(.12+.20*z.x+.18*z.w)*avarana(0.,z));
 }
 `;
 
@@ -499,7 +616,7 @@ export function createCreativeTransitions(gl, vertexShaderSource) {
       return false;
     }
     const u = Object.create(null);
-    for (const name of ['uTexA', 'uTexB', 'uMorph', 'uSize', 'uTime', 'uSeed', 'uAudio', 'uAccent']) {
+    for (const name of ['uTexA', 'uTexB', 'uMorph', 'uSize', 'uTime', 'uSeed', 'uAudio', 'uPulse', 'uAccent']) {
       u[name] = gl.getUniformLocation(program, name);
     }
     entry.u = u;
@@ -579,8 +696,9 @@ export function createCreativeTransitions(gl, vertexShaderSource) {
       gl.uniform1f(u.uMorph, morph);
       gl.uniform1f(u.uTime, state?.time ?? 0);
       gl.uniform1i(u.uSeed, seed);
-      const audio = state?.audio, accent = state?.colAccent;
-      gl.uniform2f(u.uAudio, audio?.[0] ?? 0, audio?.[1] ?? 0);
+      const audio = state?.audio, pulse = state?.pulse, accent = state?.colAccent;
+      gl.uniform4f(u.uAudio, audio?.[0] ?? 0, audio?.[1] ?? 0, audio?.[2] ?? 0, audio?.[3] ?? 0);
+      gl.uniform4f(u.uPulse, pulse?.[0] ?? 0, pulse?.[1] ?? 0, pulse?.[2] ?? 0, pulse?.[3] ?? 0);
       gl.uniform3f(u.uAccent, accent?.[0] ?? 1, accent?.[1] ?? .52, accent?.[2] ?? .12);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     } finally {

@@ -106,12 +106,17 @@ export const WORLDS = [
 ];
 
 const zero = [0, 0, 0, 0];
+// A pulse may arrive as high as 1.5. Straight up to .7, then a soft shoulder toward
+// 1, so loud hits still differ from each other and no amplitude leaves its bounds.
+const tame = x => x > .7 ? 1 - .3 * Math.exp((.7 - x) / .3) : Math.max(0, x || 0);
 const defaultCam = [0, .14, 4.2, 0];
 const common = `
 uniform vec4 a, b, cam, sound, brain;
+uniform vec4 uPulse; // kick, snare, air, drop: for light and color
 uniform vec3 ink, hot, cold, glow;
 uniform vec2 viewport;
 uniform float phase, density, resonance, light;
+uniform float uSwell; // the kick eased over a few frames: for anything that moves
 const float tau = 6.28318530718;
 const float golden = 2.39996323;
 int mode() { return int(a.x + .5); }
@@ -136,6 +141,10 @@ vec3 air() {
   return mode()==0 ? tone*vec3(1.0,.855,.77) : tone;
 }
 float day() { return smoothstep(.12,.4,dot(ink,vec3(.2126,.7152,.0722))); }
+// Three families of lamps: 0 answers the kick, 1 the snare, 2 the air.
+float ignition(float family) {
+  return family<.5 ? uPulse.x : family<1.5 ? uPulse.y : uPulse.z;
+}
 // Aerial perspective: ink first turns to the secondary wash, then to sky.
 vec3 veil(vec3 c, float clear) {
   return mix(air(),mix(c,cold,.8*day()*(1.0-sqrt(clear))),clear);
@@ -154,13 +163,13 @@ function studio(T, index, fov) {
   const camera = new T.PerspectiveCamera(fov, 1, .05, 100);
   const background = scene.background = new T.Color();
   const u = {};
-  for (const key of ['a','b','cam','sound','brain']) u[key] = { value: new T.Vector4() };
+  for (const key of ['a','b','cam','sound','brain','uPulse']) u[key] = { value: new T.Vector4() };
   for (const key of ['ink','hot','cold','glow']) u[key] = { value: new T.Vector3() };
-  for (const key of ['phase','density','resonance','light']) u[key] = { value: 0 };
+  for (const key of ['phase','density','resonance','light','uSwell']) u[key] = { value: 0 };
   u.viewport = { value: new T.Vector2() };
   const resources = new Set();
   const palette = new T.Vector3();
-  let started = false;
+  let started = false, pace = 0;
 
   function draw(geometry, vs, fs, options = {}, Type = T.Mesh) {
     const material = new T.ShaderMaterial({
@@ -194,21 +203,27 @@ function studio(T, index, fov) {
     u.b.value.fromArray(state.var1 ?? edition.params, state.var1 ? 0 : 4);
     u.cam.value.fromArray(state.cam ?? defaultCam);
     u.cam.value.z = threeFrame(state);
-    // Sound arrives low-passed: a short attack, a longer release, never a step.
-    const heard = state.audio ?? zero, gap = Math.min(.1, Math.max(0, dt ?? 0));
-    const rise = 1 - Math.exp(-gap / .10), fall = 1 - Math.exp(-gap / .30);
+    // The brain already shapes the sound. Only take off the zipper here (16 ms).
+    const heard = state.audio ?? zero, hit = state.pulse ?? zero;
+    const gap = Math.min(.1, Math.max(0, dt ?? 0));
+    const quick = started ? 1 - Math.exp(-gap / .016) : 1;
     for (let i = 0; i < 4; ++i) {
       const now = u.sound.value.getComponent(i), aim = Math.min(1.5, Math.max(0, heard[i] || 0));
-      u.sound.value.setComponent(i, now + (aim - now) * (aim > now ? rise : fall));
+      u.sound.value.setComponent(i, now + (aim - now) * quick);
+      u.uPulse.value.setComponent(i, tame(hit[i]));
     }
+    // A kick rises within one frame. Light may do that, matter needs a few.
+    u.uSwell.value += (u.uPulse.value.x - u.uSwell.value) * (1 - Math.exp(-gap / .032));
+    // The clock follows the energy slowly, so its speed never jerks on a beat.
+    pace += (u.sound.value.y - pace) * (started ? 1 - Math.exp(-gap / .35) : 1);
     u.brain.value.fromArray(state.neural ?? zero);
     u.viewport.value.set(w, h);
     u.density.value = Math.max(0, Math.min(1, state.density ?? .5));
     u.resonance.value = state.resonance ?? .5;
-    u.light.value = .52 + .85 * (state.light ?? .6) + .21 * u.sound.value.w;
-    const rate = .18 + .82 * (state.flow ?? .5) + .12 * u.sound.value.y;
+    u.light.value = .52 + .85 * (state.light ?? .6) + .21 * u.sound.value.w + .30 * u.uPulse.value.w;
+    const rate = .18 + .82 * (state.flow ?? .5) + .12 * pace;
     if (!started) u.phase.value = (state.time ?? 0) * rate;
-    else u.phase.value += Math.min(.1, Math.max(0, dt ?? 0)) * rate;
+    else u.phase.value += gap * rate;
     started = true;
     camera.aspect = w / h;
     camera.zoom = Math.min(1, camera.aspect) / u.cam.value.z;
@@ -341,7 +356,7 @@ vec3 field(float i, float s) {
   frame(t,polarity(id),C,R,U);
   float theta = .16 + 2.821593*s;
   float si = sin(theta);
-  float shell = a.w*(.28+.40*hash(id)+.025*lane)*(1.0+.07*sound.y);
+  float shell = a.w*(.28+.40*hash(id)+.025*lane)*(1.0+.07*sound.y+.20*uSwell);
   float r = shell * si * si;
   float phi = t*b.x+.41*phase+.035*lane+.33*brain.y+(.18+.55*hash(i+91.0))*(s-.5);
   if (mode()==8) phi = 1.32+.25*sin(phi);
@@ -352,7 +367,7 @@ vec3 field(float i, float s) {
   return p;
 }
 vec3 current(float i) {
-  return mix(mix(hot,cold,step(.57,hash(split(i,lanes).x+7.0))),glow,.18);
+  return mix(mix(hot,cold,step(.57,hash(split(i,lanes).x+7.0))),glow,.18+.30*uPulse.z);
 }
 // Depth cue for the arcades: 0 in front of the ring, 1 well behind it.
 float beyond(vec4 v) {
@@ -378,7 +393,9 @@ function plasma(T, { particleScale = 1 } = {}) {
       float t = position.x*tau, v = position.y*tau;
       vec3 C,R,U;
       frame(t,polarity(serial),C,R,U);
-      float r = a.z * (1.0+.035*sin(7.0*t+3.0*v+phase)+.018*cos(13.0*t-5.0*v-1.3*phase));
+      // A kick lifts the veins: the tube fills a little and its ripples double.
+      float r = a.z * (1.0+.03*uSwell+(1.0+1.3*uSwell)
+        *(.035*sin(7.0*t+3.0*v+phase)+.018*cos(13.0*t-5.0*v-1.3*phase)));
       N = cos(v)*R+sin(v)*U;
       vec3 p = C + N*r;
       if (mode()==2) p.y *= .29;
@@ -426,14 +443,14 @@ function plasma(T, { particleScale = 1 } = {}) {
       // Dark marble: the grooves stay deep, a slow breath circles the ring.
       vec3 skin = ink*.36+cold*(.004+.024*broad*broad);
       skin += vein*(.16*silk+.09*thread)*(.10+.90*broad*broad)*(.55+.45*light)
-        *(1.0+.09*sin(x-.55*phase));
+        *(1.0+.09*sin(x-.55*phase)+1.15*uPulse.x+.60*uPulse.w);
       skin *= .36+.64*smoothstep(0.0,1.0,facing);
       float sheen = pow(max(0.0,dot(n,normalize(view+vec3(-.35,.9,.25)))),38.0);
       skin += cold*sheen*(.035+.10*silk);
       // The singularity lights the inner wall. Grazing edges catch the arches.
       float inner = max(0.0,-cos(y));
       skin += glow*inner*inner*(.018+.10*silk)*light;
-      skin += mix(cold,hot,.5+.5*sin(x))*rim*rim*rim*rim*.22;
+      skin += mix(cold,hot,.5+.5*sin(x))*rim*rim*rim*rim*(.22+.55*uPulse.y);
 
       float angle = atan(q.y,q.x+.00001);
       float arms = pow(.5+.5*cos(2.0*angle+spin*(7.0*log(d+.07)-1.4*z)),3.0);
@@ -441,7 +458,7 @@ function plasma(T, { particleScale = 1 } = {}) {
       eye *= power*(1.0-smoothstep(.6,1.0,d));
       // Surface storms simmer in color; pearl heat belongs to the central eye.
       vec3 iris = mix(hash(seed+41.0)<.55 ? cold : hot,glow,.50*exp(-6.0*d));
-      paint(skin+iris*eye*(.32+.46*resonance)*light,1.0);
+      paint(skin+iris*eye*(.32+.46*resonance)*light*(1.0+.90*uPulse.z+.70*uPulse.w),1.0);
     }
   `);
 
@@ -464,7 +481,7 @@ function plasma(T, { particleScale = 1 } = {}) {
       float arch = (.07+.17*weight*weight+.10*pulse)*hush(serial,q)
         *smoothstep(0.0,.05,min(q,1.0-q));
       tint = vec4(recede(mix(current(serial),pearl(),.85*ember),beyond(v)),
-        1.2*(arch+ember*(.20+.10*pulse))*light);
+        1.2*(arch*(1.0+1.10*uPulse.x+.50*uPulse.w)+ember*(.20+.10*pulse+.30*uPulse.y))*light);
     }
   `, colorFragment, additive);
 
@@ -478,13 +495,15 @@ function plasma(T, { particleScale = 1 } = {}) {
       float q = fract(position.y + phase*(.084+.093*position.z)*polarity(split(i,lanes).x));
       vec3 p = field(i,q);
       float rare = position.z*position.z*position.z;
-      p += (.005+.055*rare)*sin(vec3(13,71,35)*position.y+phase+vec3(i));
+      p += (.005+.055*rare)*(1.0+1.3*uSwell)*sin(vec3(13,71,35)*position.y+phase+vec3(i));
       vec4 v = viewMatrix*vec4(p,1.0);
       gl_Position = projectionMatrix*v;
-      gl_PointSize = clamp((.009+.021*rare)*min(viewport.x,viewport.y)/max(1.0,-v.z),1.25,6.5);
+      gl_PointSize = clamp((.009+.021*rare)*(1.0+.35*uPulse.z)
+        *min(viewport.x,viewport.y)/max(1.0,-v.z),1.25,8.5);
       float ember = ignite(q);
       tint = vec4(recede(mix(mix(current(i),glow,.20*rare),pearl(),.8*ember),beyond(v)),
-        1.3*light*((.15+.44*rare)*sin(3.141593*q)*hush(i,q)+.12*ember));
+        1.3*light*(1.0+.90*uPulse.z+.60*uPulse.w)
+          *((.15+.44*rare)*sin(3.141593*q)*hush(i,q)+.12*ember));
     }
   `, spark, additive, T.Points);
 
@@ -504,7 +523,7 @@ function plasma(T, { particleScale = 1 } = {}) {
       vec2 rank = split(i,max(1.0,floor(b.y*.5)));
       bool major = rank.y<.5, upright = mode()==8;
       float t = tau*i/b.y+.19*phase, side = polarity(i);
-      float roll = i*golden+.25*phase, breath = 1.0+.07*sin(phase*2.1+i)+.09*sound.y;
+      float roll = i*golden+.25*phase, breath = 1.0+.07*sin(phase*2.1+i)+.09*sound.y+.22*uSwell;
       vec3 C,R,U;
       if (major) {
         vec2 nest = split(layer,3.0);
@@ -564,6 +583,7 @@ function plasma(T, { particleScale = 1 } = {}) {
       float id = floor(jet.z+.5);
       bool cool = id<.5 || (jet.w<.5 && split(id,2.0).y<.5);
       vec3 tone = cool ? cold : hot;
+      float flare = 1.0+.40*uPulse.x+.45*uPulse.y+.30*uPulse.w;
       if (jet.w>.5) {
         // Matter siphons from foot to foot. When the loop dies it runs off the
         // apex first, and the last light goes out in the footpoints.
@@ -574,13 +594,13 @@ function plasma(T, { particleScale = 1 } = {}) {
         float ember = exp(-14.0*min(q,1.0-q));
         float beam = (.050*ww*strand+.130*ww*ww)*(.30+.70*arc)*full+.150*ember*ww;
         vec3 flame = mix(mix(tone,glow,.55*ww*ww),mix(hot,glow,.70),.85*ember);
-        paint(flame,beam*surge.x*mix(1.15,.85,surge.z)*light);
+        paint(flame,beam*surge.x*mix(1.15,.85,surge.z)*light*flare);
       } else {
         // Twelve sheets overlap on the axis, so each one stays faint.
         float left = 1.0-q;
         float strand = .62+.38*sin(11.0*jet.x+9.0*q-6.0*phase+2.0*id);
         float core = ww*ww*left;
-        paint(mix(tone,glow,.70*core),(.028*ww*strand+.062*core)*left*left*.7*light);
+        paint(mix(tone,glow,.70*core),(.028*ww*strand+.062*core)*left*left*.7*light*flare);
       }
     }
   `, additive);
@@ -591,6 +611,7 @@ function plasma(T, { particleScale = 1 } = {}) {
       v = position.xy*2.0-1.0;
       int m = mode();
       float size = m==5 ? .52 : min(1.3,.95*(a.y-a.z));
+      size *= 1.0+.09*uSwell+.05*uPulse.z+.06*uPulse.w;
       vec4 p = viewMatrix*vec4(0,0,0,1);
       if (m==1 || m==5 || m==7) p.xy += v*size;
       else {
@@ -617,7 +638,7 @@ function plasma(T, { particleScale = 1 } = {}) {
       // White heat in the pupil, pearl amber around it, then the cooler arms.
       vec3 heart = mix(hot,glow,.55+.45*exp(-9.0*d));
       vec3 matter = mix(mix(cold,hot,.25+.6*arms),heart,exp(-4.6*d));
-      paint(matter,.8*disc*b.w*light*(1.0-smoothstep(.7,1.0,d)));
+      paint(matter,.8*disc*b.w*light*(1.0+.80*uPulse.z+1.0*uPulse.w)*(1.0-smoothstep(.7,1.0,d)));
     }
   `, additive);
 
@@ -632,7 +653,7 @@ function plasma(T, { particleScale = 1 } = {}) {
       gl_PointSize = 1.0+2.8*position.z;
       // Distant dust stays a whisper behind the orbiting sparks.
       tint = vec4(mix(cold,glow,position.z),
-        (.28+.26*sin(t*4.0))*light*(position.x>.48 ? .5 : 1.0));
+        (.28+.26*sin(t*4.0))*light*(1.0+.90*uPulse.z+.50*uPulse.w)*(position.x>.48 ? .5 : 1.0));
     }
   `, spark, additive, T.Points);
 
@@ -726,17 +747,17 @@ const sunlit = `
 vec3 sunlit(vec3 c, float clear) {
   vec2 p = (2.0*gl_FragCoord.xy-viewport)/min(viewport.x,viewport.y);
   float sun = length(p-vec2(-.49+.09*sin(.12*phase),.28));
-  vec3 warm = .88*mix(air(),glow,mix(.30,.34,day()));
+  vec3 warm = .88*mix(air(),glow,mix(.30,.34,day()))*(1.0+.45*uPulse.w*(1.0-day()));
   return mix(c,warm,(1.0-clear)*(.46*exp(-1.5*sun)+.10*exp(-3.0*max(0.0,p.y+.9))));
 }
 `;
 const sheetFn = `
-// Light paper stays under the bloom knee and below threeToHDR's 0.925 sRGB boost.
+// Light paper ends at .79 linear (~.90 sRGB), leaving headroom for additive motes below .92 sRGB.
 // Night ink is left alone.
 vec3 sheet(vec3 c) {
   float paper = day();
   float peak = max(c.r, max(c.g, c.b));
-  return c * mix(1.0, min(1.0, .8398 / max(peak, 1e-4)), paper);
+  return c * mix(1.0, min(1.0, .79 / max(peak, 1e-4)), paper);
 }
 `;
 const cityFragment = `
@@ -785,7 +806,8 @@ function spires(T) {
       // Night skies fall away to a deep zenith, paper skies only cool a little.
       vec3 sky = air()*(1.0-mix(.52,.11,bright)*y*y);
       sky += mix(ink,glow,.32)*mix(1.0,.4,bright)
-           * (.19*exp(-2.2*sun)+mix(.32,.12,bright)*exp(-6.0*abs(y-.27)));
+           * (.19*exp(-2.2*sun)+mix(.32,.12,bright)*exp(-6.0*abs(y-.27)))
+           * (1.0+(.30*uPulse.x+.95*uPulse.w)*(1.0-.75*bright));
       // Warm air: the horizon takes the color of the lamp, more so on the sun side.
       vec3 warm = .9*mix(air(),glow,.36);
       sky = mix(sky,warm,mix(.20,.34,bright)*exp(-3.4*abs(y-.24))*(.45+.55*exp(-.9*sun)));
@@ -793,7 +815,7 @@ function spires(T) {
       vec2 away = p-vec2(-.49+.09*sin(.12*phase),.28);
       float ray = atan(away.y,away.x);
       float shafts = (.5+.5*sin(9.0*ray+.11*phase))*(.5+.5*sin(16.0*ray-.07*phase));
-      sky += warm*shafts*mix(.085,.045,bright)*smoothstep(.05,.45,sun)*exp(-1.15*sun);
+      sky += warm*shafts*mix(.085*(1.0+1.2*uPulse.z+1.2*uPulse.w),.045,bright)*smoothstep(.05,.45,sun)*exp(-1.15*sun);
       // Broad washes and a soft deckle keep the parchment from reading flat.
       if (mode()==0) sky *= 1.0-.045*smoothstep(.7,1.9,length(p))
         +.012*sin(2.3*p.x+1.7*sin(1.9*p.y))*sin(3.1*p.y+p.x);
@@ -889,11 +911,16 @@ function spires(T) {
       if (details.y<.5 && details.w<.6) {
         // Whole floors are busier or darker, so the grid reads as inhabited.
         float story = hash(cell.y*3.1+block*7.3);
-        float on = step(.84-.30*density-.28*story-.06*sound.z-.05*brain.x,seed);
+        // Floors take turns: one row answers the kick, one the snare, one the air.
+        // Windows fade in over a soft threshold, so none of them blinks.
+        float hit = ignition(split(cell.y+block,3.0).y);
+        float edge = .84-.30*density-.28*story-.06*sound.z-.05*brain.x-.20*hit;
+        float on = smoothstep(edge-.02,edge+.02,seed);
         vec2 m = smoothstep(.17-aa,.17+aa,f)*(1.0-smoothstep(vec2(.74,.62)-aa,vec2(.74,.62)+aa,f));
         float pane = mix(m.x*m.y,.26,smoothstep(.4,.9,max(aa.x,aa.y)));
         lamp = mix(lamp,glow,step(.955,fract(seed*71.0)));
-        col = mix(col,lamp*light*(.86+.10*sin(seed*400.0+phase)),on*pane);
+        col = mix(col,lamp*light*(.86+.10*sin(seed*400.0+phase)
+          +(.75*hit+.80*uPulse.w)*(1.0-.6*day())),on*pane);
       } else if (details.y>1.5) {
         float stroke = min(abs(f.x-.43),abs(f.y-.63));
         stroke = min(stroke,abs(f.x+(seed>.5 ? f.y : 1.0-f.y)-.94));
@@ -902,8 +929,8 @@ function spires(T) {
         float frame = max(1.0-step(.09,edge.x),1.0-step(.11,edge.y));
         // Ink boards with burning glyphs alternate with burning boards.
         float solid = step(.5,hash(block+3.0));
-        vec3 fire = glow*light;
-        col = mix(mix(body*.6,fire*.9,solid),mix(fire,cream*light,solid),max(marks,frame));
+        vec3 fire = glow*light*(1.0+.80*uPulse.y+.50*uPulse.w);
+        col =mix(mix(body*.6,fire*.9,solid),mix(fire,cream*light,solid),max(marks,frame));
       }
       paint(sheet(sunlit(veil(col,details.z),details.z)),1.0);
     }
@@ -949,7 +976,9 @@ function spires(T) {
       vec3 p = rod(start,end,w);
       fog = haze(p);
       // Night masts need a trace of reflected light to separate from the sky.
-      color = pigment(part.x) + cold*mix(.17,.036,day());
+      // On a drop the whole skeleton glows, by night only.
+      color = pigment(part.x) + cold*mix(.17,.036,day())
+        + mix(cold,glow,.5)*(1.0-day())*(.12*uPulse.x+.42*uPulse.w);
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
   `,cityFragment);
@@ -971,9 +1000,13 @@ function spires(T) {
       float foot = rooftop ? t.y*(roofline(part.x)+.006) : storey(t,part.x,level);
       vec3 start = vec3(t.x+cos(ang)*r,foot,t.z+sin(ang)*r);
       float tall = (.17+.38*hash(serial+5.0))*sqrt(t.w)*(1.25-.45*level);
-      vec3 p = rod(start,start+vec3(0,tall,0),.0095);
-      float tip = smoothstep(-.35,.5,position.y);
-      color = mix(pigment(part.x)+cold*.05,glow*light*(.80+.34*breath(ring.x*1.6+part.x)),tip*mix(1.0,.82,day()));
+      // Each ring has its own voice. A hit thickens the rod and runs light down to
+      // its foot, which also reads by day, where brightness itself is capped.
+      float hit = ignition(ring.x);
+      vec3 p = rod(start,start+vec3(0,tall,0),.0095*(1.0+.9*hit));
+      float tip = max(smoothstep(-.35,.5,position.y),.80*hit);
+      color = mix(pigment(part.x)+cold*.05,
+        glow*light*(.80+.34*breath(ring.x*1.6+part.x)+.90*hit+.60*uPulse.w),tip*mix(1.0,.82,day()));
       fog = pow(haze(p),mix(1.0,.55,tip));
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
@@ -1018,8 +1051,10 @@ function spires(T) {
       vec4 t = towers[int(part.x)];
       float size = hash(serial+3.0);
       float swell = breath(part.x+.35*part.y);
-      vec3 p = atom(t,part.y)+position*(.022+.062*size*size*size)*(.94+.12*swell);
-      color = split(part.y,3.0).y<.5 ? glow*light*(.84+.28*swell) : receiver(part.x);
+      float family = split(part.y,3.0).y, hit = ignition(family);
+      vec3 p = atom(t,part.y)+position*(.022+.062*size*size*size)*(.94+.12*swell+.35*hit);
+      color = family<.5 ? glow*light*(.84+.28*swell) : receiver(part.x);
+      color = mix(color,glow*light*(1.0+.60*hit),.85*hit);
       fog = sqrt(haze(t.xyz));
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
@@ -1037,12 +1072,13 @@ function spires(T) {
       vec3 p = hub ? t.xyz : spoke(t,i);
       float beat = .5+.5*sin(length(t.xyz-p)*12.0-phase*3.0);
       float swell = breath(part.x);
-      p += position*(hub ? .070+.010*swell : .012+.024*hash(i+1.0));
+      p += position*(hub ? .070+.010*swell+.030*uSwell : (.012+.024*hash(i+1.0))*(1.0+.45*uPulse.z));
       fog = sqrt(haze(t.xyz));
       // A pulse leaves the hub and reaches every fifth tip as an ember.
       color = receiver(part.x);
-      if (!hub && split(i,5.0).y<.5) color = mix(color,glow*light*1.15,min(1.0,.35+.65*beat+.25*sound.w));
-      color *= (.90+.12*normal.y)*(hub ? .88+.24*swell : 1.0);
+      if (!hub && split(i,5.0).y<.5) color = mix(color,glow*light*(1.15+.70*uPulse.y),min(1.0,.35+.65*beat+.25*sound.w+.50*uPulse.y));
+      else color = mix(color,glow*light,hub ? .60*uPulse.x : .55*uPulse.z);
+      color *= (.90+.12*normal.y)*(hub ? .88+.24*swell+.50*uPulse.x+.50*uPulse.w : 1.0);
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
   `,cityFragment);
@@ -1065,16 +1101,19 @@ function spires(T) {
       vec3 p = mix(A,B,q);
       p.y = A.y+scale*(cosh(t)-cosh(x0/scale));
       vec2 axis = (B.xz-A.xz)/D;
-      p.xz += vec2(-axis.y,axis.x)*sin(3.141593*q)*(.036+.03*resonance)*sin(phase+3.0*q+serial);
+      p.xz += vec2(-axis.y,axis.x)*sin(3.141593*q)*(.036+.03*resonance)*(1.0+1.2*uSwell)*sin(phase+3.0*q+serial);
+      // A message of light glides along each cable at its own unhurried pace.
+      // A hit stretches and thickens the message, it never moves it.
+      float ride = .5+.5*cos(tau*(q-phase*(.035+.02*hash(serial+4.0))-hash(serial)));
+      float hit = ignition(split(lane,3.0).y);
+      float pulse = mix(pow(ride,22.0),pow(ride,6.0),.85*hit);
       vec2 tangent = (mat3(viewMatrix)*vec3(axis.x,sinh(t),axis.y)).xy;
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
       gl_Position.xy += (position.y-.5)*vec2(-tangent.y,tangent.x)/max(.001,length(tangent))
-                      * gl_Position.w * (lane<.5 ? 3.0 : 1.75)/viewport;
+                      * gl_Position.w * (lane<.5 ? 3.0 : 1.75)*(1.0+1.1*hit*pulse)/viewport;
       fog = haze(p);
       color = mix(mix(hot,mix(cold,glow,.3),.38),hot,day());
-      // A message of light glides along each cable at its own unhurried pace.
-      float pulse = pow(.5+.5*cos(tau*(q-phase*(.035+.02*hash(serial+4.0))-hash(serial))),22.0);
-      color = mix(color,glow*light*1.05,pulse*mix(.92,.70,day()));
+      color = mix(color,glow*light*(1.05+.80*hit+.50*uPulse.w),pulse*mix(.92,.70,day()));
       fog = mix(fog,sqrt(fog),pulse);
     }
   `,cityFragment);
@@ -1091,9 +1130,10 @@ function spires(T) {
       // Many embers, few lanterns. Nearly flat, like discs of printed ink.
       float size = hash(serial+11.0);
       float swell = breath(serial*1.7);
-      float radius = (.022+.125*size*size*size)*sin(q*3.141593)*(.94+.12*swell);
+      float radius = (.022+.125*size*size*size)*sin(q*3.141593)*(.94+.12*swell+.30*uPulse.z);
       vec3 p = center+position*radius;
-      color = mix(glow,vec3(1.0,.62,.30),.16*max(0.0,normal.y))*light*(.90+.26*swell);
+      color = mix(glow,vec3(1.0,.62,.30),.16*max(0.0,normal.y))*light
+        *(.90+.26*swell+.60*uPulse.z+.60*uPulse.w);
       fog = pow(haze(p),.36);
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
@@ -1109,9 +1149,10 @@ function spires(T) {
       p.x += idle*.42*sin(phase*.13+position.z*17.0+q*5.0);
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
       gl_PointSize = mode()==1 ? 9.0 : (1.2+position.z*2.2)*max(1.0,viewport.y/1080.0);
-      float mote = mix(.20,.014,day())*smoothstep(0.0,.12,q)*(1.0-smoothstep(.75,1.0,q))
+      float mote = mix(.20,.004,day())*smoothstep(0.0,.12,q)*(1.0-smoothstep(.75,1.0,q))
         *(.55+.45*sin(phase*.7+position.x*61.0));
-      tint = vec4(mix(cold,glow,.35+.65*position.z),mode()==9 ? .48 : mode()==1 ? .17 : mote);
+      tint = vec4(mix(cold,glow,.35+.65*position.z),
+        (mode()==9 ? .48 : mode()==1 ? .17 : mote)*(1.0+.90*uPulse.z*(1.0-day())));
     }
   `,`
     in vec4 tint;
@@ -1221,7 +1262,8 @@ function flock(T) {
       // the waves drift with the birds, slowly enough that none ever backs up.
       float beat = tau*5.0*s+direction*.10*phase-2.1*arm-2.6*wing.y/files;
       float rest = direction*.10*phase-2.1*arm-2.6*wing.y/files;
-      s = clamp(s+.62/(tau*5.0)*(sin(beat)-sin(rest)),0.0,1.0);
+      // A kick packs the crests tighter. At .88 the warp is still monotone.
+      s = clamp(s+(.62+.26*uSwell)/(tau*5.0)*(sin(beat)-sin(rest)),0.0,1.0);
       float crest = .5-.5*cos(beat), surge = sin(beat+.9);
       // Log radius in the image plane, scaled back to physical tunnel depth.
       float q = pow(s,.82);
@@ -1229,7 +1271,9 @@ function flock(T) {
       float logR = q*log(2.42/b.x);
       float radius = b.x*exp(logR)*(6.4-z)*.35412;
       // Each crest swells into a slim lens, each trough draws the stream in.
-      float scatter = ((wing.y+.5)/files-.5)*(.70+.24*density)*mix(.92,1.07,crest);
+      // Color reads the resting spread, so no bird changes plumage on a beat.
+      float spread = ((wing.y+.5)/files-.5)*(.70+.24*density)*mix(.92,1.07,crest);
+      float scatter = spread*(1.0+uSwell*mix(-.16,.15,crest));
       float theta = tau*(arm+scatter)/a.z + a.w*logR
                   + direction*phase*.12 + .003*sin(id*golden) + .08*brain.x;
       theta += (.028+.038*resonance)*sin(logR*6.0+arm+phase*.51);
@@ -1269,12 +1313,13 @@ function flock(T) {
       // Sized in the image plane, so deep birds remain legible silhouettes.
       float size = (.0095+.0165*q)*(1.0-z/6.4)*(.82+.36*hash(id+37.0))*(.81+.38*density);
       size *= smoothstep(0.0,.03,q)*(1.0-smoothstep(.97,1.0,q));
+      size *= 1.0+uSwell*(.04+.16*crest);
       if (mode()==6) size *= 1.0+.20*surge;
       gl_Position = projectionMatrix*viewMatrix*vec4(center+size*local,1.0);
       // Whole currents turn color. Only their borders dissolve bird by bird.
       // The warm share swells toward the collar and thins along the outer arms.
       float collar = exp(-34.0*q*q), outer = smoothstep(.22,.62,q);
-      float amber = step(.42,sin(arm*2.51+.65*wave+.25)+.55*scatter+.40*(seed-.5)
+      float amber = step(.42,sin(arm*2.51+.65*wave+.25)+.55*spread+.40*(seed-.5)
                             +1.1*collar-.34*outer);
       if (mode()==3) amber = arm;
       amber = max(amber,step(q+.05*(seed-.5),.075)); // halo around the aperture
@@ -1286,7 +1331,10 @@ function flock(T) {
       float turned = smoothstep(-.80,.85,sin(1.35*bank));
       float lit = (.70+.34*seed)*mix(.34,1.22,turned)*(.92+.10*cos(bank+flap*.33));
       lit *= (1.0+.40*collar+.16*outer*(1.0-amber))*mix(1.0,.24,dusk);
-      tint = vec4(mix(feather,glow,.07*speed*speed+.18*exp(-20.0*q))*lit*light,1.0);
+      // Waves of shimmer run outward over the wings when the air opens up.
+      float shimmer = pow(.5+.5*sin(11.0*q-1.7*phase+2.1*arm),4.0);
+      lit *= 1.0+.95*uPulse.z*shimmer+.45*uPulse.x*crest+.30*uPulse.w;
+      tint = vec4(mix(feather,glow,.07*speed*speed+.18*exp(-20.0*q)+.50*uPulse.z*shimmer)*lit*light,1.0);
     }
   `,colorFragment);
 
@@ -1321,8 +1369,8 @@ function flock(T) {
       float phaseOfMoon = smoothstep(-.03,.05,length(o+size*vec2(.55*flank,-.35))-size*.95);
       float shade = sun ? mix(.62,1.0,smoothstep(-size,size,o.y)) : mix(.14,1.0,phaseOfMoon);
       vec3 orb = sun ? mix(cold,glow,.35) : mix(glow,vec3(1.0),.25);
-      sky += orb*.055*exp(-7.5*max(d,0.0));
-      sky = mix(sky,orb*shade*(sun ? .46 : .38),1.0-smoothstep(-soft,soft,d));
+      sky += orb*(.055+.11*uPulse.y+.13*uPulse.w)*exp(-(7.5-2.5*uPulse.w)*max(d,0.0));
+      sky = mix(sky,orb*shade*(sun ? .46 : .38)*(1.0+.55*uPulse.y+.50*uPulse.w),1.0-smoothstep(-soft,soft,d));
 
       // Three ranges of hills, far to near, each standing in its own mist.
       for (int j=0; j<3; j++) {
@@ -1342,12 +1390,12 @@ function flock(T) {
       float whirl = .5+.5*sin(angle+.23*phase+.7);
       float comb = .5+.5*sin(3.0*angle+.41*phase+1.3*sin(angle+.17*phase));
       float flow = .10+.66*whirl*whirl+.24*comb*comb*comb;
-      vec3 gleam = mix(cold,glow,.35+.40*comb)*flow*light;
+      vec3 gleam = mix(cold,glow,.35+.40*comb)*flow*light*(1.0+1.30*uPulse.y+.80*uPulse.w);
       float crease = (e+.030)/.020;
       view += gleam*(.50*exp(-crease*crease)+.07*exp(9.0*min(e,0.0)));
 
       float body = 1.0-smoothstep(1.0-feather,1.0+.3*feather,r);
-      float halo = (1.0-body)*.42*flow*exp(-13.0*max(e,0.0))*(1.0-smoothstep(1.14,1.28,r));
+      float halo = (1.0-body)*.42*(1.0+.70*uPulse.y+.60*uPulse.w)*flow*exp(-13.0*max(e,0.0))*(1.0-smoothstep(1.14,1.28,r));
       float cover = body+halo;
       paint((view*body+gleam*.55*halo)/max(cover,.0001),cover);
     }
@@ -1372,7 +1420,7 @@ function flock(T) {
       vec3 contour = mix(glow,hot,smoothstep(0.0,.16,z));
       float index = split(serial,5.0).y<.5 ? 1.0 : 0.0;
       float focus = exp(-3.2*x*x);
-      tint = vec4(mix(contour,glow,.14*index)*light*(1.05-.58*z)*(.74+.36*focus+.12*index),
+      tint = vec4(mix(contour,glow,.14*index)*light*(1.05-.58*z)*(.74+.36*focus+.12*index)*(1.0+.55*uPulse.x),
         serial<.5 ? 1.0 : .88-.42*z);
     }
   `,portal+clipPortal,overlay).renderOrder = 2;
@@ -1435,7 +1483,7 @@ function flock(T) {
       // Crisp figure, thin aura: the eye lands here before anything else.
       // Light settles from the crown toward the feet.
       float crown = mix(1.10,1.38,smoothstep(0.0,.30,p.y));
-      paint(mix(mix(hot,glow,.45),glow,mask)*light*crown,max(mask,.18*exp(-30.0*max(0.0,d))));
+      paint(mix(mix(hot,glow,.45),glow,mask)*light*crown,max(mask,(.18+.24*uPulse.y)*exp(-30.0*max(0.0,d))));
     }
   `,overlay).renderOrder = 3;
 
@@ -1475,7 +1523,7 @@ function flock(T) {
       gl_Position = projectionMatrix*viewMatrix*vec4(center+size*local,1.0);
       float turned = smoothstep(-.80,.85,sin(1.35*bank));
       vec3 feather = mix(group<.5 ? cold : hot,glow,.22);
-      tint = vec4(feather*(.70+.34*seed)*mix(.30,1.15,turned)*light,1.0);
+      tint = vec4(feather*(.70+.34*seed)*mix(.30,1.15,turned)*light*(1.0+.20*uPulse.x+.50*uPulse.z),1.0);
     }
   `,colorFragment,{ transparent:true }).renderOrder = 4;
 

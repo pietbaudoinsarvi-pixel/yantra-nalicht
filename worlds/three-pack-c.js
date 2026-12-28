@@ -112,6 +112,9 @@ export const WORLDS = [
 ];
 
 const silence = [0, 0, 0, 0];
+// A pulse may arrive as high as 1.5. Straight up to .7, then a soft shoulder toward
+// 1, so loud hits still differ from each other and no amplitude leaves its bounds.
+const tame = x => x > .7 ? 1 - .3 * Math.exp((.7 - x) / .3) : max(0, x || 0);
 
 function blend(color, a, b, t) {
   if (!b || !t) return color.setRGB(a[0], a[1], a[2]);
@@ -132,19 +135,27 @@ function stage(T, editions, fov, distance) {
     uSize: { value: new T.Vector2(1, 1) }, uPhase: { value: 0 }, uPaper: { value: 0 },
     uAudio: { value: new T.Vector4() }, uNeural: { value: new T.Vector4() },
     uControl: { value: new T.Vector4() },
+    uPulse: { value: new T.Vector4() }, uSwell: { value: 0 },
   };
-  // Low-passed sound. It may swell a bounded amplitude or the light, never a clock step.
-  const felt = new Float32Array(4);
+  // The brain already shapes the sound, so only take off the zipper here (16 ms).
+  // pulse holds kick, snare, air and drop, for light and color. swell is the kick
+  // eased over a few frames, for anything that moves. Neither ever steps a clock.
+  const felt = new Float32Array(4), pulse = new Float32Array(4);
   const p = new Float32Array(8);
-  const now = { t: 0, idx: 0, paper: 0, light: .6, resonance: .5 };
+  const now = { t: 0, idx: 0, paper: 0, light: .6, resonance: .5, swell: 0 };
+  let pace = 0, primed = false;
 
   function step(s, w, h, dt) {
-    const gap = clamp(dt || 0, 0, .1), heard = s.audio || silence;
-    const rise = 1 - Math.exp(-gap / .10), fall = 1 - Math.exp(-gap / .30);
+    const gap = clamp(dt || 0, 0, .1), heard = s.audio || silence, hit = s.pulse || silence;
+    const quick = primed ? 1 - Math.exp(-gap / .016) : 1;
     for (let i = 0; i < 4; ++i) {
-      const target = clamp(heard[i] || 0, 0, 1.5);
-      felt[i] += (target - felt[i]) * (target > felt[i] ? rise : fall);
+      felt[i] += (clamp(heard[i] || 0, 0, 1.5) - felt[i]) * quick;
+      pulse[i] = tame(hit[i]);
     }
+    now.swell += (pulse[0] - now.swell) * (1 - Math.exp(-gap / .032));
+    // The clock follows the energy slowly, so its speed never jerks on a beat.
+    pace += (felt[1] - pace) * (primed ? 1 - Math.exp(-gap / .35) : 1);
+    primed = true;
     const idx = now.idx = clamp(s.varIndex | 0, 0, editions.length - 1);
     const v = editions[idx], c = v.colors, mix = s.paletteMix || 0;
     blend(background, s.varVoid || c.void, s.colVoid, mix);
@@ -164,9 +175,11 @@ function stage(T, editions, fov, distance) {
     const flow = s.flow ?? .4;
     now.light = s.light ?? .6;
     now.resonance = s.resonance ?? .5;
-    now.t += gap * (.18 + .82 * flow + .12 * felt[1]);
+    now.t += gap * (.18 + .82 * flow + .12 * pace);
     uniforms.uPhase.value = now.t;
     uniforms.uAudio.value.fromArray(felt);
+    uniforms.uPulse.value.fromArray(pulse);
+    uniforms.uSwell.value = now.swell;
     uniforms.uNeural.value.fromArray(s.neural || silence);
     uniforms.uControl.value.set(s.density ?? .5, now.resonance, now.light, s.cam[3] || 0);
     uniforms.uP.value.fromArray(p, 0);
@@ -191,14 +204,14 @@ function stage(T, editions, fov, distance) {
     const user = s.yawUser || 0;
     return sway * sin(s.cam[0] - user) + .42 * sin(user);
   }
-  return { scene, camera, background, primary, secondary, accent, uniforms, felt, p, now,
+  return { scene, camera, background, primary, secondary, accent, uniforms, felt, pulse, p, now,
     step, orbit, facing };
 }
 
 // One shadow-casting key, one kicker, a trace of sky and a ground that is the void
 // itself, so floor and wall never show a horizon.
 function gallery(T, set, shadowMapSize) {
-  const { scene, uniforms, primary, accent, now } = set;
+  const { scene, uniforms, primary, accent, pulse, now } = set;
   const key = new T.DirectionalLight(0xfffaf3, 3);
   const rim = new T.DirectionalLight(0xffffff, .6);
   const sky = new T.HemisphereLight(0xffffff, 0x8a8f9c, .1);
@@ -214,6 +227,7 @@ function gallery(T, set, shadowMapSize) {
   material.onBeforeCompile = shader => {
     shader.uniforms.uVoid = uniforms.uVoid;
     shader.uniforms.uPaper = uniforms.uPaper;
+    shader.uniforms.uPulse = uniforms.uPulse;
     shader.uniforms.uGround = look;
     shader.uniforms.uPool = pool;
     shader.vertexShader = 'varying vec2 vGround;\n' + shader.vertexShader.replace(
@@ -221,13 +235,17 @@ function gallery(T, set, shadowMapSize) {
     shader.fragmentShader = `
       varying vec2 vGround;
       uniform vec3 uVoid, uPool;
-      uniform vec4 uGround;
+      uniform vec4 uGround, uPulse;
       uniform float uPaper;
     ` + shader.fragmentShader.replace(/gl_FragColor = vec4\([^;]*;/, `
       float lit = getShadowMask();
       float near = exp(-dot(vGround, vGround) / (uGround.z * uGround.z));
-      vec3 dayFloor = uVoid * mix(vec3(1.0), mix(vec3(.52,.54,.60), vec3(1.0), lit), min(1.0, 1.6 * near));
-      vec3 nightFloor = uVoid + uPool * near * uGround.y * (.16 + .84 * lit);
+      // On paper a drop deepens the shadows and never lifts the white. At night
+      // the spotlight itself swells, and its shadows sink further away.
+      vec3 dayShade = mix(vec3(.52,.54,.60), vec3(.32,.34,.41), uPulse.w);
+      vec3 dayFloor = uVoid * mix(vec3(1.0), mix(dayShade, vec3(1.0), lit), min(1.0, 1.6 * near));
+      vec3 nightFloor = uVoid + uPool * near * uGround.y * (.16 * (1.0 - .6 * uPulse.w) + .84 * lit)
+        * (1.0 + .45 * uPulse.x + 1.20 * uPulse.w);
       // Break the eight bit steps of a very dark gradient.
       float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715)))) - .5;
       nightFloor = max(vec3(0.0), nightFloor + grain * .0006);
@@ -269,10 +287,11 @@ function gallery(T, set, shadowMapSize) {
   }
   function illuminate(x, y, z, strength, kick) {
     key.position.set(x, y, z);
-    key.intensity = strength * (.72 + .46 * now.light);
+    key.intensity = strength * (.72 + .46 * now.light)
+      * (1 + .20 * pulse[0] + (.48 - .26 * now.paper) * pulse[3]);
     rim.color.copy(accent);
-    rim.intensity = kick * (.6 + .6 * now.light);
-    sky.intensity = .10 + .95 * now.paper;
+    rim.intensity = kick * (.6 + .6 * now.light) * (1 + 1.40 * pulse[1] + .90 * pulse[3]);
+    sky.intensity = (.10 + .95 * now.paper) * (1 - .30 * pulse[3]);
   }
   function dispose() {
     sheet.dispose();
@@ -285,6 +304,7 @@ function gallery(T, set, shadowMapSize) {
 }
 
 // Two softboxes and an overhead panel, evaluated in the reflected view ray.
+// The snare fires the softboxes, a drop lights the whole room. Needs uPulse.
 const softboxes = `
   float viewFace = clamp(dot(geometryViewDir, normal), 0.0, 1.0);
   float graze = pow(1.0 - viewFace, 5.0);
@@ -292,12 +312,15 @@ const softboxes = `
   float strip = 1.0 - smoothstep(.04, .10 + .42 * roughnessFactor,
     abs(abs(bounce.x + .22 * bounce.y) - .58));
   float panel = smoothstep(.12, .95, bounce.y);
-  float room = .045 + .33 * panel + .74 * strip;
+  float room = (.045 + .33 * panel + .74 * strip * (1.0 + .70 * uPulse.y))
+    * (1.0 + .35 * uPulse.y + .60 * uPulse.w);
 `;
-// Paper ends at .81 linear (.91 sRGB), night metal at .88: a hint of bloom, no haze.
+// Paper ends at .81 linear (.91 sRGB), always. Night metal ends at .88, a hint of
+// bloom without haze, and only a hit or a drop may carry it up to .98.
 const shoulder = `
   float topLight = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
-  float knee = mix(.70, .60, uPaper), span = mix(.18, .21, uPaper);
+  float knee = mix(.70, .60, uPaper);
+  float span = mix(.18 + .03 * uPulse.y + .07 * uPulse.w, .21, uPaper);
   if (topLight > knee) {
     outgoingLight *= (knee + span * (1.0 - exp(-(topLight - knee) / span))) / topLight;
   }
@@ -382,26 +405,30 @@ function rainMaterial(T, uniforms, look) {
     shader.uniforms.uRain = look;
     shader.uniforms.uAcc = uniforms.uAcc;
     shader.uniforms.uPaper = uniforms.uPaper;
+    shader.uniforms.uPulse = uniforms.uPulse;
     shader.fragmentShader = `
-      uniform vec4 uRain;
+      uniform vec4 uRain, uPulse;
       uniform vec3 uAcc;
       uniform float uPaper;
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       ${softboxes}
       if (uRain.x < .5) {
         // Polished metal lives off the room it hangs in.
-        outgoingLight += room * diffuseColor.rgb * uRain.y + graze * (.10 + .5 * strip) * uAcc;
+        outgoingLight += room * diffuseColor.rgb * uRain.y
+          + graze * (.10 + .5 * strip) * uAcc * (1.0 + 1.6 * uPulse.y + 1.2 * uPulse.z);
       } else if (uRain.x < 1.5) {
         // Solid glass: a dark heart, bent light from the far side, fire at the edges.
         vec3 bent = refract(-geometryViewDir, normal, .67);
         float through = smoothstep(-.35, .85, bent.y + .5 * bent.x);
-        vec3 fire = .5 + .5 * cos(6.2831853 * (vec3(0.0,.33,.67) + 1.1 * bent.x + .6 * normal.y));
+        vec3 fire = .5 + .5 * cos(6.2831853 * (vec3(0.0,.33,.67) + 1.1 * bent.x + .6 * normal.y
+          + .22 * uPulse.z));
         outgoingLight = .35 * outgoingLight + diffuseColor.rgb * (.05 + .40 * through * through)
           + fire * mix(diffuseColor.rgb, uAcc, .5) * (.05 + .26 * (1.0 - viewFace))
+            * (1.0 + 1.1 * uPulse.y + 1.6 * uPulse.z)
           + uAcc * room * (.13 + .75 * graze);
       } else {
-        // Black lacquer on a white wall.
-        outgoingLight += vec3(.045) * panel + .06 * strip;
+        // Black lacquer on a white wall: the hit is a glint, the disc stays dark.
+        outgoingLight += vec3(.045) * panel + .06 * strip * (1.0 + 2.2 * uPulse.y + 1.2 * uPulse.z);
       }
       ${shoulder}
       #include <opaque_fragment>
@@ -422,19 +449,23 @@ const cableVertex = `
 `;
 const cableFragment = `
   uniform vec3 uPri, uSec, uAcc;
-  uniform vec4 uCable;
+  uniform vec4 uCable, uPulse;
   uniform float uPhase, uPaper;
   in float vEnd;
   in float vHeight;
   out vec4 fragColor;
   void main() {
     // Light gathers near the drop, and one slow gleam runs along every cable.
+    // The snare fires the light at the drop, the air widens and brightens the gleam.
     float gather = vEnd * vEnd * vEnd;
-    float gleam = pow(.5 + .5 * cos(2.1 * vHeight - .8 * uPhase), 14.0);
-    vec3 night = mix(mix(uSec, uPri, .5), uAcc, clamp(.35 + .5 * gleam, 0.0, 1.0));
-    float alpha = uCable.x * (.13 + .55 * gather + .30 * gleam);
+    float crest = .5 + .5 * cos(2.1 * vHeight - .8 * uPhase);
+    float gleam = mix(pow(crest, 14.0), pow(crest, 6.0), .8 * uPulse.z);
+    vec3 night = mix(mix(uSec, uPri, .5), uAcc, clamp(.35 + .5 * gleam + .3 * uPulse.y, 0.0, 1.0));
+    float alpha = uCable.x * (.13 + .55 * gather * (1.0 + 1.1 * uPulse.y)
+      + .30 * gleam * (1.0 + 2.2 * uPulse.z) + .10 * uPulse.w);
     vec3 tint = mix(night, uPri, uPaper);
-    fragColor = linearToOutputTexel(vec4(tint, clamp(mix(alpha, .34, uPaper), 0.0, 1.0)));
+    float ink = .34 + .22 * uPulse.y + .16 * uPulse.z * gleam;
+    fragColor = linearToOutputTexel(vec4(tint, clamp(mix(alpha, ink, uPaper), 0.0, 1.0)));
   }
 `;
 
@@ -442,7 +473,7 @@ function suspendedRain(T, options) {
   const shadowMapSize = options?.shadowMapSize ?? 2048;
   const particleScale = clamp(options?.particleScale ?? 1, .25, 1.5);
   const set = stage(T, rains, 30, 9);
-  const { scene, camera, primary, secondary, accent, uniforms, felt, p, now, step, orbit, facing } = set;
+  const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, p, now, step, orbit, facing } = set;
   const room = gallery(T, set, shadowMapSize);
   const look = { value: new T.Vector4() };
   const solid = rainMaterial(T, uniforms, look);
@@ -515,7 +546,10 @@ function suspendedRain(T, options) {
     const home = homes[idx], n = home.length / 4, mesh = meshes[shape], collar = collars[shape];
     const matrix = mesh.instanceMatrix.array, tint = mesh.instanceColor.array;
     const line = mode === 0 && params[1] === 1, score = mode === 0 && !line;
-    const swell = p[3] * (1 + .08 * felt[1]), base = p[5];
+    // The kick lifts every wave. Where it would push whole cables sideways it stays small.
+    const kick = mode === 2 || mode === 4 || mode === 7 ? .10 : line || mode === 6 ? .22 : score ? .30 : .38;
+    const swell = p[3] * (1 + .08 * felt[1] + kick * now.swell), base = p[5];
+    const spark = .60 * pulse[1], shine = 1 + .90 * pulse[2];
     // One shared cycle and whole harmonics: at its end every pendulum is home again.
     const cycle = (t / (line ? 80 : 240) + (line ? .012 : .03)) % 1;
     const turnA = mode === 3 ? .22 * t : .15 * t, ca = cos(turnA), sa = sin(turnA);
@@ -566,7 +600,7 @@ function suspendedRain(T, options) {
         const radius = swell * h0;
         x = radius * cos(a);
         z = radius * sin(a);
-        y = -1.55 + 3.1 * h3 + .05 * sin(2 * TAU * h3 - 1.1 * t + h2 * PI);
+        y = -1.55 + 3.1 * h3 + .05 * (1 + 2 * now.swell) * sin(2 * TAU * h3 - 1.1 * t + h2 * PI);
         size = base * (.84 + .16 * h1);
         hue = h2;
         glow = .8 * (.5 + .5 * cos(TAU * (1.5 * h3 - .07 * t) + h2 * PI)) ** 8;
@@ -646,6 +680,9 @@ function suspendedRain(T, options) {
       matrix[m + 14] = z;
       matrix[m + 15] = 1;
 
+      // The air brightens what already glows. The snare lights a scattered few drops.
+      const lot = (i * .618034) % 1;
+      glow = min(1, glow * shine + spark * lot * lot * lot);
       const r = pr + (sr - pr) * hue, g = pg + (sg - pg) * hue, b = pb + (sb - pb) * hue;
       tint[c] = r + (ar - r) * glow;
       tint[c + 1] = g + (ag - g) * glow;
@@ -731,6 +768,7 @@ function origamiMaterial(T, uniforms, look) {
     shader.uniforms.uSec = uniforms.uSec;
     shader.uniforms.uAcc = uniforms.uAcc;
     shader.uniforms.uPaper = uniforms.uPaper;
+    shader.uniforms.uPulse = uniforms.uPulse;
     shader.vertexShader = `
       attribute vec3 aEdge;
       attribute vec2 aSheet;
@@ -744,7 +782,7 @@ function origamiMaterial(T, uniforms, look) {
     shader.fragmentShader = `
       varying vec3 vEdge;
       varying vec2 vSheet;
-      uniform vec4 uFold;
+      uniform vec4 uFold, uPulse;
       uniform vec3 uSec, uAcc;
       uniform float uPaper;
       float speck(vec2 q) {
@@ -794,17 +832,21 @@ function origamiMaterial(T, uniforms, look) {
         outgoingLight += diffuseColor.rgb * uAcc * uFold.w * (.35 + .65 * vSheet.y);
         outgoingLight *= 1.0 + .16 * crease * uFold.z;
       } else if (uFold.x < 1.5) {
-        outgoingLight += diffuseColor.rgb * room * 1.05 + uAcc * graze * .22;
+        outgoingLight += diffuseColor.rgb * room * 1.05
+          + uAcc * graze * .22 * (1.0 + 1.6 * uPulse.y + 1.0 * uPulse.w);
         outgoingLight += uAcc * crease * uFold.z * (.05 + .22 * strip);
       } else if (uFold.x < 2.5) {
-        vec3 film = .5 + .5 * cos(6.2831853 * (vec3(0.0,.33,.67) + .95 * viewFace + .25 * vSheet.y));
+        vec3 film = .5 + .5 * cos(6.2831853 * (vec3(0.0,.33,.67) + .95 * viewFace + .25 * vSheet.y
+          + .20 * uPulse.z));
         vec3 smoke = mix(diffuseColor.rgb, uSec, smoothstep(.15, .85, 1.0 - viewFace));
         outgoingLight += smoke * room * .95 + film * smoke * (.07 + .24 * (1.0 - viewFace))
-          + uAcc * graze * .34 + uAcc * crease * uFold.z * (.05 + .20 * strip);
+            * (1.0 + 1.2 * uPulse.z)
+          + uAcc * graze * .34 * (1.0 + 1.4 * uPulse.y + .8 * uPulse.w) + uAcc * crease * uFold.z * (.05 + .20 * strip);
       } else {
         // Obsidian foil is drawn by its reflections, or it would vanish.
         outgoingLight += (.010 + room * (.075 + .70 * graze)) * vec3(.94,.96,1.0);
-        outgoingLight += uAcc * crease * uFold.z * (.045 + .30 * strip + .35 * graze);
+        outgoingLight += uAcc * crease * uFold.z * (.045 + .30 * strip + .35 * graze)
+          * (1.0 + .8 * uPulse.y + .8 * uPulse.w);
       }
       ${shoulder}
       #include <opaque_fragment>
@@ -912,7 +954,7 @@ function creasePattern(v) {
 function origamiVault(T, options) {
   const shadowMapSize = options?.shadowMapSize ?? 2048;
   const set = stage(T, foldings, 30, 9);
-  const { scene, camera, primary, uniforms, felt, p, now, step, orbit, facing } = set;
+  const { scene, camera, primary, uniforms, felt, pulse, p, now, step, orbit, facing } = set;
   const room = gallery(T, set, shadowMapSize);
   const look = { value: new T.Vector4() };
   const paper = origamiMaterial(T, uniforms, look);
@@ -938,17 +980,23 @@ function origamiVault(T, options) {
   sculpture.frustumCulled = false;
   scene.add(sculpture);
 
+  // The breath of a fold. A kick deepens the breath already under way and leans the
+  // fold one way at once, so it also answers at the turning point. Always bounded.
+  function inhale(wave, deep, lean) {
+    return p[5] * (1 + .10 * felt[1] + deep * now.swell) * wave + lean * max(p[5], .12) * now.swell;
+  }
   // Miura-ori in closed form. Facets stay exactly rigid without bend or traveling fold.
   function foldSheet(f, t, sector) {
     const { m, n, a, b, nodes } = f;
     const sg = sin(sector), tg = Math.tan(sector);
-    const rest = p[4] + p[5] * (1 + .10 * felt[1]) * sin(.42 * t);
+    const rest = p[4] + inhale(sin(.42 * t), .30, .35);
+    const tide = .34 * p[7] * (1 + .35 * now.swell);
     let x = 0, previous = 0;
     for (let pass = 0; pass < 2; ++pass) {
       const middle = .5 * x;
       x = 0;
       for (let i = 0; i <= m; ++i) {
-        const theta = clamp(rest + .34 * p[7] * sin(1.6 * TAU * i / m - .85 * t), .10, 1.35);
+        const theta = clamp(rest + tide * sin(1.6 * TAU * i / m - .85 * t), .10, 1.35);
         const st = sin(theta), ct = cos(theta), den = sqrt(1 + ct * ct * tg * tg);
         const S = b * ct * tg / den;
         if (i) x += .5 * (S + previous);
@@ -967,7 +1015,7 @@ function origamiVault(T, options) {
   }
   function foldVault(f, t, sector) {
     const { m, n, a, b, nodes, section } = f;
-    const theta = clamp(p[4] + p[5] * (1 + .10 * felt[1]) * sin(.36 * t), .15, 1.35);
+    const theta = clamp(p[4] + inhale(sin(.36 * t), .35, .35), .15, 1.35);
     const st = sin(theta), ct = cos(theta), sg = sin(sector), tg = Math.tan(sector);
     const H = a * st * sg, L = a * sqrt(1 - st * st * sg * sg), V = .55 * b / sqrt(1 + ct * ct * tg * tg);
     for (let j = 0, k = 0; j <= n; ++j) for (let i = 0; i <= m; ++i, k += 3) {
@@ -981,7 +1029,7 @@ function origamiVault(T, options) {
     const { m, n, nodes } = f, rest = .86;
     // The slanted creases keep one length: as the column sinks, it must widen.
     const lean = 2 * sin(PI / (2 * m)), crease = .0324 + (rest * lean) ** 2;
-    const h = .18 * (1 + .5 * p[5] * (1 + .10 * felt[1]) * sin(.45 * t));
+    const h = .18 * (1 + .5 * inhale(sin(.45 * t), .40, -1));
     const R = sqrt(crease - h * h) / lean, turn = .05 * t;
     for (let j = 0, k = 0; j <= n; ++j) for (let i = 0; i <= m; ++i, k += 3) {
       const angle = (i + .5 * (j & 1)) * TAU / m + turn;
@@ -1004,7 +1052,8 @@ function origamiVault(T, options) {
           nodes[k + 1] = y;
           nodes[k + 2] = at[1] + R * cos(angle);
         }
-        const h = h0 * (1 + .5 * p[5] * (1 + .10 * felt[1]) * sin(.48 * t - at[4] - .9 * p[7] * j));
+        // Every storey adds its own turn to the next, so the kick stays small here.
+        const h = h0 * (1 + .5 * inhale(sin(.48 * t - at[4] - .9 * p[7] * j), .12, -.15));
         twist += Math.acos(clamp(1 - (crease - h * h) / (2 * R * R), -1, 1));
         y += h;
       }
@@ -1012,7 +1061,7 @@ function origamiVault(T, options) {
   }
   function foldSaddle(f, t) {
     const { m, n, nodes, square } = f;
-    const theta = clamp(p[4] + p[5] * (1 + .10 * felt[1]) * sin(.38 * t), .15, 1.30);
+    const theta = clamp(p[4] + inhale(sin(.38 * t), .30, .20), .15, 1.30);
     // Tighter pleats shorten the diagonals, and the sheet escapes into a saddle.
     const width = 1.95 / n, step = width * cos(.72 * theta), H = width * sin(.72 * theta);
     const lift = 1.15 * p[6] * sin(theta) / 1.7;
@@ -1068,8 +1117,10 @@ function origamiVault(T, options) {
     paper.metalness = finish === 0 ? 0 : finish === 1 ? .88 : finish === 2 ? .55 : .35;
     paper.roughness = finish === 0 ? .92 : finish === 1 ? .34 : finish === 2 ? .22 : .28;
     // Finish, soaked light, crease light, lantern light.
-    look.value.set(finish, .22 + .16 * now.light, .6 + .5 * now.resonance + .25 * felt[3],
-      idx === 9 ? .20 + .10 * now.light + .05 * felt[1] : idx === 0 ? .06 : 0);
+    look.value.set(finish, .22 + .16 * now.light + .25 * pulse[3],
+      .6 + .5 * now.resonance + .25 * felt[3] + 1.10 * pulse[1] + .60 * pulse[3],
+      idx === 9 ? .20 + .10 * now.light + .05 * felt[1] + .20 * pulse[0] + .16 * pulse[3]
+        : idx === 0 ? .06 + .05 * pulse[0] + .06 * pulse[3] : 0);
     room.floorAt(view[5], view[6], .06 + .05 * now.light);
     if (f.kind === 1) {
       // Enter through the open front, low enough to rake rib after rib.
@@ -1109,7 +1160,8 @@ const seaCommon = `
   uniform vec3 uPri, uSec, uAcc;
   uniform vec4 uP, uQ, uAudio, uNeural, uControl, uCount, uShells;
   uniform vec2 uSize;
-  uniform float uPhase;
+  uniform vec4 uPulse; // kick, snare, air, drop
+  uniform float uPhase, uSwell;
   const float TAU = 6.28318530718;
   const float GOLD = 2.39996323;
   mat2 spin(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
@@ -1119,7 +1171,9 @@ const seaCommon = `
     return fract((q.x + q.y) * q.z);
   }
   vec3 rainbow(float x) { return .5 + .5 * cos(TAU * (vec3(0.0,.33,.67) + x)); }
-  float exposure() { return (.62 + .72 * uControl.z) * (1.0 + .20 * uAudio.w); }
+  float exposure() {
+    return (.62 + .72 * uControl.z) * (1.0 + .20 * uAudio.w + .15 * uPulse.x + .45 * uPulse.w);
+  }
 `;
 const seaVertex = seaCommon + `
   // The clock of a bell: phi + .45 sin(phi) hurries through the stroke and lingers after.
@@ -1148,6 +1202,8 @@ const seaVertex = seaCommon + `
   // One sculpted surface of revolution. The threads call it too, so they stay attached.
   vec3 bell(float id, float th, float v, float inner, float lag) {
     float stroke = uQ.y * (1.0 + .10 * uAudio.y) * (.5 + .5 * sin(beat(id, lag)));
+    // A kick squeezes the bell on top of its own stroke. It fades along the threads.
+    stroke += (.40 * uQ.y + .10) * uSwell * exp(-1.1 * lag);
     float r, y;
     if (uP.x == 1.0) {
       float psi = v * 3.14159265;
@@ -1180,7 +1236,7 @@ const seaVertex = seaCommon + `
   vec3 girdle(float u, float v) {
     float x = (u - .5) * 4.7;
     float travel = 1.75 * x - mod(.82 * uPhase, TAU);
-    float swim = 1.0 + uQ.y * (.6 + .10 * uAudio.y);
+    float swim = 1.0 + uQ.y * (.6 + .10 * uAudio.y) + .18 * uSwell;
     float lean = 1.05 * sin(.85 * x - mod(.47 * uPhase, TAU)) + .3;
     float width = .29 * pow(max(0.0, sin(3.14159265 * clamp(u, 0.0, 1.0))), .40);
     vec3 c = vec3(x, .40 * swim * sin(travel), .46 * swim * sin(.9 * x - mod(.33 * uPhase, TAU)));
@@ -1250,10 +1306,10 @@ const bellFragment = seaFragment + `
     float u = vGrid.x, v = vGrid.y, radius = length(vPolar);
     float angle = atan(vPolar.y, vPolar.x + (radius < 1e-4 ? 1e-4 : 0.0));
     float pair = uP.y > 1.5 && uP.y < 2.5 ? vWho.x : fract(vWho.x * .37);
-    vec3 film = rainbow(1.15 * face + .35 * v + .04 * uPhase);
+    vec3 film = rainbow(1.15 * face + .35 * v + .04 * uPhase + .22 * uPulse.z);
     vec3 glass = mix(mix(uPri, uSec, clamp(pair + .25 * v, 0.0, 1.0)), uAcc, .45 * rim);
-    glass = mix(glass, film, .55 * uQ.z * (.35 + .65 * rim));
-    float body = .022 + .50 * rim, detail = 0.0;
+    glass = mix(glass, film, min(.92, .55 * uQ.z * (.35 + .65 * rim) + .50 * uPulse.z * rim));
+    float body = (.022 + .50 * rim) * (1.0 + (.70 * uPulse.y + .50 * uPulse.z) * rim), detail = 0.0;
     vec3 detailTint = uAcc;
     vec3 extra = vec3(0.0);
 
@@ -1277,8 +1333,9 @@ const bellFragment = seaFragment + `
       float comb = (1.0 - smoothstep(.095, .150 + 8.0 * slopeG.x, row)) * along;
       float plate = mix(.55 + .45 * sin(260.0 * v), .55, smoothstep(.006, .018, slopeG.y));
       float stroke = pow(.5 + .5 * cos(TAU * (2.4 * v - .34 * uPhase) + .4 * floor(lane)), 2.0);
-      extra = encoded(mix(uAcc, rainbow(2.2 * v - .30 * uPhase + .06 * floor(lane)), .35 + .65 * uQ.z))
-        * comb * plate * (.24 + .76 * stroke);
+      extra = encoded(mix(uAcc, rainbow(2.2 * v - .30 * uPhase + .06 * floor(lane)
+        + .35 * uPulse.z), .35 + .65 * uQ.z))
+        * comb * plate * (.24 + .76 * stroke) * (1.0 + .80 * uPulse.y + .90 * uPulse.z);
       detail = .16 * (1.0 - smoothstep(.05, .22, abs(row - .5))) * along
         + .30 * smoothstep(.93, .99, 1.0 - v);
       body *= .85;
@@ -1288,9 +1345,10 @@ const bellFragment = seaFragment + `
       float hem = smoothstep(.86, .95, side) * ends;
       float plate = mix(.6 + .4 * sin(900.0 * u), .6, smoothstep(.0016, .005, slopeG.x));
       float stroke = pow(.5 + .5 * cos(TAU * (5.0 * u - .30 * uPhase)), 2.0);
-      extra = encoded(rainbow(3.0 * u - .22 * uPhase + .2 * v)) * hem * plate * (.25 + .75 * stroke);
+      extra = encoded(rainbow(3.0 * u - .22 * uPhase + .2 * v + .35 * uPulse.z)) * hem * plate
+        * (.25 + .75 * stroke) * (1.0 + .80 * uPulse.y + .90 * uPulse.z);
       detail = .26 * (1.0 - smoothstep(.02, .06, side)) * ends;
-      body = (.075 + .42 * rim) * ends * (.65 + .35 * film.g);
+      body = (.075 + .42 * rim * (1.0 + .70 * uPulse.y + .50 * uPulse.z)) * ends * (.65 + .35 * film.g);
     } else {
       // Crown: ribs in the flutes, a groove below the dome, a glowing stomach.
       float d = abs(sin(.5 * uP.z * angle)) * 2.0 / uP.z * radius;
@@ -1298,12 +1356,16 @@ const bellFragment = seaFragment + `
       detail += .30 * (1.0 - smoothstep(.010, .030 + px, abs(v - .57)));
       detail += .34 * smoothstep(.95, .99, v);
       float heart = exp(-9.0 * radius * radius) * vWho.y;
-      extra = encoded(mix(uSec, uAcc, .35)) * .42 * heart;
+      extra = encoded(mix(uSec, uAcc, .35)) * .42 * heart * (1.0 + .50 * uPulse.x + .80 * uPulse.w);
       body *= 1.10;
     }
     float light = exposure() * (vWho.y > .5 && uP.x != 4.0 ? .58 : 1.0);
+    detail *= 1.0 + .60 * uPulse.x + .50 * uPulse.y;
     vec3 sum = encoded(glass) * soft(body * light) + encoded(detailTint) * soft(detail * light)
       + extra * min(1.25, light);
+    // One wall of glass keeps its hue: scale it back as a whole, never clip a channel.
+    float peak = max(sum.r, max(sum.g, sum.b));
+    sum *= min(1.0, .90 / max(peak, 1e-4));
     fragColor = vec4(sum, 1.0);
   }
 `;
@@ -1399,11 +1461,13 @@ const threadFragment = seaFragment + `
     float amount;
     if (vThread.x > .5 && vThread.x < 1.5) {
       // A thin veil with bright frilled borders.
-      amount = (.30 + .85 * smoothstep(.45, .90, y)) * (1.0 - smoothstep(.92, 1.0, y)) * (1.0 - .75 * s);
+      amount = (.30 + .85 * smoothstep(.45, .90, y)) * (1.0 - smoothstep(.92, 1.0, y)) * (1.0 - .75 * s)
+        * (1.0 + .35 * uPulse.x + 1.10 * uPulse.w);
     } else {
       float beads = pow(.5 + .5 * cos(TAU * (26.0 * s + vThread.y) - .7 * uPhase), 6.0);
       float gleam = pow(.5 + .5 * cos(TAU * (s - .06 * uPhase + vThread.y)), 10.0);
-      amount = (1.0 - y * y) * (.55 + .50 * beads * (.4 + uQ.w) + .70 * gleam);
+      amount = (1.0 - y * y) * (.55 + (.50 * beads * (.4 + uQ.w) + .70 * gleam)
+        * (1.0 + .60 * uPulse.z + 1.50 * uPulse.w));
       if (vThread.x < .5) amount *= pow(1.0 - s, .75);
     }
     fragColor = vec4(encoded(vTint) * soft(amount * vThread.z * exposure()), 1.0);
@@ -1425,7 +1489,7 @@ const zooidVertex = seaVertex + `
     vec3 axis = lead ? vec3(0.0, 1.0, 0.0) : normalize(vec3(cos(turn), swimmer ? .35 : -.25, sin(turn)));
     float w = .5 + .5 * sin(beat(0.0, 11.0 * s));
     float size = lead ? .125 : swimmer ? .115 : .036 + .040 * seed;
-    float squeeze = swimmer && !lead ? 1.0 - .9 * uQ.y * w : 1.0;
+    float squeeze = swimmer && !lead ? 1.0 - .9 * uQ.y * (w + .6 * uSwell) : 1.0;
     vec3 side = normalize(cross(axis, vec3(.13, .21, .97))), front = cross(side, axis);
     float th = position.x * TAU, psi = position.y * (lead ? 2.9 : 1.75);
     vec3 ring = side * cos(th) + front * sin(th);
@@ -1447,8 +1511,9 @@ const zooidFragment = seaFragment + `
   void main() {
     float face = abs(dot(vNormal / max(length(vNormal), 1e-5), normalize(-vView)));
     float rim = pow(1.0 - min(face, 1.0), 2.0);
-    vec3 tint = mix(vTint, rainbow(1.2 * face + .3 * vRise), .40 * uQ.z);
-    float amount = .07 + .56 * rim + .20 * smoothstep(.90, 1.0, vRise);
+    vec3 tint = mix(vTint, rainbow(1.2 * face + .3 * vRise + .22 * uPulse.z),
+      min(.85, .40 * uQ.z + .40 * uPulse.z * rim));
+    float amount = .07 + .56 * rim * (1.0 + .80 * uPulse.y + .40 * uPulse.z) + .20 * smoothstep(.90, 1.0, vRise);
     fragColor = vec4(encoded(tint) * soft(amount * exposure()), 1.0);
   }
 `;
@@ -1469,6 +1534,7 @@ const strutVertex = seaVertex + `
     float way = nested ? (shell < .5 ? -1.6 : shell < 1.5 ? 1.0 : -.55) : .7;
     if (shell > 3.5) way = nested ? -.55 : .7;
     float breath = 1.0 + uQ.y * (1.0 + .10 * uAudio.y) * sin(.9 * uPhase - .8 * min(shell, 3.0));
+    breath += uSwell * (shell > 3.5 ? .02 : .065); // The spines nearly fill the frame.
     vec3 a = mix(aFrom, aTo, position.x) * breath, b = mix(aFrom, aTo, position.x + .2) * breath;
     mat2 yaw = spin(.10 * way * uPhase), nod = spin(.35 + .12 * sin(.17 * uPhase) + .05 * uNeural.y);
     a.xz = yaw * a.xz; b.xz = yaw * b.xz;
@@ -1479,9 +1545,11 @@ const strutVertex = seaVertex + `
     float depth = smoothstep(-1.3, 1.3, dot(a, normalize(cameraPosition)));
     vec3 tint = shell > 3.5 ? mix(uPri, uAcc, .35 + .5 * position.x)
       : mix(uPri, uSec, shell < .5 ? .85 : shell < 1.5 ? .60 : .22 + .20 * a.y);
-    vTint = mix(mix(tint, uAcc, .35 * depth), rainbow(.5 * a.y + .3 * aStrut.z + .05 * uPhase), .45 * uQ.z);
+    vTint = mix(mix(tint, uAcc, .35 * depth), rainbow(.5 * a.y + .3 * aStrut.z + .05 * uPhase
+      + .20 * uPulse.z), min(.85, .45 * uQ.z + .35 * uPulse.z));
     float shimmer = .82 + .30 * sin(.8 * uPhase + 5.0 * a.y + 6.0 * aStrut.z);
-    vPower = show * cover * mix(.20, .92, depth) * shimmer * (shell < 1.5 ? .85 : 1.0);
+    vPower = show * cover * mix(.20, .92, depth) * shimmer * (shell < 1.5 ? .85 : 1.0)
+      * (1.0 + .70 * uPulse.y + .60 * uPulse.z);
     vRibbon = position.xy;
     gl_Position = show < .5 ? vec4(2.0, 2.0, 2.0, 1.0) : clip;
   }
@@ -1513,7 +1581,8 @@ const snowVertex = seaVertex + `
     // Fade in and out at both ends of the fall, so nothing pops.
     float fade = smoothstep(0.0, .12, fallen) * (1.0 - smoothstep(.88, 1.0, fallen));
     float twinkle = .7 + .3 * sin(.6 * uPhase + 60.0 * seed);
-    vFlake = vec4(mix(uPri, uAcc, seed), .30 * fade * twinkle * (.35 + .65 * uControl.x));
+    vFlake = vec4(mix(uPri, uAcc, seed), .30 * fade * twinkle * (.35 + .65 * uControl.x)
+      * (1.0 + 1.20 * uPulse.z));
   }
 `;
 const snowFragment = seaFragment + `
@@ -1534,7 +1603,7 @@ const waterFragment = seaFragment + `
     vec2 q = (2.0 * gl_FragCoord.xy - uSize) / min(uSize.x, uSize.y);
     float veil = exp(-.55 * q.x * q.x - 1.1 * max(0.0, 1.25 - q.y));
     float halo = exp(-1.7 * dot(q - vec2(0.0,.18), q - vec2(0.0,.18)));
-    float light = .050 * veil + .042 * halo * (1.0 + .20 * uAudio.y);
+    float light = .050 * veil + .042 * halo * (1.0 + .20 * uAudio.y + .30 * uPulse.x + .60 * uPulse.w);
     float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715)))) - .5;
     vec3 c = encoded(mix(uSec, uPri, .5)) * light * (.6 + .5 * uControl.z);
     fragColor = vec4(max(vec3(0.0), c + grain / 255.0 * smoothstep(0.0, .012, light)), 1.0);

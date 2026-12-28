@@ -4,7 +4,8 @@
 // Every fragment shader outputs scene-linear HDR. Bloom, ACES and gamma belong to the composite.
 // Shared laws:
 //   clock       T = .47*uTime + uPanini.z. Flow and audio only steer bounded amplitudes.
-//   kick        lights things up. It never moves anything.
+//   pulse       uPulse scales bounded amplitudes, heights and light. It never enters a clock,
+//               an angle that grows with time, a hash or a count.
 //   paper       peak channel stays at or below .8398, under the .85 bloom threshold.
 //   topology    p0 is a whole-number code. Codes and counts must never be modulated.
 //   derivatives only at the top of main(), only on continuous coordinates.
@@ -25,7 +26,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -73,6 +74,8 @@ float lineAA(float d,float w,float px){
 
 float clockT(){ return .47*uTime+uPanini.z; }
 float kickAmp(){ return smoothstep(.12,.9,uAudio.w); }
+// Musical envelopes: x bass, y snare, z air, w drop.
+vec4 pulse(){ return clamp(uPulse,0.,1.5); }
 
 float portrait(){ return max(1.,uSize.y/max(uSize.x,1.)); }
 vec2 screenP(){ return (uv-.5)*vec2(uSize.x/max(uSize.y,1.),1.)*2.; }
@@ -280,9 +283,14 @@ void main(){
     gT=clockT();
     gK=clamp(uVar0.w,.6,5.);
     gPole=sat(uVar1.x); gTwist=uVar1.y; gOrder=floor(uVar1.w+.5);
-    float film=sat(uVar1.z), kick=kickAmp();
+    vec4 pu=pulse();
+    float film=sat(uVar1.z+.18*pu.z), kick=kickAmp();
     float tall=clamp(uVar0.z,.01,.80);
     gA=tall*(.94+.12*sat(uDensity));
+    // Bass drives the needles out by up to half their height. Tall crowns gain relatively less,
+    // so they stay in frame, and every bounding sphere below is sized from the raised gA.
+    float surge=.42*pu.x*gA/(1.+gA);
+    gA+=surge;
     gWave=(gBody==1 ? .30 : .13)*(.6+.8*sat(uFlow));
     gR=.60; gTube=.19; gGap=0.; gRows=4.; gPitch=.2; gEdge=1.06; gClimb=0.;
 
@@ -293,7 +301,8 @@ void main(){
         Rb=gR+gA+.02;
     } else if(gBody==1){
         gPitch=spacing=2.12/gN;
-        Rb=max(gEdge,gA)+.05; tilt=.52;
+        // Needles keep their full height out to .62 of the pool, so that corner counts too.
+        Rb=max(gEdge,sqrt(gA*gA+.433))+.05; tilt=.52;
     } else if(gBody==2){
         gR=.66;
         gRows=max(4.,2.*floor(gN*gTube/(gR+gTube)/1.7320508+.5));
@@ -305,12 +314,12 @@ void main(){
         spacing=TAU*gR*1.35/gN;
         gPitch=.8660254*spacing;
         gClimb=mod(.06*gT,2.*gPitch);
-        Rb=1.07; tilt=.05;
+        Rb=max(1.07+.05*surge,sqrt((gR+gA)*(gR+gA)+.10)+.02); tilt=.05;
     } else {
         gR=.37; gA*=.72;
         gGap=.69+.025*sin(.31*gT);
         spacing=3.64*gR/sqrt(gN);
-        Rb=1.17; tilt=.10;
+        Rb=max(1.17,1.11+gA*(1.-gPole)+.10*surge); tilt=.10;
         yaw=.55*sin(uCam.x+.05*gT);
     }
     gW=spacing*(.22+.075*gK);
@@ -323,7 +332,7 @@ void main(){
 
     // A dark room with one breath of colour behind the metal.
     float halo=exp(-.85*dot(p,p));
-    vec3 col=cVoid*(.55+.45*halo)+cSec*.034*halo*(.6+.6*sat(uResonance)+.5*kick);
+    vec3 col=cVoid*(.55+.45*halo)+cSec*.034*halo*(.6+.6*sat(uResonance)+.3*kick+1.1*pu.x+1.4*pu.w);
 
     float b=dot(ro,rd), disc=b*b-dot(ro,ro)+Rb*Rb;
     if(disc>0.){
@@ -379,15 +388,16 @@ void main(){
             // Oil a few hundred nanometres thick. Its colour follows depth and viewing angle.
             float flowMark=vnoise(pos.xz*2.6+vec2(.05*gT,pos.y*2.),71);
             float inside=sqrt(max(1.-(1.-ndv*ndv)/2.1,0.));
-            float path=(.85+film*(1.25*flowMark+.55*lift)+.10*uNeural.x)*inside;
+            float path=(.85+film*(1.25*flowMark+.55*lift)+.10*uNeural.x+.17*pu.z+.10*pu.y)*inside;
             vec3 irid=.5+.5*cos(TAU*(path*vec3(1.,1.21,1.43)+fract(.02*gT)));
             irid=mix(irid,irid*mix(vec3(1.),cAcc*1.4,.5),.45);
-            vec3 surf=room*F*mix(vec3(1.),1.75*irid,.85*film)*open;
-            surf+=irid*film*(.035+.20*pow(1.-ndv,2.))*(.5+.7*sat(uResonance));
+            vec3 surf=room*F*mix(vec3(1.),1.75*irid,.85*film)*open*(1.+.45*pu.y+.35*pu.w);
+            surf+=irid*film*(.035+.20*pow(1.-ndv,2.))*(.5+.7*sat(uResonance))*(1.+1.5*pu.y+1.2*pu.z);
             surf+=cPri*.020*(.4+.6*sat(nv.y*.5+.5));
             surf*=ao*power;
-            // Needle tips catch the light first. A kick makes them brighter, not longer.
-            surf+=cAcc*smoothstep(.72,1.,lift)*deep*(.05+.22*kick)*power;
+            // Needle tips catch the light first. Snare and drop set them ablaze.
+            surf+=mix(cAcc,vec3(1.),.30*sat(pu.y))*smoothstep(.64,1.,lift)*deep
+                *(.05+.12*kick+.62*pu.y+.55*pu.w)*power;
             col=mix(col,min(surf,vec3(2.2)),cov);
         }
     }
@@ -523,7 +533,8 @@ void main(){
     gCount=int(clamp(uVar0.y,1.,6.)+.5);
     gT=clockT();
     float deep=clamp(uVar0.z,.05,1.), kick=kickAmp(), pol=paperness(cVoid);
-    gAlign=sat(uVar0.w); gDisp=sat(uVar1.x); gSun=clamp(uVar1.y,.004,.12);
+    vec4 pu=pulse();
+    gAlign=sat(uVar0.w); gDisp=min(sat(uVar1.x)*(1.+.40*pu.x+.95*pu.z)+.22*pu.z,2.2); gSun=clamp(uVar1.y,.004,.12);
     gLam=.55*clamp(uVar1.z,.3,2.5); gShaft=sat(uVar1.w);
     gBasin=uVar0.y<4.5 ? 1. : 0.;
     gCell=gLam/6.;
@@ -533,7 +544,8 @@ void main(){
     gW[3]=waveAt(1.05,1.28,1.2);
     gW[4]=waveAt(-1.10,.78,5.3);
     gW[5]=waveAt(3.,1.20,3.6);
-    gFocus=1.5*deep*(.94+.12*sat(uFlow));
+    // Bass deepens the waves: the net tightens, breaks open and settles back.
+    gFocus=1.5*deep*(.94+.12*sat(uFlow))*(1.+.32*pu.x);
 
     // Camera: every receiver has its own place to stand.
     float zoom=clamp(uCam.z,1.05,5.2)/2.65, sway=.38, dist=2.6, elev=.78;
@@ -589,10 +601,10 @@ void main(){
         vec2 sea=pos.xz+lean*depth;
 
         // Focal strength grows with depth: each tread, rib and carved edge meets its own focus.
-        float strength=min(gFocus*depth/gRef,1.4);
+        float strength=min(gFocus*depth/gRef,1.4+.12*pu.x);
         vec3 C=caustic(sea,strength,min(.45*foot,.8*gCell));
         // Shallow water only gathers light. A touch of contrast lets those pools be seen.
-        C=pow(max(C,vec3(1.e-4)),vec3(1.+1.3*(1.-smoothstep(.2,.4,deep))));
+        C=pow(max(C,vec3(1.e-4)),vec3(1.+1.3*(1.-smoothstep(.2,.4,deep))+.24*pu.x+.22*pu.w));
 
         float ndl=sat(dot(n,L)), sh=1.;
         if(gScene==1||gScene==2||gScene==3||gScene==5){
@@ -618,11 +630,12 @@ void main(){
 
         float sky=.5+.5*(gScene==3 ? -n.y : n.y);
         vec3 ambient=cSec*(.07+.13*sky);
-        vec3 glow=sun*C*ndl*sh*exp(-.28*depth)*(.42+.10*kick);
+        vec3 glow=sun*C*ndl*sh*exp(-.28*depth)
+            *(.42+.05*kick+.24*pu.x+.22*pu.y+.28*pu.w);
         dark=stone*(ambient+glow)*power*1.35;
         // Wet stone keeps a little of the sun as a bare sheen.
         float f1=1.-ndv;
-        dark+=sun*C*sh*.018*(f1*f1)*power;
+        dark+=sun*C*sh*.018*(1.+2.*pu.y+1.5*pu.z)*(f1*f1)*power;
         float fog=1.-exp(-.20*max(t-1.4,0.));
         dark=mix(dark,haze,fog*(gScene==0||gScene==5 ? .5 : 1.));
 
@@ -630,7 +643,8 @@ void main(){
         vec3 tone=1.-exp(-.85*C*(.35+.65*ndl*sh));
         float vein=abs(vnoise(pos.xz*2.3+1.6*vec2(broad,grain*.4),33)-.5);
         vein=(1.-smoothstep(0.,.035+foot,vein))*broad;
-        paper=mix(mix(cPri,cVoid,.42),cVoid*1.07,tone);
+        // An accent presses more ink between the lines. The white itself never rises.
+        paper=mix(mix(cPri,cVoid,.42-.26*sat(.6*pu.y+.5*pu.w+.25*pu.x)),cVoid*1.07,tone);
         paper=mix(paper,cSec,.20*vein)*(.94+.10*sat(uLight));
     }
 
@@ -646,7 +660,7 @@ void main(){
             water((q.xz+lean*max(depth,0.))*.62,g,h);
             acc+=smoothstep(.10,1.35,h.x+h.z)*step(0.,depth)*exp(-.42*max(depth,0.)-.12*u);
         }
-        dark+=mix(sun,cSec,.35)*acc/14.*span*gShaft*(.13+.05*kick)*power;
+        dark+=mix(sun,cSec,.35)*acc/14.*span*gShaft*(.13+.03*kick+.17*pu.y+.19*pu.w)*power;
     }
 
     vec3 col=mix(min(max(dark,vec3(0.)),vec3(2.2)),paperCap(paper),pol);
@@ -687,7 +701,8 @@ void main(){
     PALETTE
     int form=int(clamp(uVar0.x,0.,4.)+.5), seam=int(clamp(uVar1.w,0.,2.)+.5);
     float T=clockT(), kick=kickAmp(), pol=paperness(cVoid);
-    float shards=max(2.,uVar0.y), radial=sat(uVar0.z), wid=clamp(uVar0.w,.002,.08);
+    vec4 pu=pulse();
+    float shards=max(2.,uVar0.y),radial=sat(uVar0.z), wid=clamp(uVar0.w,.002,.08);
     float heal=sat(uVar1.x), craze=sat(uVar1.y), tilt=sat(uVar1.z);
     vec2 p=screenP()*portrait(), sheet=card(p,0.);
     float foot=max(.5*(length(dFdx(sheet))+length(dFdy(sheet))),1.e-5);
@@ -769,7 +784,9 @@ void main(){
     float swell=.5+.5*sin(3.1*q.x+2.3*q.y-.55*T);
     float fill=sat(heal+.10*(swell-.5)*(.6+.8*sat(uFlow)));
     float joined=smoothstep(.15,.45,heal);
-    float gap=wid*(1.+.6*(1.-heal)), gold=wid*mix(.30,1.12,fill)*(1.+.20*(swell-.5));
+    // Bass lets gap and gold swell together, so the metal keeps filling its crack.
+    float gap=wid*(1.+.6*(1.-heal))*(1.+.28*pu.x);
+    float gold=wid*mix(.30,1.12,fill)*(1.+.20*(swell-.5))*(1.+.28*pu.x);
 
     ivec2 id0=ivec2(0);
     vec2 dir0=vec2(1.,0.), dirG=vec2(1.,0.);
@@ -798,7 +815,7 @@ void main(){
 
     // Each shard sits a little differently in the light.
     vec3 hs=h3(ivec3(id0,12));
-    vec2 lean=(hs.xy-.5)*.72*tilt*(1.+.10*sin(.4*T+TAU*hs.z));
+    vec2 lean=(hs.xy-.5)*.72*tilt*(1.+.10*sin(.4*T+TAU*hs.z)+.40*pu.x);
     vec3 ns=unit(n+e1*lean.x+e2*lean.y);
     float open=fillAA(d0-gap,spx)*(1.-G);
 
@@ -819,7 +836,7 @@ void main(){
         alb=mix(pale,cPri*.55,lattice(rot(.4)*q,spx));
     }
     alb=mix(alb,mix(cVoid,cVoid*mix(vec3(1.),cSec/max(lum(cSec),.05),.25),hs.z*.5),pol*.92);
-    alb*=1.-.50*hair;
+    alb*=1.-(.50+.24*pu.z)*hair;
     alb=mix(alb,cVoid*.6+cPri*.05,grout*(1.-pol));
 
     // Light in view space, brought to the object.
@@ -828,9 +845,11 @@ void main(){
     vec3 col=alb*mix(.15+.80*diff,.66+.38*diff,pol)*mix(ao,1.,.5*pol)*mix(power,1.,pol);
     vec3 rv=reflect(rd,ns)*M;
     float fres=.045+.955*pow(1.-ndv,5.);
-    vec3 sheen=room(rv,.05,cSec)*fres*(1.-.35*hair)*ao;
-    sheen+=vec3(1.)*ggx(sat(dot(ns,H)),.42)*.030;
+    vec3 sheen=room(rv,.05,cSec)*fres*(1.-.35*hair)*ao*(1.+.85*pu.z+.30*pu.w);
+    sheen+=vec3(1.)*ggx(sat(dot(ns,H)),.42)*.030*(1.+2.2*pu.z+1.2*pu.y);
     col+=sheen*power*mix(1.,.10,pol);
+    // The craquelure itself picks up the air, as if light ran through the glaze.
+    col+=mix(cSec,cAcc,.35)*hair*ao*(.16*pu.z+.10*pu.w)*power*(1.-pol);
 
     // The broken edge: glaze thins beside the seam and shows a dark lip.
     float inner=max(gold*joined,gap);
@@ -838,19 +857,26 @@ void main(){
 
     // An open crack lets the light of the room behind it through.
     float leak=1.-joined;
-    vec3 behind=cVoid*.4+cAcc*leak*(.95+.35*sin(.5*T+2.*q.x)+.5*kick)*power;
-    col+=cAcc*leak*.20*exp(-d0/(2.6*wid))*power;
+    vec3 behind=cVoid*.4+cAcc*leak*(.95+.35*sin(.5*T+2.*q.x)+.25*kick+.75*pu.x+.60*pu.w)*power;
+    col+=cAcc*leak*.20*exp(-d0/(2.6*wid))*power*(1.+1.6*pu.x+pu.w);
     col=mix(col,behind,open);
 
     // Molten metal: a convex meniscus that swells and settles along the fracture.
     vec3 metal=cAcc/max(max(cAcc.r,cAcc.g),max(cAcc.b,.05));
+    // Heat spills onto the glaze beside a mended seam. On paper it only tints the sheet.
+    float spill=exp(-max(d0-gold,0.)/(3.2*wid+spx))*joined*(.10*pu.x+.34*pu.y+.38*pu.w);
+    col+=metal*spill*.62*power*(1.-pol)*(1.-open);
+    col*=mix(vec3(1.),metal,sat(1.1*spill)*pol);
     float bead=vnoise(q*26.,45)-.5;
     vec2 roll=dirG*rise*1.35+bead*.16*vec2(-dirG.y,dirG.x);
     vec3 ng=unit(n-e1*roll.x-e2*roll.y);
     vec3 rg=reflect(rd,ng)*M;
     float travel=.5+.5*sin(2.2*q.x-1.7*q.y+.62*T);
     vec3 lit=metal*(room(rg,.10,cAcc)*.62+.13+.30*sat(dot(ng,L)));
-    lit+=metal*ggx(sat(dot(ng,H)),.40)*(.16+.30*travel*travel+.30*kick);
+    lit+=metal*ggx(sat(dot(ng,H)),.40)*(.16+.30*travel*travel+.15*kick+.40*pu.y);
+    // Incandescence sits in the heart of the seam and runs along it on the clock.
+    lit*=1.+.45*pu.y+.40*pu.w;
+    lit+=mix(metal,vec3(1.,.66,.34),.25)*(1.-.75*rise*rise)*(.40+.60*travel)*(.62*pu.y+.80*pu.w);
     lit*=mix(power,1.,pol)*mix(1.,ao,.5);
     lit=mix(lit,lit*.62/(.35+lum(lit)),pol);
     col=mix(col,lit,G);
@@ -906,6 +932,10 @@ void main(){
     int spec=int(clamp(uVar0.x,0.,6.)+.5);
     float T=clockT(), kick=kickAmp(), pol=paperness(cVoid);
     float count=max(1.,uVar0.y), orders=max(.1,uVar0.z)*(.94+.12*sat(uDensity)), wedge=uVar0.w;
+    vec4 pu=pulse();
+    // Bass and air squeeze the specimen. The gain in orders is capped at about half a turn of
+    // colour, so a thick slice sweeps through its hues and never strobes.
+    orders+=min(.24*orders,.42)*pu.x+min(.14*orders,.24)*pu.z;
     float parallelMix=sat(uVar1.x), zone=sat(uVar1.y), border=sat(uVar1.z);
     float extra=floor(uVar1.w+.5);
     vec2 p=screenP()*portrait(), q=card(p,0.);
@@ -1063,14 +1093,14 @@ void main(){
     // and its complement when the filters stand parallel.
     vec3 crossed=jones ? light : amp*retard(path,spread);
     vec3 I=max(mix(crossed,1.-crossed,parallelMix),vec3(0.))*shade;
-    float power=.42+1.02*sat(uLight);
+    float power=(.42+1.02*sat(uLight))*(1.+.48*pu.y+.45*pu.w);
 
     // The colour is physical. The palette only grades it, more so when one is chosen.
     float l=sat(lum(I));
     vec3 ramp=mix(mix(cSec*.8,cPri,smoothstep(.04,.42,l)),cAcc,smoothstep(.45,.95,l));
     vec3 graded=mix(I,ramp*l*1.7,.14+.34*blend);
     float grey=lum(graded);
-    graded=max(mix(vec3(grey),graded,1.02+.22*sat(uResonance)),vec3(0.));
+    graded=max(mix(vec3(grey),graded,1.02+.22*sat(uResonance)+.30*pu.z+.30*pu.w),vec3(0.));
 
     // Round specimens sit in a rotating stage whose marks carry the analyser angle.
     float ring=length(q), stage=0., bright=0.;
@@ -1086,15 +1116,17 @@ void main(){
 
     float halo=exp(-.9*dot(p,p));
     vec3 back=cVoid*(.55+.45*halo);
-    vec3 dark=cVoid*.35+graded*power*(1.12+.12*kick);
+    vec3 dark=cVoid*.35+graded*power*(1.12+.08*kick);
     if(spec==2) dark+=light;
-    if(spec==5||spec==6) dark+=cAcc*extraInk*power;
+    if(spec==5||spec==6) dark+=cAcc*extraInk*power*(1.+1.6*pu.y);
     dark=mix(back,dark,field);
-    dark+=cSec*stage*.42+cAcc*bright*.85;
+    dark+=cSec*stage*.42*(1.+2.*pu.y+pu.w)+cAcc*bright*.85*(1.+1.1*pu.y+.7*pu.w);
     if(spec==2) dark+=mix(cSec,cAcc,.45)*extraInk*.34*power;
 
     // Parallel filters on white: the sheet is the lamp, the crystal only takes light away.
-    vec3 paper=cVoid*min(mix(I,graded/max(cVoid,vec3(.2)),.12),vec3(1.05));
+    // An accent makes it take more, and air lets its colour show. The sheet itself stays put.
+    vec3 taken=max(mix(vec3(.85),I,1.+.30*pu.y+.30*pu.w),vec3(0.));
+    vec3 paper=cVoid*min(mix(taken,graded/max(cVoid,vec3(.2)),.12+.16*pu.z),vec3(1.05));
     vec3 col=mix(min(dark,vec3(2.2)),paperCap(paper),pol);
     color=vec4(mix(col,paperCap(col),pol),1.);
 }

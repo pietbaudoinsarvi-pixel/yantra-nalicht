@@ -26,6 +26,9 @@ void main(){
 const common = `
 uniform vec2 uSize;
 uniform vec4 uNeural,uNeuralExtra,uAudio;
+// Music envelopes, 0 to 1.5: x bass impact, y snare flash, z melodic air,
+// w drop. They scale bounded warps and light only, never a clock or phase.
+uniform vec4 uPulse;
 uniform vec3 uColPrimary,uColSecondary,uColAccent;
 uniform float uTime,uMorph,uFlow,uResonance,uLight,uDensity;
 const float TAU=6.28318530718;
@@ -54,7 +57,8 @@ vec3 fire(float x){
     // Pearl, not neon: the palette keeps its hue, the interference only tints.
     dye=mix(vec3(dot(dye,Y)),dye,.78);
     vec3 film=.70+.22*cos(TAU*(x+vec3(.0,.33333,.66667)));
-    return (.76*dye+.24*film)*(.54+uLight)*(.64+.76*uResonance+.25*uAudio.w);
+    return (.76*dye+.24*film)*(.54+uLight)*(.64+.76*uResonance+.25*uAudio.w
+        +dot(uPulse,vec4(.55,.95,.45,1.10)));
 }
 vec4 finite4(vec4 x){
     // Test the exponent directly. D3D fast math can fold isnan away.
@@ -80,11 +84,15 @@ vec3 material(vec2 a,vec2 b,float field){
 // Squash ownership into (.03,.97) without plateaus, so no region flips at once.
 float level(float x){return .5+.47*tanh(2.05*(x-.5));}
 // Added light saturates softly and yields on bright ground. Only the crest
-// of a line may cross Ekatva's .85 bloom threshold.
-vec3 gild(vec3 c,vec3 glow){
-    float y=max(0.0,dot(glow,Y)),ground=max(0.0,dot(c,Y));
-    return c+.9*glow/((.9+y)*(1.0+1.3*ground));
+// of a line may cross Ekatva's .85 bloom threshold, and on paper not even
+// that: there a beat turns into color, never into a white flood.
+vec3 gildRef(vec3 c,vec3 glow,float refY){
+    float y=max(0.0,dot(glow,Y)),ground=max(0.0,dot(c,Y)),base=max(ground,refY);
+    vec3 lit=c+.9*glow/((.9+y)*(1.0+1.3*ground));
+    float roof=max(base,mix(4.0,.8394,smoothstep(.32,.56,base)));
+    return lit*min(1.0,roof/max(.0001,dot(lit,Y)));
 }
+vec3 gild(vec3 c,vec3 glow){return gildRef(c,glow,max(0.0,dot(c,Y)));}
 // A hairline of light with a contact shadow on the receding scene. Width is
 // measured in pixels of a 720 line image and fades where the field is busy.
 vec3 frontier(vec3 c,float field,float progress,float e,vec3 dye){
@@ -92,8 +100,9 @@ vec3 frontier(vec3 c,float field,float progress,float e,vec3 dye){
     float s=1440.0*grain*(progress-field)/max(slope,grain),busy=slope/(24.0*grain);
     float amount=e/(1.0+busy*busy);
     float shade=(1.0-smoothstep(-1.0,1.0,s))*exp(.11*min(s,0.0));
-    float light=.62*exp(-.6*abs(s))+.05*exp(-.07*abs(s));
-    return gild(c*(1.0-.32*amount*shade),amount*light*dye);
+    float halo=.05+dot(uPulse,vec4(.07,.14,.04,.16));
+    float light=.62*exp(-.6*abs(s))+halo*exp(-.07*abs(s));
+    return gildRef(c*(1.0-.32*amount*shade),amount*light*dye,max(0.0,dot(c,Y)));
 }
 void emitHDR(vec3 c){color=clamp(finite4(vec4(c,1.0)),vec4(0.0),vec4(65000.0));}
 `;
@@ -198,14 +207,27 @@ vec4 calm(sampler2D t){
                +texture(t,uv+vec2(d.x,-d.y))+texture(t,uv+vec2(-d.x,d.y)));
 }
 void main(){
-    float m=uMorph,s=.38+.26*uFlow+.025*uNeuralExtra.z;
+    float m=uMorph,e=pulse(m);
+    // Both shears vanish with their own morph weight, so a kick may swing
+    // them hard in the middle and still leave each end exactly in place.
+    float s=.38+.26*uFlow+.025*uNeuralExtra.z+.40*uPulse.x+.24*uPulse.w;
     vec4 a=calm(uStructureA),b=calm(uStructureB);
     // The network wanders through its own domain, also when morph stands still.
     vec2 wander=.16*vec2(cos(.11*uTime),sin(.13*uTime));
     vec4 h=siren(vec4(position(uv)+wander,.6*a.r,.6*b.r),.6*vec4(a.gb,b.gb));
-    float field=level(.5+.245*h.z+.125*h.w+.085*(a.r-b.r)+.045*sin(TAU*uv.y+clockPhase()));
-    vec3 c=material(shear(uv,-m*s),shear(uv,(1.0-m)*s),field);
-    emitHDR(frontier(c,field,m,pulse(m),1.15*fire(.05*uTime+.22*h.x+.41*h.y)));
+    float surge=e*(.09*uPulse.x+.05*uPulse.z+.06*uPulse.w);
+    float field=level(.5+.245*h.z+.125*h.w+.085*(a.r-b.r)+.045*sin(TAU*uv.y+clockPhase())
+                +surge*sin(4.0*h.x+3.0*h.w));
+    // A neural current runs along the hidden activations of the same net.
+    vec2 flow=e*(.006+.034*uPulse.x+.014*uPulse.z+.026*uPulse.w)*h.xy/aspect();
+    vec3 c=material(shear(uv,-m*s)+flow,shear(uv,(1.0-m)*s)-flow,field);
+    vec3 dye=fire(.05*uTime+.22*h.x+.41*h.y);
+    c=frontier(c,field,m,e,1.15*dye);
+    // Energy gathers around the frontier and along the synapses behind it.
+    float corona=exp(-11.0*abs(field-m));
+    float synapse=exp(-13.0*abs(sin(3.5*h.x+2.5*h.y)));
+    emitHDR(gild(c,e*dye*(corona*dot(uPulse,vec4(.10,.15,.04,.17))
+        +synapse*(.02+dot(uPulse,vec4(.04,.15,.10,.12))))));
 }
 `;
 
@@ -222,23 +244,49 @@ vec4 bounded(vec4 v){return clamp(finite4(v),vec4(0.0,0.0,0.0,-1.0),vec4(1.0));}
 `;
 const seedCells = fragment + cells + `
 uniform int uAutomaton;
+// Smooth quasi-random swell in [-1,1]. No lattice, hence no tile to see.
+float swell(vec2 q){
+    return (sin(q.x+1.3*sin(.83*q.y+.4))+sin(1.21*q.y-1.1*sin(.71*q.x)+1.7)
+           +sin(.73*q.x+.67*q.y+.9*sin(.59*q.x-.47*q.y)))/3.0;
+}
+vec2 curl(vec2 q){
+    const vec2 h=vec2(.02,0.0);
+    return perp(vec2(swell(q+h)-swell(q-h),swell(q+h.yx)-swell(q-h.yx)))/.04;
+}
 void main(){
-    ivec2 p=ivec2(gl_FragCoord.xy),tile=p/48;
-    vec2 center=vec2(tile*48)+8.0+32.0*vec2(hashCell(tile,1),hashCell(tile,2));
-    float island=1.0-smoothstep(3.0,5.0,length(gl_FragCoord.xy-center));
     float a=smoothstep(.018,.19,texture(uStructureA,uv).a);
     float b=smoothstep(.018,.19,texture(uStructureB,uv).a);
-    float seed=max(island,max(a,.85*b)*step(.63,hashCell(p/3,0)));
-    color=bounded(uAutomaton==1
-        // Uneven recovery breaks the first fronts, so they curl into spirals.
-        ? vec4(.76*max(a,island),.31*b+.34*hashCell(p/24,5),0.0,.2*hashCell(p,3)-.1)
-        : vec4(1.0-.48*seed,.36*seed,0.0,0.0));
+    vec2 offset=40.0*vec2(hashCell(ivec2(3,7),1),hashCell(ivec2(5,11),2));
+    vec2 q=8.0*position(uv)+offset;
+    q+=1.1*curl(.55*q);
+    q+=.45*curl(1.3*q+7.0);
+    float first=swell(q),second=swell(1.13*perp(q)+vec2(5.3,2.9));
+    // Edges are sown as fine grain, soft at the scale of one cell.
+    float grain=smoothstep(-.12,.34,swell(.62*gl_FragCoord.xy+offset));
+    float sown=max(a,.85*b)*grain;
+    if(uAutomaton==1){
+        // Thin firing arcs, cut open where a second swell has left the ground
+        // recovering. Each open end is a nucleus that curls into a spiral.
+        float arc=smoothstep(-.03,.06,first)*(1.0-smoothstep(.13,.27,first));
+        float rested=smoothstep(-.17,.17,second);
+        color=bounded(vec4(.82*max(arc,sown),.12*b+.46*rested,0.0,.10*second));
+    }else{
+        float nucleus=smoothstep(.40,.62,first)*smoothstep(.05,.35,second);
+        float seed=max(nucleus,sown);
+        color=bounded(vec4(1.0-.48*seed,.36*seed,0.0,0.0));
+    }
 }
 `;
 const stencil = fragment + cells + `
 vec4 cell(ivec2 p){
     // Both writers clamp and sanitize their output before storage.
     return texelFetch(uState,clamp(p,ivec2(0),textureSize(uState,0)-ivec2(1)),0);
+}
+// A rare round spore at a random place in its plot, with a soft rim.
+float sporeAt(vec2 p,float rarity,int t){
+    ivec2 plot=ivec2(p)/14;
+    vec2 core=vec2(plot*14)+4.5+5.0*vec2(hashCell(plot,t+101),hashCell(plot,t+202));
+    return step(rarity,hashCell(plot,t))*(1.0-smoothstep(1.5,4.2,length(p-core)));
 }
 void main(){
     ivec2 p=ivec2(gl_FragCoord.xy);
@@ -254,7 +302,8 @@ void main(){
                 *cos(1.9*q.y-.13*uTime+1.7*sin(1.1*q.x+.07*uTime));
 `;
 const chemistry = stencil + `
-    float f=clamp(.034+.005*uNeural.x+.002*uAudio.y+.003*(uDensity-.5)+.005*season,.024,.046);
+    float f=clamp(.034+.005*uNeural.x+.002*uAudio.y+.003*(uDensity-.5)+.005*season
+             +.0025*uPulse.x,.024,.046);
     // Kill follows the fold k=sqrt(f)/2-f of the Gray-Scott equations. A narrow
     // band beyond it makes patterns, on either side lies solid or empty.
     float k=.5*sqrt(f)-f+clamp(.0029+.0010*uNeuralExtra.y
@@ -262,9 +311,9 @@ const chemistry = stencil + `
     float r=c.r*c.g*c.g,e0=pulse(uMorph);
     float u=sat(c.r+.82*(.16*lap.r-r+f*(1.0-c.r)));
     float v=sat(c.g+.82*(.08*lap.g+r-(f+k)*c.g));
-    v+=.006*e0*edge*smoothstep(-.2,.9,season)*(1.0-v);
+    v+=.006*e0*edge*smoothstep(-.2,.9,season)*(1.0-v)*(1.0+1.4*uPulse.x+1.2*uPulse.w);
     // Rare spores resettle exhausted ground, so the tissue cannot die out.
-    v=max(v,.32*step(.2,e0)*step(.9,c.r)*step(.9985,hashCell(p/6,uTick/40)));
+    v=max(v,.32*step(.2,e0)*step(.9,c.r)*sporeAt(gl_FragCoord.xy,.992,uTick/40));
     // Ownership is a fading memory: quick to grow, two seconds to let go.
     float veil=smoothstep(.10,.29,v)*(.65+.35*uMorph);
     float colony=mix(c.b,veil,veil>c.b ? .16 : .003);
@@ -295,15 +344,24 @@ const automaton = stencil + `
     vec4 d=.022*front*tanh(.46*transpose(A1)*h-.41*transpose(A2)*j);
     // Excitable medium (Barkley): fire, recover, rest, fire again. It has no
     // steady filled state, so it keeps travelling at any parked morph.
-    float threshold=(c.g+.050-.025*edge+.012*season)/.75;
-    d.r+=.80*lap.r+.35*c.r*(1.0-c.r)*(c.r-threshold);
+    // Bass and drops make it more excitable. The floor keeps rest stable.
+    float threshold=max(.014,(c.g+.050-.025*edge+.012*season
+                   -.014*uPulse.x-.010*uPulse.w)/.75);
+    // Six-fold surface tension: fronts run faster along crystal axes. This is
+    // cos(6 theta) of the gradient through triple angles, without a branch cut.
+    vec2 axis=unit(vec2(dx.r,dy.r));
+    float triple=axis.x*(4.0*axis.x*axis.x-3.0);
+    float facet=smoothstep(.01,.12,length(vec2(dx.r,dy.r)))*(2.0*triple*triple-1.0);
+    d.r+=.80*(1.0+.30*facet)*lap.r+.35*c.r*(1.0-c.r)*(c.r-threshold);
     d.g+=.009*(c.r-c.g);
     float veil=smoothstep(.20,.70,c.r);
     d.b=(veil>c.b ? .10 : .013)*(veil-c.b);
     d.a+=.12*lap.a-.085*c.a+.025*(dx.r-dy.g);
-    vec4 next=c+step(.56,hashCell(p,uTick))*d;
+    // Cells still fire unevenly, but none skips a beat. All-or-nothing firing
+    // left single square texels standing in the front. The mean stays .44.
+    vec4 next=c+mix(.32,.56,hashCell(p,uTick))*d;
     // Rested ground may nucleate a new crystal.
-    float spore=step(.9997,hashCell(p/5,uTick/24))*step(c.g,.12);
+    float spore=sporeAt(gl_FragCoord.xy,.9983,uTick/24)*step(c.g,.12);
     next.r=max(next.r,spore);
     color=bounded(next);
 }
@@ -312,48 +370,74 @@ const automaton = stencil + `
 const tissue = fragment + cells + `
 float noiseAt(vec2 p){
     ivec2 i=ivec2(floor(p));
-    vec2 f=smoothstep(vec2(0.0),vec2(1.0),fract(p));
+    vec2 f=fract(p);
+    f=f*f*f*(10.0+f*(6.0*f-15.0));
     return mix(mix(hashCell(i,7),hashCell(i+ivec2(1,0),7),f.x),
                mix(hashCell(i+ivec2(0,1),7),hashCell(i+ivec2(1),7),f.x),f.y)-.5;
+}
+// Bent and rotated octaves hide the square lattice of the value noise.
+float driftAt(vec2 p){
+    p+=.32*vec2(sin(1.7*p.y+.6),cos(1.5*p.x+1.9));
+    return .68*noiseAt(p)+.42*noiseAt(mat2(1.28,.96,-.96,1.28)*p+vec2(11.3,4.7));
 }
 // Low relief under one gallery lamp. Flat tissue keeps its exact radiance.
 vec3 relief(vec3 c,vec2 slope,float e,vec3 sheen){
     vec3 n=normalize(vec3(-slope,1.0));
     float lit=dot(n,vec3(-.451,.621,.641))-.641;
+    // Paper may only be shaded. Raised slopes would lift it over the bloom.
+    if(lit>0.0) lit*=1.0-smoothstep(.42,.78,dot(c,Y));
     float spec=pow(max(dot(n,vec3(-.249,.343,.906)),0.0),48.0);
     return gild(c*(1.0+.5*e*lit),e*max(spec-.01,0.0)*sheen);
 }
 void main(){
     vec2 d=pixel(uState),p=position(uv);
-    vec4 c=texture(uState,uv);
-    vec4 dx=texture(uState,uv+vec2(d.x,0.0))-texture(uState,uv-vec2(d.x,0.0));
-    vec4 dy=texture(uState,uv+vec2(0.0,d.y))-texture(uState,uv-vec2(0.0,d.y));
-    float e=pulse(uMorph),f=.66+.76*uFlow;
-    float drift=noiseAt(2.4*p+.24*vec2(cos(clockPhase()),sin(clockPhase())));
+    // The cells live at half resolution. Four shared diagonal taps smooth the
+    // value and give the slope over the same two texels as a central difference.
+    vec4 ne=texture(uState,uv+.75*d),sw=texture(uState,uv-.75*d);
+    vec4 se=texture(uState,uv+.75*vec2(d.x,-d.y)),nw=texture(uState,uv+.75*vec2(-d.x,d.y));
+    vec4 c=.25*(ne+sw+se+nw);
+    vec4 dx=.6667*(ne+se-nw-sw),dy=.6667*(ne+nw-se-sw);
+    float e=pulse(uMorph),f=.66+.76*uFlow+1.15*uPulse.x+.85*uPulse.w;
+    float drift=driftAt(2.4*p+.24*vec2(cos(clockPhase()),sin(clockPhase())));
+    // Turbulence of the front: a finer drift that only swells with the beat.
+    float storm=e*(.16*uPulse.x+.08*uPulse.z+.12*uPulse.w)
+               *noiseAt(5.7*p.yx+.30*vec2(sin(.31*uTime),cos(.27*uTime)));
 `;
 const turing = tissue + `
     vec2 g=vec2(dx.g,dy.g)/aspect();
-    float field=level(.64-.38*c.b-.19*c.g+.18*(uv.y-.5)+.30*drift+.07*sin(3.0*p.x+clockPhase()));
+    float field=level(.64-.38*c.b-.19*c.g+.18*(uv.y-.5)+.30*drift+.07*sin(3.0*p.x+clockPhase())+storm);
     vec3 base=material(uv-.09*e*f*g,uv+.065*e*f*perp(g),field);
     vec3 dye=fire(.05*uTime+.30*c.b-.3*c.g+.12*drift);
-    base=relief(base,5.0*vec2(dx.g,dy.g),e,.30*dye);
+    base=relief(base,(5.0+4.0*uPulse.x+3.0*uPulse.w)*vec2(dx.g,dy.g),e,(.30+.45*uPulse.y)*dye);
     base=frontier(base,field,uMorph,e,dye);
+    // The wall is iridescent: its film slides with the depth of the cell.
     float wall=exp(-75.0*abs(c.g-.185));
-    emitHDR(gild(base,e*dye*(.13*wall+.16*c.a)));
+    float breath=exp(-22.0*abs(c.g-.150));
+    vec3 film=.5+.5*cos(TAU*(5.0*c.g+.05*uTime+vec3(.0,.33333,.66667)));
+    float power=dot(uPulse,vec4(.10,.24,.20,.26));
+    emitHDR(gild(base,e*dye*mix(vec3(1.0),1.6*film,sat(.25+.4*uPulse.z))
+        *(wall*(.13+power)+.35*power*breath+c.a*(.16+.30*uPulse.z+.20*uPulse.y))));
 }
 `;
 const nca = tissue + `
     vec2 v=vec2(dx.r,dy.r)+.6*perp(vec2(dx.a,dy.a));
     float theta=angleOf(v);
     float crystal=.5+.5*cos(6.0*theta+.6*drive());
-    float field=level(.64-.41*c.b-.17*c.r+.12*c.g+.14*c.a+.36*drift+.10*p.x);
+    float field=level(.64-.41*c.b-.17*c.r+.12*c.g+.14*c.a+.36*drift+.10*p.x+storm);
     float ridge=smoothstep(.05,.40,length(v))*(.25+.75*crystal*crystal);
+    // Growth lines inside the crystal: level sets of its two species.
+    float vein=exp(-26.0*abs(c.r-1.6*c.g-.06))*smoothstep(.02,.20,length(v));
     vec2 bend=e*f*v/((1.0+2.0*length(v))*aspect());
     vec3 base=material(uv-.050*bend,uv+.035*perp(bend),field);
     vec3 dye=fire(.05*uTime+.16*crystal+.40*c.a-.30*c.g);
-    base=relief(base,(1.1+.9*crystal)*v,e,.34*dye);
+    base=relief(base,(1.1+.9*crystal)*(1.0+.8*uPulse.x+.6*uPulse.w)*v,e,(.34+.50*uPulse.y)*dye);
     base=frontier(base,field,uMorph,e,dye);
-    emitHDR(gild(base,e*dye*(.20*ridge+.03*c.r)));
+    // Prism sheen: the facet angle picks the color, whole turns only.
+    vec3 film=.5+.5*cos(TAU*(vec3(.0,.33333,.66667)+.40*crystal+.9*c.g+.05*uTime));
+    vec3 sheen=dye*mix(vec3(1.0),1.6*film,sat(.30+.4*uPulse.z));
+    emitHDR(gild(base,e*sheen*(ridge*(.20+dot(uPulse,vec4(.22,.55,.28,.55)))
+        +vein*(.08+dot(uPulse,vec4(.10,.34,.30,.30)))
+        +c.r*(.03+.06*uPulse.x+.05*uPulse.w))));
 }
 `;
 
@@ -388,25 +472,41 @@ vec3 sheet(sampler2D t,vec2 z,vec2 exponent,float cut,vec2 d){
 void main(){
     float e=pulse(uMorph),angle=.17*uTime+drive();
     vec2 z=position(uv);
-    vec2 a=e*(.25+.18*uFlow+.012*sin(.37*uTime))*vec2(cos(angle),sin(angle));
+    // The map has a pole at distance 1/|a|. The cap keeps it past the corners
+    // of a 16:9 image, whatever the music asks for.
+    vec2 a=e*min(.47,.25+.18*uFlow+.012*sin(.37*uTime)+.105*uPulse.x+.080*uPulse.w)
+          *vec2(cos(angle),sin(angle));
     vec2 w=transform(z,a);
+    // The beat widens the lens itself. Monotonic in the radius, so no fold.
+    w*=1.0-e*(.13*uPulse.x+.09*uPulse.w)*exp(-1.6*min(dot(w,w),40.0));
     float r=length(w),theta=angleOf(w),lr=log(max(.0001,r));
     float field=level(.50+.24*(lr+.46*sin(3.0*theta+angle-1.6*lr)));
-    vec2 d=e*(.0015+.004*uResonance)*unit(w)/(max(.28+r,.28)*aspect());
+    vec2 d=e*(.0015+.004*uResonance+dot(uPulse,vec4(.004,.010,.003,.007)))
+          *unit(w)/(max(.28+r,.28)*aspect());
     // Keep both logs centered near zero. Shifting a log by a half turn
     // would shrink one sheet by exp(-.64*pi) at maximum curvature.
     float cut=.45*sin(angle);
-    vec3 ca=sheet(uTexA,w,vec2(1.0+.32*e,.63*e),cut,d);
-    vec3 cb=sheet(uTexB,transform(z,-a),vec2(1.0-.24*e,-.56*e),-cut,d);
-    float throat=1.0-smoothstep(.02,.23,r);
+    // The beat winds both spirals tighter. The sum stays near .8, so the
+    // continuations at the cut keep a usable zoom and do not alias.
+    float wind=.07*uPulse.x+.05*uPulse.w;
+    vec3 ca=sheet(uTexA,w,vec2(1.0+.32*e,(.63+wind)*e),cut,d);
+    vec3 cb=sheet(uTexB,transform(z,-a),vec2(1.0-.24*e,-(.56+wind)*e),-cut,d);
+    float mouth=1.0+.26*uPulse.x+.22*uPulse.w;
+    float throat=1.0-smoothstep(.02,.23*mouth,r);
     // Whole turns of theta only, otherwise the dye tears at the branch cut.
     vec3 dye=fire(.13*lr+.07*sin(theta)+.05*uTime);
     vec3 c=mix(ca,cb,cover(field,uMorph));
+    float baseY=max(0.0,dot(c,Y));
     c=frontier(c,field,uMorph,e,dye*(.85+.25*cos(3.0*theta-.6*uTime)));
     c*=1.0-.94*e*throat;
-    // One quiet photon ring where the dark throat opens.
-    float ring=(r-.25)/.022;
-    emitHDR(gild(c,.16*e*exp(-ring*ring)*dye));
+    // The photon ring where the dark throat opens: quiet at rest, blazing on
+    // the beat, with one fainter echo of light that circled twice.
+    float ring=(r-.25*mouth)/(.022+.010*uPulse.w);
+    float echo=(r-.335*mouth)/.011;
+    float corona=exp(-7.0*abs(r-.25*mouth));
+    emitHDR(gildRef(c,e*dye*(exp(-ring*ring)*(.16+dot(uPulse,vec4(.55,.75,.20,.90)))
+        +exp(-echo*echo)*(.04+dot(uPulse,vec4(.16,.40,.24,.36)))
+        +corona*dot(uPulse,vec4(.08,.07,.02,.12))),baseY));
 }
 `;
 
@@ -520,7 +620,7 @@ void main(){
     vec2 gx=textureLod(uDensityGrid,p+dx,0.0).rg-textureLod(uDensityGrid,p-dx,0.0).rg;
     vec2 gy=textureLod(uDensityGrid,p+dy,0.0).rg-textureLod(uDensityGrid,p-dy,0.0).rg;
     vec2 slope=vec2(gx.y-gx.x,gy.y-gy.x);
-    p+=pulse(uMorph)*((.16+.2*uFlow)*curl+.42*stepUV*slope/max(1.0,length(slope)));
+    p+=pulse(uMorph)*((.16+.2*uFlow+.30*uPulse.x+.12*uPulse.z+.22*uPulse.w)*curl+.42*stepUV*slope/max(1.0,length(slope)));
     vec2 corner=vec2((gl_VertexID&1)==0 ? -1.0 : 1.0,gl_VertexID<2 ? -1.0 : 1.0);
     vec2 halfExtent=1.55*stepUV;
     vOffset=corner;
@@ -551,8 +651,9 @@ void main(){
     vec2 p=position(uv),v=db-da;
     float stream=sin(4.0*p.x+clockPhase()+1.35*cos(3.0*p.y-clockPhase())+4.0*v.y);
     float field=level(.5+.14*stream+.10*sin(6.0*p.y+drive())+.14*tanh((a.w-b.w)*inv)
-                +.18*tanh(4.0*(v.x-v.y)+1.4*(a.z-1.0)));
-    vec2 off=.022*e*perp(unit(v))*stream*(.6+uFlow);
+                +.18*tanh(4.0*(v.x-v.y)+1.4*(a.z-1.0))
+                +e*(.07*uPulse.x+.05*uPulse.w)*sin(5.0*p.x-3.5*p.y+2.0*stream));
+    vec2 off=e*(.022*(.6+uFlow)+.030*uPulse.x+.012*uPulse.z+.022*uPulse.w)*perp(unit(v))*stream;
     vec3 c=material(uv+da+off,uv+db-off,field);
     vec2 means=texelFetch(uDensityGrid,ivec2(0),0).ba;
     vec2 energy=log(means+EPS);
@@ -566,8 +667,13 @@ void main(){
     float thread=smoothstep(.70,1.0,cos(phase))*(1.0-smoothstep(.5,1.6,fwidth(phase)));
     float bead=.5+.5*cos(9.0*dot(p,unit(v))-1.3*uTime);
     float streak=smoothstep(.04,.55,length(v))*sat(carried)*thread*(.25+.75*bead*bead);
-    c=frontier(c*mix(1.0,pow(ratio,.32),e),field,m,e*sat(a.z),glow);
-    emitHDR(gild(c,e*glow*(.025*sat(carried)+.42*streak)));
+    float lift=mix(1.0,pow(ratio,.32),e*(ratio>1.0 ? 1.0-smoothstep(.38,.68,dot(c,Y)) : 1.0));
+    c=frontier(c*lift,field,m,e*sat(a.z),glow);
+    // Snares fire the threads, bass makes the whole carried mass glow.
+    float current=exp(-9.0*abs(field-m))*sat(a.z);
+    emitHDR(gild(c,e*glow*(sat(carried)*(.025+.07*uPulse.x+.06*uPulse.w)
+        +streak*(.42+dot(uPulse,vec4(.45,1.30,.60,1.10)))
+        +current*dot(uPulse,vec4(.10,.13,.04,.16)))));
 }
 `;
 
@@ -575,11 +681,17 @@ void main(){
 // Store the continuous displacement separately so bilinear interpolation
 // never averages wrapped angles across the branch cut.
 const wave = `
+// Two standing waves at unrelated pitches. Melody swells only the amplitude
+// of the finer one, so the interference changes shape without a phase jump.
 float standing(vec2 p){
-    return sin(8.0*p.x+.31*uNeural.x)*cos(6.0*p.y-.27*uNeural.y)
-          *cos(1.7*uTime+drive());
+    float ground=sin(8.0*p.x+.31*uNeural.x+.9*sin(2.1*p.y))
+                *cos(6.0*p.y-.27*uNeural.y+.8*sin(1.7*p.x))*cos(1.7*uTime+drive());
+    float overtone=sin(15.0*p.x-6.0*p.y)*cos(11.0*p.y+5.0*p.x)*cos(2.3*uTime);
+    return ground+(.12+.26*uPulse.z+.10*uPulse.w)*overtone;
 }
-float tune(float q,vec2 p){return sat(q+.105*pulse(q)*standing(p));}
+float tune(float q,vec2 p){
+    return sat(q+(.105+.045*uPulse.z+.030*uPulse.x+.035*uPulse.w)*pulse(q)*standing(p));
+}
 `;
 const analyse = fragment + wave + `
 uniform sampler2D uLowA,uLowB,uPrevious;
@@ -635,35 +747,43 @@ uniform sampler2D uHalfA,uHalfB,uMidA,uMidB,uLowA,uLowB;
 uniform sampler2D uPhase0,uPhase1,uPhase2;
 uniform vec4 uTuning;
 vec3 band(sampler2D a,sampler2D b,sampler2D lowA,sampler2D lowB,sampler2D phaseMap,
-          vec2 pos,float q,float frequency){
+          vec2 pos,float q,float frequency,inout vec3 shimmer){
     // At either endpoint pulse is zero and cover selects the exact band.
     q=sat(q);
     vec4 r=texture(phaseMap,pos);
     vec2 p=position(pos);
     float t=tune(q,p),e=pulse(t);
-    vec2 v=e*r.xy*pixel(a)*(1.3+2.7*uFlow);
+    vec2 v=e*r.xy*pixel(a)*(1.3+2.7*uFlow+dot(uPulse,vec4(2.2,2.0,4.2,2.8)));
     float field=.49+.23*sin(frequency*p.x+clockPhase()+r.x)
                     +.17*cos(.79*frequency*p.y+r.y)+.08*r.w;
     vec2 pa=mirrorUV(pos-v),pb=mirrorUV(pos+perp(v));
     vec3 ca=hdr(a,pa)-hdr(lowA,pa),cb=hdr(b,pb)-hdr(lowB,pb);
-    return mix(ca,cb,cover(field,t))+e*(.20*r.z+.05*r.w*fire(.17*frequency+.05*uTime+r.z));
+    // Light where the two phases disagree. It is collected, not added here,
+    // so all bands together pass the paper guard once.
+    shimmer+=e*r.w*(.05+dot(uPulse,vec4(.06,.20,.26,.20)))*fire(.17*frequency+.05*uTime+r.z);
+    return mix(ca,cb,cover(field,t))+.20*e*r.z;
 }
 void main(){
     vec2 p=position(uv);
     float e=pulse(uMorph),osc=standing(p);
     vec2 waveUV=vec2(sin(6.0*p.y+clockPhase()),cos(8.0*p.x-clockPhase()));
-    vec2 pos=mirrorUV(uv+e*(.008+.022*uFlow)*waveUV*(.6+.4*osc)/aspect());
+    float sway=.008+.022*uFlow+.014*uPulse.x+.010*uPulse.z+.012*uPulse.w;
+    vec2 pos=mirrorUV(uv+e*sway*waveUV*(.6+.4*osc)/aspect());
+    vec3 shimmer=vec3(0.0);
     float field=level(.5+.24*sin(3.0*p.x+osc+drive())+.19*cos(4.0*p.y-clockPhase()));
     float q=tune(uTuning.w,p);
     vec3 c=mix(hdr(uLowA,pos),hdr(uLowB,pos),cover(field,q));
-    c+=band(uMidA,uMidB,uLowA,uLowB,uPhase2,pos,uTuning.z,6.0);
-    c+=band(uHalfA,uHalfB,uMidA,uMidB,uPhase1,pos,uTuning.y,12.0);
-    c+=band(uTexA,uTexB,uHalfA,uHalfB,uPhase0,pos,uTuning.x,24.0);
+    c+=band(uMidA,uMidB,uLowA,uLowB,uPhase2,pos,uTuning.z,6.0,shimmer);
+    c+=band(uHalfA,uHalfB,uMidA,uMidB,uPhase1,pos,uTuning.y,12.0,shimmer);
+    c+=band(uTexA,uTexB,uHalfA,uHalfB,uPhase0,pos,uTuning.x,24.0,shimmer);
     float node=exp(-19.0*abs(waveUV.x*waveUV.y+.34*osc));
     vec3 dye=fire(.35*osc+.05*uTime);
     // The coarse bands meet out of focus, so their seam is only half lit.
     c=frontier(max(c,vec3(0.0)),field,q,.55*pulse(q),dye);
-    emitHDR(gild(c,.035*e*node*dye));
+    // Nodes of the wave flash in the colors of a phase swap.
+    vec3 film=.5+.5*cos(TAU*(.30*osc+.05*uTime+vec3(.0,.33333,.66667)));
+    float flash=.035+dot(uPulse,vec4(.06,.18,.20,.20));
+    emitHDR(gild(c,shimmer+e*node*flash*mix(dye,1.4*film*dye,sat(.2+.5*uPulse.z))));
 }
 `;
 
@@ -715,7 +835,7 @@ export function createNeuralMorphEngine(gl, vertexShaderSource) {
   let mode = -1, key = null, lastTime, lastMorph, tick, accumulator, current, generation = 0;
   let solution, history, params, bindings, activeTransition, seeking;
   const vectors = {
-    uAudio: new Float32Array(4), uNeural: new Float32Array(4), uNeuralExtra: new Float32Array(4),
+    uAudio: new Float32Array(4), uPulse: new Float32Array(4), uNeural: new Float32Array(4), uNeuralExtra: new Float32Array(4),
     uColPrimary: new Float32Array(3), uColSecondary: new Float32Array(3), uColAccent: new Float32Array(3),
   };
 
@@ -1025,9 +1145,11 @@ export function createNeuralMorphEngine(gl, vertexShaderSource) {
     lastMorph = m;
     for (const [name, dst] of Object.entries(vectors)) {
       const field = name[1].toLowerCase() + name.slice(2);
-      const src = state[field], fallback = defaults[field];
+      const src = state[field], fallback = defaults[field], punch = name === 'uPulse';
+      // Colors are HDR, the pulse envelope overshoots to 1.5, the rest is signed.
+      const lo = fallback || punch ? 0 : -1, hi = fallback ? 8 : punch ? 1.5 : 1;
       for (let i = 0; i < dst.length; ++i) {
-        dst[i] = bound(src?.[i], fallback?.[i] ?? 0, fallback ? 0 : -1, fallback ? 8 : 1);
+        dst[i] = bound(src?.[i], fallback?.[i] ?? 0, lo, hi);
       }
     }
     params = { ...vectors, uSize: [width, height], uTime: time, uMorph: m,

@@ -308,6 +308,7 @@ export function createEkatvaBrain(options = {}) {
   const oscP = new Float32Array(8);
   const feat = new Float32Array(12);
   const live = new Float32Array(4);
+  const pulseLive = new Float32Array(4);
 
   (function initLatent() {
     for (let i = 0; i < 8; i++) {
@@ -428,6 +429,7 @@ export function createEkatvaBrain(options = {}) {
     k0: new Float32Array(4),
     k1: new Float32Array(4),
     audio: new Float32Array(4),
+    pulse: new Float32Array(4),
     neural: new Float32Array(4),
     neuralExtra: new Float32Array(4),
     panini: new Float32Array([8, 0.7, 0, 0.3]),
@@ -1114,8 +1116,8 @@ export function createEkatvaBrain(options = {}) {
             rePrewarmT = 0;
             notifyPrewarm(cur, next, peekWarpMode(cur, next));
           }
-          const drop = !reducedMotion && !!m && num(m.dropPulse) > 0.82
-            && holdT >= 7.0
+          const drop = !reducedMotion && !!m && num(m.dropPulse) > 0.85
+            && holdT >= 10.0
             && pairReady(cur, next, peekWarpMode(cur, next));
           if (holdT >= cur.holdDur || drop) {
             const ch = next;
@@ -1141,9 +1143,18 @@ export function createEkatvaBrain(options = {}) {
         rePrewarmT += dt;
         if (rePrewarmT > 0.4) { rePrewarmT = 0; notifyPrewarm(cur, target, activeWarpMode); }
         const ready = pairReady(cur, target, activeWarpMode);
-        // After the warp's wait budget, the engine can fall back to a ready
-        // endpoint. Keep animating the current world while an endpoint still links.
-        if (ready || (awaitT > MAX_AWAIT && pairReady(cur, target, null))) beginMorph();
+        if (ready) {
+          beginMorph();
+        } else if (awaitT > MAX_AWAIT && pairReady(cur, target, null)) {
+          // Prefer switching to an already-linked multidimensional warp over a raw fallback cut.
+          for (const fallbackWarp of [0, 3, 11, 1, 5]) {
+            if (fallbackWarp < activeWarpModes.length && pairReady(cur, target, fallbackWarp)) {
+              activeWarpMode = fallbackWarp;
+              break;
+            }
+          }
+          beginMorph();
+        }
       }
     }
     if (phase === 'morph') {
@@ -1172,10 +1183,27 @@ export function createEkatvaBrain(options = {}) {
           : i === 2 ? feat[7] : Math.max(feat[10], clamp(num(m.beatPulse)) * .5, feat[11]);
         live[i] += (target - live[i]) * (target > live[i] ? rise : fall);
       }
+      // Fast-attack, silky exponential-decay musical detail punches (bass, snare/flux, air/melody, drop/climax)
+      const snare = clamp(num(m.snarePulse));
+      const mel = clamp(num(m.melodicPulse));
+      const pGoals = [
+        Math.min(1.5, Math.max(feat[0] * 1.25, feat[1] * 1.15, feat[10] * 1.35)),
+        Math.min(1.5, Math.max(snare * 1.35, feat[6] * 1.25, feat[10] * 0.72)),
+        Math.min(1.5, Math.max(feat[4] * 1.15, feat[5] * 1.25, mel * 1.25, feat[8] * 1.15)),
+        Math.min(1.5, Math.max(feat[11] * 1.45, Math.max(0, live[1] - 0.45) * 1.65 + feat[10] * 0.55)),
+      ];
+      const pRise = [0.018, 0.012, 0.022, 0.025];
+      const pFall = [0.145, 0.115, 0.165, 0.440];
+      for (let i = 0; i < 4; i++) {
+        const tau = pGoals[i] > pulseLive[i] ? pRise[i] : pFall[i];
+        pulseLive[i] += (pGoals[i] - pulseLive[i]) * -Math.expm1(-dt / tau);
+      }
     } else {
       const d = Math.exp(-dt * 3.0);
+      const pd = Math.exp(-dt * 5.0);
       for (let k = 0; k < 12; k++) feat[k] *= d;
       live[0] *= d; live[1] *= d; live[3] *= d;
+      for (let i = 0; i < 4; i++) pulseLive[i] *= pd;
     }
   }
 
@@ -1191,8 +1219,8 @@ export function createEkatvaBrain(options = {}) {
         const urow = i * 12;
         let drive = 0;
         for (let k = 0; k < 9; k++) drive += U[urow + k] * (feat[k] - 0.35);
-        drive += U[urow + 9] * (feat[9] - 0.5) + U[urow + 10] * feat[10] + U[urow + 11] * feat[11];
-        u += drive * musicMix;
+        drive += U[urow + 9] * (feat[9] - 0.5) + U[urow + 10] * feat[10] * 1.45 + U[urow + 11] * feat[11] * 1.6;
+        u += 2.35 * drive * musicMix;
       }
       zNext[i] = z[i] + (Math.tanh(1.4 * u) - z[i]) * (1 - Math.exp(-dt / LATENT_TAU[i]));
     }
@@ -1241,11 +1269,15 @@ export function createEkatvaBrain(options = {}) {
       userSmooth[n] += (userMacro[n] - userSmooth[n]) * sk;
     }
     const mm = musicMix;
-    const dens = lerp(A.baseDensity, B.baseDensity, e) + 0.06 * z[4] + 0.05 * mm * (feat[3] - 0.35);
-    const flow = lerp(A.baseFlow, B.baseFlow, e) + 0.07 * z[5] + 0.12 * mm * live[1] + 0.03 * (prana - 0.5);
-    const reso = lerp(A.baseResonance, B.baseResonance, e) + 0.06 * z[6] + 0.10 * mm * feat[8];
-    const lite = lerp(A.baseLight, B.baseLight, e) + 0.05 * z[7] + 0.08 * mm * (live[2] - 0.4) + 0.12 * mm * feat[11];
-    const mk = 1 - Math.exp(-dt * 8);
+    const dens = lerp(A.baseDensity, B.baseDensity, e) + 0.08 * z[4]
+      + 0.24 * mm * (feat[3] - 0.28) + 0.16 * mm * pulseLive[0];
+    const flow = lerp(A.baseFlow, B.baseFlow, e) + 0.09 * z[5]
+      + 0.34 * mm * live[1] + 0.22 * mm * pulseLive[1] + 0.03 * (prana - 0.5);
+    const reso = lerp(A.baseResonance, B.baseResonance, e) + 0.08 * z[6]
+      + 0.32 * mm * (feat[8] + feat[4] * 0.55) + 0.20 * mm * pulseLive[2];
+    const lite = lerp(A.baseLight, B.baseLight, e) + 0.07 * z[7]
+      + 0.24 * mm * (live[2] - 0.35) + 0.32 * mm * pulseLive[1] + 0.38 * mm * pulseLive[3];
+    const mk = 1 - Math.exp(-dt * (mm > 0.05 ? 16 : 8));
     macroGoal[0] = dens; macroGoal[1] = flow; macroGoal[2] = reso; macroGoal[3] = lite;
     for (let i = 0; i < 4; i++) {
       const n = MACRO_NAMES[i];
@@ -1254,18 +1286,25 @@ export function createEkatvaBrain(options = {}) {
       state[n] = clamp(macroOut[n]);
     }
 
-    const kGain = lerp(0.55, 1.2, userSmooth.resonance);
+    const kGain = lerp(0.55, 1.25, userSmooth.resonance);
+    const kAudio0 = mm * 0.36 * (pulseLive[0] - 0.25);
+    const kAudio1 = mm * 0.38 * (pulseLive[1] - 0.20);
+    const kAudio2 = mm * 0.36 * (pulseLive[2] - 0.20);
+    const kAudio3 = mm * 0.42 * pulseLive[3];
+    const kMod0 = [kAudio0, kAudio1, kAudio2, kAudio3];
+    const kMod1 = [kAudio2, -kAudio0 * 0.7, kAudio0 * 1.1, kAudio1 * 0.9];
     for (let i = 0; i < 4; i++) {
-      state.k0[i] = clamp(lerp(A.k0[i], B.k0[i], e) * kGain, -1, 1);
-      state.k1[i] = clamp(lerp(A.k1[i], B.k1[i], e) * kGain, -1, 1);
+      state.k0[i] = clamp(lerp(A.k0[i], B.k0[i], e) * kGain + kMod0[i], -1, 1);
+      state.k1[i] = clamp(lerp(A.k1[i], B.k1[i], e) * kGain + kMod1[i], -1, 1);
     }
     const uf = userSmooth.flow;
-    const phaseRate = (uf < 0.5 ? (uf - 0.5) * 0.72 : (uf - 0.5) * 1.6) + 0.4 * mm * live[1];
+    const phaseRate = (uf < 0.5 ? (uf - 0.5) * 0.72 : (uf - 0.5) * 1.6)
+      + 1.15 * mm * live[1] + 0.55 * mm * pulseLive[0];
     sutraPhase += dt * phaseRate;
-    state.panini[0] = clamp(lerp(A.symOrder, B.symOrder, e) + (userSmooth.density - 0.5) * 5, 3, 16);
+    state.panini[0] = clamp(lerp(A.symOrder, B.symOrder, e) + (userSmooth.density - 0.5) * 5 + 2.2 * mm * (pulseLive[0] - 0.25), 3, 16);
     state.panini[1] = clamp(vak);
     state.panini[2] = sutraPhase;
-    state.panini[3] = clamp(lerp(A.lopaCut, B.lopaCut, e));
+    state.panini[3] = clamp(lerp(A.lopaCut, B.lopaCut, e) + 0.24 * mm * pulseLive[2]);
 
     heart += dt * 0.92;
     const wave = .5 - .5 * Math.cos(heart * 2 * Math.PI);
@@ -1274,6 +1313,7 @@ export function createEkatvaBrain(options = {}) {
     state.audio[1] = clamp(lerp(0.12 + 0.10 * prana + 0.04 * z[5], live[1], mm));
     state.audio[2] = clamp(lerp(0.44 + 0.10 * Math.sin(time * 0.071 + 1.3), live[2], mm));
     state.audio[3] = clamp(lerp(beat, live[3], mm));
+    for (let i = 0; i < 4; i++) state.pulse[i] = clamp(pulseLive[i] * mm, 0, 1.5);
 
     for (let i = 0; i < 4; i++) {
       state.neural[i] = clamp(z[i], -1, 1);
@@ -1298,7 +1338,7 @@ export function createEkatvaBrain(options = {}) {
     const ca = A.cam, cb = B.cam;
     const engaged = g ? clamp(num(g.engaged)) : 0;
     const calm = reducedMotion ? CALM_ORBIT : 1;
-    const rate = lerp(0.3, 1.9, userSmooth.flow) * (1 + 0.5 * live[1] * mm) * (1 - 0.85 * engaged) * calm;
+    const rate = lerp(0.3, 1.9, userSmooth.flow) * (1 + 0.90 * live[1] * mm + 0.40 * pulseLive[3] * mm) * (1 - 0.85 * engaged) * calm;
     yawAuto += dt * lerp(ca.yawRate, cb.yawRate, e) * rate;
     xwAuto += dt * lerp(ca.xwRate, cb.xwRate, e) * rate;
     ywAuto += dt * lerp(ca.ywRate, cb.ywRate, e) * rate;
@@ -1313,7 +1353,8 @@ export function createEkatvaBrain(options = {}) {
     info.camPitchBase = pitchBase;
     state.cam[1] = clamp(gPitch + pitchBase, -EKATVA_PITCH_LIMIT, EKATVA_PITCH_LIMIT);
     const zt = clamp((gZoom - EKATVA_ZOOM_MIN) / ZOOM_EASE_SPAN);
-    const zoomMul = lerp(ca.zoomMul, cb.zoomMul, e) * (1 + 0.022 * (prana - 0.5));
+    const bassBreath = 1 - 0.08 * mm * pulseLive[0] * calm;
+    const zoomMul = lerp(ca.zoomMul, cb.zoomMul, e) * (1 + 0.022 * (prana - 0.5)) * bassBreath;
     state.cam[2] = clamp(gZoom * lerp(1, zoomMul, zt * zt * (3 - 2 * zt)), EKATVA_ZOOM_MIN, CAM_ZOOM_FAR);
     const secA = A.sectionCenter, secB = B.sectionCenter;
     const sw = lerp(secA ? 1 : 0, secB ? 1 : 0, e);
@@ -1334,8 +1375,9 @@ export function createEkatvaBrain(options = {}) {
       state.cam4DExtra[0] = (g ? num(g.yw) : 0) + ywAuto;
       state.cam4DExtra[1] = zwAuto;
     }
-    lensBreath += (state.audio[3] - lensBreath) * -Math.expm1(-dt / .55);
-    state.cam4DExtra[2] = lerp(ca.fov, cb.fov, e) * (1 + .005 * calm * lensBreath);
+    const breathGoal = mm > 0.01 ? (0.55 * state.audio[3] + 0.65 * pulseLive[0] + 0.45 * pulseLive[3]) : state.audio[3];
+    lensBreath += (breathGoal - lensBreath) * -Math.expm1(-dt / (mm > 0.01 ? .14 : .55));
+    state.cam4DExtra[2] = lerp(ca.fov, cb.fov, e) * (1 + (.005 + .075 * mm) * calm * lensBreath);
     state.cam4DExtra[3] = clamp(prana);
 
     if (resumeChorus && !sanctuary && phase === 'hold' && cur === desired()) {

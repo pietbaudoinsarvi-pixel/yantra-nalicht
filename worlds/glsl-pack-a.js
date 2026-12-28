@@ -29,7 +29,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -82,6 +82,9 @@ float lineAA(float d,float w,float px){
 
 float clockT(){ return .47*uTime+uPanini.z; }
 float kickAmp(){ return smoothstep(.12,.9,uAudio.w); }
+// Bass, snare, air, drop. The clamp is what every bounding volume below relies on.
+// Pulses scale amplitudes only. They never enter the clock, a floor or a hash.
+vec4 pulse(){ return clamp(uPulse,0.,1.5); }
 
 // Orbit shared by the solid worlds: engine camera convention plus a fixed studio roll.
 vec3 toObject(vec3 v,float spin,float roll){
@@ -118,6 +121,7 @@ const glassSource = crystalTriad => PRELUDE + `
 int gTopo;
 float gN,gS,gPh,gPk,gDel,gR,gTh,gGap,gHalo,gRow,gFill,gT;
 float gPeel,gEdge;
+vec4 gHit;
 vec3 gAx;
 mat3 gIn;
 
@@ -169,30 +173,41 @@ float mobius(vec3 p){
 float shell(vec3 p){
     float r=max(length(p),1.e-4), id, R=gR, gap=gGap;
     vec3 n=p/r;
-    float b=cutField(n,gN,id)*r;
     if(gTopo==4){
         float open=smoothstep(-.35,.95,n.y);
         R+=.16*open*open; gap+=.13*open*open;
-    } else R+=.014*(mod(id,2.)*2.-1.);
+    }
     float rad=gTopo==3?facets(p):r;
-    float d=smax(abs(rad-R)-gTh,abs(id-gPk)<.5?gap+b:gap-b,.060);
-    if(gTopo==4) d=smax(d,(n.y-.90)*r,.05);
-    gPeel=0.; gEdge=b;
+    // Each shell is never nearer than its uncut thickness. That bound costs no trigonometry,
+    // so the cuts are solved only for the shell that can still win.
+    float d=abs(rad-R)-gTh-.014;
+    gPeel=0.; gEdge=.5;
+    if(d<.09){
+        float b=cutField(n,gN,id)*r;
+        if(gTopo!=4) R+=.014*(mod(id,2.)*2.-1.);
+        d=smax(abs(rad-R)-gTh,abs(id-gPk)<.5?gap+b:gap-b,.060);
+        if(gTopo==4) d=smax(d,(n.y-.90)*r,.05);
+        gEdge=b;
+    }
     if(gPk>-.5){
         vec3 q=p-gAx*gDel*.42;
-        float rq=max(length(q),1.e-4), iq;
-        vec3 m=q/rq;
-        float c=cutField(m,gN,iq)*rq;
-        float lift=gDel*.62*smoothstep(-.45,1.,dot(m,gAx));
-        float e=smax(abs((gTopo==3?facets(q):rq)-gR-lift)-gTh*.8,abs(iq-gPk)<.5?gap-c:gap+c,.060);
-        if(e<d){ d=e; gPeel=1.; gEdge=c; }
+        float rq=max(length(q),1.e-4), iq, rk=gTopo==3?facets(q):rq;
+        if(max(rk-gR-gDel*.62,gR-rk)-gTh*.8<d){
+            vec3 m=q/rq;
+            float c=cutField(m,gN,iq)*rq;
+            float lift=gDel*.62*smoothstep(-.45,1.,dot(m,gAx));
+            float e=smax(abs(rk-gR-lift)-gTh*.8,abs(iq-gPk)<.5?gap-c:gap+c,.060);
+            if(e<d){ d=e; gPeel=1.; gEdge=c; }
+        }
     }
     if(gTopo==5){
         vec3 q=gIn*p;
-        float rq=max(length(q),1.e-4), iq;
-        float c=cutField(q/rq,gN,iq)*rq;
-        float e=smax(abs(rq-.70)-.040,.075-c,.050);
-        if(e<d){ d=e; gPeel=0.; gEdge=c; }
+        float rq=max(length(q),1.e-4), iq, slab=abs(rq-.70)-.040;
+        if(slab<d){
+            float c=cutField(q/rq,gN,iq)*rq;
+            float e=smax(slab,.075-c,.050);
+            if(e<d){ d=e; gPeel=0.; gEdge=c; }
+        }
     }
     return d;
 }
@@ -204,25 +219,30 @@ float map(vec3 p){
     return d;
 }
 
+// Leaves the mean bevel distance of the four taps in gEdge. Their offsets cancel, so this is the
+// value at p itself and the shading needs no fifth evaluation of the field.
 vec3 normalAt(vec3 p){
     vec3 n=vec3(0.);
+    float edge=0.;
     for(int i=0;i<4;i++){
         vec3 e=2.*vec3(float((i+3)/2%2),float(i/2%2),float(i%2))-1.;
         n+=e*map(p+e*.0022);
+        edge+=.25*gEdge;
     }
+    gEdge=edge;
     return unit(n);
 }
 
 float march(vec3 o,vec3 d,float t,float far,float before,float pa,out float cov){
     float best=1.e3, at=t;
     cov=0.;
-    for(int i=0;i<56;i++){
+    for(int i=0;i<36;i++){
         float s=map(o+d*t), q=s/(pa*(t+before)+1.e-5);
         if(q<best){ best=q; at=t; }
-        if(q<.5||t>far) break;
-        t+=s*.80;
+        if(q<.7||t>far) break;
+        t+=s*.92;
     }
-    cov=1.-smoothstep(.5,2.2,best);
+    cov=1.-smoothstep(.7,2.2,best);
     return at;
 }
 
@@ -302,7 +322,8 @@ float glyphs(vec3 n,float sig,int set){
     // The stroke carries a brighter spine. It dissolves to its mean once the blur fills the stroke.
     cov*=mix(1.,.84+.34*(1.-smoothstep(0.,w,d)),sat(1.-sig/w));
     float fade=(1.-smoothstep(.40,.50,abs(fract(x)-.5)))*(1.-smoothstep(.40,.5,abs(lat-lc)/H));
-    float hot=1.+1.3*exp(-abs(j-gRow))*kickAmp();
+    // The lit row carries the snare; a drop sets every sign alight.
+    float hot=1.+exp(-.7*abs(j-gRow))*(.9*kickAmp()+1.3*gHit.y)+.75*gHit.w;
     return (cov+gHalo*exp(-d*30.))*fade*hot;
 }
 
@@ -315,7 +336,9 @@ void main(){
     gT=clockT();
     float T=gT, frost=sat(uVar1.z), dome=sat(uVar1.w);
     // Dispersion never drops below .12, and the editions keep their order above that floor.
-    float disp=sqrt(.0144+uVar1.y*uVar1.y);
+    // Snare, air and drop pull the spectrum apart. The ceiling keeps every index above one.
+    gHit=pulse();
+    float disp=min(sqrt(.0144+uVar1.y*uVar1.y)*(1.+.40*gHit.y+.55*gHit.z+.40*gHit.w),.82);
     // Body colour of the crystal: the secondary at full strength, softened by the primary.
     vec3 jewel=mix(cSec/max(max(cSec.r,max(cSec.g,cSec.b)),.04),
                    cPri/max(max(cPri.r,max(cPri.g,cPri.b)),.04),.25);
@@ -323,7 +346,7 @@ void main(){
     gS=uVar0.z*(.75+.5*sat(uFlow));
     gPh=.35*T+uCam.w;
     gFill=mix(.50,.98,sat(uDensity));
-    gHalo=.10+.28*sat(uResonance);
+    gHalo=.10+.28*sat(uResonance)+.16*gHit.w;
     gRow=3.5+3.5*sin(T*.28);
     gR=.90; gTh=.080; gGap=.016;
     float core=.735;
@@ -334,13 +357,16 @@ void main(){
     gIn=mat3(1.);
     if(gTopo==5){ gIn[0]=vec3(cos(-.3*T),0.,sin(-.3*T)); gIn[2]=vec3(-gIn[0].z,0.,gIn[0].x);
         mat2 k=rot(1.15); gIn=mat3(1.,0.,0., 0.,k[0].x,k[0].y, 0.,k[1].x,k[1].y)*gIn; }
+    // Bass fills the ribbons: they rise off the core and the cuts between them open.
+    float flare=.036*gHit.x;
+    gR+=flare; gGap+=.35*flare;
 
     // One ribbon at a time leaves the body. Its gate is closed whenever the index changes.
     float D=cameraDistance(), beat=T*.13, turn=floor(beat), u=fract(beat);
     float e=smoothstep(.06,.40,u)*(1.-smoothstep(.70,.98,u));
     float count=gTopo==2?1.:gN;
     gPk=gTopo==2||gTopo==5?-1.:mod(turn*3.+1.,count);
-    gDel=e*min(uVar0.w*1.15,max(D-1.18,0.));
+    gDel=e*min(uVar0.w*1.15*(1.+.45*gHit.x),max(D-1.18,0.));
     if(gTopo==1||gTopo==4){
         float a=(gPk+.5)/gN*TAU-PI;
         gAx=unit(vec3(cos(a),.35*uNeural.x,sin(a)));
@@ -350,14 +376,14 @@ void main(){
     }
     if(e<=0.) gPk=-1.;
 
-    float swell=1.+.007*sin(.31*T)*(1.+uK1.z);
+    float swell=1.+.007*sin(.31*T)*(1.+uK1.z)+.030*gHit.x;
     vec2 p=screenP()*portrait();
     mat3 M=orbitMatrix(.10*T,gTopo==2?.55:.30);
     vec3 ro=M*vec3(0.,0.,D)/swell, rd=M*normalize(vec3(p*.5,-1.));
     float pa=portrait()/max(uSize.y,1.);
 
     vec3 col=cVoid;
-    float Rb=(gTopo==4?1.10:1.02)+gDel*1.05;
+    float Rb=(gTopo==3||gTopo==4?1.14:1.02)+gDel*(gTopo==3?1.32:1.05)+(gTopo==3?1.65:1.3)*flare;
     float b=dot(ro,rd), disc=b*b-dot(ro,ro)+Rb*Rb;
     if(disc>0.){
         disc=sqrt(disc);
@@ -374,19 +400,20 @@ void main(){
         for(int i=0;i<3;i++){ oc[i]=ro; dc[i]=rd; }
 
         vec3 o=ro, d=rd;
-        float before=0.;
+        float before=0., start=t0, far=t1;
         for(int layer=0;layer<2;layer++){
             if(layer==1){
                 if(!through) break;
-                o=oc[1]; d=dc[1]; before=hit;
+                o=oc[1]; d=dc[1]; before=hit; start=.035;
+                // The second trace ends where the ray leaves the body, not somewhere behind it.
+                float bo=dot(o,d);
+                far=-bo+sqrt(max(bo*bo-dot(o,o)+Rb*Rb,0.));
             }
             // Share the trace between the two layers to keep ANGLE from
             // compiling another copy of the full distance field.
-            hit=march(o,d,layer==0?t0:.035,layer==0?t1:2.6,before,pa,cov);
-            if(layer==0) through=cov>.01&&hit<tCore;
+            hit=march(o,d,start,far,before,pa,cov);
             if(cov<.01) break;
             vec3 pos=o+d*hit, n=normalAt(pos);
-            map(pos);
             float loose=gPeel, edge=gEdge, ndv=sat(-dot(n,d));
             float milk=frost*(.12+loose*e*.9);
             float F0=gTopo==4?.20:.045;
@@ -395,14 +422,15 @@ void main(){
             vec3 spec=studio(r,dome,.55*milk,cPri,cSec)*F*(.35+1.25*sat(uLight));
             // Dichroic coat: the angle and the bevel choose the hue of a reflection, and only the
             // hottest core of a lamp stays white.
-            vec3 film=rainbow(.95*ndv+2.6*min(edge,.20)+.02*T);
+            vec3 film=rainbow(.95*ndv+2.6*min(edge,.20)+.02*T+.16*gHit.z);
             film=mix(film,jewel*(.35+.65*film.g),.42);
-            film*=1.2/(.32+lum(film));
+            film*=1.2/(.32+lum(film))*(1.+.55*gHit.y+.35*gHit.z);
             spec*=mix(film,vec3(1.),smoothstep(.85,2.,lum(spec)));
             spec+=cPri*(.010+.17*pow(1.-ndv,3.))*(.5+sat(uLight));
             // Dispersion collects where the bevel turns away from the eye.
             float prism=(1.-smoothstep(.02,.10,edge))*pow(1.-ndv,1.4)*disp;
-            spec+=rainbow(ndv*1.6+edge*7.+.1*uK1.x)*prism*2.6*sat(.3+uLight);
+            spec+=rainbow(ndv*1.6+edge*7.+.1*uK1.x+.12*gHit.z)*prism*2.6*sat(.3+uLight)
+                *(1.+1.5*gHit.y+.9*gHit.z);
             // The loose ribbon turns to mist with its spectrum gathered at the rim.
             float mist=sat((.35+frost)*loose*e+frost*.45);
             float wrap=sat(.55+.45*dot(nw,unit(vec3(-.4,.85,.45))));
@@ -417,21 +445,24 @@ void main(){
             float fine=.0065+.7*pa*(hit+before);
             vec3 split=exp(-crest*crest/(fine*fine))*(.0065/fine);
             split=max(split,vec3(split.g)); // a white core between a red and a blue flank
-            spec+=split*(.26+.74*loose*e)*(.22+.78*pow(1.-ndv,2.))*(1.-.6*milk)*.62*sat(.3+uLight);
+            spec+=split*(.26+.74*loose*e)*(.22+.78*pow(1.-ndv,2.))*(1.-.6*milk)*.62*sat(.3+uLight)
+                *(1.+1.6*gHit.y+.7*gHit.w);
             col+=min(spec,vec3(2.2))*weight*cov;
             if(layer==0){
                 weight=vec3((1.-F)*(1.-.45*mist)*.62);
                 transmission=(1.-F)*(1.-.30*mist*cov);
                 soft=.10*frost*(.15+loose*e*1.4);
+                // A sliver of coverage or a mirror at grazing angle shows nothing of what is behind.
+                through=cov>.08&&transmission>.12&&hit<tCore;
             }
             if(layer==0&&through){
                 float eta=1.51;
                 vec3 dg=refract(d,n,1./eta);
                 float s=.012;
-                for(int i=0;i<14;i++){
+                for(int i=0;i<7;i++){
                     float q=-map(pos+dg*s);
                     if(q<.0015) break;
-                    s+=max(q*.9,.005);
+                    s+=max(q*1.05,.010);
                 }
                 // Beer and Lambert over the thickness just measured: thick glass is deep in colour.
                 absorb=mix(vec3(1.),exp(-3.6*max(1.-jewel,vec3(0.))*s),cov);
@@ -442,7 +473,9 @@ void main(){
                 vec3 lamp=M*unit(vec3(-.4,.85,.45));
                 lampDir=unit(pos+.45*lamp);
                 lens=cov*(1.-smoothstep(-.35,.75,dot(n,lamp)));
-                vec3 ne=normalAt(pos+dg*s);
+                // Away from every bevel the inner face is a plain sphere, so its normal is known.
+                vec3 leave=pos+dg*s, ne=-unit(leave);
+                if(gTopo>1||gPeel>.5||gEdge<gGap+.075||length(leave)>gR-.02) ne=normalAt(leave);
                 for(int i=0;i<3;i++){
                     float ior=eta+disp*(i==0?-.5:(i==1?0.:.6));
                     vec3 di=refract(d,n,1./ior), dq=refract(di,-ne,ior);
@@ -484,11 +517,11 @@ void main(){
             else caustic=mark;
         }
         vec3 pass=transmission*absorb*vec3(attenuation[0],attenuation[1],attenuation[2]);
-        float glow=.75+1.1*sat(uResonance);
+        float glow=(.75+1.1*sat(uResonance))*(1.+.30*gHit.y+.45*gHit.w);
         col+=mix(cAcc,jewel,.5)*caustic*.14*(.4+sat(uResonance));
         col+=(near*cAcc*1.15+ghost*mix(cAcc,cPri,.55)*.17)*glow*pass;
         float m=length(cross(oc[1],dc[1]));
-        col+=cSec*exp(-m*m*5.)*(.022+.11*frost)*(.4+sat(uResonance))*pass;
+        col+=cSec*exp(-m*m*5.)*(.022+.11*frost+.05*gHit.x+.12*gHit.w)*(.4+sat(uResonance))*pass;
     }
     color=vec4(clamp(col,0.,2.2),1.);
 }
@@ -585,9 +618,11 @@ void main(){
     gM=max(1.,floor(uVar0.y+.5)); gNn=max(1.,uVar0.z);
     gT=clockT();
     float T=gT, kick=kickAmp();
-    gWarp=uVar1.y*(.45+1.1*sat(uFlow+.06*uNeural.w));
+    // Bass bends the harmonics, lifts the relief and fills the body, all by bounded amounts.
+    vec4 hit=pulse();
+    gWarp=uVar1.y*(.45+1.1*sat(uFlow+.06*uNeural.w)+.26*hit.x);
     gXw=sin(uCam.w);
-    float K=max(1.,uVar0.w), lineW=uVar1.x, relief=uVar1.z, wander=uVar1.w;
+    float K=max(1.,uVar0.w), lineW=uVar1.x*(1.+.45*hit.y), relief=uVar1.z*(1.+.55*hit.x), wander=uVar1.w;
 
     vec2 p=screenP()*portrait();
     float D=cameraDistance(), pa=portrait()/max(uSize.y,1.);
@@ -595,7 +630,7 @@ void main(){
     vec3 ro=M*vec3(0.,0.,D), rd=M*normalize(vec3(p*.5,-1.));
     // Ray distance before rotation avoids cancellation on the optical axis.
     float p2=dot(p,p), near2=D*D*p2/(4.+p2), b=dot(ro,rd);
-    float R=.93*(1.+.004*sin(.37*T)), px=pa*D;
+    float R=.93*(1.+.004*sin(.37*T)+.045*hit.x), px=pa*D;
     float inside=R*R-near2;
     vec3 pos=ro+rd*(-b-sqrt(max(inside,0.)));
     vec2 ab, cell;
@@ -603,15 +638,18 @@ void main(){
     // Skip empty sky, leaving a guard band for the derivatives below.
     float top=R+relief*.62;
     if(relief>.001&&near2<(top+3.*px)*(top+3.*px)){
-        // Thin displaced shell. Fixed steps keep the surface a smooth function of the pixel.
+        // Thin displaced shell. Long strides cross the empty layer, shorter ones settle on the
+        // relief. The exit residual lies far below a pixel, so the surface stays a smooth
+        // function of the pixel and its screen slope stays clean.
         float q=top*top-near2, t=-b-sqrt(max(q,0.)), far=-b;
         float best=1.e3;
-        for(int i=0;i<18;i++){
+        for(int i=0;i<11;i++){
             vec3 x=ro+rd*t;
             float r=max(length(x),1.e-4);
             float s=r-R-relief*.60*abs(field(x/r,ab,cell));
             best=min(best,s);
-            t=min(t+s*.62,far);
+            t=min(t+s*(i<4?.92:.72),far);
+            if(abs(s)<.03*px) break;
         }
         pos=ro+rd*t;
         float r=max(length(pos),1.e-4);
@@ -636,7 +674,7 @@ void main(){
     // Outside gRim a band belongs to the orb, inside it to one eye, so no seam cuts a ring.
     float s=abs(L), j=floor(s), u=s-j, drift=min(wander,1.);
     vec3 axis=unit(vec3(.6,.5,.62));
-    float base=wander*.30*dot(n,axis)+.05*T*drift, hue=base+.085*j*drift;
+    float base=wander*.30*dot(n,axis)+(.05*T+.07*hit.z)*drift, hue=base+.085*j*drift;
     vec3 e=fv>0.?vec3(.5,.6,.3):vec3(.5,.1,.8);
     if(!lattice||wander<.1) hue+=fv>0.?0.:.60;
     float rim=K*(gTopo==6?gRim:1.-sqrt(1.-min(gRim,1.)));
@@ -644,7 +682,7 @@ void main(){
         float lon=cell.x*PI/gM, la=clamp(cell.y*PI/gNn,-1.5,1.5);
         e=h3(ivec3(int(mod(cell.x,2.*gM)+.5),int(cell.y),17));
         vec3 c=vec3(cos(la)*cos(lon),sin(la),cos(la)*sin(lon));
-        if(wander>=.1) hue=wander*.30*dot(c,axis)+.05*T*drift+((e.x-.5)*.62+.13*j)*drift;
+        if(wander>=.1) hue=wander*.30*dot(c,axis)+(.05*T+.07*hit.z)*drift+((e.x-.5)*.62+.13*j)*drift;
     }
     if(gTopo==1) hue+=.12*j;
 
@@ -689,7 +727,7 @@ void main(){
     }
     // The ring travels under its own clock. Each beat gilds its current position.
     float front=abs(fv)-(.5+.46*sin(.74*T));
-    col+=(lit+.15*white)*exp(-90.*front*front)*kick*.55;
+    col+=(lit+.15*white)*exp(-90.*front*front)*(kick*.55+.65*hit.y);
 
     // Every eye is a ground lens. The eye field itself is the height map, so its screen
     // gradient gives the glass normal without a second evaluation of the field.
@@ -716,18 +754,22 @@ void main(){
     if(relief>.001) col*=clamp(1.+.40*dot(slope,vec2(-.6,.8)),.45,1.6);
     // A cabochon also glows on the side turned away from the lamp.
     float inner=sat(-1.5*dot(N-nw,KEY))*(1.-mag);
-    col+=raw*inner*seam*limb*(.05+.42*day);
+    col+=raw*inner*seam*limb*(.05+.42*day)*(1.+.9*hit.w);
     // Irises keep a coal alight on the night side.
-    col+=raw*max(irisMask,point)*keep*limb*(.16+.30*(1.-day));
+    col+=raw*max(irisMask,point)*keep*limb*(.16+.30*(1.-day))*(1.+1.1*hit.y+.9*hit.w);
+    // Plasma veins: the hairlines conduct every accent, also through the dark half.
+    col+=mix(lit,white,.35)*contour*keep*limb*(.55*hit.y+.30*hit.z+.75*hit.w);
 
     // Clearcoat. The film shifts hue with the grazing angle and mirrors only the two windows.
     vec3 bounce=reflect(-V,N);
     float fres=.035+.965*pow(1.-nv,5.);
     float window=smoothstep(.15,.92,dot(bounce,KEY)), sliver=smoothstep(.10,.90,dot(bounce,SLIVER));
-    vec3 film=.55+.45*cos(TAU*(vec3(0.,.33,.67)+1.35*nv+.35*hue));
+    vec3 film=.55+.45*cos(TAU*(vec3(0.,.33,.67)*(1.+.25*hit.z)+1.35*nv+.35*hue+.15*hit.z));
     film=mix(film,lit/max(max(lit.r,lit.g),max(lit.b,.05)),.42);
-    float coat=(.35+.75*sat(uLight))*mix(.45,1.,seam);
+    float coat=(.35+.75*sat(uLight))*mix(.45,1.,seam)*(1.+.70*hit.y+.35*hit.w);
     col+=film*fres*(1.05*window*smoothstep(-.5,.3,sun)+.80*sliver)*coat;
+    // Chromatic rim: the film catches fire along the limb with air, snare and drop.
+    col+=film*pow(1.-ndv,3.)*(.35+.65*day)*(.22*hit.y+.42*hit.z+.45*hit.w);
     // Pinpoint on every dome. Unresolved lenses widen and dim it instead of sparkling.
     float rough=sat(1.7*g/K*4.), nh=sat(dot(N,unit(KEY+V)));
     col+=mix(vec3(1.),white,.45)*pow(nh,mix(190.,26.,rough))*mix(1.55,.10,rough)
@@ -736,7 +778,7 @@ void main(){
     float cover=sat(.5+inside/(2.*R*px));
     // A breath of its own light hangs in the velvet behind the lit limb.
     float away=max(sqrt(near2)-R,0.);
-    vec3 night=cVoid+mix(cPri,cSec,.4)*.030*exp(-8.*away)*sat(.5+.6*dot(p,KEY.xy)/max(length(p),.1));
+    vec3 night=cVoid+mix(cPri,cSec,.4)*(.030+.030*hit.x+.075*hit.w)*exp(-8.*away)*sat(.5+.6*dot(p,KEY.xy)/max(length(p),.1));
     color=vec4(clamp(mix(night,col,cover),0.,2.2),1.);
 }
 `;
@@ -755,7 +797,7 @@ void main(){
 // Nothing on the sheet has a stored position.
 // =========================================================================
 const ORBITAL = PRELUDE + `
-float gPol,gGlass,gFill;
+float gPol,gGlass,gFill,gVivid;
 float gN,gM,gB,gOut,gAxis,gS;
 vec4 gFan;
 vec3 gPole[4],gMob;
@@ -765,7 +807,8 @@ bool gMoved,gBody;
 vec3 kVoid,kPri,kSec,kAcc,kBlack,kCream,kPeri,kLine;
 
 // Chroma lift at constant luminance, for paint only. Lines keep the plain ink.
-vec3 pigment(vec3 k,float s){ return max(mix(vec3(lum(k)),k,s),vec3(0.)); }
+// Air and drop drive the saturation, so the paint wakes up without getting lighter.
+vec3 pigment(vec3 k,float s){ return max(mix(vec3(lum(k)),k,s*gVivid),vec3(0.)); }
 
 vec3 swatch(float h){
     return h<.38?(h<.20?kPri:kSec):h<.70?(h<.56?kAcc:kBlack):(h<.85?kPeri:kCream);
@@ -813,6 +856,8 @@ void main(){
     float force=clamp(uVar0.y,.45,1.2), marks=max(6.,floor(uVar1.x+.5));
     float draft=sat(uVar1.z), mass=sat(uVar1.y);
     gPol=smoothstep(.10,.30,lum(cVoid));
+    vec4 hit=pulse();
+    gVivid=1.+.30*hit.z+.15*hit.w;
     gGlass=sat(uVar1.w); gFill=sat(uDensity);
     float slide=T*.26+.5*sin(T*.21)*uFlow;
     kVoid=cVoid; kPri=cPri; kSec=cSec; kAcc=cAcc;
@@ -821,7 +866,7 @@ void main(){
     kCream=mix(mix(cVoid,cAcc,.30),mix(cVoid,cAcc,.42),gPol);
     kPeri=mix(mix(cVoid,cPri,.50),mix(cPri,cVoid,.52),gPol);
     // Construction ink: black on paper, a thin pale line on a dark sheet.
-    kLine=mix(mix(cVoid,cPri,.52),kBlack,gPol);
+    kLine=mix(mix(cVoid,cPri,sat(.52+.26*hit.y+.16*hit.w)),kBlack,gPol);
 
     // Give the stream a full tail and the twin wells space to turn on a phone.
     float fit=topo==6?1.46:topo==1?1.42:topo==3?1.39:topo==8?1.32:
@@ -833,8 +878,9 @@ void main(){
     float px0=.5*(length(dFdx(L0))+length(dFdy(L0)));
     float px1=.5*(length(dFdx(L1))+length(dFdy(L1)));
     float px3=.5*(length(dFdx(L3))+length(dFdy(L3)));
-    // A beat warms the accent ink. It never moves or resizes anything on the sheet.
-    kAcc=mix(kAcc,kSec,.24*kick);
+    // A beat warms the accent ink. Bass opens the fan and fills the weights further down;
+    // positions, winding and hands stay with the clock.
+    kAcc=mix(kAcc,kSec,sat(.24*kick+.18*hit.y));
     // Free topologies turn forever. The four that have an up or a course only sway.
     bool still=topo==4||topo==6||topo==7||topo==9;
     gAxis=uVar0.z+.35*sin(uCam.w)+.03*sin(T*.4)+(still?.05*sin(T*.17):.022*T);
@@ -915,6 +961,7 @@ void main(){
         gN=0.; gM=48.; gap=.42; gOut=1.36; gSq=vec2(.66,1.); gFan=vec4(0.,0.,0.,-2.);
         gS=hole; law=4; items=2;
     }
+    gFan.w-=.34*hit.x;
 
     // Compass work: circles of the same map, each drawn as far as the hand reached.
     float sn=sin(PI/float(max(each,2)));
@@ -934,7 +981,7 @@ void main(){
         float press=smoothstep(0.,.9,span-a);
         bool pen=i==1||i==4;
         vec3 k=i==1?kAcc:(i==4?kPri:mix(kLine,kSec,mod(float(i),2.)*.55));
-        float w=pen?mix(.0006,.0036,press):.0007;
+        float w=pen?mix(.0006,.0036,press)*(1.+.60*hit.y):.0007*(1.+.50*hit.y);
         over(col,k,lineAA(d,w,px0)*smoothstep(0.,.03,span-a)*on*(pen?.88:.44));
         if(i==2||i==5){
             // A graduated limb. Every sixth tick is long.
@@ -1008,7 +1055,9 @@ void main(){
         if(kind!=3) R*=mix(.62,1.,sin(PI*sat(Gc.x/gB-b)));
         if(kind==2) R*=smoothstep(0.,.5,.43*gB*sqrt(ec)-abs(Gc.x-(b+.5)*gB));
         // Standing wave along the winding angle, and a coin-sized limit where the field goes slack.
-        R*=ec*mix(.82,1.10,gFill)*(1.+.12*sat(uResonance)*sin(2.*wc.y+2.*wc.x-T*.8));
+        // Bass travels along the same wave, so the marks swell in turn and not all at once.
+        float wave=sin(2.*wc.y+2.*wc.x-T*.8);
+        R*=ec*mix(.82,1.10,gFill)*(1.+.12*sat(uResonance)*wave+hit.x*(.14+.12*wave));
         R=min(R*wide*(1.-smoothstep(.10,.18,1./(J*mm))),.47);
         if(R>.02){
             vec2 q=(G-Gc)*mm; float d=length(q);
@@ -1036,20 +1085,21 @@ void main(){
     float reach=1.-smoothstep(gOut-.22,gOut,length((L1-gCtr)*gSq));
     if(gBody) reach*=1.-smoothstep(2.3,3.05,abs(w.y));
     if(hole>0.) reach*=smoothstep(hole-.02,hole,length(L1));
-    float pen=.0016+.0060*(.5+.5*cos(w.y+w.x-.12*T));
-    over(col,kSec,lineAA(red/J,pen,px1)*reach*wide);
+    float pen=(.0016+.0060*(.5+.5*cos(w.y+w.x-.12*T)))*(1.+.55*hit.y+.45*hit.w);
+    float ember=lineAA(red/J,pen,px1)*reach*wide;
+    over(col,kSec,ember);
     // Each pole is a compass prick with an ink collar.
     over(col,kBlack,fillAA(nearest-.011,px1));
     over(col,kAcc,fillAA(nearest-.0048,px1));
 
     // Painted weights, hung highest above the sheet.
-    float grow=(.60+.40*mass)*(.90+.10*gFill), solid=law==4?1.:mix(.30,1.,smoothstep(.06,.34,mass));
+    float grow=(.60+.40*mass)*(.90+.10*gFill)*(1.+.11*hit.x), solid=law==4?1.:mix(.30,1.,smoothstep(.06,.34,mass));
     float beat=T*.085, lapse=floor(beat), kiss=length(vec2(1.-ratio*cos(stride),ratio*sin(stride)))/(1.+ratio);
     // Outside their support, skip the entire chain. Disc automorphisms
     // preserve the unit circle. Leave the unbounded binary map unrestricted.
     float bound=law==1?gS+(gCopies>1?.76:0.):law==3?1.:
                 law==0&&!gMoved?length(gOrg)+r0*(1.+1.02*kiss):1.e6;
-    if(length(L3)>bound+.06+2.*px3) items=0;
+    if(length(L3)>bound+.06+.12*hit.x+2.*px3) items=0;
     for(int i=0;i<18;i++){
         if(i>=items) break;
         float fi=float(i), age=fi, fade=1., key=fi;
@@ -1094,6 +1144,7 @@ void main(){
         vec3 k2=swatch(fract(key*.381966+.09*tf+.43));
         float body=fillAA(d-R,px3);
         glaze(col,k,body*.95*solid);
+        ember*=1.-.75*body*solid;
         // Wet pigment dries a little darker along its rim.
         over(col,pigment(k,1.20)*.70,smoothstep(.80*R,R,d)*body*.26*solid);
         over(col,mix(kBlack,kLine,1.-solid),lineAA(d-R,.0008,px3)*mix(.85,.45,solid));
@@ -1117,11 +1168,15 @@ void main(){
     col=max(col,0.)*mix(.92,1.03,sat(uLight));
     vec3 outc=ink(col);
     // Night editions let the gilded inks breathe a little light.
-    outc*=mix(1.+(.55*sat(uResonance)+.20*kick)*smoothstep(.25,.7,lum(col)),1.,gPol);
+    float gilt=smoothstep(.25,.7,lum(col));
+    outc*=mix(1.+(.55*sat(uResonance)+.20*kick)*gilt,1.,gPol);
+    // Accents blaze above the cap on a dark sheet only. The first trace of paper shuts them off.
+    vec3 blaze=(outc*gilt*(.30*hit.y+.50*hit.w)+kSec*ember*(.90*hit.y+1.10*hit.w))
+        *(1.-smoothstep(0.,.25,gPol));
     // Tooth is only ever carved out of the capped sheet, so it survives on bright paper
     // and can never raise a pixel above .84.
     float tooth=smoothstep(-.35,.85,fibre+.35*grain);
-    color=vec4(paperCap(outc)*(1.-.034*tooth*gPol),1.);
+    color=vec4(min(paperCap(outc)*(1.-.034*tooth*gPol)+blaze,vec3(2.2)),1.);
 }
 `;
 
@@ -1315,14 +1370,17 @@ void main(){
     PALETTE
     int kind=int(clamp(uVar0.x,0.,7.)+.5), ground=int(clamp(uVar1.y,0.,2.)+.5);
     float T=clockT(), kick=kickAmp();
-    float rowsWanted=clamp(uVar0.y,16.,120.), persp=.36*sat(uVar0.z), nest=clamp(uVar0.w,.1,.9);
+    vec4 hit=pulse();
+    // Bass pushes the inner cell outward through the fourth axis and swells the whole projection.
+    float rowsWanted=clamp(uVar0.y,16.,120.), persp=.36*sat(uVar0.z), nest=clamp(uVar0.w*(1.+.16*hit.x),.1,.9);
 
     // Whole-pixel grid, centred on the real number of rows and columns.
     float side=max(min(uSize.x,uSize.y),1.);
     float s=max(1.,floor(side/(rowsWanted*9.)+.5));
     ivec2 grid=max(ivec2(floor(uSize/(s*vec2(6.,9.)))),ivec2(1));
     vec2 margin=floor((uSize-vec2(grid*ivec2(6,9))*s)*.5);
-    float F=.5*side/s*.80*(2.65/clamp(uCam.z,1.05,5.2));
+    // Every pass derives the same F, so the halo and the characters stay registered.
+    float F=.5*side/s*.80*(2.65/clamp(uCam.z,1.05,5.2))*(1.+.035*hit.x);
 #ifdef BUILD_CELLS
     // Include one partial character on each edge of the centred grid.
     ivec2 cell=ivec2(gl_FragCoord.xy)-1;
@@ -1538,7 +1596,7 @@ void main(){
     // The crosshair follows the silhouette on the terminal grid.
     if(inSpark&&uVar1.z>.01){
         vec2 snap=vec2(floor((spark.x-centre.x)/6.+.5),floor((spark.y-centre.y)/9.+.5));
-        float gain=fade*(.7+.9*uVar1.z+.38*kick);
+        float gain=fade*(.7+.9*uVar1.z+.38*kick+.55*hit.y);
         vec2 m=abs(snap);
         int arm=-1; float k=0.;
         if(m.y<.5&&m.x<reach*1.5){ arm=${G['-']}; k=1.-m.x/(reach*1.5); }
@@ -1599,14 +1657,19 @@ void main(){
     bool on=ch>=0&&lit(ch,glyph);
     vec2 raw=((floor(uv*uSize)+.5)/s-.5*uSize/s)/F;
     float halo=max(length(raw)-.55,0.);
-    col+=cPri*exp(-halo*halo*5.)*(.006+.016*reso);
+    col+=cPri*exp(-halo*halo*5.)*(.006+.016*reso)*(1.+1.2*hit.x+2.2*hit.w);
     // A whisper of scanline. A third of a stem used to drop out.
-    float scan=1.-.16*sat(uVar1.w)*float((fp.y%3+3)%3==0?1:0);
+    int line3=(fp.y%3+3)%3;
+    vec3 scan=vec3(1.-.16*sat(uVar1.w)*float(line3==0?1:0));
+    // Air splits the beam: each of three scanlines leans to its own gun, with the mean kept.
+    vec3 gun=vec3(line3==0?1.:0.,line3==1?1.:0.,line3==2?1.:0.);
+    scan*=1.+(1.5*gun-.5)*(.18+.22*sat(uVar1.w))*(.8*hit.z+.4*hit.w);
+    float blaze=1.+.60*hit.y+.25*hit.z+.70*hit.w;
     if(on){
         // The lit bit replaces the fog, so a stem stays a stem.
-        col=max(col*.20,ink0*scan);
+        col=max(col*.20,ink0*scan*blaze);
         col+=ink0*(.05*reso);
-    } else col+=ink0*aura*(.010+.026*reso);
+    } else col+=ink0*aura*(.010+.026*reso)*(1.+1.3*hit.y+.8*hit.z+2.*hit.w);
 
     // Frame on the font grid, six percent inside the safe area. Terminals with a heavy frame
     // get a mitred metal bezel, lit from the upper left; the others keep a single hairline.

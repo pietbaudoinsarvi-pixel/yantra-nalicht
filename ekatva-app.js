@@ -2139,7 +2139,7 @@ document.addEventListener('visibilitychange', () => {
 // Adaptive resolution. A world that keeps missing its frames gives up some pixels, in at most
 // two steps, and gets them back once it runs smoothly. A sustained Fuse counts as
 // one scene. Ordinary journeys keep their scale. ?drs=off holds full resolution.
-const SCALE_STEPS = [1, 0.85, 0.7];
+const SCALE_STEPS = [1, 0.9, 0.8];
 const adaptiveScale = (params.get('drs') || '').toLowerCase() !== 'off';
 const pace = {
   step: 0, world: null, rest: 0, clock: 0, frames: 0, slow: 0, smooth: 0,
@@ -2179,9 +2179,22 @@ function paceWorld(state) {
     : `${state.familyA}:${state.variationA}`;
 }
 
+// Never freeze frames to probe GPU cadence; use smooth non-blocking EMA pacing instead
+// so playback never stutters when adjusting resolution on heavy scenes.
 function startPaceProbe(ms, limit = null, monitor = false) {
-  pace.probe = { ms, limit, monitor, frames: 0, callbacks: 0, clock: 0, longest: 0,
-    drained: false, fence: engine.fenceFrame() };
+  if (monitor) {
+    pace.nextProbe = performance.now() + 30000;
+    pace.monitorMs = ms;
+    pace.slow = 0;
+    return;
+  }
+  pace.descent = { step: pace.step, limit, ms };
+  if (limit != null) {
+    brain.getState().chorus.limit--;
+    resetPaceWindow();
+  } else {
+    setPaceStep(pace.step + 1);
+  }
 }
 
 function rememberFailedClimb(failures, index, ms) {
@@ -2262,9 +2275,9 @@ function steerScale(world, dt) {
   pace.clock = pace.frames = 0;
   const atFloor = pace.floor > 0 && Math.abs(ms - pace.floor) < pace.floor * 0.08;
   if (!atFloor) pace.floor = 0;
-  if (ms > 20 && !atFloor) {
+  if (ms > 23 && !atFloor) {
     pace.smooth = 0;
-    if (++pace.slow < 4) return;
+    if (++pace.slow < 6) return;
     if (pace.climb) {
       const { step, limit, ms: before } = pace.climb;
       pace.climb = null;

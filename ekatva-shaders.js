@@ -2,7 +2,7 @@
 const uniforms = `
 uniform vec2 uSize;
 uniform float uTime, uMorph, uDensity, uFlow, uResonance, uLight;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uNeural, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uNeural, uPanini;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 mat2 rot(float a){ float c=cos(a), s=sin(a); return mat2(c,s,-s,c); }
 float sat(float x){ return clamp(x,0.,1.); }
@@ -31,25 +31,25 @@ void main(){
     uv = .5*v+.5;
     gl_Position = vec4(v, 0., 1.);
     float phase=.47*uTime+uPanini.z+.48*uNeural.z;
-    float density=sat(uDensity+.085*uNeural.w);
-    float flow=sat(uFlow+.125*uAudio.y);
-    float resonance=sat(uResonance+.045*uAudio.y);
-    float pressure=uK1.z*uAudio.x;
-    float order=clamp(uPanini.x+uK1.w*(uAudio.z*5.+2.*uNeural.z),3.,20.);
+    float density=sat(uDensity+.11*uNeural.w+.14*uPulse.x);
+    float flow=sat(uFlow+.28*uAudio.y+.22*uPulse.x);
+    float resonance=sat(uResonance+.20*uAudio.y+.26*uPulse.z);
+    float pressure=uK1.z*(uAudio.x+.55*uPulse.x)+.32*uPulse.x;
+    float order=clamp(uPanini.x+uK1.w*(uAudio.z*5.+2.*uNeural.z+2.2*uPulse.z),3.,20.);
     float couplingMag=.25*dot(abs(uK0)+abs(uK1),vec4(1.));
-    float stride=.985/(1.+.11*couplingMag+.22*flow+.08*abs(uK1.y));
-    float scale=1.+.04*uCam4DExtra.w;
+    float stride=.985/(1.+.11*couplingMag+.20*flow+.08*abs(uK1.y));
+    float scale=1.+.04*uCam4DExtra.w+.085*uPulse.x+.05*uPulse.w;
     float fov=(.62-.16*smoothstep(2.,4.2,uCam.z))*max(.25,uCam4DExtra.z);
     float side=max(1.,min(uSize.x,uSize.y));
     operators=vec4(stride,2.*fov/side,pressure,order);
     shape=vec4(phase,density,flow,resonance);
     // Rock the section through 4-space without ever projecting a whole
     // spatial axis to zero (an infinite extrusion at a quarter turn).
-    angles=vec4(rot(.56*sin(uCam.w))[0],rot(.51*sin(uCam4DExtra.x))[0]);
-    section=vec4(rot(.54*sin(uCam4DExtra.y))[0],.095*sin(phase*.47)+.14*uNeural.x+.08*uCam4DExtra.w,.018+.044*density+.015*pressure);
-    optics=vec4(.65+.54*uK0.y,.04*phase+.11*uAudio.z,.42*uK1.x,.51*uLight*uLight);
-    emission=vec4((.33+.89*resonance+.16*uAudio.w)*max(.06,1.+.88*uK0.w),.0028+.004*resonance,
-                  .37+1.1*uLight,.29+1.27*uLight);
+    angles=vec4(rot(.56*sin(uCam.w+.18*uPulse.x))[0],rot(.51*sin(uCam4DExtra.x+.16*uPulse.z))[0]);
+    section=vec4(rot(.54*sin(uCam4DExtra.y+.14*uPulse.w))[0],.095*sin(phase*.47)+.14*uNeural.x+.08*uCam4DExtra.w+.09*uPulse.x,.018+.044*density+.024*pressure);
+    optics=vec4(.65+.54*uK0.y+.45*uPulse.z,.04*phase+.28*uAudio.z+.35*uPulse.y,.42*uK1.x+.28*uPulse.x,.51*uLight*uLight+.30*uPulse.w);
+    emission=vec4((.33+.89*resonance+.45*uAudio.w+.75*uPulse.y+.65*uPulse.w)*max(.06,1.+.88*uK0.w),.0028+.005*resonance+.0025*uPulse.y,
+                  .37+1.1*uLight+.38*uPulse.x,.29+1.27*uLight+.55*uPulse.y+.45*uPulse.w);
     // Ease the last part of the dolly through the outer shell.
     float dolly=uCam.z+1.08*smoothstep(2.,4.2,uCam.z)-.62*(1.-smoothstep(1.3,3.8,uCam.z));
     eye=vec3(0.,0.,dolly/scale);
@@ -461,13 +461,13 @@ vec3 illuminate(vec3 p,vec3 rd,vec3 n,vec4 hit,float curve,float ao,float pixel,
     grain=mix(grain,.5,smoothstep(1.,3.,pixel*780.));
     vec3 pigment=mat.base*(.032+.83*diffuse*diffuse)*emission.z;
     pigment+=vec3(.039,.034,.038)*grain*(1.-light)*(.18+diffuse);
-    pigment+=mat.base*mat.base*(.018+.06*uAudio.y);
+    pigment+=mat.base*mat.base*(.018+.18*uAudio.y+.24*uPulse.x+.16*uPulse.w);
     vec3 spec=mix(dichroic,vec3(1.,.91,.73),.31+.25*gloss);
-    float specular=(.76*softbox+sun*3.1)*(.07+.91*gloss);
+    float specular=(.76*softbox+sun*3.1)*(.07+.91*gloss)*(1.+.55*uPulse.y+.40*uPulse.w);
     specular*=emission.w+.76*bevel;
-    vec3 glow=compress(mat.edge*mat.glow*(seam+.073*band(hit.y,.032))*emission.x*(.21+1.54*light));
-    vec3 rimLight=dichroic*(rim*(.032+light*.63)+back*back*(.053+.26*light)+bevel*.21);
-    vec3 refracted=glass*glass*light*film*(focus*(.22+1.27*light)*glass*glass+.026*thickness);
+    vec3 glow=compress(mat.edge*mat.glow*(seam+.073*band(hit.y,.032))*emission.x*(.21+1.54*light+.65*uPulse.y+.50*uPulse.w));
+    vec3 rimLight=dichroic*(rim*(.032+light*.63+.42*uPulse.z+.35*uPulse.y)+back*back*(.053+.26*light)+bevel*(.21+.28*uPulse.x));
+    vec3 refracted=glass*glass*(light+.45*uPulse.z)*film*(focus*(.22+1.27*light+.60*uPulse.y)*glass*glass+.026*thickness);
     vec3 reflected=mix(spec,film,.53*glass)*specular;
     return (pigment+rimLight+reflected+refracted)*ao+glow*(.38+.62*ao);
 }
@@ -488,15 +488,15 @@ void main(){
     float lastTravel=travel, lastGap=0.;
     bool refined=false;
     bool found=false;
-    for(int i=0;i<96;i++){
-        eps=max(.00025,travel*footprint*.51);
+    for(int i=0;i<64;i++){
+        eps=max(.00034,travel*footprint*.68);
         vec3 blend;
         float d=scene(ro+travel*rd,blend).x;
         if(i==0 && d<0.) orientation=-1.;
         float gap=d*orientation;
         aura+=exp2(-32.*abs(gap))*min(.085,abs(gap)*stride);
-        float tolerance=eps*(1.+3.*smoothstep(72.,95.,float(i)));
-        if(gap<-eps && !refined && i<95){
+        float tolerance=eps*(1.+3.2*smoothstep(46.,63.,float(i)));
+        if(gap<-eps && !refined && i<63){
             refined=true;
             travel=mix(lastTravel,travel,clamp(lastGap/(lastGap-gap),.05,.95));
         } else if(gap<=tolerance){
@@ -510,7 +510,7 @@ void main(){
     }
     vec3 haze=mix(uColPrimary,uColSecondary,sat(.5+.64*(uv.y-.5)+.42*(uv.x-.5)));
     vec3 rgb=uColVoid+haze*(.008*exp2(-1.85*radial2)+
-        (.15*aura)*(.36+uLight));
+        (.15*aura)*(.36+uLight+.42*uPulse.x+.38*uPulse.w));
     if(found){
         vec3 pos=ro+travel*rd, other, n=vec3(0.);
         vec4 hit=scene(pos,other);
@@ -594,30 +594,56 @@ void main(){
 export const compositeShader=fragment+`
 uniform highp sampler2D uSource,uBloom;
 uniform float uLight;
+uniform vec4 uAudio,uPulse;
 vec3 aces(vec3 x){
     return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);
 }
+float pluma(vec3 rgb){
+    float y=max(0.,dot(rgb,vec3(.2126,.7152,.0722)));
+    return sqrt(y/(1.+y));
+}
 void main(){
     vec2 r=uv-.5;
-    vec2 d=r*dot(r,r)*(6.8*uLight)/vec2(textureSize(uSource,0));
-    vec3 c=vec3(texture(uSource,uv+d).r,texture(uSource,uv).g,texture(uSource,uv-d).b);
-    // Edge-directed subpixel filter. Resolve only high-contrast contours
-    // and limit the footprint to keep thin metallic seams sharp.
-    vec2 h=.5/vec2(textureSize(uSource,0));
-    vec3 nw=texture(uSource,uv+vec2(-h.x,h.y)).rgb;
-    vec3 ne=texture(uSource,uv+h).rgb;
-    vec3 sw=texture(uSource,uv-h).rgb;
-    vec3 se=texture(uSource,uv+vec2(h.x,-h.y)).rgb;
-    vec3 l=vec3(.2126,.7152,.0722);
-    vec2 g=vec2(dot(ne+se-nw-sw,l),dot(ne+nw-sw-se,l));
-    float strength=dot(g,g);
-    if(strength>.0025){
-        vec2 tangent=h*vec2(-g.y,g.x)*inversesqrt(strength);
-        vec3 along=.5*(texture(uSource,uv+tangent).rgb+texture(uSource,uv-tangent).rgb);
-        c=mix(c,along,.47*smoothstep(.0025,.047,strength));
+    vec2 invRes=1./vec2(textureSize(uSource,0));
+    vec3 rawCenter=texture(uSource,uv).rgb;
+    float peakCenter=max(rawCenter.r,max(rawCenter.g,rawCenter.b));
+    // Protect paper-white graphic grounds from bloom or chromatic washout while letting dark/HDR scenes blaze!
+    float paperGuard=1.-smoothstep(.38,.62,peakCenter);
+    float prismAmt=6.8*uLight+paperGuard*(26.*uPulse.y+18.*uPulse.x+22.*uPulse.w);
+    vec2 d=r*dot(r,r)*prismAmt*invRes;
+    vec3 c=vec3(texture(uSource,uv+d).r,rawCenter.g,texture(uSource,uv-d).b);
+    // Perceptual FXAA-style edge smoother in compressed luma space: detects both dark-on-dark
+    // and bright HDR stair-steps cleanly without blurring fine metallic detail.
+    float lC=pluma(rawCenter);
+    float lNW=pluma(texture(uSource,uv+vec2(-invRes.x, invRes.y)).rgb);
+    float lNE=pluma(texture(uSource,uv+vec2( invRes.x, invRes.y)).rgb);
+    float lSW=pluma(texture(uSource,uv+vec2(-invRes.x,-invRes.y)).rgb);
+    float lSE=pluma(texture(uSource,uv+vec2( invRes.x,-invRes.y)).rgb);
+    float lMin=min(lC,min(min(lNW,lNE),min(lSW,lSE)));
+    float lMax=max(lC,max(max(lNW,lNE),max(lSW,lSE)));
+    float lRange=lMax-lMin;
+    if(lRange>max(.024,.095*lMax)){
+        vec2 dir=vec2(-((lNW+lNE)-(lSW+lSE)),(lNW+lSW)-(lNE+lSE));
+        float dirReduce=max((lNW+lNE+lSW+lSE)*.03125,.0078125);
+        float rcpDir=1./(min(abs(dir.x),abs(dir.y))+dirReduce);
+        dir=clamp(dir*rcpDir,vec2(-3.5),vec2(3.5))*invRes;
+        vec3 rgbA=.5*(texture(uSource,uv+dir*.1667).rgb+texture(uSource,uv-dir*.1667).rgb);
+        vec3 rgbB=.5*rgbA+.25*(texture(uSource,uv+dir*.5).rgb+texture(uSource,uv-dir*.5).rgb);
+        float lB=pluma(rgbB);
+        vec3 aa=(lB<lMin||lB>lMax) ? rgbA : rgbB;
+        float aaMix=smoothstep(.024,.11,lRange);
+        c=mix(c,vec3(aa.r+(c.r-rawCenter.r),aa.g,aa.b+(c.b-rawCenter.b)),aaMix*.88);
     }
-    c+=texture(uBloom,uv).rgb*(.125+.165*uLight);
-    c=pow(aces(c*(1.-.57*dot(r,r))),vec3(.454545));
+    vec3 l=vec3(.2126,.7152,.0722);
+    float bloomGain=.125+.165*uLight+paperGuard*(.26*uPulse.x+.36*uPulse.y+.20*uPulse.z+.42*uPulse.w);
+    c+=texture(uBloom,uv).rgb*bloomGain;
+    // Vivid musical chroma & dynamic micro-punch on dark/luminous scenes
+    float cy=dot(c,l);
+    float satBoost=1.+paperGuard*(.16*uAudio.y+.24*uPulse.z+.22*uPulse.w);
+    c=max(vec3(0.),mix(vec3(cy),c,satBoost));
+    c*=1.+paperGuard*(.14*uPulse.x+.18*uPulse.y+.22*uPulse.w);
+    float vig=1.-(.57-.12*paperGuard*uPulse.x)*dot(r,r);
+    c=pow(aces(c*vig),vec3(.454545));
     float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     color=vec4(c+(noise-.5)/255.,1.);
 }`;

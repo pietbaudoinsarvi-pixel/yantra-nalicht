@@ -101,6 +101,11 @@ export const WORLDS = [
   },
 ];
 
+const silence = [0, 0, 0, 0];
+// A pulse may arrive as high as 1.5. Straight up to .7, then a soft shoulder toward
+// 1, so loud hits still differ from each other and no amplitude leaves its bounds.
+const tame = x => x > .7 ? 1 - .3 * Math.exp((.7 - x) / .3) : max(0, x || 0);
+
 function blend(color, a, b, t) {
   if (!b) return color.fromArray(a);
   return color.setRGB(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t,
@@ -119,26 +124,34 @@ function stage(T, editions, fov, distance) {
     uSize: { value: new T.Vector2() }, uPhase: { value: 0 },
     uAudio: { value: new T.Vector4() }, uNeural: { value: new T.Vector4() },
     uControl: { value: new T.Vector4() },
+    uPulse: { value: new T.Vector4() }, uSwell: { value: 0 },
   };
-  // Audio reaches a scene as a breath, not as a jolt: a short attack, a longer
-  // release, and never a step. Everything downstream reads this copy.
-  const felt = new Float32Array(4);
-  let phase = 0;
+  // The brain already shapes the sound, so only take off the zipper here (16 ms).
+  // pulse holds kick, snare, air and drop, for light and color. uSwell is the kick
+  // eased over a few frames, for anything that moves: matter never jumps.
+  const felt = new Float32Array(4), pulse = new Float32Array(4);
+  let phase = 0, pace = 0, primed = false;
   function step(s, w, h, dt) {
-    const gap = max(0, dt || 0), rise = 1 - Math.exp(-gap / .10), fall = 1 - Math.exp(-gap / .30);
+    const gap = max(0, dt || 0), quick = primed ? 1 - Math.exp(-gap / .016) : 1;
+    const heard = s.audio ?? silence, hit = s.pulse ?? silence;
     for (let i = 0; i < 4; ++i) {
-      const target = min(1.5, max(0, s.audio[i] || 0));
-      felt[i] += (target - felt[i]) * (target > felt[i] ? rise : fall);
+      felt[i] += (min(1.5, max(0, heard[i] || 0)) - felt[i]) * quick;
+      pulse[i] = tame(hit[i]);
     }
+    uniforms.uSwell.value += (pulse[0] - uniforms.uSwell.value) * (1 - Math.exp(-gap / .032));
+    // The clock follows the energy slowly, so its speed never jerks on a beat.
+    pace += (felt[1] - pace) * (primed ? 1 - Math.exp(-gap / .35) : 1);
+    primed = true;
     const v = editions[s.varIndex | 0];
     const c = v.colors, t = s.paletteMix || 0;
     blend(scene.background, s.varVoid || c.void, s.colVoid, t);
     blend(primary, s.varPrimary || c.primary, s.colPrimary, t);
     blend(secondary, s.varSecondary || c.secondary, s.colSecondary, t);
     blend(accent, s.varAccent || c.accent, s.colAccent, t);
-    phase += gap * (.18 + .82 * s.flow + .12 * felt[1]);
+    phase += gap * (.18 + .82 * s.flow + .12 * pace);
     uniforms.uPhase.value = phase;
     uniforms.uAudio.value.fromArray(felt);
+    uniforms.uPulse.value.fromArray(pulse);
     uniforms.uNeural.value.fromArray(s.neural);
     uniforms.uControl.value.set(s.density, s.resonance, s.light, s.cam[3]);
     uniforms.uP.value.fromArray(s.var0 || v.params);
@@ -170,7 +183,7 @@ function stage(T, editions, fov, distance) {
     const user = s.yawUser || 0;
     return (.42 * sin(s.cam[0] - user) + .4 * sin(user)) * cos(pitch);
   }
-  return { scene, camera, primary, secondary, accent, uniforms, felt, step, orbit, facing };
+  return { scene, camera, primary, secondary, accent, uniforms, felt, pulse, step, orbit, facing };
 }
 
 // Sweep a closed, two-segment bevel profile around the aperture. Each ring
@@ -230,6 +243,8 @@ function galleryMaterial(T, uniforms, glass) {
     shader.uniforms.uGallery = uniforms.uControl;
     shader.uniforms.uFinish = uniforms.uP;
     shader.uniforms.uBrass = uniforms.uSec;
+    shader.uniforms.uLantern = uniforms.uAcc;
+    shader.uniforms.uPulse = uniforms.uPulse;
     shader.vertexShader = `
       varying vec3 vStone;
       varying vec2 vBand;
@@ -244,8 +259,8 @@ function galleryMaterial(T, uniforms, glass) {
       varying vec3 vStone;
       varying vec2 vBand;
       varying float vFacet;
-      uniform vec4 uGallery, uFinish;
-      uniform vec3 uBrass;
+      uniform vec4 uGallery, uFinish, uPulse;
+      uniform vec3 uBrass, uLantern;
     ` + shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
       // Plaster tooth fades out before it goes subpixel, so it never fizzes.
@@ -277,7 +292,8 @@ function galleryMaterial(T, uniforms, glass) {
       float strip = 1.0 - smoothstep(.025, .06 + .35 * roughnessFactor,
         abs(abs(ray.x + .21 * ray.y) - .62));
       float panel = smoothstep(.23, .93, ray.y);
-      float studio = .05 + .32 * panel + .79 * strip;
+      float studio = .05 + .32 * panel * (1.0 + .70 * uPulse.x)
+        + .79 * strip * (1.0 + .90 * uPulse.y + .50 * uPulse.w);
       if (uFinish.x == 8.0) studio += .11 * smoothstep(-.8, .45, ray.x);
       outgoingLight += studio * (metalnessFactor * diffuseColor.rgb +
         (uFinish.x == 4.0 ? vec3(.14,.20,.24) : vec3(0.0)));
@@ -301,20 +317,30 @@ function galleryMaterial(T, uniforms, glass) {
         float exposed = max(smoothstep(.60, .90, metalnessFactor), smoothstep(.12, .55,
           max(received.r, max(received.g, received.b)) / max(albedo, 1e-4)));
         outgoingLight += bevelEdge * exposed * (1.0 - seam) * (.08 + .75 * rake + .45 * skim)
+          * (1.0 + 1.60 * uPulse.y)
           * mix(vec3(1.0,.98,.95), diffuseColor.rgb, .75 * metalnessFactor);
       #endif
-      outgoingLight += seam * uBrass * (uFinish.x == 3.0 ? .55 : .29);
+      outgoingLight += seam * uBrass * (uFinish.x == 3.0 ? .55 : .29)
+        * (1.0 + 1.20 * uPulse.y + .90 * uPulse.w);
+      // A lantern in the crossing. The camera always looks at the origin from ten
+      // units away, so in view space the center sits at (0, 0, -10). It is dark in
+      // silence, breathes on the kick and floods the depth of the portals on a drop.
+      vec3 toCenter = vViewPosition - vec3(0.0, 0.0, 10.0);
+      float gapToCenter = max(length(toCenter), 1e-4);
+      float inward = max(0.0, dot(normal, toCenter / gapToCenter));
+      outgoingLight += (diffuseColor.rgb + .05) * uLantern * (.12 + .88 * inward)
+        * exp(-.42 * gapToCenter * gapToCenter) * (.45 * uPulse.x + 1.10 * uPulse.w);
       // Shadow toe, relative to albedo: unlit plaster falls to black instead
       // of gray, while naturally dark stone keeps its modelling.
       float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
-      float toeK = uFinish.x == 0.0 ? .026 : .042;
+      float toeK = (uFinish.x == 0.0 ? .026 : .042) * (1.0 + .80 * uPulse.w);
       float toe = peak / max(peak + toeK * albedo, 1e-5);
       outgoingLight *= toe;
       peak *= toe;
       // Preserve the host's highlight knee for luminous worlds; let Alabaster
       // Paradox reach crisp museum white on obsidian without triggering bloom haze.
       float knee = uFinish.x == 0.0 ? .78 : .68;
-      float room = uFinish.x == 0.0 ? .115 : .147;
+      float room = (uFinish.x == 0.0 ? .115 : .147) + .04 * uPulse.y + .06 * uPulse.w;
       if (peak > knee) outgoingLight *= (knee + room * (1.0 - exp(-6.8 * (peak - knee)))) / peak;
       #include <opaque_fragment>
     `);
@@ -323,7 +349,7 @@ function galleryMaterial(T, uniforms, glass) {
 }
 
 function catoptric(T, { shadowMapSize = 2048 } = {}) {
-  const { scene, camera, primary, secondary, accent, uniforms, felt, step, orbit } = stage(T, sculptures, 0, 10);
+  const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, step, orbit } = stage(T, sculptures, 0, 10);
   const key = new T.DirectionalLight(0xfffcf8, 3.15);
   const fill = new T.DirectionalLight(0xb9d7ff, .34);
   const rim = new T.DirectionalLight(0xffffff, .78);
@@ -544,11 +570,13 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
     // In the cathedral the sun stands lower, so arch falls across arch.
     key.position.set(8.8 * sin(az), idx === 9 ? 6.1 : 8.2, 8.8 * cos(az));
     key.intensity = (2.15 + 2.65 * s.light) * (.85 + .3 * s.resonance + .07 * a[1])
-      * (idx === 0 || idx === 9 ? 1.18 : 1); // Alabaster reads as lit white, not mid gray.
-    fill.intensity = .17 - .1 * s.resonance;
+      * (idx === 0 || idx === 9 ? 1.18 : 1) // Alabaster reads as lit white, not mid gray.
+      * (1 + .34 * pulse[0] + .30 * pulse[3]);
+    fill.intensity = (.17 - .1 * s.resonance) * (1 - .5 * pulse[3]);
     rim.position.set(6 * sin(back), 2, -6 * cos(back));
     rim.color.copy(accent);
-    rim.intensity = .22 + .42 * s.light + .2 * a[2] + .26 * min(1, a[3]);
+    rim.intensity = .22 + .42 * s.light + .2 * a[2] + .26 * min(1, a[3])
+      + .70 * pulse[1] + .35 * pulse[2] + .60 * pulse[3];
     orbit(s, (idx === 8 ? .26 : .636) + s.cam[0] + .11 * sin(.11 * t),
       (idx === 8 ? .09 : .35) + .67 * s.cam[1] + .025 * n[1], extents[idx]);
   }
@@ -571,7 +599,8 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
 const luminous = `
   uniform vec3 uPri, uSec, uAcc;
   uniform vec4 uP, uQ, uAudio, uNeural, uControl;
-  uniform float uPhase;
+  uniform vec4 uPulse; // kick, snare, air, drop
+  uniform float uPhase, uSwell;
   uniform vec2 uSize;
   const float TAU = 6.28318530718;
   mat2 spin(float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)); }
@@ -609,7 +638,7 @@ const roseVertex = luminous + `
     float shift = echo * sin(.31 * uPhase + layer);
     float r = mix(sin(uPair.x * theta + shift), sin(uPair.z * theta + shift), uMorph);
     petalReach = abs(r);
-    float lift = uP.w * (1.0 + .07 * uAudio.y); // Energy breathes; the kick only lights.
+    float lift = uP.w * (1.0 + .07 * uAudio.y + .32 * uSwell); // The kick raises the petals.
     float wave = uQ.x * theta + .27 * uPhase + uControl.w + layer * .68;
     float z = lift * cos(wave);
     vec2 p = vec2(cos(theta), sin(theta)) * r;
@@ -679,7 +708,7 @@ const roseVertex = luminous + `
     float pixels = clamp(min(uSize.x, uSize.y) / 940.0, .74, 1.65);
     float width = uQ.w * pixels;
     float activeEchoes = (uQ.y - 1.0) * (.18 + .82 * uControl.x);
-    float exposure = (.54 + .74 * uControl.z + .38 * uAudio.y) / sqrt(1.0 + .22 * activeEchoes);
+    float exposure = (.54 + .74 * uControl.z + .38 * uAudio.y + .42 * uPulse.x + .65 * uPulse.w) / sqrt(1.0 + .22 * activeEchoes);
     vSpark = 0.0;
     vHead = head ? 1.0 : 0.0;
     vec2 corner = position.xy;
@@ -687,10 +716,10 @@ const roseVertex = luminous + `
     vSpan = vec2(0.0);
     if (head) {
       vec4 clip = projectionMatrix * modelViewMatrix * vec4(tracer(cursor), 1.0);
-      clip.xy += corner * (17.0 * pixels) * 2.0 / uSize * clip.w;
+      clip.xy += corner * (17.0 * pixels) * (1.0 + .70 * uPulse.y + .40 * uPulse.w) * 2.0 / uSize * clip.w;
       gl_Position = clip;
       vTint = sRGBTransferOETF(vec4(mix(uAcc, vec3(1.0), .62), 1.0)).rgb;
-      vPower = 1.0;
+      vPower = 1.0 + .90 * uPulse.y + .40 * uPulse.w;
       vLocal = corner;
       return;
     }
@@ -702,7 +731,7 @@ const roseVertex = luminous + `
       b = tracer(id == 1.0 ? cursor : edge + 1.0 / 80.0);
       vPlane = corner.x < 0.0 ? a.xy : b.xy;
       vWidth = (.28 + 1.20 * fade * fade) * pixels;
-      vPower = fade * fade * .82;
+      vPower = fade * fade * (.82 + .60 * uPulse.y);
       vTint = mix(uSec, uAcc, .75 * fade);
     } else {
       a = flower(k, layer, curve);
@@ -743,12 +772,12 @@ const roseVertex = luminous + `
         // walk itself then turns that band once around the wheel, closing at 360.
         float hue = .62 * closest + .30 * length(span)
           + (spectral ? k / 360.0 : .16 * sin(TAU * k / 360.0))
-          + .06 * uPhase + .08 * uAudio.z + .07 * uNeural.w;
+          + .06 * uPhase + .08 * uAudio.z + .07 * uNeural.w + .18 * uPulse.z;
         float sway = .5 + .5 * cos(TAU * hue);
         vec3 body = mix(uPri, uSec, sway);
         vec3 prism = .5 + .5 * cos(TAU * (hue + vec3(0.0,.33,.67)));
         body = mix(body, 1.15 * prism * prism, spectral ? .58 : 0.0);
-        body += (spectral ? .06 : .17) * uAcc * prism;
+        body += (spectral ? .06 : .17) * uAcc * prism * (1.0 + 1.5 * uPulse.z);
 
         if (layer > .5 && uP.x != 4.0) {
           // Ghosts sink from indigo into violet. In the aurora the webs are
@@ -768,7 +797,7 @@ const roseVertex = luminous + `
           vTint = mix(mix(body, crystal, .60 * spark), copper, .82 * core);
           vSpark = spark * (1.0 - core);
           vWidth = max(.26, .5 * width * mix(1.0, 1.18, spark) * mix(1.0, .86, core));
-          vPower = .62 * twins * exposure * mix(.80, 1.28, spark) * mix(1.0, .62, core);
+          vPower = .62 * twins * exposure * mix(.80, 1.28 + 1.20 * uPulse.y, spark) * mix(1.0, .62, core);
           if (layer > .5) vPower *= .9;
         }
       }
@@ -794,13 +823,14 @@ const roseFragment = `
   flat in float vPower;
   flat in float vHead;
   flat in float vSpark;
+  uniform vec4 uPulse;
   out vec4 fragColor;
   void main() {
     float d = abs(vLocal.y), radius = length(vPlane);
     // Star chords fluoresce: a wider halo, and extra light toward the tips.
     float amount = clamp(vWidth + .5 - d, 0.0, min(1.0, 2.0 * vWidth))
-      + (.10 + .07 * vSpark) * exp(-d*d);
-    amount *= 1.0 + .26 * vSpark * smoothstep(.62, 1.0, radius);
+      + (.10 + .07 * vSpark) * (1.0 + .70 * uPulse.y + 1.10 * uPulse.w) * exp(-d*d);
+    amount *= 1.0 + (.26 + .90 * uPulse.y) * vSpark * smoothstep(.62, 1.0, radius);
     // Chords crowd toward the axis as 1/r. Thin them there, so the core
     // stays a readable star instead of an additive white hole.
     amount *= mix(.36, 1.0, smoothstep(0.0, .48, radius));
@@ -942,7 +972,7 @@ const dustVertex = luminous + `
       z = .08 * cos(4.0 * theta);
       tint = mix(incandescent, uPri, smoothstep(.12, .80, seed));
       sigma *= .33;
-      brightness = .39;
+      brightness = .39 * (1.0 + .35 * uPulse.x + 1.30 * uPulse.w); // The core blazes on a drop.
     } else if (layer <= 2.0) {
       bool inner = layer == 1.0;
       float r = uP.w * petal(theta, petals) * (inner ? 1.0 : 1.36);
@@ -1111,10 +1141,12 @@ const dustVertex = luminous + `
     if (layer != 6.0) {
       z += dome * (1.0 - radial * radial);
       float wave = sin(17.0 * radial - 3.7 * t);
-      // The ripple swells with the energy of the music. The kick is light only.
-      p *= 1.0 + .022 * uAudio.y * wave;
-      z += .030 * uAudio.y * wave;
-      brightness *= 1.0 + .16 * uAudio.w;
+      // The ripple swells with the energy of the music. A kick opens the petals by a
+      // tenth and the outer lace hardly at all, so the flower stays inside its frame.
+      p *= 1.0 + (.022 * uAudio.y + .022 * uSwell) * wave
+        + uSwell * (.02 + .09 * (1.0 - smoothstep(.45, 1.0, radial)));
+      z += (.030 * uAudio.y + .050 * uSwell) * wave;
+      brightness *= 1.0 + .16 * uAudio.w + .32 * uPulse.x + .40 * uPulse.w;
     }
     if (kind == 4.0 && layer > 0.0 && layer != 6.0) {
       p = spin(precession) * p;
@@ -1130,15 +1162,20 @@ const dustVertex = luminous + `
     float twinkle = .63 + .22 * sin(phase + uPhase * (.72 + 1.64 * seed))
                        + .15 * sin(2.3 * phase + .73 * uPhase);
     // A rare, brief glint travels from grain to grain.
-    twinkle += .9 * pow(.5 + .5 * sin(3.1 * phase + uPhase * (.5 + seed)), 24.0);
+    float glint = .5 + .5 * sin(3.1 * phase + uPhase * (.5 + seed));
+    twinkle += .9 * pow(glint, 24.0);
+    // The snare and the air set many more grains sparkling at once.
+    twinkle += (1.20 * uPulse.y + 1.60 * uPulse.z) * pow(glint, 8.0);
     vJewel = layer == 5.0 && seed > .94 ? 1.0 : 0.0;
     vDefocus = smoothstep(.19, 1.35, abs(-mv.z - (6.5 - dome * .87)));
     float px = min(uSize.x, uSize.y) / 1080.0;
     float grain = layer == 7.0 ? 1.22 : 1.0;
-    float size = grain * aStar.x * (1.02 + .22 * uAudio.y) * px * 6.5 / max(.12, -mv.z);
-    gl_PointSize = clamp(size * (1.0 + .5 * vDefocus + 2.2 * vJewel), 1.4, 4.6 + 6.0 * vJewel);
+    float size = grain * aStar.x * (1.02 + .22 * uAudio.y + .22 * uSwell + .16 * uPulse.z)
+      * px * 6.5 / max(.12, -mv.z);
+    float star = vJewel * (1.0 + .90 * uPulse.y + .50 * uPulse.z);
+    gl_PointSize = clamp(size * (1.0 + .5 * vDefocus + 2.2 * star), 1.4, 4.6 + 6.0 * star);
     float exposure = 1.25 * (.49 + .65 * uControl.z) * (.58 + .56 * min(px, 1.0));
-    exposure *= 1.0 + vJewel * (.7 + uAudio.z) + .08 * uNeural.w;
+    exposure *= 1.0 + vJewel * (.7 + uAudio.z + 2.4 * uPulse.y + 1.4 * uPulse.z) + .08 * uNeural.w;
     vLight = vec4(tint, twinkle * brightness * aStar.y * exposure);
   }
 `;

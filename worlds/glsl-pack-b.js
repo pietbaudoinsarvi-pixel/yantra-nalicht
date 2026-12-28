@@ -26,7 +26,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -48,6 +48,8 @@ mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float maxc(vec3 c){ return max(c.r, max(c.g, c.b)); }
 float cross2(vec2 a, vec2 b){ return a.x * b.y - a.y * b.x; }
+// Bass, snare, air, drop. Bounded amplitudes only: never in the clock, a floor or a hash.
+vec4 pulse(){ return clamp(uPulse, 0.0, 1.5); }
 
 uvec3 pcg(uvec3 v){
   v = v * 1664525u + 1013904223u;
@@ -113,7 +115,8 @@ int gMode, gSeed, gCross;
 ivec2 gN;
 vec2 gFrame;
 float gFlip, gLanes, gDuty, gTube, gHead, gTail, gBreak, gPaper;
-vec3 cL, gSun;
+vec3 cL, gSun, gHalf;
+vec4 gHit;
 
 vec3 ramp(float t){
   t = fract(t) * 4.0;
@@ -168,9 +171,14 @@ int fineAt(ivec2 id, ivec2 j){
 }
 
 // Colour coordinate and signal phase, shared by both cells that meet at an edge.
+// The colour drifts over the lattice on three crossed waves. This runs twice per strand, and the
+// waves cost one line where value noise cost four integer hashes.
 vec2 edgeVal(ivec2 key){
   vec3 r = h3(ivec3(key, gSeed + 21));
-  return vec2(1.7 * vnoise(vec2(key) * 0.055 + vec2(0.012 * gFlip, 3.0), gSeed + 5) + 0.34 * r.x, r.y);
+  vec2 k = vec2(key);
+  vec3 w = sin(vec3(dot(k, vec2(0.121, 0.052)), dot(k, vec2(-0.047, 0.137)), dot(k, vec2(0.083, -0.094)))
+             + float(gSeed) * vec3(1.31, 2.17, 0.73) + 0.05 * gFlip);
+  return vec2(0.85 + 0.34 * (w.x + w.y + 0.7 * w.z) + 0.34 * r.x, r.y);
 }
 
 // Integral of a centred stripe train, for an exact box filter at any scale.
@@ -223,7 +231,7 @@ void lay(Strand k, float pc, float px, float alpha, float gate, inout vec3 col, 
   float tube = gTube * (1.0 - smoothstep(0.30, 0.85, q));
   vec3 n = vec3(k.g * x, sqrt(max(1.0 - x * x, 0.0)));
   float dif = max(dot(n, gSun), 0.0);
-  float spe = pow(max(dot(n, normalize(gSun + vec3(0.0, 0.0, 1.0))), 0.0), 42.0);
+  float spe = pow(max(dot(n, gHalf), 0.0), 42.0) * (1.0 + 0.9 * gHit.y + 1.4 * gHit.w);
   // The step between two lanes is box filtered. Unresolved lanes melt into one smooth profile.
   float gap = floor(y + 0.5);
   float rank = mix(laneRank(gap - 1.0), laneRank(gap), sat((y - gap) / q + 0.5));
@@ -231,8 +239,13 @@ void lay(Strand k, float pc, float px, float alpha, float gate, inout vec3 col, 
   float spine = 1.0 - smoothstep(0.0, 0.45, rank);
   float edge = smoothstep(0.55, 1.0, rank);
   float flank = 1.0 - spine - edge;
-  float t = mix(ea.x, eb.x, smoothstep(0.0, 1.0, k.s)) + 0.17 * tube * n.x + 0.07 * flank;
+  float hue = mix(ea.x, eb.x, smoothstep(0.0, 1.0, k.s));
+  float t = hue + 0.17 * tube * n.x * (1.0 + 0.8 * gHit.w) + 0.07 * flank * (1.0 + gHit.z);
   vec3 c = laneTone(ramp(t) * mix(1.0, 0.26 + 0.92 * dif, tube), spine, flank, edge);
+  // Iridescent sheen: a band of light that follows the colour field. Its place belongs to the
+  // clock, only its strength to the drop, so it never jumps.
+  float band = 0.5 + 0.5 * sin(TAU * (1.6 * hue + 0.10 * rank) - 2.0 * gHead);
+  c *= 1.0 + band * band * (0.75 * gHit.w + 0.22 * gHit.z) * mix(1.0, 0.35, gPaper);
   // Only the spine has a bright filament along its own axis.
   c *= 1.0 + 0.16 * spine * (1.0 - gPaper) * (1.0 - x * x) * (1.0 - smoothstep(0.25, 0.70, q));
   c += tube * spe * (0.12 + 0.34 * uLight) * (1.0 - 0.70 * edge);
@@ -240,12 +253,12 @@ void lay(Strand k, float pc, float px, float alpha, float gate, inout vec3 col, 
   // The spine carries the signal. The flanks answer half a period later, the borders stay dark.
   float head = gHead - runPhase(k.s, ea.y, eb.y, pc, k.ia, k.ib);
   float u = fract(head - 0.12 * abs(k.d)), echo = fract(head + 0.5 - 0.10 * rank);
-  float pulse = 1.45 * spine * smoothstep(0.0, 0.05, u) * exp(-u / gTail)
+  float signal = 1.45 * spine * smoothstep(0.0, 0.05, u) * exp(-u / gTail)
               + 0.42 * flank * smoothstep(0.0, 0.04, echo) * exp(-echo / (0.55 * gTail));
   // A small hot core rides directly behind the head, on the crown of the spine only.
   float crown = mix(1.0 - x * x, 0.6, smoothstep(0.25, 0.70, q));
   float hot = 1.5 * spine * crown * smoothstep(0.0, 0.015, u) * exp(-u / 0.035);
-  vec3 spark = c * pulse + mix(c, vec3(maxc(c)), 0.60) * hot;
+  vec3 spark = c * signal + mix(c, vec3(maxc(c)), 0.60) * hot;
   fire = mix(fire, spark * gate, cov * alpha);
 }
 
@@ -263,6 +276,8 @@ void paintStrand(Strand k, bool over, float pc, float px, float gate, inout vec3
   float rim = smoothstep(0.35, 0.42, ad) * (1.0 - smoothstep(0.42, 0.50, ad));
   float toLamp = dot(k.g, gSun.xy) * (k.d < 0.0 ? -1.0 : 1.0);
   col *= 1.0 - rim * sat(0.62 - 0.45 * toLamp) * mix(0.80, 0.42, gPaper);
+  // Beyond the outer lane plus half a pixel the coverage below is exactly zero.
+  if (ad > 0.421 + 0.5 * px) return;
   lay(k, pc, px, over && gCross == 0 ? 0.60 : 1.0, gate, col, fire);
 }
 
@@ -279,12 +294,17 @@ float dots(vec2 f, float n, float px, float k){
   return mix(fillAA(d, q), 0.62 * k * k, smoothstep(0.45, 0.90, q)) * smoothstep(0.0, 0.15, k);
 }
 
-void block(vec2 f, ivec2 id, float px, inout vec3 col){
+void block(vec2 f, ivec2 id, float px, inout vec3 col, inout vec3 fire){
   vec3 r = h3(ivec3(id, gSeed + 50));
   float on = smoothstep(0.0, 0.12, uVar1.z * mix(0.55, 1.40, uDensity) - r.x);
   float n = r.y < 0.34 ? 2.0 : (r.y < 0.67 ? 4.0 : 8.0);
-  float size = on * (0.98 + 0.02 * uNeural.z);
-  if (size > 0.01) col = mix(col, cA, dots(f, n, px, size));
+  float size = on * (0.98 + 0.02 * uNeural.z) * (1.0 + 0.09 * gHit.z);
+  if (size > 0.01) {
+    float ink0 = dots(f, n, px, size);
+    col = mix(col, cA, ink0);
+    // The motifs answer the air band. Each has its own reach, so the board twinkles in depth.
+    fire += cA * ink0 * (0.75 * gHit.z + 0.30 * gHit.w) * (0.35 + 0.65 * r.z);
+  }
 }
 
 ivec2 cornerI(int k){
@@ -321,7 +341,7 @@ void squareCell(int bits, vec2 f, ivec2 id, float px, float gate, inout vec3 col
     id = id * 4 + j + ivec2(911, -407);
     px *= 4.0;
   }
-  if (bits == 0 || bits == 15) { block(f, id, px, col); return; }
+  if (bits == 0 || bits == 15) { block(f, id, px, col, fire); return; }
 
   int s0 = bits & 1, s1 = (bits >> 1) & 1, s2 = (bits >> 2) & 1, s3 = (bits >> 3) & 1;
   vec3 hc = h3(ivec3(id, gSeed + 33));
@@ -350,7 +370,10 @@ void squareCell(int bits, vec2 f, ivec2 id, float px, float gate, inout vec3 col
     bottom = bend(f, id, k, k == 0 ? s0 : 1 - s0);
     top = bottom;
   }
+  // Where the casing of the upper strand is solid, the lower one cannot be seen: start at the top.
+  bool buried = cross4 && gCross != 0 && abs(top.d) < 0.455 - 0.5 * px;
   for (int i = 0; i < 2; i++) {
+    if (i == 0 && buried) continue;
     if (i == 1) {
       if (!cross4) break;
       bottom = top;
@@ -447,7 +470,7 @@ void hexCell(int bits, vec2 q, ivec2 c, float px, float gate, inout vec3 col, in
     }
   }
   vec3 hc = h3(ivec3(c, gSeed + 33));
-  if (n == 0) { block(q / 1.22 + 0.5, c, px / 1.22, col); return; }
+  if (n == 0) { block(q / 1.22 + 0.5, c, px / 1.22, col, fire); return; }
   // Pair opposite open edges in the original stacking order.
   for (int i = 0; i < 3; i++) {
     if (2 * i >= n) break;
@@ -502,15 +525,18 @@ void main(){
 
   gMode = int(uVar0.x + 0.5);
   gLanes = clamp(floor(uVar0.y + 0.5), 3.0, 7.0);
-  gDuty = uVar0.z * (1.01 + 0.012 * sin(0.39 * T));
+  gHit = pulse();
+  gDuty = uVar0.z * (1.01 + 0.012 * sin(0.39 * T) + 0.07 * gHit.x);
   gCross = int(uVar0.w + 0.5);
   gBreak = uVar1.y;
   gTube = uVar1.w;
   gSeed = int(uVar1.x * 7.0 + uVar0.y * 13.0 + uVar0.x * 31.0 + uVar1.y * 100.0 + 0.5);
   gFlip = 0.021 * T + 0.10 * sin(uCam.w);
   gHead = 0.36 * T;
-  gTail = 0.05 + 0.17 * uFlow;
+  // The heads keep their own clock. Bass stretches the tail behind them, so the signal seems to race.
+  gTail = (0.05 + 0.17 * uFlow) * (1.0 + 0.70 * gHit.x);
   gSun = normalize(vec3(-0.45 + 0.75 * sin(uCam.x), 0.62, 0.72));
+  gHalf = normalize(gSun + vec3(0.0, 0.0, 1.0));
 
   // Lilac is derived from the accent and the hue of the ground, darkened on pale grounds.
   float pol = smoothstep(0.10, 0.30, lum(cV));
@@ -528,23 +554,29 @@ void main(){
   // The maze always runs past the screen. The tilted card maps the screen to a convex
   // quadrilateral, so its four corners bound every visible cell. The margin is two cells:
   // a hexagon is up to two units wide, a square exactly one.
+  // card() written out once: the camera is the same for all four, only the ray differs.
+  mat2 X = rot(-0.30 * clamp(uCam.y - 0.12, -1.0, 1.0)), Y = rot(0.38 * sin(uCam.x));
+  vec3 eye = vec3(0.0, 0.0, 3.2 * uCam.z / 2.65);
+  eye.yz = X * eye.yz; eye.xz = Y * eye.xz;
   vec2 span = vec2(0.0);
   for (int i = 0; i < 4; i++) {
-    vec2 corner = vec2((i & 1) == 0 ? -asp : asp, i < 2 ? -1.0 : 1.0);
-    span = max(span, abs(card(corner, raised)));
+    vec3 r = vec3(vec2((i & 1) == 0 ? -asp : asp, i < 2 ? -1.0 : 1.0) / 3.2, -1.0);
+    r.yz = X * r.yz; r.xz = Y * r.xz;
+    span = max(span, abs((eye + r * ((raised - eye.z) / min(r.z, -0.08))).xy));
   }
   gFrame = (span + bendAmt) * S + (gMode == 1 ? 4.0 : 2.0);
   gN = ivec2(floor(gFrame));
 
   float gate = smoothstep(0.50, 0.78,
-    vnoise(P * 1.7 + vec2(0.09 * T, -0.05 * T) + 0.3 * uNeural.xy, gSeed + 90) + 0.12 * kick);
+    vnoise(P * 1.7 + vec2(0.09 * T, -0.05 * T) + 0.3 * uNeural.xy, gSeed + 90) + 0.10 * kick + 0.14 * gHit.x + 0.10 * gHit.y);
 
   vec3 col = cV, fire = vec3(0.0);
   if (gMode == 1) drawHex(g, px, gate, col, fire);
   else drawSquare(g, px, gate, col, fire);
 
   vec3 outc = capLum(ink(col * mix(0.88, 1.06, uLight)));
-  outc = min(outc + fire * (0.35 + 1.5 * uResonance) * (1.0 + 1.2 * kick) * mix(1.0, 0.45, pol), vec3(2.2));
+  outc = min(outc + fire * (0.35 + 1.5 * uResonance) * (1.0 + 0.8 * kick + 0.8 * gHit.x + 1.0 * gHit.y)
+    * mix(1.0, 0.45, pol), vec3(2.2));
   // Light may bloom on a dark ground. On paper the signal stays under the same ceiling as ink.
   color = vec4(mix(outc, capLum(outc), pol), 1.0);
 }
@@ -685,7 +717,7 @@ float gable(float x){ return abs(x - 1.6 * floor(x / 1.6 + 0.5)); }
 // Real cloth. Warp and weft pass over and under each other, every float is a small round
 // bundle, and a low gallery lamp rakes across them. Silk lies in long satin floats, wool in
 // plain weave, gold is flat metal strip that flashes. sheen returns the added mirror light.
-vec3 cloth(vec3 c, vec2 P, float px, float amt, float T, out vec3 sheen){
+vec3 cloth(vec3 c, vec2 P, float px, float amt, float T, vec4 hit, out vec3 sheen){
   const float SETT = 92.0;
   float gone = 1.0 - smoothstep(0.30, 0.62, px * SETT);
   sheen = vec3(0.0);
@@ -699,17 +731,21 @@ vec3 cloth(vec3 c, vec2 P, float px, float amt, float T, out vec3 sheen){
   // Across a thread it is round, along the thread it only dips under its neighbour.
   float run = satin ? 0.18 : 0.62;
   vec2 bulge = over ? vec2(f.x, run * f.y) : vec2(run * f.x, f.y);
-  vec3 n = normalize(vec3(bulge * mix(1.75, 1.25, gold), 1.0));
+  // Bass pulls the warp tight: every float stands rounder off the cloth.
+  vec3 n = normalize(vec3(bulge * mix(1.75, 1.25, gold) * (1.0 + 0.55 * hit.x), 1.0));
   float az = 2.55 + 0.22 * sin(0.13 * T);
   vec3 lamp = vec3(0.84 * cos(az), 0.84 * sin(az), 0.5426);
   float rake = dot(n, lamp) / lamp.z - 1.0;
   float pit = smoothstep(0.30, 0.50, max(abs(f.x), abs(f.y)));
   float yarn = h3(ivec3(over ? k.x : k.y, over ? 1 : 2, 83)).x - 0.5;
   float power = gone * amt;
-  vec3 y = c * (1.0 + power * (mix(0.30, 0.20, silk) * clamp(rake, -1.0, 1.2) - 0.26 * pit + 0.15 * yarn));
+  vec3 y = c * (1.0 + power * (mix(0.30, 0.20, silk) * clamp(rake, -1.0, 1.2) * (1.0 + 0.5 * hit.x) - 0.26 * pit + 0.15 * yarn));
   float nh = sat(dot(n, normalize(lamp + vec3(0.0, 0.0, 1.0))));
   float flash = pow(nh, mix(14.0, 46.0, gold));
   sheen = power * flash * (gold * 0.62 * mix(cO, cC, 0.35) + silk * 0.20 * mix(cP, cC, 0.25) + 0.02 * c);
+  // Snare flashes the metal, air splits the glint into colour along the thread.
+  sheen *= 1.0 + 1.7 * hit.y + 0.8 * hit.w
+         + (0.55 * hit.z + 0.30 * hit.w) * (1.0 + cos(TAU * (vec3(0.0, 0.33, 0.67) + 1.7 * P.x - 1.1 * P.y + yarn)));
   return max(y, vec3(0.0));
 }
 
@@ -758,6 +794,7 @@ void main(){
   roles();
   float T = 0.47 * uTime + uPanini.z;
   float kick = smoothstep(0.12, 0.9, uAudio.w);
+  vec4 hit = pulse();
   vec2 p = (uv - 0.5) * vec2(uSize.x / max(uSize.y, 1.0), 1.0) * 2.0;
 
   cN = cV; cO = cS; cC = cA;
@@ -832,10 +869,10 @@ void main(){
   float sg = upper ? 1.0 : -1.0;
   int zone = banded ? int(kb) * 4 + (upper ? 1 : 0) : 0;
 
-  // Glide along the seam. Music changes the ink on either side.
+  // Glide along the seam. Bass tugs neighbouring shafts apart and lets them settle back.
   float wide = smoothstep(0.14, 0.24, wc);
   float slide = glide * (0.08 + 0.11 * uFlow) * (1.0 + 1.6 * glide * glide) * sin(0.5 * T + cr.x * TAU);
-  slide += 0.024 * side * sin(0.29 * T + cr.y * TAU);
+  slide += 0.024 * side * sin(0.29 * T + cr.y * TAU) + 0.032 * hit.x * side * (0.5 + 0.5 * cr.z);
 
   float H = mix(0.46, 0.15, uVar1.y);
   float sh = shear * side;
@@ -873,7 +910,7 @@ void main(){
     seam = max(seam, fillAA(abs(rad - eye) - 0.0060, px));
   } else if (banded && bd < 0.0) {
     c = friezes(sat(0.5 - v / thick), X + drift, thick, int(kb) * 7 + 101, drift, m);
-    c *= 1.0 + 0.10 * kick;
+    c *= 1.0 + 0.08 * kick + 0.22 * hit.y + 0.18 * hit.w;
   } else if (plan == 1 && upper) {
     c = scales(vec2(X, vm - 0.5 * thick), 0.27, T, px);
   } else {
@@ -902,7 +939,8 @@ void main(){
   }
   // Letterpress: the seam is a deeper ink than the navy cloth, and the sheet lifts beside it.
   // One lip catches the light, the opposite one falls into shade.
-  c *= 1.0 + 0.12 * mix(uAudio.y, uAudio.x, wide) * (1.0 - seam);
+  // Wide shafts answer the bass, narrow ones the snare, so the wall plays in parts.
+  c *= 1.0 + (0.10 * mix(uAudio.y, uAudio.x, wide) + 0.30 * mix(hit.y, hit.x, wide)) * (1.0 - seam);
   c = mix(c, 0.72 * cN, seam);
   float lift = 0.0;
   if (!(plan == 1 && upper) && !(rose && rad < 0.21))
@@ -937,10 +975,10 @@ void main(){
   c *= 1.0 + grainAmt * mix(1.25, 0.80, bare) * (0.085 * tooth + 0.075 * fibre);
   c *= mix(vec3(1.0), vec3(1.028, 1.0, 0.952), grainAmt * bare);
   // Pigment sits deep in the pile: a touch more chroma, and the lamp falls off across the wall.
-  c = max(mix(vec3(lum(c)), c, 1.12), vec3(0.0));
+  c = max(mix(vec3(lum(c)), c, 1.12 + 0.26 * hit.z + 0.20 * hit.w), vec3(0.0));
   c *= mix(0.80, 1.09, smoothstep(-1.7, 1.5, dot(P, vec2(-0.83, 0.56))));
   vec3 sheen;
-  c = cloth(c, P, px, mix(0.62, 1.0, grainAmt), T, sheen);
+  c = cloth(c, P, px, mix(0.62, 1.0, grainAmt), T, hit, sheen);
   c += sheen * mix(0.6, 1.3, uLight) * (1.0 - 0.7 * seam);
   vec2 fk = P * 62.0, fi = floor(fk);
   vec3 fr = h3(ivec3(ivec2(fi), 77));
@@ -1023,6 +1061,7 @@ void main(){
   roles();
   float T = 0.47 * uTime + uPanini.z;
   float kick = smoothstep(0.12, 0.9, uAudio.w);
+  vec4 hit = pulse();
   float asp = uSize.x / max(uSize.y, 1.0);
 
   // The quilt. A tall screen turns a wide layout on its side.
@@ -1064,12 +1103,14 @@ void main(){
   float el = clamp(gDep * 0.86 + 0.10 * sin(uCam.w) + 0.12 * (r2.x - 0.5) * own, 0.18, 1.1);
   gSun = vec3(sin(az) * cos(el), sin(el), -cos(az) * cos(el));
   gW = vec2(mix(0.05, 1.05, B.x * B.x), 0.50);
-  gChop = (0.045 + 0.125 * chop) * (0.70 + 0.60 * uFlow) * mix(1.0, 0.75 + 0.55 * r2.y, own);
+  // Bass raises the crests, most of all the long swell. Phase and heading stay with the clock.
+  gChop = (0.045 + 0.125 * chop) * (0.70 + 0.60 * uFlow) * mix(1.0, 0.75 + 0.55 * r2.y, own)
+        * (1.0 + 0.32 * hit.x);
   gWind = 0.5 * PI + 0.5 * (r2.z - 0.5) * own + 0.10 * uNeural.x;
   gClk = 1.15 * T;
   gPhase = TAU * r.y * own;
-  gSwell = 0.80 + 0.8 * bond + 0.12 * sin(0.37 * T + gPhase);
-  gFine = 1.16 + 0.07 * uNeural.z;
+  gSwell = 0.80 + 0.8 * bond + 0.12 * sin(0.37 * T + gPhase) + 0.38 * hit.x;
+  gFine = 1.16 + 0.07 * uNeural.z + 0.22 * hit.z;
   gK = 3.3 * mix(1.0, 0.8 + 0.5 * r.x, own);
   gOff = 37.0 * r2.xy * own;
 
@@ -1119,7 +1160,8 @@ void main(){
   float ep = 0.45 * T, fe = fract(ep);
   float chosen = h3(ivec3(col, row, int(floor(ep)) + 300)).x;
   float spark = kick * smoothstep(0.72, 0.80, chosen) * 4.0 * fe * (1.0 - fe);
-  float lit = mix(0.55, 1.35, uLight) * (1.0 + 0.9 * spark + 0.2 * uAudio.x);
+  float lit = mix(0.55, 1.35, uLight) * (1.0 + 0.9 * spark + 0.2 * uAudio.x)
+            * (1.0 + 0.75 * hit.y + 0.55 * hit.w);
 
   // How dark this tile is as a whole. It is constant inside a tile, so no star is ever cut.
   float night = 1.0 - smoothstep(0.06, 0.24, lum(body));
@@ -1131,7 +1173,8 @@ void main(){
   c += mix(gc, white, 0.55 * sat(E - 0.55)) * E;
   // Caustic filaments where the three long swells focus together.
   float focus = smoothstep(0.60, 0.88, crest);
-  c += mix(gc, body / max(maxc(body), 0.05), 0.45) * focus * focus * (0.05 + 0.24 * B.w) * lit * face;
+  c += mix(gc, body / max(maxc(body), 0.05), 0.45) * focus * focus * (0.05 + 0.24 * B.w)
+     * (1.0 + 0.8 * hit.x) * lit * face;
 
   // Capillary glints. Each facet is a short level dash with its own slow life; it can only
   // flash where the sun lobe already reaches, so the wave shape cuts every dash.
@@ -1145,10 +1188,13 @@ void main(){
   alive = 4.0 * alive * (1.0 - alive);
   float chance = sat(0.72 * E * mix(0.70, 1.25, uDensity));
   float micro = smoothstep(1.0 - chance, 1.10 - chance, fb.z) * alive * alive * exp(-3.6 * dot(gd2, gd2));
-  c += mix(gc, white, 0.60) * micro * lit * mix(0.75, 1.50, night);
+  // Air breaks the sunlight into its colours: a slow prism lies across the frame.
+  vec3 prism = 1.0 + min(0.50 * hit.z + 0.30 * hit.w, 0.95) * cos(TAU * (vec3(0.0, 0.33, 0.67) + 0.9 * qg.x + 0.6 * qg.y));
+  c += mix(gc, white, 0.60) * prism * micro * lit * mix(0.75, 1.50, night) * (1.0 + 0.9 * hit.z);
 
   // Diamonds. Reject by support first, evaluate the water only where a star can land.
-  float amount = sat(stars * B.y * mix(0.55, 1.35, uDensity));
+  // The gate is soft, so an accent lets a cascade of extra diamonds bloom in instead of popping.
+  float amount = sat(stars * B.y * mix(0.55, 1.35, uDensity) * (1.0 + 0.40 * hit.y + 0.45 * hit.w));
   if (amount > 0.01) {
     float pitch = clamp(uSize.y * 0.021, 13.0, 26.0);
     vec2 fp = ft * tp;
@@ -1167,7 +1213,8 @@ void main(){
         vec3 b = h3(ivec3(k * 64 + ivec2(tileSeed), int(floor(age))));
         vec2 sp = (vec2(k) + 0.15 + 0.70 * b.xy) * pitch;
         if (sp.x < 0.0 || sp.y < 0.0 || sp.x > tp.x || sp.y > tp.y) continue;
-        float rad = min(pitch * mix(0.34, 1.0, b.z * b.z) * (0.62 + 0.60 * uResonance), 1.1 * pitch);
+        float rad = min(pitch * mix(0.34, 1.0, b.z * b.z) * (0.62 + 0.60 * uResonance)
+                        * (1.0 + 0.40 * hit.y + 0.35 * hit.w), 1.1 * pitch);
         rad *= mix(0.72, 1.0, night);
         vec2 d = fp - sp;
         float dd = dot(d, d);
@@ -1211,7 +1258,7 @@ void main(){
     // White heart, tinted blades. The water hushes around a star at night, and on pastel
     // tiles the star is screened over the colour so the dusk behind it stays clean.
     c *= 1.0 - 0.30 * sat(hush);
-    vec3 flare = mix(white, gc, 0.12) * hot + mix(white, gc, mix(0.20, 0.50, night)) * arms;
+    vec3 flare = mix(white, gc, 0.12) * hot + mix(white, gc, mix(0.20, 0.50, night)) * prism * arms;
     flare = min(flare * lit * mix(0.80, 1.45, night), vec3(2.0));
     c += flare * (1.0 - 0.75 * (1.0 - night) * clamp(c, vec3(0.0), vec3(1.0)));
   }
@@ -1242,6 +1289,9 @@ void main(){
   roles();
   float T = 0.47 * uTime + uPanini.z;
   float kick = smoothstep(0.12, 0.9, uAudio.w);
+  vec4 hit = pulse();
+  // Distance between the colour channels of a streak, in cells. Air and drop pull them apart.
+  float split = 0.06 * (1.0 + 0.36 * hit.z + 0.34 * hit.w);
   float asp = uSize.x / max(uSize.y, 1.0);
   float fit = max(1.0, uSize.y / max(uSize.x, 1.0)) * uCam.z / 2.65;
   vec2 q = (uv - 0.5) * vec2(asp, 1.0) * 2.0 * fit;
@@ -1311,11 +1361,11 @@ void main(){
     // Its half width is wr (1 - u^2)(.72 + .28 u), which integrates to 1.92 hl wr. The caps
     // keep the needle and its two shifted colour channels inside one cell.
     float lean = slant + 0.9 * sgn * spiral;
-    float hl = min(reach, min(0.43, 0.38 / max(abs(lean), 0.5)));
-    float wr = mix(0.060, 0.034, depth);
+    float hl = min(reach, min(0.49 - split, 0.38 / max(abs(lean), 0.5) + 0.06 - split));
+    float wr = mix(0.060, 0.034, depth) * (1.0 + 0.20 * hit.y);
     float area = 1.92 * hl * wr * 0.9;
     float blur = smoothstep(0.26, 0.46, pg);
-    float tint = 0.22 * lr + 0.035 * T + 0.30 * uAudio.z + 0.12 * depth;
+    float tint = 0.22 * lr + 0.035 * T + 0.30 * uAudio.z + 0.12 * depth * (1.0 + 0.9 * hit.z);
     // Resolved dashes need no area average. Empty cells contribute exactly zero.
     vec3 mean = vec3(0.0);
     if (blur > 0.0) mean = mix(ramp3(tint + 0.17), pearl, sat(0.6 * whites + 0.35 * crystal));
@@ -1325,12 +1375,12 @@ void main(){
       vec3 h = h3(ivec3(id, i + 11));
       if (blur == 0.0 && h.x >= thr) continue;
       vec3 hc = h3(ivec3(id, i + 47));
-      vec2 room = vec2(max(0.42 - hl, 0.0), max(0.48 - hl * abs(lean) - 0.9 * wr, 0.0));
+      vec2 room = vec2(max(0.48 - split - hl, 0.0), max(0.48 - (hl + split - 0.06) * abs(lean) - 0.9 * wr, 0.0));
       vec2 dg = f - room * (h.yz * 2.0 - 1.0) * (1.0 - strict) * (i % 3 == 0 ? 0.35 : 1.0);
       vec2 v = vec2(dg.x, (dg.y - slant * dg.x) / 0.9 - sgn * spiral * dg.x);
       // One box filtered width per channel: blue runs ahead, red trails behind. The filter is
       // exact, so a tip thinner than a pixel grows fainter and never breaks into beads.
-      vec3 u3 = clamp((v.x + vec3(0.06, 0.0, -0.06)) / hl, vec3(-1.0), vec3(1.0));
+      vec3 u3 = clamp((v.x + vec3(split, 0.0, -split)) / hl, vec3(-1.0), vec3(1.0));
       vec3 w3 = wr * (1.0 - u3 * u3) * (0.72 + 0.28 * u3);
       float off = abs(v.y), pq = max(pg, 1e-6);
       vec3 cov = clamp((w3 - off) / pq + 0.5, vec3(0.0), vec3(1.0))
@@ -1354,14 +1404,20 @@ void main(){
     amp *= i % 3 == 0 ? 1.0 : mix(0.74, 1.0, crystal);
     amp = (amp + 1.10 * crystal) * clear;
     float dr = 4.5 * (lr - ringAt);
-    amp *= 1.0 + exp(-dr * dr) * (0.30 * uResonance + 1.5 * kick);
+    amp *= 1.0 + exp(-dr * dr) * (0.30 * uResonance + 1.0 * kick + 1.0 * hit.y);
+    // The whole stream burns with air and drop, the eye of it with the bass.
+    amp *= 1.0 + 0.38 * hit.z + 0.65 * hit.w + 0.45 * hit.x * inner;
     sum += c * val * amp;
   }
 
   // The jewel at the heart: a dark table inside a star of N points, one flat tone per facet.
   // Everything is folded into half a sector: m.x runs along the axis of a point, m.y away from it.
   const float TIP = 0.118, TABLE = 0.046;
-  vec2 zc = q - 0.8 * van;
+  // Bass swells the stone. Its space is scaled as a whole, pixel size included, so every rib,
+  // facet and point keeps its proportions and its edge filter.
+  float beatS = 1.0 + 0.15 * hit.x;
+  px /= beatS;
+  vec2 zc = (q - 0.8 * van) / beatS;
   float r0 = max(length(zc), 2e-3);
   float th0 = atan(zc.y, abs(zc.x) < 1e-6 ? 1e-6 : zc.x) - 0.5 * PI + 0.35 * sin(uCam.w);
   // The stone is rigid. The needles twist with the spiral and meet its points exactly.
@@ -1388,8 +1444,11 @@ void main(){
     float lit = mix(sat((0.31 - cutAt) / pb + 0.5), 0.62, smoothstep(0.30, 0.70, pb));
     lit = mix(1.0, lit, smoothstep(TIP, TIP + 0.11, r0));
     vec3 ice = mix(ramp3(0.035 * T + 0.22 * log(r0) + 0.10), pearl, 0.60);
-    sum += ice * needle * lit * env * mix(0.70, 1.15, lotus) * (0.95 + 0.50 * uResonance + 0.60 * kick);
+    sum += ice * needle * lit * env * mix(0.70, 1.15, lotus) * (0.95 + 0.50 * uResonance + 0.40 * kick
+         + 0.70 * hit.y + 0.60 * hit.w);
   }
+  // A corona stands off the stone on every beat.
+  sum += mix(cA, pearl, 0.45) * exp(-22.0 * max(dOut, 0.0)) * (0.10 * hit.x + 0.22 * hit.y + 0.26 * hit.w);
 
   float stone = fillAA(dOut, px);
   if (stone > 0.0) {
@@ -1411,7 +1470,8 @@ void main(){
     float rib = max(bandAA(dTable, 0.0011, px), bandAA(dOut, 0.0013, px));
     if (!table) rib = max(rib, max(bandAA(dCrease, 0.0009, px), bandAA(dValley, 0.0009, px)));
     cut = mix(cut, mix(body, pearl, 0.75) * (0.55 + 0.55 * glint), rib);
-    sum = mix(sum, cut * mix(0.80, 1.35, uLight) * (1.0 + 0.35 * kick), stone);
+    sum = mix(sum, cut * mix(0.80, 1.35, uLight)
+      * (1.0 + 0.25 * kick + 0.60 * hit.x + 0.75 * hit.y + 0.60 * hit.w), stone);
   }
 
   color = vec4(clamp(cV + sum, vec3(0.0), vec3(2.2)), 1.0);
