@@ -29,7 +29,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -122,7 +122,7 @@ int gTopo;
 float gN,gS,gPh,gPk,gDel,gR,gTh,gGap,gHalo,gRow,gFill,gT;
 float gPeel,gEdge;
 vec4 gHit;
-vec3 gAx;
+vec3 gAx,gPtrDir;
 mat3 gIn;
 
 float smax(float a,float b,float k){
@@ -176,6 +176,14 @@ float shell(vec3 p){
     if(gTopo==4){
         float open=smoothstep(-.35,.95,n.y);
         R+=.16*open*open; gap+=.13*open*open;
+    }
+    // Tactile liquid-glass ripple & ribbon parting under the mouse cursor!
+    if(uPointer.z>.001){
+        float align=dot(n,gPtrDir);
+        float pSpot=smoothstep(.45,.98,align)*uPointer.z*(.45+.85*uPointer.w);
+        float pWave=sin(12.*(1.-align)-5.0*gT);
+        R+=.028*pSpot*pWave+.024*pSpot;
+        gap+=.026*pSpot*(.6+.4*cos(10.*(1.-align)-4.2*gT));
     }
     float rad=gTopo==3?facets(p):r;
     // Each shell is never nearer than its uncut thickness. That bound costs no trigonometry,
@@ -379,11 +387,13 @@ void main(){
     float swell=1.+.007*sin(.31*T)*(1.+uK1.z)+.030*gHit.x;
     vec2 p=screenP()*portrait();
     mat3 M=orbitMatrix(.10*T,gTopo==2?.55:.30);
+    vec2 ptrP=(uPointer.xy-.5)*vec2(uSize.x/max(uSize.y,1.),1.)*2.*portrait();
+    gPtrDir=unit(M*vec3(ptrP*.75,1.0));
     vec3 ro=M*vec3(0.,0.,D)/swell, rd=M*normalize(vec3(p*.5,-1.));
     float pa=portrait()/max(uSize.y,1.);
 
     vec3 col=cVoid;
-    float Rb=(gTopo==3||gTopo==4?1.14:1.02)+gDel*(gTopo==3?1.32:1.05)+(gTopo==3?1.65:1.3)*flare;
+    float Rb=(gTopo==3||gTopo==4?1.14:1.02)+gDel*(gTopo==3?1.32:1.05)+(gTopo==3?1.65:1.3)*flare+.12*uPointer.z;
     float b=dot(ro,rd), disc=b*b-dot(ro,ro)+Rb*Rb;
     if(disc>0.){
         disc=sqrt(disc);

@@ -22,7 +22,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -134,6 +134,28 @@ void main(){
   q += breeze * vec2(sin(q.y * 1.65 + bPhase.x) + 0.42 * cos(q.x * 1.15 - bPhase.y),
                      cos(q.x * 1.55 + bPhase.y) + 0.42 * sin(q.y * 1.25 + bPhase.x));
   jScale *= 1.0 + breeze * 1.5;
+
+  // 1b. Tactile marbling stylus: sweeping your mouse physically combs & swirls floating ink on water!
+  if (uPointer.z > 0.001) {
+    vec2 ptrP = (uPointer.xy - 0.5) * vec2(asp, 1.0) * 2.0 * fit;
+    vec2 ptrQ = card(ptrP, 0.0);
+    vec2 dp = q - ptrQ;
+    float r2p = dot(dp, dp);
+    float fall = exp(-r2p * 2.8) * uPointer.z;
+    // Directional stylus drag (inverse warp pulls floating ink smoothly along cursor motion)
+    vec2 vel = clamp(uPointerVel.xy, vec2(-3.5), vec2(3.5));
+    q -= vel * (0.14 * fall * (0.65 + 0.55 * uPointer.w));
+    // Delicate counter-swirl eddy (silky through zero velocity!) + concentric ripple ring where stylus touches water
+    float swirlDir = clamp((vel.x - vel.y) * 1.4, -1.0, 1.0);
+    float twistP = (0.55 + 0.85 * uPointer.w) * fall * swirlDir;
+    q = ptrQ + rot(-twistP * 0.45) * (q - ptrQ);
+    float dP = sqrt(r2p + 1e-4);
+    float ripR = 0.08 + 0.55 * uPointerVel.z;
+    float ripFade = smoothstep(0.0, 0.14, uPointerVel.z) * exp(-1.2 * uPointerVel.z);
+    float ripEnv = exp(-14.0 * (dP - ripR) * (dP - ripR)) * ripFade * uPointer.z;
+    q -= (dp / dP) * (0.045 * sin(24.0 * (dP - ripR)) * ripEnv * (0.4 + uPointer.w));
+    jScale *= 1.0 + 1.35 * fall * (0.4 + 0.5 * uPointer.w) + 0.6 * ripEnv;
+  }
 
   // 2. Inverse analytical vortex twist (off-center so concentric rings truly wind into cyclone spirals!)
   if (abs(swirl) > 0.01 || uPulse.x > 0.04) {
@@ -626,6 +648,16 @@ void main(){
       float mobScale = (1.0 - dot(a, a)) / max(dot(denM, denM), 1e-4);
       z = mobius(z, a);
       jScale *= mobScale;
+    }
+
+    // Tactile hover petal-bloom in Poincare Garden: cursor gently curves & opens hyperbolic petals!
+    if (uPointer.z > 0.001) {
+      vec2 ptrD = clamp((uPointer.xy - 0.5) * 2.0, vec2(-0.85), vec2(0.85));
+      vec2 hp = ptrD * (0.28 * uPointer.z * (0.55 + 0.55 * uPointer.w));
+      vec2 denP = vec2(1.0 + hp.x * z.x + hp.y * z.y, hp.x * z.y - hp.y * z.x);
+      float pMob = (1.0 - dot(hp, hp)) / max(dot(denP, denP), 1e-4);
+      z = mobius(z, hp);
+      jScale *= pMob;
     }
 
     int flips = 0;

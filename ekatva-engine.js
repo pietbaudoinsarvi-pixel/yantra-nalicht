@@ -85,6 +85,8 @@ export function createEkatvaEngine(canvas) {
   let lastLight = null;
   const lastAudio = new Float32Array(4);
   const lastPulse = new Float32Array(4);
+  const lastPointer = new Float32Array([0.5, 0.5, 0, 0]);
+  const lastPointerVel = new Float32Array([0, 0, 4, 0]);
   // Bumping frameGen invalidates a held picture. presentedGen is the picture still on the GPU.
   let frameGen = 0, presentedGen = -1;
   let previous = 0, frameMs = 0, renderW = 0, renderH = 0;
@@ -98,7 +100,7 @@ export function createEkatvaEngine(canvas) {
     time: 0, density: 0.5, flow: 0.25, resonance: 0.5, light: 0.5, paletteMix: 0,
     viewportHeight: null,
     cam: defaults.cam, yawUser: 0, cam4DExtra: defaults.cam4DExtra,
-    k0: zero, k1: zero, audio: zero, pulse: zero, neural: zero, neuralExtra: zero, panini: defaults.panini,
+    k0: zero, k1: zero, audio: zero, pulse: zero, pointer: lastPointer, pointerVel: lastPointerVel, neural: zero, neuralExtra: zero, panini: defaults.panini,
     varIndex: 0, var0: defaultVar0, var1: defaultVar1,
     colVoid: defaults.colVoid, colPrimary: defaults.colPrimary,
     colSecondary: defaults.colSecondary, colAccent: defaults.colAccent,
@@ -452,6 +454,8 @@ export function createEkatvaEngine(canvas) {
     if (u.uK1) gl.uniform4fv(u.uK1, state.k1 ?? zero);
     if (u.uAudio) gl.uniform4fv(u.uAudio, state.audio ?? zero);
     if (u.uPulse) gl.uniform4fv(u.uPulse, state.pulse ?? zero);
+    if (u.uPointer) gl.uniform4fv(u.uPointer, state.pointer ?? lastPointer);
+    if (u.uPointerVel) gl.uniform4fv(u.uPointerVel, state.pointerVel ?? lastPointerVel);
     if (u.uNeural) gl.uniform4fv(u.uNeural, state.neural ?? zero);
     if (u.uPanini) gl.uniform4fv(u.uPanini, state.panini ?? defaults.panini);
     if (u.uColVoid) gl.uniform3fv(u.uColVoid, state.colVoid ?? defaults.colVoid);
@@ -546,6 +550,8 @@ export function createEkatvaEngine(canvas) {
       threeState.k1 = state.k1 ?? zero;
       threeState.audio = state.audio ?? zero;
       threeState.pulse = state.pulse ?? zero;
+      threeState.pointer = state.pointer ?? lastPointer;
+      threeState.pointerVel = state.pointerVel ?? lastPointerVel;
       threeState.neural = state.neural ?? zero;
       threeState.neuralExtra = state.neuralExtra ?? zero;
       threeState.panini = state.panini ?? defaults.panini;
@@ -758,7 +764,7 @@ export function createEkatvaEngine(canvas) {
     return ok;
   }
 
-  function runPostAndPresent(light, audio = zero, pulse = zero) {
+  function runPostAndPresent(light, audio = zero, pulse = zero, pointer = lastPointer, pointerVel = lastPointerVel) {
     gl.bindVertexArray(vao);
     gl.activeTexture(gl.TEXTURE0);
     // Horizontal bloom: targets[2] (compositeHDR) -> targets[3] (bloomH)
@@ -771,10 +777,10 @@ export function createEkatvaEngine(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, targets[3].texture);
     gl.uniform1i(b.uSource, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    present(light, audio, pulse);
+    present(light, audio, pulse, pointer, pointerVel);
   }
 
-  function present(light, audio = lastAudio, pulse = lastPulse) {
+  function present(light, audio = lastAudio, pulse = lastPulse, pointer = lastPointer, pointerVel = lastPointerVel) {
     gl.bindVertexArray(vao);
     gl.activeTexture(gl.TEXTURE0);
     // ACES Filmic composite: targets[2] + targets[4] -> screen
@@ -787,6 +793,8 @@ export function createEkatvaEngine(canvas) {
     gl.uniform1f(c.uLight, light);
     if (c.uAudio) gl.uniform4fv(c.uAudio, audio ?? zero);
     if (c.uPulse) gl.uniform4fv(c.uPulse, pulse ?? zero);
+    if (c.uPointer) gl.uniform4fv(c.uPointer, pointer ?? lastPointer);
+    if (c.uPointerVel) gl.uniform4fv(c.uPointerVel, pointerVel ?? lastPointerVel);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(null);
@@ -940,9 +948,13 @@ export function createEkatvaEngine(canvas) {
     if (!rendered || gl.isContextLost()) return false;
     const audioNow = state.audio ?? zero;
     const pulseNow = state.pulse ?? zero;
+    const pointerNow = state.pointer ?? lastPointer;
+    const pointerVelNow = state.pointerVel ?? lastPointerVel;
     lastAudio.set(audioNow);
     lastPulse.set(pulseNow);
-    runPostAndPresent(light, audioNow, pulseNow);
+    lastPointer.set(pointerNow);
+    lastPointerVel.set(pointerVelNow);
+    runPostAndPresent(light, audioNow, pulseNow, pointerNow, pointerVelNow);
     presentedGen = frameGen;
     lastLight = light;
     return !gl.isContextLost();

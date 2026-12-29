@@ -26,7 +26,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -243,6 +243,12 @@ float map(vec3 p){
                 A=(1.-smoothstep(.35,1.,abs(y)/(gEdge+.06)))*mix(1.,exp(-3.*y*y),gPole*.6)*crest(gOrder*3.*y);
             }
         }
+        if(uPointer.z>.001){
+            vec2 pm=vec2((uPointer.x-.5)*2.4,(uPointer.y-.5)*2.0);
+            vec2 dp=p.xy-pm;
+            float mag=exp(-2.4*dot(dp,dp))*uPointer.z*(.45+.55*min(uPointer.w,1.2));
+            A*=1.+.58*mag;
+        }
         d=smin(d,spike(rho,z,gA*A),gBlend);
     }
     if(gBody==1){
@@ -322,6 +328,7 @@ void main(){
         Rb=max(1.17,1.11+gA*(1.-gPole)+.10*surge); tilt=.10;
         yaw=.55*sin(uCam.x+.05*gT);
     }
+    Rb+=.72*gA*uPointer.z;
     gW=spacing*(.22+.075*gK);
     gBlend=max(.12*spacing,1.e-3);
 
@@ -431,6 +438,16 @@ void water(vec2 x,out vec2 g,out vec3 h){
         float a=dot(w.xy,x)+w.z, c=cos(a)*w.w, s=sin(a)*w.w;
         g+=w.xy*c;
         h-=vec3(w.x*w.x,w.x*w.y,w.y*w.y)*s;
+    }
+    if(uPointer.z>.001){
+        vec2 pc=vec2((uPointer.x-.5)*3.4,(.5-uPointer.y)*3.0);
+        vec2 d=x-pc;
+        float r2=dot(d,d), r=sqrt(r2+.015);
+        float k=7.5, amp=.038*uPointer.z*(.45+.85*uPointer.w)*exp(-1.15*r2);
+        float ph=k*r-4.2*gT;
+        float c=cos(ph)*amp*k/r, s=-sin(ph)*amp*k*k/(r2+.015);
+        g+=d*c;
+        h+=vec3(d.x*d.x*s+c, d.x*d.y*s, d.y*d.y*s+c);
     }
 }
 

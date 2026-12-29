@@ -26,7 +26,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -995,8 +995,9 @@ void main(){
 
 // =====================================================================================
 // 7. WATER GLINT
-// Slopes, not heights. Whatever falls under a pixel becomes roughness, so the copper column
-// at a distance and the single spark up close come out of the same distribution.
+// Optical liquid-caustic and prismatic water surfaces: multi-scale Gerstner swells,
+// acoustic interference ripples, refracted dual-layer chromatic underwater caustics,
+// backlit subsurface crest translucency, thin-film iridescence, and spectral diffraction stars.
 // =====================================================================================
 const WATER = `${PRELUDE}
 float gH, gDep, gFov, gChop, gWind, gClk, gPhase, gSwell, gFine, gK;
@@ -1011,50 +1012,96 @@ vec3 viewRay(vec2 q){
   return rd * inversesqrt(max(dot(rd, rd), 1e-8));
 }
 
-// Directional waves with sharpened crests and drag. Unresolved slope energy goes to lost.
-vec2 waves(vec2 x, vec2 foot, int count, out float lost, out float crest){
+// Directional waves with sharpened crests, drag, and dual-scale capillary filigree.
+// Unresolved sub-pixel slope energy is transferred into roughness (lost) for zero-alias optics.
+vec2 waves(vec2 x, vec2 foot, int count, out float lost, out float crest, out float lace){
   vec2 S = vec2(0.0);
   lost = 0.0;
   crest = 0.0;
+  lace = 0.0;
   float k = gK;
   for (int i = 0; i < 9; i++) {
     float fi = float(i);
-    float s = gChop * exp(-0.06 * fi);
+    float s = gChop * exp(-0.055 * fi);
     if (i == 0) s *= gSwell;
-    if (i > 5) s *= gFine;
+    if (i > 4) s *= gFine;
     if (i < count) {
-      // Long swell keeps its heading; only the short capillaries fan out across it.
-      float a = gWind + (0.34 + 0.045 * fi) * sin(fi * 4.1 + 1.3);
+      float spreadAng = i < 2 ? 0.28 * sin(fi * 3.1 + 0.7) : (0.78 + 0.14 * fi) * sin(fi * 2.39996 + 1.1);
+      float a = gWind + spreadAng;
       vec2 D = vec2(cos(a), sin(a));
-      float ph = dot(D, x) * k + sqrt(9.81 * k) * gClk + fi * 1.7 + gPhase;
+      float ph = dot(D, x) * k + sqrt(9.81 * k) * gClk + fi * 2.39996 + gPhase;
       float fp = k * (abs(D.x) * foot.x + abs(D.y) * foot.y);
       float lod = exp(-0.17 * fp * fp);
-      float e = exp(sin(ph) - 1.0), c = cos(ph) * e;
-      S += D * (2.0 * s * c * lod);
+      float e = exp(sin(ph) - 1.0);
+      float c = cos(ph) * e;
+      S += D * (1.85 * s * c * lod);
       lost += 0.5 * s * s * (1.0 - lod * lod);
-      x -= D * (0.9 * s * c * lod / k);
+      x -= D * (0.72 * s * c * lod / k);
       if (i < 3) crest += e * lod / 3.0;
+      if (i >= 4 && i <= 7) lace += e * e * lod * 0.25;
     } else {
       lost += 0.5 * s * s;
     }
-    k *= 1.52;
+    k *= 1.46;
+  }
+  // Continuous boundary-free acoustic interference ripples riding smoothly over the ocean swell.
+  if (count >= 9) {
+    float rLod = exp(-0.18 * dot(foot, foot) * 110.0);
+    for (int m = 0; m < 2; m++) {
+      float fm = float(m);
+      vec2 rc = vec2(2.4 * sin(0.21 * gClk + 2.7 * fm), 1.9 * cos(0.17 * gClk - 3.1 * fm));
+      vec2 ro = x - rc;
+      float rr = length(ro) + 1e-4;
+      float rWave = sin(16.0 * rr - 5.2 * gClk + 2.0 * fm) * exp(-0.42 * rr) * smoothstep(0.0, 0.25, rr) * rLod * gChop * 0.42;
+      S += (ro / rr) * rWave;
+      lace += abs(rWave) * 1.1;
+    }
   }
   return S;
 }
 
-// Cox and Munk style lobe with a finite sun, so the peak stays bounded.
-float glitter(vec2 q, float pq, int count, out vec2 S, out float crest, out vec3 rd){
+// Organic swirling refracted caustic web: 3 non-orthogonal golden-angle wave trains with
+// fluid domain warping (zero square/checkerboard grid artifacts!).
+float causticLayer(vec2 p, float t){
+  float v = 0.0;
+  mat2 m = mat2(0.766, -0.643, 0.643, 0.766); // 40-deg non-orthogonal rotation
+  vec2 q = p;
+  float amp = 0.56;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float ph = t * (0.72 + 0.19 * fi) + 1.9 * fi;
+    vec2 w = q + 0.55 * vec2(sin(dot(q, vec2(0.86, 0.51)) + ph),
+                             cos(dot(q, vec2(-0.51, 0.86)) - 0.85 * ph));
+    float s0 = sin(dot(w, vec2(1.000,  0.000)) + ph);
+    float s1 = sin(dot(w, vec2(-0.500,  0.866)) - 0.8 * ph);
+    float s2 = sin(dot(w, vec2(-0.500, -0.866)) + 0.6 * ph);
+    float ridge = abs(s0 + s1 + s2) * 0.58;
+    v += amp * exp(-4.4 * ridge);
+    q = m * (q * 1.48) + vec2(1.37, -1.91) + 0.18 * t * vec2(0.55, -0.75);
+    amp *= 0.60;
+  }
+  return v;
+}
+
+// Cox and Munk lobe plus crisp GGX micro-ridge highlight for silky ribbons and razor sparks.
+float glitter(vec2 q, float pq, int count, out vec2 S, out float crest, out float lace, out vec3 rd, out float xDist, out vec2 wx, out float sharp){
   rd = viewRay(q);
   float t = gH / max(-rd.y, 0.04);
-  vec2 x = rd.xz * t + gOff;
+  xDist = t;
+  wx = rd.xz * t + gOff;
   float fa = t * gFov * pq;
   float lost;
-  S = waves(x, vec2(fa, fa / max(-rd.y, 0.04)), count, lost, crest);
+  S = waves(wx, vec2(fa, fa / max(-rd.y, 0.04)), count, lost, crest, lace);
   vec3 h = normalize(gSun - rd);
   vec2 d = S + h.xz / max(h.y, 0.08);
-  float v2 = 0.0024 + lost;
+  float v2 = 0.0020 + lost;
   float e = (d.x * d.x * gW.x + d.y * d.y * gW.y) / v2;
-  return 0.036 * exp(-0.5 * min(e, 60.0)) * sqrt(sqrt(gW.x * gW.y)) / (TAU * v2);
+  float broad = 0.036 * exp(-0.5 * min(e, 60.0)) * sqrt(sqrt(gW.x * gW.y)) / (TAU * v2);
+  // Second sharper specular core tuned for silky horizontal liquid-mercury ribbons (no blocky waffle facets).
+  float vSharp = 0.0013 + 0.85 * lost;
+  float eS = (d.x * d.x * (gW.x * 1.15 + 0.10) + d.y * d.y * (gW.y * 0.85)) / vSharp;
+  sharp = 0.015 * exp(-0.5 * min(eS, 60.0)) / (TAU * vSharp);
+  return broad;
 }
 
 void main(){
@@ -1080,55 +1127,87 @@ void main(){
   vec3 r2 = h3(ivec3(col, row, seed + 1));
   vec3 r3 = h3(ivec3(col, row, seed + 2));
 
+  // Macro travelling light-and-swell wave uniting the whole canvas across all panes.
+  vec2 qg = (uv - 0.5) * 2.0 * vec2(asp, 1.0);
+  float macroWave = 0.5 + 0.5 * sin(1.35 * qg.x - 0.95 * qg.y - 0.85 * T + 0.6 * sin(0.31 * T));
+  float macroBand = smoothstep(0.35, 0.95, macroWave);
+
   // One film plate: a single colour wheel turns along the diagonal of the grid, so neighbours
   // are always related. Depth alternates like a chessboard, which keeps light beside dark.
   float hour = TAU * (0.58 * (float(col) + 0.5) / gd.x + 0.47 * (float(row) + 0.5) / gd.y)
-             + 0.9 * (r3.z - 0.5) + float(seed);
+             + 0.9 * (r3.z - 0.5) + float(seed) + 0.14 * sin(0.19 * T + 1.5 * r.x);
   vec3 wheel = 0.5 + 0.5 * cos(hour - vec3(0.0, 2.0944, 4.1888));
   wheel *= wheel * wheel;
   wheel /= max(wheel.x + wheel.y + wheel.z, 0.05);
-  float deep = mix(0.30, 0.86, sat(0.62 * float((col + row) & 1) + 0.50 * r3.x - 0.06));
+  float deep = mix(0.32, 0.88, sat(0.62 * float((col + row) & 1) + 0.50 * r3.x - 0.06));
   vec4 A = mix(vec4(0.78, 0.16, 0.00, 0.80), vec4(wheel * vec3(0.92, 0.70, 0.58), deep), spread);
-  // Column narrowness, stars, warmth and gain. Cool water takes a warm sun and warm water a white one.
   vec4 B = mix(vec4(narrow, 1.0, 0.0, 1.0),
-               vec4(r3.y * r3.y, 0.20 + 0.80 * r3.z, 0.90 - 0.78 * wheel.y, mix(1.45, 0.80, deep)), spread);
+               vec4(r3.y * r3.y, 0.24 + 0.76 * r3.z, 0.90 - 0.78 * wheel.y, mix(1.48, 0.82, deep)), spread);
   B.x = mix(B.x, narrow, 0.30);
   float own = 1.0 - bond;
 
   // Each tile has its own hour. Coupled editions share one camera and one sea.
-  gFov = 0.34;
-  gDep = clamp(mix(0.66, 0.43, B.x) + 0.10 * (r.x - 0.5) * own + 0.22 * (uCam.y - 0.12), 0.38, 0.95);
-  gH = 1.35 * uCam.z / 2.65 * mix(1.0, 0.75 + 0.6 * r.y, own);
-  float az = 0.36 * sin(uCam.x) + 0.30 * (r.z - 0.5) * own;
-  float el = clamp(gDep * 0.86 + 0.10 * sin(uCam.w) + 0.12 * (r2.x - 0.5) * own, 0.18, 1.1);
-  gSun = vec3(sin(az) * cos(el), sin(el), -cos(az) * cos(el));
-  gW = vec2(mix(0.05, 1.05, B.x * B.x), 0.50);
-  // Bass raises the crests, most of all the long swell. Phase and heading stay with the clock.
-  gChop = (0.045 + 0.125 * chop) * (0.70 + 0.60 * uFlow) * mix(1.0, 0.75 + 0.55 * r2.y, own)
-        * (1.0 + 0.32 * hit.x);
-  gWind = 0.5 * PI + 0.5 * (r2.z - 0.5) * own + 0.10 * uNeural.x;
-  gClk = 1.15 * T;
+  gFov = 0.36;
+  gDep = clamp(mix(0.64, 0.41, B.x) + 0.10 * (r.x - 0.5) * own + 0.22 * (uCam.y - 0.12), 0.36, 0.95);
+  gH = 1.32 * uCam.z / 2.65 * mix(1.0, 0.75 + 0.6 * r.y, own);
+  float az = 0.38 * sin(uCam.x + 0.18 * T * (0.2 + 0.3 * bond)) + 0.32 * (r.z - 0.5) * own;
+  float el = clamp(gDep * 0.82 + 0.10 * sin(uCam.w) + 0.12 * (r2.x - 0.5) * own, 0.17, 1.08);
+  gSun = normalize(vec3(sin(az) * cos(el), sin(el), -cos(az) * cos(el)));
+  gW = vec2(mix(0.05, 1.08, B.x * B.x), 0.48);
+  // Bass raises the swells and chop; macroWave sweeps breathing wind gusts across the quilt.
+  gChop = (0.052 + 0.135 * chop) * (0.72 + 0.58 * uFlow) * mix(1.0, 0.76 + 0.52 * r2.y, own)
+        * (1.0 + 0.16 * macroBand + 0.38 * hit.x);
+  gWind = 0.5 * PI + 0.52 * (r2.z - 0.5) * own + 0.12 * uNeural.x + 0.08 * sin(0.23 * T);
+  gClk = 1.18 * T;
   gPhase = TAU * r.y * own;
-  gSwell = 0.80 + 0.8 * bond + 0.12 * sin(0.37 * T + gPhase) + 0.38 * hit.x;
-  gFine = 1.16 + 0.07 * uNeural.z + 0.22 * hit.z;
-  gK = 3.3 * mix(1.0, 0.8 + 0.5 * r.x, own);
+  gSwell = 0.86 + 0.82 * bond + 0.16 * sin(0.39 * T + gPhase) + 0.44 * hit.x;
+  gFine = 1.24 + 0.12 * uNeural.z + 0.30 * hit.z + 0.14 * macroBand;
+  gK = 3.2 * mix(1.0, 0.82 + 0.46 * r.x, own);
   gOff = 37.0 * r2.xy * own;
 
   vec2 ql = (ft - 0.5) * 2.0 * vec2(tp.x / max(tp.y, 1.0), 1.0);
-  vec2 qg = (uv - 0.5) * 2.0 * vec2(asp, 1.0);
   vec2 q = mix(ql, qg, bond);
   float pq = mix(2.0 / max(tp.y, 1.0), 2.0 / max(uSize.y, 1.0), bond);
 
-  vec2 S;
-  float crest;
+  vec2 S, wx;
+  float crest, lace, xDist, sharp;
   vec3 rd;
-  float g = glitter(q, pq, 9, S, crest, rd);
+  float g = glitter(q, pq, 9, S, crest, lace, rd, xDist, wx, sharp);
 
-  // Colour of this hour.
+  // Tactile mouse-hover wake: gliding across the water physically parts ripples,
+  // sends expanding capillary rings outward, and ignites prismatic glints along the brush stroke.
+  float ptrWake = 0.0;
+  if (uPointer.z > 0.001) {
+    vec2 pqUv = (uPointer.xy - 0.5) * 2.0 * vec2(asp, 1.0);
+    vec2 pDiff = qg - pqUv;
+    float pDist = length(pDiff) + 1e-4;
+    vec2 pDir = pDiff / pDist;
+    float pPresence = uPointer.z * (0.45 + 0.85 * uPointer.w);
+    float ringR = 0.06 + 0.42 * uPointerVel.z;
+    float ringFade = smoothstep(0.0, 0.14, uPointerVel.z) * exp(-1.25 * uPointerVel.z);
+    float ringEnv = exp(-16.0 * (pDist - ringR) * (pDist - ringR)) * ringFade;
+    float localEnv = exp(-5.5 * pDist * pDist);
+    float wakeWave = sin(34.0 * pDist - 11.0 * T) * localEnv * pPresence
+                   + 1.35 * sin(44.0 * (pDist - ringR)) * ringEnv * (0.35 + uPointer.w);
+    vec2 velPush = clamp(uPointerVel.xy, vec2(-3.0), vec2(3.0)) * localEnv * 0.08 * uPointer.z;
+    S += (pDir * wakeWave * 0.16 + velPush);
+    crest = clamp(crest + (0.28 * localEnv + 0.32 * ringEnv) * pPresence, 0.0, 1.35);
+    lace += (abs(wakeWave) * 0.65 + ringEnv * 0.45) * pPresence;
+    ptrWake = (localEnv * (0.38 + 0.75 * uPointer.w) + ringEnv * 0.85) * uPointer.z;
+    // Recompute sharp glint highlight with the disturbed cursor normals so liquid gold flashes under the hand!
+    vec3 hp = normalize(gSun - rd);
+    vec2 dp = S + hp.xz / max(hp.y, 0.08);
+    float vp = 0.00048;
+    sharp += 0.014 * exp(-0.5 * min((dp.x * dp.x * 1.1 + dp.y * dp.y * 0.75) / vp, 50.0)) / (TAU * vp) * ptrWake;
+  }
+
+  // Colour of this hour: deep velvety ocean body + luminous jewel highlights.
   vec3 body = cV + A.w * (A.x * cP + A.y * cS + A.z * cA);
-  vec3 white = vec3(1.0, 0.97, 0.93);
-  vec3 secN = cS / max(maxc(cS), 0.05), accN = cA / max(maxc(cA), 0.05);
-  vec3 moodGlint = mix(mix(white, secN, B.z), accN, sat(1.6 * A.z) * 0.55);
+  vec3 white = vec3(1.0, 0.975, 0.94);
+  vec3 priN = cP / max(maxc(cP), 0.05);
+  vec3 secN = cS / max(maxc(cS), 0.05);
+  vec3 accN = cA / max(maxc(cA), 0.05);
+  vec3 moodGlint = mix(mix(white, secN, B.z), accN, sat(1.6 * A.z) * 0.58);
   vec3 gc = mix(mix(white, accN, 0.72), moodGlint, spread);
 
   vec3 n = normalize(vec3(-S.x, 1.0, -S.y));
@@ -1136,137 +1215,192 @@ void main(){
   float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
   vec3 R = reflect(rd, n);
   float up = abs(R.y);
-  vec3 sky = mix(1.45 * body + 0.12 * gc, 0.20 * body + cV, sqrt(sat(up)));
+  // Multi-tone atmospheric horizon glow reflected in the liquid surface.
+  float sunAlign = pow(sat(dot(normalize(R), gSun)), 6.0);
+  vec3 horizonGlow = mix(1.35 * body + 0.22 * gc, 0.14 * body + cV, pow(sat(up), 0.65));
+  vec3 sky = horizonGlow + gc * sunAlign * (0.28 + 0.35 * hit.y);
 
-  // Troughs sink into an indigo, umber or slate of their own; only the lit face shows the body.
-  float face = smoothstep(0.10, 0.92, 0.5 - 1.9 * S.y);
-  vec3 abyss = cV + 0.075 * body * vec3(0.80, 0.72, 1.15) + 0.014 * cP;
-  vec3 c = mix(abyss, 1.75 * body, face * (0.35 + 0.65 * face)) * mix(0.80, 1.14, sat(0.5 + 0.5 * q.y));
-  c = mix(c, sky, F);
+  // Deep obsidian troughs versus sunlit faces, sculpting genuine 3D liquid relief.
+  float face = smoothstep(0.08, 0.92, 0.46 - 1.85 * S.y);
+  vec3 abyss = cV * 0.62 + 0.032 * body * vec3(0.68, 0.74, 1.22) + 0.008 * cP;
+  vec3 c = mix(abyss, 1.52 * body, face * (0.30 + 0.70 * face)) * mix(0.74, 1.16, sat(0.5 + 0.5 * q.y));
 
-  // Painted houses in the canal: broad reflections, broken only by the ripples.
+  // Refracted underwater caustic cathedral with subtle RGB chromatic dispersion.
+  vec3 refr = refract(rd, n, 0.75);
+  float bedDepth = 1.75 + 0.85 * (1.0 - crest);
+  vec2 bed = wx + refr.xz * (bedDepth / max(-refr.y, 0.18));
+  float cDistFade = exp(-0.075 * xDist);
+  float cLod = exp(-0.20 * xDist * gFov * pq * 12.0);
+  float cVis = cDistFade * cLod * (1.0 - F) * mix(0.62, 1.32, uResonance);
+  if (cVis > 0.015) {
+    vec2 disp = normalize(S + vec2(0.001, 0.002)) * (0.045 + 0.035 * hit.z);
+    float cR = causticLayer(bed * 0.54 + disp, T * 0.58 + gPhase);
+    float cG = causticLayer(bed * 0.54, T * 0.58 + gPhase);
+    float cB = causticLayer(bed * 0.54 - disp, T * 0.58 + gPhase);
+    vec3 caustRGB = pow(max(vec3(cR, cG, cB), vec3(0.0)), vec3(2.35));
+    vec3 jewelTint = mix(mix(priN, secN, 0.55), accN, 0.42);
+    vec3 subCol = mix(jewelTint, white, 0.30) * caustRGB;
+    c += subCol * cVis * (0.42 + 0.42 * crest + 0.38 * hit.x + 0.30 * macroBand);
+  }
+
+  // Backlit subsurface scattering through translucent curled wave crests.
+  float sssView = pow(sat(dot(rd, gSun) * 0.5 + 0.5), 2.6);
+  float sssCrest = pow(sat(crest), 2.1) * (1.0 - 0.55 * nv);
+  vec3 sssTint = mix(mix(secN, accN, 0.48), gc, 0.35);
+  c += sssTint * sssView * sssCrest * (0.42 + 0.45 * uResonance + 0.45 * hit.x) * (1.0 - F * 0.6);
+
+  // Fresnel sky reflection + delicate thin-film liquid iridescence on grazing ripples.
+  vec3 irid = 0.5 + 0.5 * cos(TAU * (1.45 * (1.0 - nv) + 0.40 * crest + 0.15 * T + vec3(0.0, 0.33, 0.67)));
+  c = mix(c, sky + irid * gc * (0.08 + 0.14 * hit.z) * (1.0 - nv), F);
+
+  // Painted houses in the canal: layered Venetian/canal facades & arched windows rippling cleanly.
   float houses = (1.0 - smoothstep(0.10, 0.14, narrow)) * smoothstep(0.5, 0.8, spread);
   if (houses > 0.0) {
-    float h = vnoise(vec2(5.0 * R.x + 3.0 * tid.x, 1.6 * up + 5.0 * tid.y), seed + 9);
-    float w = vnoise(vec2(9.0 * R.x, 7.0 * up) + 4.0 * tid, seed + 10);
-    vec3 wall = mix(mix(cS, cA, smoothstep(0.35, 0.50, h)), cP, smoothstep(0.62, 0.74, h));
-    c = mix(c, wall * (0.45 + 0.75 * w), 0.62 * houses);
+    float facadeX = 3.6 * R.x + 2.4 * tid.x;
+    float facadeY = 2.8 * up + 1.5 * tid.y;
+    float bay = floor(facadeX);
+    float bayF = fract(facadeX);
+    vec3 bh = h3(ivec3(int(bay) + col * 13, row * 7, seed + 19));
+    vec3 wall = mix(mix(cS, cA, smoothstep(0.25, 0.55, bh.x)), cP, smoothstep(0.65, 0.85, bh.x));
+    float story = sin(facadeY * PI * 2.5);
+    float archWin = smoothstep(0.22, 0.32, bayF) * (1.0 - smoothstep(0.68, 0.78, bayF)) * smoothstep(0.20, 0.55, story);
+    vec3 winGlow = mix(cV * 0.3, gc * 1.15, step(0.42, bh.y));
+    vec3 canalRefl = mix(wall * (0.55 + 0.45 * bh.z), winGlow, 0.58 * archWin);
+    c = mix(c, canalRefl, 0.66 * houses * (0.55 + 0.45 * F));
   }
-  // Scattered dark editions carry their own light inside the crests.
+  // Scattered dark editions carry deep bioluminescent light inside wave crests and capillary lace.
   float inner = (1.0 - smoothstep(0.15, 0.24, narrow)) * (1.0 - spread);
-  c += inner * cA * (0.10 + 0.55 * uResonance) * crest * crest * crest * 1.5;
+  c += inner * mix(cA, secN, 0.35) * (0.14 + 0.60 * uResonance + 0.45 * hit.x) * (crest * crest * crest * 1.6 + 0.35 * lace);
 
-  // One tile at a time catches the beat.
+  // One tile at a time catches the beat, plus the macro diagonal light sweep.
   float ep = 0.45 * T, fe = fract(ep);
   float chosen = h3(ivec3(col, row, int(floor(ep)) + 300)).x;
-  float spark = kick * smoothstep(0.72, 0.80, chosen) * 4.0 * fe * (1.0 - fe);
-  float lit = mix(0.55, 1.35, uLight) * (1.0 + 0.9 * spark + 0.2 * uAudio.x)
-            * (1.0 + 0.75 * hit.y + 0.55 * hit.w);
+  float spark = kick * smoothstep(0.70, 0.80, chosen) * 4.0 * fe * (1.0 - fe);
+  float lit = mix(0.58, 1.38, uLight) * (1.0 + 0.85 * spark + 0.22 * uAudio.x + 0.18 * macroBand)
+            * (1.0 + 0.72 * hit.y + 0.55 * hit.w);
 
-  // How dark this tile is as a whole. It is constant inside a tile, so no star is ever cut.
+  // How dark this tile is as a whole. Constant inside a tile so no star is clipped.
   float night = 1.0 - smoothstep(0.06, 0.24, lum(body));
 
+  // Broad glitter ribbon + razor-sharp liquid-mercury facet glints along steep wave crests.
   float E = g * B.w * lit;
   E = E / (1.0 + 0.42 * E);
-  // A steep toe keeps the water dark between its sparks, a lifted shoulder makes them cut.
-  E *= mix(0.42, 0.22, night) + 0.72 * smoothstep(0.03, 0.40, E) + 0.50 * smoothstep(0.50, 1.15, E);
-  c += mix(gc, white, 0.55 * sat(E - 0.55)) * E;
-  // Caustic filaments where the three long swells focus together.
-  float focus = smoothstep(0.60, 0.88, crest);
-  c += mix(gc, body / max(maxc(body), 0.05), 0.45) * focus * focus * (0.05 + 0.24 * B.w)
-     * (1.0 + 0.8 * hit.x) * lit * face;
+  E *= mix(0.40, 0.20, night) + 0.74 * smoothstep(0.03, 0.40, E) + 0.52 * smoothstep(0.50, 1.15, E);
+  float Es = sharp * B.w * lit * (0.85 + 0.90 * hit.y + 0.65 * hit.w);
+  Es = Es / (1.0 + 0.55 * Es);
+  vec3 prism = 1.0 + min(0.52 * hit.z + 0.32 * hit.w + 0.18 * macroBand, 0.95)
+             * cos(TAU * (vec3(0.0, 0.33, 0.67) + 0.85 * qg.x + 0.55 * qg.y + 0.12 * T));
+  c += mix(gc, white, 0.52 * sat(E - 0.50)) * E;
+  c += mix(gc, white, 0.72) * prism * Es * mix(0.85, 1.35, night);
 
-  // Capillary glints. Each facet is a short level dash with its own slow life; it can only
-  // flash where the sun lobe already reaches, so the wave shape cuts every dash.
-  vec2 gp = ft * tp / (vec2(5.2, 2.3) * max(1.0, uSize.y / 900.0));
+  // Caustic crest filigree & gossamer capillary lace riding high sunlit ridges.
+  float focus = smoothstep(0.56, 0.86, crest);
+  float laceMask = smoothstep(0.32, 0.78, lace) * smoothstep(0.28, 0.72, crest);
+  c += mix(gc, priN, 0.38) * (focus * focus * 0.28 + laceMask * 0.22 + ptrWake * 0.22) * (0.25 + 0.75 * B.w)
+     * (1.0 + 0.75 * hit.x + 0.45 * hit.z) * lit * (0.45 + 0.55 * face);
+
+  // Capillary micro-glints: elongated liquid-silver dashes shaped by the local wave slope.
+  vec2 gp = ft * tp / (vec2(6.8, 2.1) * max(1.0, uSize.y / 900.0));
   ivec2 gi = ivec2(floor(gp));
   vec3 fa = h3(ivec3(gi, seed + 40 + col * 31 + row * 17));
-  float beat = T * (0.45 + 0.70 * fa.x) + 7.0 * fa.y;
+  float beat = T * (0.48 + 0.72 * fa.x) + 7.0 * fa.y;
   vec3 fb = h3(ivec3(gi + 4096, int(floor(beat)) + col * 31 + row * 17));
-  vec2 gd2 = (fract(gp) - 0.5 - 0.30 * (fb.xy - 0.5)) * vec2(1.7, 2.1);
+  vec2 gd2 = (fract(gp) - 0.5 - 0.30 * (fb.xy - 0.5)) * vec2(1.45, 2.45);
   float alive = fract(beat);
   alive = 4.0 * alive * (1.0 - alive);
-  float chance = sat(0.72 * E * mix(0.70, 1.25, uDensity));
-  float micro = smoothstep(1.0 - chance, 1.10 - chance, fb.z) * alive * alive * exp(-3.6 * dot(gd2, gd2));
-  // Air breaks the sunlight into its colours: a slow prism lies across the frame.
-  vec3 prism = 1.0 + min(0.50 * hit.z + 0.30 * hit.w, 0.95) * cos(TAU * (vec3(0.0, 0.33, 0.67) + 0.9 * qg.x + 0.6 * qg.y));
-  c += mix(gc, white, 0.60) * prism * micro * lit * mix(0.75, 1.50, night) * (1.0 + 0.9 * hit.z);
+  float chance = sat((0.68 * E + 0.55 * Es) * mix(0.72, 1.28, uDensity));
+  float micro = smoothstep(1.0 - chance, 1.09 - chance, fb.z) * alive * alive * exp(-3.4 * dot(gd2, gd2));
+  c += mix(gc, white, 0.65) * prism * micro * lit * mix(0.78, 1.52, night) * (1.0 + 0.90 * hit.z);
 
-  // Diamonds. Reject by support first, evaluate the water only where a star can land.
-  // The gate is soft, so an accent lets a cascade of extra diamonds bloom in instead of popping.
-  float amount = sat(stars * B.y * mix(0.55, 1.35, uDensity) * (1.0 + 0.40 * hit.y + 0.45 * hit.w));
+  // Prismatic diffraction diamonds & out-of-focus bokeh rings.
+  float amount = sat(stars * B.y * mix(0.58, 1.38, uDensity) * (1.0 + 0.42 * hit.y + 0.48 * hit.w + 0.18 * macroBand));
   if (amount > 0.01) {
-    float pitch = clamp(uSize.y * 0.021, 13.0, 26.0);
+    float pitch = clamp(uSize.y * 0.022, 13.0, 27.0);
     vec2 fp = ft * tp;
     ivec2 c0 = ivec2(floor(fp / pitch));
     int tileSeed = col * 31 + row * 17 + seed;
     int axes = clamp(points / 2, 2, 4);
-    float hot = 0.0, arms = 0.0, hush = 0.0;
+    float hot = 0.0, hush = 0.0;
+    vec3 armsRGB = vec3(0.0);
     for (int j = -1; j <= 1; j++) {
       for (int i = -1; i <= 1; i++) {
         ivec2 k = c0 + ivec2(i, j);
         vec3 a = h3(ivec3(k, tileSeed));
-        float on = smoothstep(0.0, 0.10, 0.85 * amount - a.x);
+        float on = smoothstep(0.0, 0.10, 0.86 * amount - a.x);
         if (on <= 0.0) continue;
-        float age = T * (0.40 + 0.55 * a.y) + 9.0 * a.z;
+        float age = T * (0.42 + 0.56 * a.y) + 9.0 * a.z;
         float life = fract(age);
         vec3 b = h3(ivec3(k * 64 + ivec2(tileSeed), int(floor(age))));
         vec2 sp = (vec2(k) + 0.15 + 0.70 * b.xy) * pitch;
         if (sp.x < 0.0 || sp.y < 0.0 || sp.x > tp.x || sp.y > tp.y) continue;
-        float rad = min(pitch * mix(0.34, 1.0, b.z * b.z) * (0.62 + 0.60 * uResonance)
-                        * (1.0 + 0.40 * hit.y + 0.35 * hit.w), 1.1 * pitch);
-        rad *= mix(0.72, 1.0, night);
+        float rad = min(pitch * mix(0.38, 1.12, b.z * b.z) * (0.64 + 0.62 * uResonance)
+                        * (1.0 + 0.42 * hit.y + 0.38 * hit.w), 1.15 * pitch);
+        rad *= mix(0.76, 1.04, night);
         vec2 d = fp - sp;
         float dd = dot(d, d);
         if (dd > rad * rad) continue;
         float dist = sqrt(dd), fall = 1.0 - dist / rad;
-        float heart = 0.0, arm = 0.0;
-        if (fract(7.0 * a.z) < 0.20 * night) {
-          // One spark in five on dark water sits out of focus: a small disc with a bright rim.
-          float rb = max(0.42 * rad, 1.5);
-          arm = sat(rb - dist + 0.5) * (0.16 + 0.34 * smoothstep(0.55, 1.0, dist / rb));
+        float heart = 0.0;
+        vec3 armCol = vec3(0.0);
+        if (fract(7.0 * a.z) < 0.24 * night) {
+          // Out-of-focus optical lens bokeh ring with delicate chromatic rim.
+          float rb = max(0.46 * rad, 1.6);
+          float uR = dist / rb;
+          float disc = sat(rb - dist + 0.5) * (0.14 + 0.42 * smoothstep(0.55, 0.98, uR));
+          vec3 rimTint = 0.75 + 0.45 * cos(TAU * (uR * 0.7 + a.y + vec3(0.0, 0.33, 0.67)));
+          armCol = rimTint * disc;
         } else {
-          // Gaussian blades that narrow toward the tip. They have no tail, so they leave no haze.
-          heart = 1.25 * exp(-dd / (0.9 + 0.008 * rad * rad));
-          float blade = mix(1.90, 0.85, fall);
+          // Spectral diffraction blades that separate into subtle prism colours toward their tips.
+          heart = 1.32 * exp(-dd / (0.85 + 0.0075 * rad * rad));
+          float blade = mix(2.10, 0.88, fall);
+          float rotOff = 0.12 + 0.16 * sin(0.4 * T + 6.28 * a.z);
           for (int e = 0; e < 4; e++) {
             if (e >= axes) break;
-            float an = PI * float(e) / float(axes) + 0.12;
+            float an = PI * float(e) / float(axes) + rotOff;
             vec2 ax = vec2(cos(an), sin(an));
             float off = cross2(ax, d);
-            arm += exp(-blade * off * off) * fall * fall * (axes > 2 ? 0.60 : 0.82);
+            float along = abs(dot(ax, d)) / max(rad, 1.0);
+            float bVal = exp(-blade * off * off) * fall * fall * (axes > 2 ? 0.62 : 0.85);
+            vec3 spec = mix(vec3(1.0), 0.68 + 0.52 * cos(TAU * (along * 1.15 + 0.22 * float(e) + vec3(0.0, 0.33, 0.67))), smoothstep(0.10, 0.75, along));
+            armCol += spec * bVal;
+          }
+          // Subtle anamorphic horizontal lens streak on peak sparkles.
+          if (b.z > 0.72) {
+            float ana = exp(-3.2 * d.y * d.y) * exp(-0.14 * abs(d.x) / max(rad * 0.18, 1.0)) * fall;
+            armCol += mix(vec3(0.75, 0.90, 1.15), gc, 0.5) * ana * (0.35 + 0.45 * hit.y);
           }
         }
-        // Compact support: beyond a third of the radius no pixel pays for the hush alone.
         float veil = sat(1.5 * fall - 0.5);
         veil *= night * veil;
-        if (heart + arm + veil < 0.01) continue;
+        if (heart + maxc(armCol) + veil < 0.01) continue;
         vec2 fs = sp / tp;
         vec2 qs = mix((fs - 0.5) * 2.0 * vec2(tp.x / max(tp.y, 1.0), 1.0),
                       ((tid + fs) / gd - 0.5) * 2.0 * vec2(asp, 1.0), bond);
-        vec2 S2;
-        float cr2;
+        vec2 S2, wx2;
+        float cr2, lc2, xd2, sh2;
         vec3 rd2;
-        float gs = glitter(qs, pq, 5, S2, cr2, rd2);
+        float gs = glitter(qs, pq, 5, S2, cr2, lc2, rd2, xd2, wx2, sh2);
         float env = 4.0 * life * (1.0 - life);
-        float seen = on * env * env * smoothstep(0.015, 0.26, gs);
+        float seen = on * env * env * smoothstep(0.012, 0.24, gs + 0.55 * sh2);
         hot += seen * heart;
-        arms += seen * arm;
+        armsRGB += seen * armCol;
         hush += seen * veil;
       }
     }
-    // White heart, tinted blades. The water hushes around a star at night, and on pastel
-    // tiles the star is screened over the colour so the dusk behind it stays clean.
-    c *= 1.0 - 0.30 * sat(hush);
-    vec3 flare = mix(white, gc, 0.12) * hot + mix(white, gc, mix(0.20, 0.50, night)) * prism * arms;
-    flare = min(flare * lit * mix(0.80, 1.45, night), vec3(2.0));
-    c += flare * (1.0 - 0.75 * (1.0 - night) * clamp(c, vec3(0.0), vec3(1.0)));
+    c *= 1.0 - 0.32 * sat(hush);
+    vec3 flare = mix(white, gc, 0.10) * hot + mix(white, gc, mix(0.22, 0.48, night)) * prism * armsRGB;
+    flare = min(flare * lit * mix(0.84, 1.50, night), vec3(2.1));
+    c += flare * (1.0 - 0.72 * (1.0 - night) * clamp(c, vec3(0.0), vec3(1.0)));
   }
-  // Contact print: every loose tile burns down a little toward its corners and ends on a hairline.
+
+  // Sculpted optical bevel on multi-pane quilts: subtle dark vignette + hairline inner glass rim.
   vec2 rim = min(ft, 1.0 - ft) * tp;
+  float minRim = min(rim.x, rim.y);
   vec2 corner = 2.0 * ft - 1.0;
-  c *= 1.0 - own * 0.26 * smoothstep(0.55, 1.90, dot(corner, corner));
-  c *= mix(1.0, smoothstep(0.4, 1.6, min(rim.x, rim.y)), own);
+  c *= 1.0 - own * 0.24 * smoothstep(0.58, 1.92, dot(corner, corner));
+  float glassRim = own * (1.0 - smoothstep(1.4, 3.2, minRim)) * smoothstep(0.5, 1.4, minRim);
+  c += mix(gc, white, 0.35) * glassRim * (0.09 + 0.08 * macroBand) * mix(0.45, 1.0, night);
+  c *= mix(1.0, smoothstep(0.4, 1.5, minRim), own);
   color = vec4(clamp(c, vec3(0.0), vec3(2.2)), 1.0);
 }
 `;

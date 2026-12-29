@@ -129,6 +129,8 @@ mat2 turn(float t) {
   float c = cos(t), s = sin(t);
   return mat2(c,s,-s,c);
 }
+// One smooth crest per turn, always positive. A higher focus makes it narrower.
+float ripple(float angle, float focus) { return exp(focus*(cos(angle)-1.0)); }
 // Exact (group, member) indices, also when a GPU divides by reciprocal.
 vec2 split(float i, float n) {
   float k = floor((i+.5)/n);
@@ -478,7 +480,9 @@ function plasma(T, { particleScale = 1 } = {}) {
       // Incandescent where a line leaves the skin, with a slow travelling pulse.
       float ember = ignite(q);
       float pulse = pow(.5+.5*sin(tau*(1.5*q-.16*phase*side)+serial*golden),6.0);
-      float arch = (.07+.17*weight*weight+.10*pulse)*hush(serial,q)
+      // A finer packet runs the other way, so neighboring lines interfere.
+      float counter = ripple(tau*(2.5*q+.27*phase*side)+serial*1.7,9.0);
+      float arch = (.07+.17*weight*weight+.10*pulse+.11*counter)*hush(serial,q)
         *smoothstep(0.0,.05,min(q,1.0-q));
       tint = vec4(recede(mix(current(serial),pearl(),.85*ember),beyond(v)),
         1.2*(arch*(1.0+1.10*uPulse.x+.50*uPulse.w)+ember*(.20+.10*pulse+.30*uPulse.y))*light);
@@ -706,10 +710,29 @@ float girth(vec4 tower, float level) {
 float storey(vec4 tower, float id, float level) {
   return tower.y*mix(roofline(id)-.02,.955,level);
 }
+// The open steel winds and unwinds around its mast, most at the top.
+float wind(float id, float level) {
+  return .75*level*level*sin(.52*phase-.7*id);
+}
+// The whole skyline breathes in one wave that passes from tower to tower. The
+// foundations stand still, everything from the crown up moves as one piece, and
+// masonry, steel, receivers and cable anchors all go through this function.
+vec3 sway(vec3 p, float id) {
+  vec4 t = towers[int(id+.5)];
+  float h = clamp((p.y+2.0)/(t.y+2.0),0.0,1.0), hh = h*h;
+  float lead = .92*phase-.62*id;
+  vec2 drift = vec2(sin(lead)+.34*sin(2.3*phase+1.1*id),.55*cos(.8*lead+.5*id));
+  p.xz = t.xz+turn(.13*hh*sin(.74*phase-.5*id))*(p.xz-t.xz);
+  p.xz += drift*hh*(.17+.08*uSwell);
+  p.y += .045*hh*sin(1.3*phase-.62*id);
+  if (mode()==5) p.y += .13*sin(.9*phase+1.7*id); // citadels ride the cloud
+  return p;
+}
 vec3 spoke(vec4 tower, float id) {
   float y = (id+.5)/b.y*2.0-1.0;
   float r = sqrt(max(0.0,1.0-y*y));
-  float ang = golden*id+phase*.074;
+  // Even and odd needles belong to two crowns that turn against each other.
+  float ang = golden*id+phase*.36*(split(id,2.0).y*2.0-1.0);
   vec3 axis = vec3(cos(ang)*r,y,sin(ang)*r);
   if (mode()==9) axis.y = .8*(1.0-y*y)-.42;
   float scale = (.29+.44*hash(id+2.0))*(.91+.2*resonance+.1*brain.y);
@@ -734,11 +757,13 @@ vec3 pigment(float id) {
 vec3 receiver(float id) {
   return mix(pigment(id),glow*light*.92,max(1.0-day(),split(id,2.0).y));
 }
-// Small molecules branching off the mast below each crown.
+// Small molecules orbiting the mast below each crown. Bonds only join atoms of
+// equal parity, which share one speed, so no bond ever stretches.
 vec3 atom(vec4 t, float k) {
   float side = split(k,2.0).y*2.0-1.0;
   float r = (.20+.42*hash(k+t.w*91.0))*sqrt(t.w);
-  return vec3(t.x+side*r,t.y*(.72+.027*k)+.14*sin(k*2.4),t.z+.16*sin(k*golden+phase*.2));
+  float ang = 1.5708*(1.0-side)+.24*k+side*.40*phase;
+  return vec3(t.x+cos(ang)*r,t.y*(.72+.027*k)+.14*sin(k*2.4),t.z+sin(ang)*r);
 }
 `;
 // Haze between the viewer and a tower is lit by the low sun. It only shows where
@@ -813,7 +838,7 @@ function spires(T) {
       sky = mix(sky,warm,mix(.20,.34,bright)*exp(-3.4*abs(y-.24))*(.45+.55*exp(-.9*sun)));
       // Slow shafts fan out from the sun. Seamless: both waves close on a full turn.
       vec2 away = p-vec2(-.49+.09*sin(.12*phase),.28);
-      float ray = atan(away.y,away.x);
+      float ray = atan(away.y,abs(away.x)<1e-6?1e-6:away.x);
       float shafts = (.5+.5*sin(9.0*ray+.11*phase))*(.5+.5*sin(16.0*ray-.07*phase));
       sky += warm*shafts*mix(.085*(1.0+1.2*uPulse.z+1.2*uPulse.w),.045,bright)*smoothstep(.05,.45,sun)*exp(-1.15*sun);
       // Broad washes and a soft deckle keep the parchment from reading flat.
@@ -839,7 +864,8 @@ function spires(T) {
   // solid slab across the roof that carries all four legs of the steel.
   const buildings = box(11*20);
   draw(buildings,city+`
-    out vec2 facade;
+    out vec3 facade; // place on the wall, and resting height in the world
+    flat out vec2 ribs; // fins on this wall, tower
     out vec4 details;
     out vec3 body;
     void main() {
@@ -887,47 +913,67 @@ function spires(T) {
       mat2 facing = turn(heading(part.x));
       p.xz = t.xz+facing*(p.xz-t.xz);
       side.xz = facing*side.xz;
-      facade = uv*vec2(max(2.0,floor(w*13.0)),max(2.0,floor(size.y*12.0)));
-      if (kind==2.0) facade = uv*vec2(1,6);
+      facade = vec3(uv,p.y);
+      ribs = vec2(max(5.0,floor(w*17.0+.5)),part.x);
+      p = sway(p,part.x);
       details = vec4(part.x*19.0+n,kind,haze(p),dot(side,vec3(-.42,.70,.30)));
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
   `,sunlit+sheetFn+`
-    in vec2 facade;
+    in vec3 facade;
+    flat in vec2 ribs;
     in vec4 details;
     in vec3 body;
     void main() {
       // The interpolated block id is rounded before it seeds any hash.
       float block = floor(details.x+.5);
-      vec2 cell = floor(facade), f = fract(facade), aa = max(fwidth(facade),vec2(.002));
-      float seed = hash(dot(cell,vec2(17.0,89.0))+block*13.7);
+      // Louvres run around the shaft, fins run up it. Both fade to an even tone
+      // before they go subpixel, so a distant wall never crawls.
+      float rise = facade.z, louvre = rise*11.0, bay = facade.x*ribs.x;
+      float louvrePx = max(.002,fwidth(louvre)), bayPx = max(.002,fwidth(bay));
+      vec2 wallPx = max(fwidth(facade.xy),vec2(.001));
+      float row = floor(louvre), fin = floor(bay+.5);
       // The sun side takes a warm wash, the far side keeps its ink.
       float lit = max(0.0,details.w);
       vec3 col = body*(1.0+.8*details.w)+cold*(.025+.05*details.w)
         + mix(cold,glow,.45)*lit*lit*mix(.17,.10,day());
       // Paper-colored lamps by day, mixed neon and warm interiors by night.
       vec3 cream = mix(ink,vec3(1.0,.88,.62),.65);
-      vec3 lamp = mix(mix(cold,glow,.25+.6*fract(seed*37.0)),cream,day());
+      vec3 lamp = mix(mix(cold,glow,.30+.5*hash(row*.37+block*7.3)),cream,day());
       if (details.y<.5 && details.w<.6) {
-        // Whole floors are busier or darker, so the grid reads as inhabited.
-        float story = hash(cell.y*3.1+block*7.3);
-        // Floors take turns: one row answers the kick, one the snare, one the air.
-        // Windows fade in over a soft threshold, so none of them blinks.
-        float hit = ignition(split(cell.y+block,3.0).y);
-        float edge = .84-.30*density-.28*story-.06*sound.z-.05*brain.x-.20*hit;
-        float on = smoothstep(edge-.02,edge+.02,seed);
-        vec2 m = smoothstep(.17-aa,.17+aa,f)*(1.0-smoothstep(vec2(.74,.62)-aa,vec2(.74,.62)+aa,f));
-        float pane = mix(m.x*m.y,.26,smoothstep(.4,.9,max(aa.x,aa.y)));
-        lamp = mix(lamp,glow,step(.955,fract(seed*71.0)));
-        col = mix(col,lamp*light*(.86+.10*sin(seed*400.0+phase)
-          +(.75*hit+.80*uPulse.w)*(1.0-.6*day())),on*pane);
+        // Broad bands of light climb the tower, finer ones sink through them, and
+        // each tower follows its neighbor, so the wave crosses the whole skyline.
+        float surge = ripple(tau*(.36*rise-.62*phase+.17*ribs.y),3.6);
+        float counter = ripple(tau*(.95*rise+.40*phase-.31*ribs.y),11.0);
+        // Rows take turns: one answers the kick, one the snare, one the air.
+        float hit = ignition(split(row+50.0,3.0).y);
+        // Every slat is lit over a length that breathes. Adjacent rows follow the
+        // same two waves, which draws travelling hourglass figures on the wall.
+        float reach = .34+.34*sin(.47*row-1.5*phase+ribs.y)+.24*sin(.19*row+.9*phase+2.1*ribs.y);
+        reach = reach*(.62+.85*density)+.22*hit+.05*sound.z+.04*brain.x;
+        float away = 2.0*abs(facade.x-.5-.15*sin(.31*row+.7*phase+ribs.y));
+        float awake = 1.0-smoothstep(reach-.12,reach+.06,away);
+        float slat = 1.0-smoothstep(.17-louvrePx,.17+louvrePx,abs(fract(louvre)-.5));
+        slat = mix(slat,.34,smoothstep(.45,1.0,louvrePx));
+        col = mix(col,lamp*light*(.42+.80*surge+.45*counter
+          +(.75*hit+.80*uPulse.w)*(1.0-.6*day())),awake*slat*(.30+.62*surge+.20*counter));
+        // Filigree: hairline fins, each with its own light packet on the way up.
+        float seed = hash(fin*3.1+block*1.7);
+        float hair = (1.0-smoothstep(.040,.040+1.3*bayPx,abs(fract(bay+.5)-.5)))
+          *(1.0-smoothstep(.35,.85,bayPx));
+        float packet = ripple(tau*(.55*rise-(.38+.34*seed)*phase+seed),mix(20.0,9.0,uPulse.z));
+        col = mix(col,mix(lamp*.55,glow*(1.0+.70*uPulse.z),packet)*light,hair*(.16+.80*packet));
       } else if (details.y>1.5) {
-        float stroke = min(abs(f.x-.43),abs(f.y-.63));
-        stroke = min(stroke,abs(f.x+(seed>.5 ? f.y : 1.0-f.y)-.94));
-        float marks = (1.0-smoothstep(.04,.087,stroke))*step(.13,min(f.y,1.0-f.y))*step(.14,min(f.x,1.0-f.x));
-        vec2 edge = min(facade,vec2(1,6)-facade);
-        float frame = max(1.0-step(.09,edge.x),1.0-step(.11,edge.y));
-        // Ink boards with burning glyphs alternate with burning boards.
+        // Two opposing strands and their rungs scroll up every board.
+        float swing = .31*sin(tau*(1.5*facade.y-.46*phase)+block);
+        float strand = min(abs(facade.x-.5-swing),abs(facade.x-.5+swing));
+        float marks = 1.0-smoothstep(.035,.035+1.5*wallPx.x+4.0*wallPx.y,strand);
+        float rung = abs(fract(facade.y*16.0-1.1*phase)-.5);
+        marks = max(marks,(1.0-smoothstep(.10,.10+24.0*wallPx.y,rung))*step(abs(facade.x-.5),abs(swing))*.65);
+        vec2 edge = min(facade.xy,1.0-facade.xy);
+        marks *= step(.12,edge.x)*step(.03,edge.y);
+        float frame = max(1.0-step(.07,edge.x),1.0-step(.016,edge.y));
+        // Ink boards with burning strands alternate with burning boards.
         float solid = step(.5,hash(block+3.0));
         vec3 fire = glow*light*(1.0+.80*uPulse.y+.50*uPulse.w);
         col =mix(mix(body*.6,fire*.9,solid),mix(fire,cream*light,solid),max(marks,frame));
@@ -943,7 +989,7 @@ function spires(T) {
     out float fog;
     vec3 corner(vec4 t,float id,float j,float level) {
       float r = girth(t,level);
-      vec2 offset = turn(j*1.57079633+heading(id))*vec2(r,r);
+      vec2 offset = turn(j*1.57079633+heading(id)+wind(id,level))*vec2(r,r);
       return vec3(t.x+offset.x,storey(t,id,level),t.z+offset.y);
     }
     void main() {
@@ -965,20 +1011,27 @@ function spires(T) {
         w = .030;
         if (n>168.0) {
           start.y *= .80+.036*(n-169.0);
-          // Yards shorten toward the crown and share the heading of the tower.
-          float reach = t.w*(.40-.055*(n-169.0));
-          vec2 yard = turn(heading(part.x))*vec2(reach,0.0);
+          // Yards shorten toward the crown. Each turns against the one below it.
+          float tier = n-169.0, reach = t.w*(.40-.055*tier);
+          float way = split(tier,2.0).y*2.0-1.0;
+          vec2 yard = turn(heading(part.x)+way*phase*(.34+.06*tier))*vec2(reach,0.0);
           end = start + vec3(yard.x,0,yard.y);
           start.xz -= yard;
           w = .015;
         }
       }
       vec3 p = rod(start,end,w);
+      // The waves of the wall below run on into the steel: one broad crest going
+      // up, one narrow crest coming down, spread over the four sides of the mast.
+      float shimmer = ripple(tau*(.36*p.y-.62*phase+.17*part.x),5.0)
+        +.7*ripple(tau*(.80*p.y+.47*phase+.25*j),14.0);
+      p = sway(p,part.x);
       fog = haze(p);
       // Night masts need a trace of reflected light to separate from the sky.
       // On a drop the whole skeleton glows, by night only.
       color = pigment(part.x) + cold*mix(.17,.036,day())
         + mix(cold,glow,.5)*(1.0-day())*(.12*uPulse.x+.42*uPulse.w);
+      color = mix(color,glow*light*(.72+.50*uPulse.y),min(.85,shimmer*mix(.46,.34,day())*(1.0+.8*uPulse.y)));
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
   `,cityFragment);
@@ -996,6 +1049,8 @@ function spires(T) {
       float ang = heading(part.x)+ring.y*.78539816;
       // The lowest ring stands on the roof slab, the upper two on their platforms.
       bool rooftop = ring.x<.5;
+      // The two upper platforms revolve in opposite directions.
+      if (!rooftop) ang += wind(part.x,level)+phase*(ring.x<1.5 ? .30 : -.44);
       float r = rooftop ? t.w*.30 : girth(t,level)*1.42+.045*sqrt(t.w);
       float foot = rooftop ? t.y*(roofline(part.x)+.006) : storey(t,part.x,level);
       vec3 start = vec3(t.x+cos(ang)*r,foot,t.z+sin(ang)*r);
@@ -1003,7 +1058,8 @@ function spires(T) {
       // Each ring has its own voice. A hit thickens the rod and runs light down to
       // its foot, which also reads by day, where brightness itself is capped.
       float hit = ignition(ring.x);
-      vec3 p = rod(start,start+vec3(0,tall,0),.0095*(1.0+.9*hit));
+      vec3 bend = tall*.16*vec3(sin(2.1*phase+ang),0.0,cos(1.7*phase+ang));
+      vec3 p = sway(rod(start,start+vec3(0,tall,0)+bend,.0095*(1.0+.9*hit)),part.x);
       float tip = max(smoothstep(-.35,.5,position.y),.80*hit);
       color = mix(pigment(part.x)+cold*.05,
         glow*light*(.80+.34*breath(ring.x*1.6+part.x)+.90*hit+.60*uPulse.w),tip*mix(1.0,.82,day()));
@@ -1019,10 +1075,54 @@ function spires(T) {
     void main() {
       vec2 part = split(serial,b.y);
       vec4 t = towers[int(part.x)];
-      vec3 p = rod(t.xyz,spoke(t,part.y),.0095);
-      color = receiver(part.x);
+      vec3 p = sway(rod(t.xyz,spoke(t,part.y),.0075),part.x);
+      // Light sweeps around the crown like the beam of a lighthouse.
+      float beam = ripple(golden*part.y-1.6*phase+part.x,4.0)*(position.y+.5);
+      color = mix(receiver(part.x),glow*light*(1.0+.60*uPulse.z),.75*beam);
       fog = haze(t.xyz);
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+    }
+  `,cityFragment);
+
+  // Nine floating rings per spire. Four are yantra figures in tiers (triangle,
+  // square, hexagon, dodecagon), five are orbits. Neighbors always counter-rotate.
+  const halos = grid(T,48,1,11*9);
+  draw(halos,city+`
+    out vec3 color;
+    out float fog;
+    vec3 orbit(vec4 t,float id,float k,float way,float q) {
+      float ang = tau*q, size = sqrt(t.w);
+      vec3 p;
+      if (k<3.5) {
+        float sides = k<.5 ? 3.0 : k<1.5 ? 4.0 : k<2.5 ? 6.0 : 12.0;
+        float wedge = tau/sides;
+        float open = 1.0+.10*sin(1.1*phase+1.3*k+id)+.14*uSwell;
+        float r = (.80-.16*k)*size*open*cos(.5*wedge)/cos(mod(ang,wedge)-.5*wedge);
+        ang += way*phase*(.42+.11*k);
+        p = vec3(cos(ang)*r,(-.42+.36*k)*size*open,sin(ang)*r);
+      } else {
+        float r = (.52+.095*(k-4.0))*size*(1.0+.06*sin(.9*phase+k)+.10*uSwell);
+        p = vec3(cos(ang),0.0,sin(ang))*r;
+        p.xy = turn(.62*k+way*phase*(.24+.045*k))*p.xy;
+        p.xz = turn(id-way*phase*.27)*p.xz;
+      }
+      return t.xyz+p;
+    }
+    void main() {
+      vec2 part = split(serial,9.0);
+      vec4 t = towers[int(part.x)];
+      float k = part.y, way = split(k,2.0).y*2.0-1.0, q = position.x;
+      float hit = ignition(split(k,3.0).y);
+      vec3 p = sway(orbit(t,part.x,k,way,q),part.x);
+      vec3 ahead = orbit(t,part.x,k,way,q+.004)-orbit(t,part.x,k,way,q-.004);
+      vec2 tangent = (mat3(viewMatrix)*ahead).xy;
+      float packet = ripple(tau*(2.0*q-way*.45*phase)+part.x+k,mix(8.0,4.0,hit));
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+      gl_Position.xy += (position.y-.5)*vec2(-tangent.y,tangent.x)/max(.00001,length(tangent))
+        *gl_Position.w*(k<3.5 ? 2.5 : 1.7)*(1.0+.9*packet)/viewport;
+      vec3 rest = mix(pigment(part.x)+cold*.30*(1.0-day()),receiver(part.x),.42);
+      color = mix(rest,glow*light*(1.0+.70*hit+.40*uPulse.w),.90*packet);
+      fog = mix(haze(t.xyz),sqrt(haze(t.xyz)),packet);
     }
   `,cityFragment);
 
@@ -1036,7 +1136,7 @@ function spires(T) {
       vec4 t = towers[int(part.x)];
       float k = part.y;
       vec3 start = k<7.5 ? vec3(t.x,t.y*(.70+.027*k),t.z) : atom(t,k-8.0);
-      vec3 p = rod(start,atom(t,k<7.5 ? k : k-6.0),.008);
+      vec3 p = sway(rod(start,atom(t,k<7.5 ? k : k-6.0),.008),part.x);
       color = receiver(part.x);
       fog = haze(t.xyz);
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
@@ -1052,7 +1152,7 @@ function spires(T) {
       float size = hash(serial+3.0);
       float swell = breath(part.x+.35*part.y);
       float family = split(part.y,3.0).y, hit = ignition(family);
-      vec3 p = atom(t,part.y)+position*(.022+.062*size*size*size)*(.94+.12*swell+.35*hit);
+      vec3 p = sway(atom(t,part.y),part.x)+position*(.022+.062*size*size*size)*(.94+.12*swell+.35*hit);
       color = family<.5 ? glow*light*(.84+.28*swell) : receiver(part.x);
       color = mix(color,glow*light*(1.0+.60*hit),.85*hit);
       fog = sqrt(haze(t.xyz));
@@ -1072,6 +1172,7 @@ function spires(T) {
       vec3 p = hub ? t.xyz : spoke(t,i);
       float beat = .5+.5*sin(length(t.xyz-p)*12.0-phase*3.0);
       float swell = breath(part.x);
+      p = sway(p,part.x);
       p += position*(hub ? .070+.010*swell+.030*uSwell : (.012+.024*hash(i+1.0))*(1.0+.45*uPulse.z));
       fog = sqrt(haze(t.xyz));
       // A pulse leaves the hub and reaches every fifth tip as an ember.
@@ -1083,40 +1184,65 @@ function spires(T) {
     }
   `,cityFragment);
 
-  const spans = grid(T, 40, 1, 60);
+  // Eight cables per gap. The anchors sway with their towers, the span between
+  // them carries two standing waves that vanish at both ends.
+  const spans = grid(T, 64, 1, 80);
   draw(spans,city+`
-    out vec3 color;
-    out float fog;
-    void main() {
-      vec2 part = split(serial,6.0);
-      int i = int(part.x);
-      float lane = part.y;
-      vec3 A = towers[i].xyz, B = towers[i+1].xyz;
-      A.y *= .91-.041*lane;
-      B.y *= .91-.041*lane;
-      float D = max(.01,length(B.xz-A.xz));
-      float scale = D*b.x*(.81+.071*lane-.022*sound.y);
-      float x0 = .5*D-scale*asinh((B.y-A.y)/(2.0*scale*sinh(.5*D/scale)));
-      float q = position.x, t = (q*D-x0)/scale;
-      vec3 p = mix(A,B,q);
-      p.y = A.y+scale*(cosh(t)-cosh(x0/scale));
-      vec2 axis = (B.xz-A.xz)/D;
-      p.xz += vec2(-axis.y,axis.x)*sin(3.141593*q)*(.036+.03*resonance)*(1.0+1.2*uSwell)*sin(phase+3.0*q+serial);
-      // A message of light glides along each cable at its own unhurried pace.
-      // A hit stretches and thickens the message, it never moves it.
-      float ride = .5+.5*cos(tau*(q-phase*(.035+.02*hash(serial+4.0))-hash(serial)));
-      float hit = ignition(split(lane,3.0).y);
-      float pulse = mix(pow(ride,22.0),pow(ride,6.0),.85*hit);
-      vec2 tangent = (mat3(viewMatrix)*vec3(axis.x,sinh(t),axis.y)).xy;
-      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
-      gl_Position.xy += (position.y-.5)*vec2(-tangent.y,tangent.x)/max(.001,length(tangent))
-                      * gl_Position.w * (lane<.5 ? 3.0 : 1.75)*(1.0+1.1*hit*pulse)/viewport;
-      fog = haze(p);
-      color = mix(mix(hot,mix(cold,glow,.3),.38),hot,day());
-      color = mix(color,glow*light*(1.05+.80*hit+.50*uPulse.w),pulse*mix(.92,.70,day()));
-      fog = mix(fog,sqrt(fog),pulse);
+    out vec4 wire; // place, haze, two seeds
+    flat out float hit;
+    vec3 spanA, spanB;
+    float spanD, spanS, spanX;
+    vec3 cable(float q) {
+      vec3 p = mix(spanA,spanB,q);
+      p.y = spanA.y+spanS*(cosh((q*spanD-spanX)/spanS)-cosh(spanX/spanS));
+      vec2 axis = (spanB.xz-spanA.xz)/spanD;
+      float give = (.5+resonance)*(1.0+.9*uSwell)*min(1.0,.4*spanD);
+      p.y += give*(.105*sin(tau*q)*cos(1.9*phase+serial)
+        +.055*sin(9.42477796*q)*cos(3.1*phase+1.7*serial));
+      p.xz += vec2(-axis.y,axis.x)*sin(3.14159265*q)*(.050+.04*resonance)
+        *(1.0+1.2*uSwell)*sin(1.7*phase+3.0*q+serial);
+      return p;
     }
-  `,cityFragment);
+    void main() {
+      vec2 part = split(serial,8.0);
+      int i = int(part.x);
+      float lane = part.y, q = position.x;
+      spanA = towers[i].xyz;
+      spanB = towers[i+1].xyz;
+      spanA.y *= .91-.034*lane;
+      spanB.y *= .91-.034*lane;
+      spanA = sway(spanA,part.x);
+      spanB = sway(spanB,part.x+1.0);
+      spanD = max(.01,length(spanB.xz-spanA.xz));
+      spanS = spanD*b.x*(.81+.055*lane-.022*sound.y);
+      spanX = .5*spanD-spanS*asinh((spanB.y-spanA.y)/(2.0*spanS*sinh(.5*spanD/spanS)));
+      vec3 p = cable(q);
+      vec2 tangent = (mat3(viewMatrix)*(cable(q+.004)-cable(q-.004))).xy;
+      wire = vec4(q,haze(p),hash(serial),hash(serial+4.0));
+      hit = ignition(split(lane,3.0).y);
+      // A hit thickens the cable where the message is, it never moves the message.
+      float bulge = ripple(tau*(2.0*q-phase*(.30+.14*wire.w)-wire.z),7.0);
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+      gl_Position.xy += (position.y-.5)*vec2(-tangent.y,tangent.x)/max(.00001,length(tangent))
+        *gl_Position.w*(lane<.5 ? 2.9 : 1.65)*(1.0+(.35+1.1*hit)*bulge)/viewport;
+    }
+  `,sunlit+sheetFn+`
+    in vec4 wire;
+    flat in float hit;
+    void main() {
+      float q = wire.x, blur = fwidth(q)*24.0;
+      // Fine packets race both ways. Where they meet, both light up.
+      float go = ripple(tau*(2.0*q-phase*(.30+.14*wire.w)-wire.z),mix(70.0,22.0,hit));
+      float back = ripple(tau*(3.0*q+phase*(.25+.12*wire.z)+wire.w),mix(110.0,34.0,hit));
+      float beads = (.5+.5*cos(tau*24.0*q)*cos(2.4*phase+tau*wire.z))*(1.0-smoothstep(.25,.6,blur));
+      float pulse = min(1.0,go+.85*back+.5*beads*(go+back));
+      vec3 color = mix(mix(hot,mix(cold,glow,.3),.38),hot,day());
+      color = mix(color,mix(cold,glow,.45)*light,.30*beads*(1.0-.7*day()));
+      color = mix(color,glow*light*(1.05+.80*hit+.50*uPulse.w),pulse*mix(.95,.85,day()));
+      float fog = mix(wire.y,sqrt(wire.y),pulse);
+      paint(sheet(sunlit(veil(color,fog),fog)),1.0);
+    }
+  `);
 
   const signals = instancedShape(T,new T.SphereGeometry(1,20,14),11*12);
   draw(signals,city+`
@@ -1124,8 +1250,8 @@ function spires(T) {
     out float fog;
     void main() {
       vec4 t = towers[int(split(serial,12.0).x)];
-      float q = fract(hash(serial)+phase*(.036+.018*hash(serial+31.0)));
-      float ang = serial*golden+q*2.0;
+      float q = fract(hash(serial)+phase*(.060+.034*hash(serial+31.0)));
+      float ang = serial*golden+q*5.0*(split(serial,2.0).y*2.0-1.0);
       vec3 center = t.xyz + vec3(cos(ang)*(.41+q),t.y*(q-.43),sin(ang));
       // Many embers, few lanterns. Nearly flat, like discs of printed ink.
       float size = hash(serial+11.0);
@@ -1139,10 +1265,43 @@ function spires(T) {
     }
   `,cityFragment);
 
+  // Filaments of warm air climb between the towers. Plain blending instead of
+  // additive light, so on paper they are thin ink and never lift the sheet.
+  draw(grid(T,56,1,44),city+`
+    out vec4 thread; // across, height, haze, seed
+    vec3 plume(float q,float seed) {
+      vec3 p = vec3((hash(serial+41.0)-.5)*17.0,-1.4+q*(5.5+5.5*seed),-1.2-9.0*hash(serial+67.0));
+      p.x += q*(.62*sin(3.1*q-.9*phase+tau*seed)+.17*sin(11.0*q-2.3*phase+9.0*seed))
+        *(1.0+.35*uSwell);
+      p.z += .30*q*cos(4.0*q-.7*phase+tau*seed);
+      return p;
+    }
+    void main() {
+      float q = position.x, seed = hash(serial+53.0);
+      vec3 p = plume(q,seed);
+      vec2 tangent = (mat3(viewMatrix)*(plume(q+.004,seed)-plume(q-.004,seed))).xy;
+      thread = vec4(2.0*position.y-1.0,q,sqrt(haze(p)),seed);
+      gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
+      gl_Position.xy += (position.y-.5)*vec2(-tangent.y,tangent.x)/max(.00001,length(tangent))
+        *gl_Position.w*(4.2+3.0*uPulse.z)/viewport;
+    }
+  `,sheetFn+`
+    in vec4 thread;
+    void main() {
+      float q = thread.y, core = 1.0-abs(thread.x);
+      float climb = ripple(tau*(1.5*q-.44*phase-thread.w),7.0)
+        +.6*ripple(tau*(4.0*q-.71*phase+3.0*thread.w),16.0);
+      vec3 c = mix(mix(cold,glow,.35+.55*thread.w),mix(hot,glow,step(.5,thread.w)),day());
+      float alpha = core*core*sin(3.14159265*clamp(q,0.0,1.0))*thread.z
+        *(.07+.42*climb*(1.0+.90*uPulse.z)+.18*uPulse.w);
+      paint(sheet(c*light),min(.80,alpha));
+    }
+  `,{ transparent:true, depthWrite:false });
+
   draw(seeds(T,4096),`
     out vec4 tint;
     void main() {
-      float q = fract(position.y+phase*(mode()==1 ? -.58 : .014));
+      float q = fract(position.y+phase*(mode()==1 ? -.58 : .034));
       vec3 p = vec3((position.x-.5)*21.0,q*14.0-1.0,position.z*15.0-12.0);
       // Motes wander on the warm air. They fade in and out at the ends of their climb.
       float idle = mode()==1 ? 0.0 : 1.0;
@@ -1199,7 +1358,8 @@ function spires(T) {
     atoms.instanceCount = 8*n;
     nodes.instanceCount = (b.y+1)*n;
     signals.instanceCount = 12*n;
-    spans.instanceCount = (n-1)*6;
+    halos.instanceCount = 9*n;
+    spans.instanceCount = (n-1)*8;
     camera.position.set(.45*Math.sin(time*.084)+.66*Math.sin(cam.x)+.21*cam.w,
       2.15+b.w+.49*cam.y,10.8);
     camera.lookAt(.15,4.7+.26*cam.y,-2.8);

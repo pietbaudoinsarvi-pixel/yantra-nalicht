@@ -136,11 +136,14 @@ function stage(T, editions, fov, distance) {
     uAudio: { value: new T.Vector4() }, uNeural: { value: new T.Vector4() },
     uControl: { value: new T.Vector4() },
     uPulse: { value: new T.Vector4() }, uSwell: { value: 0 },
+    uPointer: { value: new T.Vector4(.5, .5, 0, 0) },
+    uPointerVel: { value: new T.Vector4(0, 0, 4, 0) },
   };
   // The brain already shapes the sound, so only take off the zipper here (16 ms).
   // pulse holds kick, snare, air and drop, for light and color. swell is the kick
   // eased over a few frames, for anything that moves. Neither ever steps a clock.
   const felt = new Float32Array(4), pulse = new Float32Array(4);
+  const pointer = new Float32Array([.5, .5, 0, 0]), pointerVel = new Float32Array([0, 0, 4, 0]);
   const p = new Float32Array(8);
   const now = { t: 0, idx: 0, paper: 0, light: .6, resonance: .5, swell: 0 };
   let pace = 0, primed = false;
@@ -180,6 +183,19 @@ function stage(T, editions, fov, distance) {
     uniforms.uAudio.value.fromArray(felt);
     uniforms.uPulse.value.fromArray(pulse);
     uniforms.uSwell.value = now.swell;
+    const ptr = s.pointer, ptrV = s.pointerVel;
+    if (ptr) {
+      for (let i = 0; i < 4; ++i) pointer[i] = ptr[i] || 0;
+    } else {
+      pointer[2] = pointer[3] = 0;
+    }
+    if (ptrV) {
+      for (let i = 0; i < 4; ++i) pointerVel[i] = ptrV[i] || 0;
+    } else {
+      pointerVel[0] = pointerVel[1] = pointerVel[3] = 0; pointerVel[2] = 4;
+    }
+    uniforms.uPointer.value.fromArray(pointer);
+    uniforms.uPointerVel.value.fromArray(pointerVel);
     uniforms.uNeural.value.fromArray(s.neural || silence);
     uniforms.uControl.value.set(s.density ?? .5, now.resonance, now.light, s.cam[3] || 0);
     uniforms.uP.value.fromArray(p, 0);
@@ -204,7 +220,7 @@ function stage(T, editions, fov, distance) {
     const user = s.yawUser || 0;
     return sway * sin(s.cam[0] - user) + .42 * sin(user);
   }
-  return { scene, camera, background, primary, secondary, accent, uniforms, felt, pulse, p, now,
+  return { scene, camera, background, primary, secondary, accent, uniforms, felt, pulse, pointer, pointerVel, p, now,
     step, orbit, facing };
 }
 
@@ -473,7 +489,7 @@ function suspendedRain(T, options) {
   const shadowMapSize = options?.shadowMapSize ?? 2048;
   const particleScale = clamp(options?.particleScale ?? 1, .25, 1.5);
   const set = stage(T, rains, 30, 9);
-  const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, p, now, step, orbit, facing } = set;
+  const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, pointer, pointerVel, p, now, step, orbit, facing } = set;
   const room = gallery(T, set, shadowMapSize);
   const look = { value: new T.Vector4() };
   const solid = rainMaterial(T, uniforms, look);
@@ -558,6 +574,9 @@ function suspendedRain(T, options) {
     const pr = primary.r, pg = primary.g, pb = primary.b;
     const sr = secondary.r, sg = secondary.g, sb = secondary.b;
     const ar = accent.r, ag = accent.g, ab = accent.b;
+    const pActive = pointer[2], pEnergy = pointer[3];
+    const pWx = (pointer[0] - .5) * 4.6, pWz = (.5 - pointer[1]) * 3.4, pWy = (pointer[1] - .5) * 2.8;
+    const pVx = pointerVel[0], pVy = pointerVel[1], pRip = pointerVel[2];
 
     for (let i = 0, h = 0, m = 0, c = 0, l = 0; i < n; ++i, h += 4, m += 16, c += 3, l += 6) {
       const h0 = home[h], h1 = home[h + 1], h2 = home[h + 2], h3 = home[h + 3];
@@ -585,16 +604,17 @@ function suspendedRain(T, options) {
         hue = h1 === 2 || h1 === 5 ? 1 : 0;
       } else if (mode === 1) {
         const q = .6 + .4 * ratio;
-        const a = 1.35 * q * x + .55 * z - .90 * t, b = -.7 * x + 1.6 * z - .63 * t;
-        const d = 2.1 * q * x - 1.2 * z - 1.17 * t;
-        const height = .52 * sin(a) + .30 * sin(b) + .18 * sin(d);
-        const cA = cos(a), cB = cos(b), cD = cos(d);
+        const a = 1.35 * q * x + .55 * z - .95 * t, b = -.7 * x + 1.6 * z - .68 * t;
+        const d = 2.1 * q * x - 1.2 * z - 1.25 * t;
+        const micro = 3.8 * x - 3.1 * z + 2.45 * t;
+        const height = .48 * sin(a) + .28 * sin(b) + .16 * sin(d) + .09 * (1 + .6 * now.swell) * sin(micro);
+        const cA = cos(a), cB = cos(b), cD = cos(d), cM = cos(micro);
         y = swell * height;
-        nx = -.30 * swell * (.70 * q * cA - .21 * cB + .38 * q * cD);
-        nz = -.30 * swell * (.29 * cA + .48 * cB - .22 * cD);
-        spin = shape === 3 ? .32 * t + 2.1 * h2 + 1.3 * h3 : 0;
+        nx = -.30 * swell * (.65 * q * cA - .20 * cB + .34 * q * cD + .34 * cM);
+        nz = -.30 * swell * (.26 * cA + .45 * cB - .19 * cD - .28 * cM);
+        spin = shape === 3 ? .42 * t + 2.1 * h2 + 1.3 * h3 : .35 * sin(micro);
         hue = .5 - .5 * height;
-        glow = .75 * max(0, height) ** 2;
+        glow = .75 * max(0, height) ** 2 + .22 * max(0, sin(micro)) ** 3;
       } else if (mode === 2) {
         const a = h2 * PI + TAU * ratio * h3 + .16 * t;
         const radius = swell * h0;
@@ -652,6 +672,26 @@ function suspendedRain(T, options) {
         topY = floorY;
         hue = u;
         glow = .8 * (1 - u) ** 2;
+      }
+
+      // Tactile mouse-hover hydrodynamic wake: droplets lift, part, and shimmer in concentric ripples!
+      if (pActive > .001) {
+        const dx = x - pWx, dz = z - pWz, dy = y - pWy;
+        const d2 = dx * dx + dz * dz + .35 * dy * dy;
+        const d = sqrt(d2) + 1e-4;
+        const env = Math.exp(-1.15 * d2) * pActive;
+        const ringR = .25 + 1.85 * pRip;
+        const ringFade = min(1, pRip / .14) * Math.exp(-1.15 * pRip);
+        const ring = Math.exp(-3.2 * (d - ringR) * (d - ringR)) * ringFade * pActive;
+        const lift = (.38 + .55 * pEnergy) * (env * sin(4.5 * d - 4.2 * t) + .85 * ring * cos(7.5 * (d - ringR)));
+        y += lift;
+        const push = env * (.14 + .24 * pEnergy);
+        x += (dx / d) * push + .09 * env * pVx;
+        z += (dz / d) * push - .09 * env * pVy;
+        nx += (dx / d) * .45 * (env + ring) * (.5 + pEnergy);
+        nz += (dz / d) * .45 * (env + ring) * (.5 + pEnergy);
+        spin += 1.4 * env * (.4 + pEnergy);
+        glow = min(1.5, glow + (.65 * env + .85 * ring) * (.45 + pEnergy));
       }
 
       // A right-handed frame around the hanging axis.
@@ -769,6 +809,8 @@ function origamiMaterial(T, uniforms, look) {
     shader.uniforms.uAcc = uniforms.uAcc;
     shader.uniforms.uPaper = uniforms.uPaper;
     shader.uniforms.uPulse = uniforms.uPulse;
+    shader.uniforms.uPhase = uniforms.uPhase;
+    shader.uniforms.uPointer = uniforms.uPointer;
     shader.vertexShader = `
       attribute vec3 aEdge;
       attribute vec2 aSheet;
@@ -782,9 +824,9 @@ function origamiMaterial(T, uniforms, look) {
     shader.fragmentShader = `
       varying vec3 vEdge;
       varying vec2 vSheet;
-      uniform vec4 uFold, uPulse;
+      uniform vec4 uFold, uPulse, uPointer;
       uniform vec3 uSec, uAcc;
-      uniform float uPaper;
+      uniform float uPaper, uPhase;
       float speck(vec2 q) {
         vec3 k = fract(vec3(q.xyx) * vec3(.1031,.1030,.0973));
         k += dot(k, k.yzx + 33.33);
@@ -823,29 +865,36 @@ function origamiMaterial(T, uniforms, look) {
       }
     `).replace('#include <opaque_fragment>', `
       ${softboxes}
+      float foldWave = .5 + .5 * sin(20.0 * vSheet.x - 14.0 * vSheet.y + 1.9 * uPhase);
+      float microPleat = .5 + .5 * cos(38.0 * vSheet.x + 28.0 * vSheet.y - 2.6 * uPhase);
+      float filigree = foldWave * microPleat;
+      float ptrGlow = uPointer.z * exp(-9.0 * dot(vSheet - uPointer.xy, vSheet - uPointer.xy)) * (.35 + .85 * uPointer.w);
+      outgoingLight += uAcc * crease * ptrGlow * .42;
       if (uFold.x < .5) {
         #if NUM_DIR_LIGHTS > 0
           // Light soaks through the sheet and warms its shaded side.
           float soak = max(0.0, -dot(normal, directionalLights[0].direction));
-          outgoingLight += diffuseColor.rgb * uAcc * soak * uFold.y;
+          outgoingLight += diffuseColor.rgb * uAcc * soak * uFold.y * (.85 + .40 * foldWave);
         #endif
-        outgoingLight += diffuseColor.rgb * uAcc * uFold.w * (.35 + .65 * vSheet.y);
-        outgoingLight *= 1.0 + .16 * crease * uFold.z;
+        outgoingLight += diffuseColor.rgb * uAcc * uFold.w * (.35 + .65 * vSheet.y) * (.85 + .35 * microPleat);
+        // Sculpted dark-ink crease line + bright folded ridge highlight gives crisp museum relief!
+        outgoingLight *= 1.0 - .22 * crease * (1.0 - .4 * uFold.z) + .14 * crease * foldWave * uFold.z;
       } else if (uFold.x < 1.5) {
-        outgoingLight += diffuseColor.rgb * room * 1.05
-          + uAcc * graze * .22 * (1.0 + 1.6 * uPulse.y + 1.0 * uPulse.w);
-        outgoingLight += uAcc * crease * uFold.z * (.05 + .22 * strip);
+        outgoingLight += diffuseColor.rgb * room * (1.05 + .25 * foldWave)
+          + uAcc * graze * .24 * (1.0 + 1.6 * uPulse.y + 1.0 * uPulse.w) * (.85 + .35 * filigree);
+        outgoingLight += uAcc * crease * uFold.z * (.08 + .28 * strip + .18 * filigree);
       } else if (uFold.x < 2.5) {
         vec3 film = .5 + .5 * cos(6.2831853 * (vec3(0.0,.33,.67) + .95 * viewFace + .25 * vSheet.y
-          + .20 * uPulse.z));
+          + .18 * foldWave + .20 * uPulse.z));
         vec3 smoke = mix(diffuseColor.rgb, uSec, smoothstep(.15, .85, 1.0 - viewFace));
-        outgoingLight += smoke * room * .95 + film * smoke * (.07 + .24 * (1.0 - viewFace))
+        outgoingLight += smoke * room * .95 + film * smoke * (.09 + .26 * (1.0 - viewFace))
             * (1.0 + 1.2 * uPulse.z)
-          + uAcc * graze * .34 * (1.0 + 1.4 * uPulse.y + .8 * uPulse.w) + uAcc * crease * uFold.z * (.05 + .20 * strip);
+          + uAcc * graze * .36 * (1.0 + 1.4 * uPulse.y + .8 * uPulse.w)
+          + uAcc * crease * uFold.z * (.08 + .24 * strip + .16 * filigree);
       } else {
         // Obsidian foil is drawn by its reflections, or it would vanish.
-        outgoingLight += (.010 + room * (.075 + .70 * graze)) * vec3(.94,.96,1.0);
-        outgoingLight += uAcc * crease * uFold.z * (.045 + .30 * strip + .35 * graze)
+        outgoingLight += (.012 + room * (.08 + .74 * graze)) * vec3(.94,.96,1.0);
+        outgoingLight += uAcc * crease * uFold.z * (.07 + .34 * strip + .38 * graze + .22 * filigree)
           * (1.0 + .8 * uPulse.y + .8 * uPulse.w);
       }
       ${shoulder}
@@ -888,7 +937,8 @@ function creasePattern(v) {
     pattern.m = m; pattern.n = n;
     quads(m, n, true);
   } else if (kind === 1) {
-    const m = p1, n = p2, st = sin(fold), sg = sin(sector);
+    // Richer architectural tessellation for intricate kinetic origami vaults
+    const m = max(20, p1 + 8), n = max(30, p2 + 8), st = sin(fold), sg = sin(sector);
     const rho = NAVE.width + NAVE.center, crown = Math.acos(NAVE.center / rho);
     const arc = rho * crown, half = arc + NAVE.spring - NAVE.floor;
     // Pointed cross-section: x, y and outward normal of every longitudinal line.
@@ -954,7 +1004,7 @@ function creasePattern(v) {
 function origamiVault(T, options) {
   const shadowMapSize = options?.shadowMapSize ?? 2048;
   const set = stage(T, foldings, 30, 9);
-  const { scene, camera, primary, uniforms, felt, pulse, p, now, step, orbit, facing } = set;
+  const { scene, camera, primary, uniforms, felt, pulse, pointer, pointerVel, p, now, step, orbit, facing } = set;
   const room = gallery(T, set, shadowMapSize);
   const look = { value: new T.Vector4() };
   const paper = origamiMaterial(T, uniforms, look);
@@ -985,75 +1035,125 @@ function origamiVault(T, options) {
   function inhale(wave, deep, lean) {
     return p[5] * (1 + .10 * felt[1] + deep * now.swell) * wave + lean * max(p[5], .12) * now.swell;
   }
-  // Miura-ori in closed form. Facets stay exactly rigid without bend or traveling fold.
+  // Localized hover-valve helper: sweeps open origami pleats & flaps ("klepjes opengaan!") right under the cursor.
+  function pointerFlap(u, v) {
+    const act = pointer[2];
+    if (act <= .001) return 0;
+    const dx = u - pointer[0], dy = v - pointer[1];
+    const d2 = dx * dx + dy * dy, d = sqrt(d2);
+    const local = Math.exp(-10.5 * d2);
+    const ringR = .05 + .52 * pointerVel[2];
+    const ringFade = min(1, pointerVel[2] / .14) * Math.exp(-1.2 * pointerVel[2]);
+    const ring = Math.exp(-26 * (d - ringR) * (d - ringR)) * ringFade;
+    return act * (.55 + .85 * pointer[3]) * (local + .75 * ring * cos(18 * (d - ringR)));
+  }
+  // Miura-ori with BOTH sweeping macro wave-folding AND intricate cross-sheet micro-pleat ripples.
   function foldSheet(f, t, sector) {
     const { m, n, a, b, nodes } = f;
     const sg = sin(sector), tg = Math.tan(sector);
-    const rest = p[4] + inhale(sin(.42 * t), .30, .35);
-    const tide = .34 * p[7] * (1 + .35 * now.swell);
+    const rest = p[4] + inhale(sin(.72 * t), .38, .38);
+    const tide = (.16 + .32 * p[7]) * (1 + .45 * now.swell);
     let x = 0, previous = 0;
     for (let pass = 0; pass < 2; ++pass) {
       const middle = .5 * x;
       x = 0;
       for (let i = 0; i <= m; ++i) {
-        const theta = clamp(rest + tide * sin(1.6 * TAU * i / m - .85 * t), .10, 1.35);
+        const ui = i / m;
+        const macro = sin(1.5 * TAU * ui - 1.15 * t);
+        const micro = .28 * sin(4.0 * TAU * ui + 2.35 * t);
+        const colFlap = pointerFlap(ui, pointer[1]);
+        const theta = clamp(rest + tide * (macro + micro) - .45 * colFlap, .08, 1.38);
         const st = sin(theta), ct = cos(theta), den = sqrt(1 + ct * ct * tg * tg);
         const S = b * ct * tg / den;
         if (i) x += .5 * (S + previous);
         previous = S;
         if (!pass) continue;
         const H = a * st * sg, L = a * sqrt(1 - st * st * sg * sg), V = b / den;
-        const px = x - middle, bend = p[6] * (.42 - .20 * px * px) + .10 * p[7] * sin(1.6 * TAU * i / m - .85 * t);
+        const px = x - middle;
+        const archBend = p[6] * (.42 - .20 * px * px)
+          + (.12 + .14 * p[7]) * (1 + .45 * now.swell) * sin(1.35 * TAU * ui - 1.05 * t);
         for (let j = 0; j <= n; ++j) {
+          const uj = j / n;
+          const flap = pointerFlap(ui, uj);
+          const crossWave = .075 * (1 + .65 * now.swell) * sin(2.5 * TAU * uj + 1.65 * t - 2.0 * ui);
           const k = 3 * (j * (m + 1) + i);
-          nodes[k] = px;
-          nodes[k + 1] = ((j & 1) - .5) * H + bend;
-          nodes[k + 2] = (j - .5 * n) * L + ((i & 1) - .5) * V;
+          nodes[k] = px + .06 * flap * pointerVel[0];
+          nodes[k + 1] = ((j & 1) - .5) * H * (1 + .22 * sin(3.0 * TAU * uj - 2.1 * t + TAU * ui) + .95 * flap) + archBend + crossWave + .22 * flap;
+          nodes[k + 2] = (j - .5 * n) * L + ((i & 1) - .5) * V * (1 + .55 * flap);
         }
       }
     }
   }
   function foldVault(f, t, sector) {
     const { m, n, a, b, nodes, section } = f;
-    const theta = clamp(p[4] + inhale(sin(.36 * t), .35, .35), .15, 1.35);
-    const st = sin(theta), ct = cos(theta), sg = sin(sector), tg = Math.tan(sector);
-    const H = a * st * sg, L = a * sqrt(1 - st * st * sg * sg), V = .55 * b / sqrt(1 + ct * ct * tg * tg);
-    for (let j = 0, k = 0; j <= n; ++j) for (let i = 0; i <= m; ++i, k += 3) {
-      const q = 4 * i, off = ((j & 1) - .5) * H;
-      nodes[k] = section[q] + section[q + 2] * off;
-      nodes[k + 1] = section[q + 1] + section[q + 3] * off;
-      nodes[k + 2] = NAVE.front - (n - j) * L + ((i & 1) - .5) * V;
+    const baseTheta = p[4] + inhale(sin(.65 * t), .40, .38);
+    const sg = sin(sector), tg = Math.tan(sector);
+    let zCur = NAVE.front;
+    for (let j = 0, k = 0; j <= n; ++j) {
+      const uj = j / n;
+      // Macro architectural breath rolling down the nave + fine travelling rib-ripple
+      const waveZ = sin(1.4 * TAU * uj - 1.35 * t);
+      const thetaJ = clamp(baseTheta + (.22 + .14 * now.swell) * waveZ, .15, 1.35);
+      const stJ = sin(thetaJ), ctJ = cos(thetaJ);
+      const LJ = a * sqrt(1 - stJ * stJ * sg * sg);
+      const VJ = .58 * b / sqrt(1 + ctJ * ctJ * tg * tg);
+      if (j > 0) zCur -= LJ;
+      const macroScale = 1 + (.08 + .07 * now.swell) * waveZ;
+      for (let i = 0; i <= m; ++i, k += 3) {
+        const ui = i / m;
+        const q = 4 * i;
+        const micro = sin(3.5 * TAU * ui + 2.4 * t) * cos(2.0 * TAU * uj - 1.1 * t);
+        const flap = pointerFlap(ui, 1 - uj);
+        const HJ = a * sin(clamp(thetaJ + .16 * micro + .42 * flap, .12, 1.38)) * sg;
+        const off = ((j & 1) - .5) * HJ * (1 + .28 * micro + .95 * flap) + .055 * (1 + .5 * now.swell) * micro + .16 * flap;
+        nodes[k] = section[q] * (macroScale + .10 * flap) + section[q + 2] * off;
+        nodes[k + 1] = section[q + 1] * (.96 + .04 * macroScale + .05 * flap) + section[q + 3] * off;
+        nodes[k + 2] = zCur + ((i & 1) - .5) * VJ * (1 + .65 * flap);
+      }
     }
   }
   function foldColumn(f, t, floorY) {
     const { m, n, nodes } = f, rest = .86;
-    // The slanted creases keep one length: as the column sinks, it must widen.
     const lean = 2 * sin(PI / (2 * m)), crease = .0324 + (rest * lean) ** 2;
-    const h = .18 * (1 + .5 * inhale(sin(.45 * t), .40, -1));
-    const R = sqrt(crease - h * h) / lean, turn = .05 * t;
-    for (let j = 0, k = 0; j <= n; ++j) for (let i = 0; i <= m; ++i, k += 3) {
-      const angle = (i + .5 * (j & 1)) * TAU / m + turn;
-      nodes[k] = R * sin(angle);
-      nodes[k + 1] = floorY + j * h;
-      nodes[k + 2] = R * cos(angle);
+    let yCur = floorY;
+    for (let j = 0, k = 0; j <= n; ++j) {
+      const uj = j / n;
+      // Travelling Yoshimura harmonic wave climbing continuously up the faceted column
+      const wave = sin(1.5 * TAU * uj - 1.45 * t);
+      const h = .18 * (1 + .48 * inhale(wave, .45, -.55));
+      const R = sqrt(max(1e-4, crease - h * h)) / lean;
+      const turn = .22 * t + .28 * sin(TAU * uj - .95 * t);
+      for (let i = 0; i <= m; ++i, k += 3) {
+        const ui = i / m;
+        const angle = (i + .5 * (j & 1)) * TAU / m + turn;
+        const flap = pointerFlap(ui, uj);
+        const ripple = 1 + .055 * (1 + .5 * now.swell) * sin(3 * TAU * ui + 2.1 * t - 4 * uj) + .24 * flap;
+        nodes[k] = R * ripple * sin(angle);
+        nodes[k + 1] = yCur + .06 * flap * ((j & 1) ? 1 : -1);
+        nodes[k + 2] = R * ripple * cos(angle);
+      }
+      yCur += h;
     }
   }
   function foldTowers(f, t, floorY) {
     const { m, n, nodes, towers } = f;
     for (let tower = 0, k = 0; tower < towers.length; ++tower) {
       const at = towers[tower], R = at[2], h0 = at[3];
-      // Upright creases keep their length, so losing height always means turning.
       const crease = h0 * h0 + 2 * R * R * (1 - cos(p[4]));
-      let twist = .04 * t * (tower % 2 ? -1 : 1), y = floorY;
+      let twist = .18 * t * (tower % 2 ? -1 : 1), y = floorY;
       for (let j = 0; j <= n; ++j) {
+        const uj = j / n;
+        const swayX = .045 * uj * sin(.95 * t + at[4]);
+        const swayZ = .045 * uj * cos(.82 * t + at[4]);
+        const flap = pointerFlap(.5 + at[0] * .25, uj);
         for (let i = 0; i <= m; ++i, k += 3) {
-          const angle = i * TAU / m + twist;
-          nodes[k] = at[0] + R * sin(angle);
+          const angle = i * TAU / m + twist + .32 * flap;
+          const rad = R * (1 + .22 * flap);
+          nodes[k] = at[0] + swayX + rad * sin(angle);
           nodes[k + 1] = y;
-          nodes[k + 2] = at[1] + R * cos(angle);
+          nodes[k + 2] = at[1] + swayZ + rad * cos(angle);
         }
-        // Every storey adds its own turn to the next, so the kick stays small here.
-        const h = h0 * (1 + .5 * inhale(sin(.48 * t - at[4] - .9 * p[7] * j), .12, -.15));
+        const h = h0 * (1 + .52 * inhale(sin(.95 * t - at[4] - (.55 + .9 * p[7]) * j), .22, -.22));
         twist += Math.acos(clamp(1 - (crease - h * h) / (2 * R * R), -1, 1));
         y += h;
       }
@@ -1061,15 +1161,25 @@ function origamiVault(T, options) {
   }
   function foldSaddle(f, t) {
     const { m, n, nodes, square } = f;
-    const theta = clamp(p[4] + inhale(sin(.38 * t), .30, .20), .15, 1.30);
-    // Tighter pleats shorten the diagonals, and the sheet escapes into a saddle.
-    const width = 1.95 / n, step = width * cos(.72 * theta), H = width * sin(.72 * theta);
-    const lift = 1.15 * p[6] * sin(theta) / 1.7;
-    for (let j = 0, k = 0; j <= n; ++j) for (let i = 0; i <= m; ++i, k += 3) {
-      const x = square[2 * i] * j * step, z = square[2 * i + 1] * j * step;
-      nodes[k] = x;
-      nodes[k + 1] = lift * x * z + ((j & 1) - .5) * H;
-      nodes[k + 2] = z;
+    const baseTheta = p[4] + inhale(sin(.72 * t), .38, .28);
+    const width = 1.95 / n;
+    const spinA = .26 * t, cs = cos(spinA), sn = sin(spinA);
+    for (let j = 0, k = 0; j <= n; ++j) {
+      const uj = j / n;
+      const wave = sin(1.8 * TAU * uj - 1.4 * t);
+      const theta = clamp(baseTheta + (.18 + .12 * now.swell) * wave, .15, 1.30);
+      const stepR = width * cos(.72 * theta), H = width * sin(.72 * theta);
+      const lift = 1.15 * p[6] * sin(theta) * (1 + .25 * now.swell) / 1.7;
+      for (let i = 0; i <= m; ++i, k += 3) {
+        const ui = i / m;
+        const micro = .055 * (1 + .5 * now.swell) * sin(4.0 * TAU * ui + 2.2 * t - 3.0 * uj);
+        const rx = square[2 * i] * j * stepR, rz = square[2 * i + 1] * j * stepR;
+        const x = rx * cs - rz * sn, z = rx * sn + rz * cs;
+        const flap = pointerFlap(.5 + x * .24, .5 - z * .24);
+        nodes[k] = x;
+        nodes[k + 1] = lift * rx * rz + ((j & 1) - .5) * H * (1 + 1.1 * flap) + micro + .22 * flap;
+        nodes[k + 2] = z;
+      }
     }
   }
   function writeFacets(f) {
@@ -1160,7 +1270,7 @@ const seaCommon = `
   uniform vec3 uPri, uSec, uAcc;
   uniform vec4 uP, uQ, uAudio, uNeural, uControl, uCount, uShells;
   uniform vec2 uSize;
-  uniform vec4 uPulse; // kick, snare, air, drop
+  uniform vec4 uPulse, uPointer, uPointerVel; // kick, snare, air, drop + cursor hover wake
   uniform float uPhase, uSwell;
   const float TAU = 6.28318530718;
   const float GOLD = 2.39996323;
@@ -1197,13 +1307,27 @@ const seaVertex = seaCommon + `
     vec4 body = animal(id);
     q.xy = spin(.15 * sin(.31 * uPhase + 2.0 * id) + .05 * uNeural.x) * q.xy;
     q.yz = spin(.11 * sin(.23 * uPhase + 1.0 + 3.0 * id)) * q.yz;
-    return body.xyz + body.w * q;
+    vec3 bodyPos = body.xyz + body.w * q;
+    if (uPointer.z > .001) {
+      vec3 ptrW = vec3((uPointer.x - .5) * 3.8, (uPointer.y - .5) * 3.0, 0.0);
+      vec3 dp = bodyPos - ptrW;
+      float d2 = dot(dp.xy, dp.xy) + .25 * dp.z * dp.z;
+      float env = exp(-1.1 * d2) * uPointer.z * (.45 + .85 * uPointer.w);
+      float wv = sin(6.5 * sqrt(d2) - 4.0 * uPhase);
+      bodyPos += vec3(uPointerVel.xy * .14 * env, .10 * wv * env) + dp * inversesqrt(max(dot(dp, dp), 1e-8)) * .12 * env;
+    }
+    return bodyPos;
   }
   // One sculpted surface of revolution. The threads call it too, so they stay attached.
   vec3 bell(float id, float th, float v, float inner, float lag) {
     float stroke = uQ.y * (1.0 + .10 * uAudio.y) * (.5 + .5 * sin(beat(id, lag)));
-    // A kick squeezes the bell on top of its own stroke. It fades along the threads.
+    // A kick squeezes the bell on top of its own stroke; mouse hover ripples the liquid glass margin!
     stroke += (.40 * uQ.y + .10) * uSwell * exp(-1.1 * lag);
+    if (uPointer.z > .001) {
+      float pAng = atan(uPointer.y - .5, uPointer.x - .5 + 1e-4);
+      float nearHem = smoothstep(.18, .95, v) * uPointer.z * (.40 + .85 * uPointer.w);
+      stroke += .24 * nearHem * cos(2.0 * (th - pAng) - 4.5 * uPhase) * exp(-.7 * lag);
+    }
     float r, y;
     if (uP.x == 1.0) {
       float psi = v * 3.14159265;
@@ -1240,6 +1364,12 @@ const seaVertex = seaCommon + `
     float lean = 1.05 * sin(.85 * x - mod(.47 * uPhase, TAU)) + .3;
     float width = .29 * pow(max(0.0, sin(3.14159265 * clamp(u, 0.0, 1.0))), .40);
     vec3 c = vec3(x, .40 * swim * sin(travel), .46 * swim * sin(.9 * x - mod(.33 * uPhase, TAU)));
+    if (uPointer.z > .001) {
+      float pu = (uPointer.x - .5) * 4.7;
+      float env = exp(-1.4 * (x - pu) * (x - pu)) * uPointer.z * (.45 + .9 * uPointer.w);
+      c.y += .28 * env * sin(5.5 * (x - pu) - 4.0 * uPhase) + .12 * env * uPointerVel.y;
+      c.z += .20 * env * cos(5.0 * (x - pu) - 3.5 * uPhase);
+    }
     return c + width * (2.0 * v - 1.0) * vec3(-.35 * cos(travel), cos(lean), sin(lean));
   }
   vec3 stem(float s) {

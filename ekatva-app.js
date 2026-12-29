@@ -1710,7 +1710,21 @@ sanctClose.addEventListener('click', closeShrine);
 // ---------------------------------------------------------------------------
 // Direct 4D gestures on the canvas
 // ---------------------------------------------------------------------------
-const gesture = { yaw: 0, pitch: 0, zoom: EKATVA_DEFAULT_ZOOM, xw: 0, yw: 0, engaged: 0 };
+const gesture = {
+  yaw: 0, pitch: 0, zoom: EKATVA_DEFAULT_ZOOM, xw: 0, yw: 0, engaged: 0,
+  px: 0.5, py: 0.5, pActive: 0, pEnergy: 0, pvx: 0, pvy: 0, pRipple: 0, pPress: 0,
+};
+const hoverState = {
+  tx: 0.5, ty: 0.5, inside: false, lastMoveMs: -1e9,
+  lastX: 0.5, lastY: 0.5, speedGoal: 0, vxGoal: 0, vyGoal: 0, pressGoal: 0, rippleAge: 4,
+};
+let canvasRectCache = null;
+function refreshCanvasRect() { canvasRectCache = canvas.getBoundingClientRect(); }
+window.addEventListener('resize', () => { canvasRectCache = null; }, { passive: true });
+function getCanvasRect() {
+  if (!canvasRectCache || canvasRectCache.width <= 1) refreshCanvasRect();
+  return canvasRectCache;
+}
 const motion = { zoomTarget: EKATVA_DEFAULT_ZOOM, vYaw: 0, vPitch: 0, vXw: 0, vYw: 0 };
 const pointers = new Map();
 let drag = null;     // one pointer: orbit, or the fourth dimension with right button or Shift
@@ -1767,10 +1781,58 @@ canvas.addEventListener('pointerdown', (ev) => {
   pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
   if (pointers.size === 1) beginDrag(ev, ev.button === 2 || ev.shiftKey);
   else if (pointers.size === 2) beginPinch();
+  const r = getCanvasRect();
+  if (r.width > 1 && r.height > 1) {
+    hoverState.tx = clamp((ev.clientX - r.left) / r.width, 0, 1);
+    hoverState.ty = clamp(1 - (ev.clientY - r.top) / r.height, 0, 1);
+    hoverState.inside = true;
+    hoverState.lastMoveMs = performance.now();
+    hoverState.speedGoal = Math.min(1.5, hoverState.speedGoal + 0.95);
+    hoverState.pressGoal = 1;
+    if (hoverState.rippleAge > 1.8) hoverState.rippleAge = 0;
+  }
   canvas.classList.add('dragging');
 });
 
+canvas.addEventListener('pointerleave', () => {
+  hoverState.inside = false;
+  hoverState.pressGoal = 0;
+});
+
 canvas.addEventListener('pointermove', (ev) => {
+  const rect = getCanvasRect();
+  if (rect.width > 1 && rect.height > 1) {
+    const nx = clamp((ev.clientX - rect.left) / rect.width, 0, 1);
+    const ny = clamp(1 - (ev.clientY - rect.top) / rect.height, 0, 1);
+    const nowMs = performance.now();
+    const dts = clamp((nowMs - hoverState.lastMoveMs) / 1000, 0.008, 0.12);
+    const dxu = nx - hoverState.lastX;
+    const dyu = ny - hoverState.lastY;
+    const dist = Math.hypot(dxu, dyu);
+    if (!hoverState.inside) {
+      if (gesture.pActive < 0.02) {
+        gesture.px = nx;
+        gesture.py = ny;
+      }
+      hoverState.lastX = nx;
+      hoverState.lastY = ny;
+    } else if (dist > 1e-4) {
+      const ivx = clamp(dxu / dts, -4.5, 4.5);
+      const ivy = clamp(dyu / dts, -4.5, 4.5);
+      hoverState.vxGoal += (ivx - hoverState.vxGoal) * 0.45;
+      hoverState.vyGoal += (ivy - hoverState.vyGoal) * 0.45;
+      const spd = Math.hypot(ivx, ivy);
+      hoverState.speedGoal = Math.min(1.5, Math.max(hoverState.speedGoal, 0.25 + spd * 0.65));
+      // Only spawn a fresh expanding ring once the prior ring has fully decayed (~<5%), preventing mid-flight pops.
+      if (spd > 0.65 && hoverState.rippleAge > 2.4) hoverState.rippleAge = 0;
+      hoverState.lastX = nx;
+      hoverState.lastY = ny;
+    }
+    hoverState.tx = nx;
+    hoverState.ty = ny;
+    hoverState.inside = true;
+    hoverState.lastMoveMs = nowMs;
+  }
   const p = pointers.get(ev.pointerId);
   if (!p) return;
   p.x = ev.clientX;
@@ -1838,7 +1900,10 @@ function endPointer(ev) {
     const [id, p] = Array.from(pointers.entries())[0];
     beginDrag({ pointerId: id, clientX: p.x, clientY: p.y }, false);
   }
-  if (pointers.size === 0) canvas.classList.remove('dragging');
+  if (pointers.size === 0) {
+    canvas.classList.remove('dragging');
+    hoverState.pressGoal = 0;
+  }
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
@@ -1874,6 +1939,28 @@ function updateGesture(dt) {
   const spinning = Math.abs(motion.vYaw) + Math.abs(motion.vPitch) + Math.abs(motion.vXw) + Math.abs(motion.vYw) > 0.05;
   const goal = held || spinning ? 1 : 0;
   gesture.engaged += (goal - gesture.engaged) * (1 - Math.exp(-dt * (goal ? 10 : 0.45)));
+
+  // Smooth spring-physics cursor field for tactile hover interaction (zero when idle).
+  const idleS = (performance.now() - hoverState.lastMoveMs) / 1000;
+  const activeGoal = hoverState.inside && idleS < 2.6 ? 1 : 0;
+  const posK = 1 - Math.exp(-dt * 18);
+  gesture.px += (hoverState.tx - gesture.px) * posK;
+  gesture.py += (hoverState.ty - gesture.py) * posK;
+  gesture.pActive += (activeGoal - gesture.pActive) * (1 - Math.exp(-dt * (activeGoal ? 11 : 1.1)));
+  if (gesture.pActive < 0.0008 && !activeGoal) gesture.pActive = 0;
+  const velDecay = Math.exp(-dt * 6.5);
+  hoverState.vxGoal *= velDecay;
+  hoverState.vyGoal *= velDecay;
+  hoverState.speedGoal *= Math.exp(-dt * 2.6);
+  const vK = 1 - Math.exp(-dt * 14);
+  gesture.pvx += (hoverState.vxGoal - gesture.pvx) * vK;
+  gesture.pvy += (hoverState.vyGoal - gesture.pvy) * vK;
+  const targetEnergy = clamp(hoverState.speedGoal + 0.35 * hoverState.pressGoal, 0, 1.5);
+  gesture.pEnergy += (targetEnergy - gesture.pEnergy) * (1 - Math.exp(-dt * (targetEnergy > gesture.pEnergy ? 16 : 2.8)));
+  if (gesture.pEnergy < 0.0008 && targetEnergy < 0.0008) gesture.pEnergy = 0;
+  hoverState.rippleAge = Math.min(8, hoverState.rippleAge + dt);
+  gesture.pRipple = hoverState.rippleAge;
+  gesture.pPress += (hoverState.pressGoal - gesture.pPress) * (1 - Math.exp(-dt * 10));
 }
 
 // ---------------------------------------------------------------------------

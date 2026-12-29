@@ -27,7 +27,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -225,7 +225,9 @@ void dots(inout vec3 col,vec2 q,vec2 ctr,float px,float sp,float speed,float T,i
   int per=int(n);
   float sh=speed*T*k/.866,ish=floor(sh),fsh=sh-ish;
   int ii=int(ish);
-  vec2 g=vec2(log(r)*k/.866-fsh,ang(z)*k);
+  // Subtle depth-tunnel helical flow: dots stream cleanly toward & through the Z vanishing point!
+  float zSpin=.16*sin(.19*T+float(s))*log(r);
+  vec2 g=vec2(log(r)*k/.866-fsh,(ang(z)+zSpin)*k);
   float pg=px*k/r,far=smoothstep(.28,.70,pg);
   vec3 under=col,dc=vec3(0.);
   float back=0.,da=0.,rim=1e3;
@@ -241,14 +243,14 @@ void dots(inout vec3 col,vec2 q,vec2 ctr,float px,float sp,float speed,float T,i
       int c0=int(floor(g.y+off));
       for(int i=-1;i<=1;i++){
         // ang spans half a turn either side of zero, so one wrap suffices.
-        int cl=c0+i,cw=cl<0?cl+per:cl;
+        int cl=c0+i,cw=wrapi(cl,per);
         if(abs(g.y+off-float(cl)-.5)>reach+.12)continue;
         vec3 h=h3(cw,tr,s);
         vec2 c=vec2(float(row)+.5+(h.x-.5)*.24,float(cl)+.5-off+(h.y-.5)*.24);
         vec2 l=(g-c)*vec2(.866,1.);
         float l2=dot(l,l);
         if(l2>reach*reach)continue;
-        float rr=exp((c.x+fsh)*.866/k),th0=c.y/k;
+        float rr=exp((c.x+fsh)*.866/k),th0=c.y/k-zSpin;
         vec2 wc=ctr+rr*vec2(cos(th0),sin(th0));
         // The mask is read at the centre of the dot: it is there, or it is not.
         float grow=smoothstep(0.,.10,curtain(wc,T)-th)*smoothstep(shut,wide,rr);
@@ -548,15 +550,19 @@ void main(){
     int seed;
     if(gMono>.5){
       c=vec2(.16*sin(.05*T)+.10*sin(uCam.w),.06*cos(.06*T));
-      spacing=size;speed=.055;threshold=th;seed=s+101;
+      spacing=size;speed=.19;threshold=th;seed=s+101;
     } else if(gChip>.5){
-      c=first?vec2(-2.4,-1.5):vec2(2.7,1.9);
-      spacing=size*(first?.24:.46);speed=first?.010:.008;
+      c=first?vec2(-1.65,-1.05):vec2(1.85,1.25);
+      spacing=size*(first?.24:.46);speed=first?.075:-.055;
       threshold=th+(first?.25:.62);seed=s+(first?103:107);
     } else {
-      c=first?vec2(.22*spread,.08):vec2(-1.15*spread,-.30);
-      spacing=first?size*.62:size;speed=first?.050:.045;
+      c=first?vec2(.22*spread,.08):vec2(-.88*spread,-.24);
+      spacing=first?size*.62:size;speed=first?.22:-.15;
       threshold=first?th+.34:th;seed=s+(first?101:103);
+    }
+    if(uPointer.z>.001){
+      vec2 ptrQ=card((uPointer.xy-.5)*vec2(asp,1.)*2.*max(1.,.72/max(asp,.1)),first?.12:.27,1.);
+      c=mix(c,ptrQ,(first?.38:.24)*uPointer.z*(.5+.5*uPointer.w));
     }
     dots(col,first?q1:q2,c,first?px1:px2,spacing,speed,T,seed,threshold,swell,first?.020:.036);
   }

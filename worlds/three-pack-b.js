@@ -125,6 +125,8 @@ function stage(T, editions, fov, distance) {
     uAudio: { value: new T.Vector4() }, uNeural: { value: new T.Vector4() },
     uControl: { value: new T.Vector4() },
     uPulse: { value: new T.Vector4() }, uSwell: { value: 0 },
+    uPointer: { value: new T.Vector4(.5, .5, 0, 0) },
+    uPointerVel: { value: new T.Vector4(0, 0, 4, 0) },
   };
   // The brain already shapes the sound, so only take off the zipper here (16 ms).
   // pulse holds kick, snare, air and drop, for light and color. uSwell is the kick
@@ -152,6 +154,10 @@ function stage(T, editions, fov, distance) {
     uniforms.uPhase.value = phase;
     uniforms.uAudio.value.fromArray(felt);
     uniforms.uPulse.value.fromArray(pulse);
+    if (s.pointer) uniforms.uPointer.value.fromArray(s.pointer);
+    else uniforms.uPointer.value.set(.5, .5, 0, 0);
+    if (s.pointerVel) uniforms.uPointerVel.value.fromArray(s.pointerVel);
+    else uniforms.uPointerVel.value.set(0, 0, 4, 0);
     uniforms.uNeural.value.fromArray(s.neural);
     uniforms.uControl.value.set(s.density, s.resonance, s.light, s.cam[3]);
     uniforms.uP.value.fromArray(s.var0 || v.params);
@@ -188,8 +194,11 @@ function stage(T, editions, fov, distance) {
 
 // Sweep a closed, two-segment bevel profile around the aperture. Each ring
 // shares its miter coordinates with adjacent walls, but retains face normals.
+// aRail measures the way around the loop: distance so far, full length, distance
+// from the last corner and to the next. It is linear on every wall, so light can
+// travel around the whole frame without a seam.
 function frameGeometry(T, x, y, beam, depth, arch) {
-  const positions = [], normals = [], uv = [], indices = [];
+  const positions = [], normals = [], uv = [], rail = [], indices = [];
   const bevel = min(.011, .06 * beam), half = depth / 2;
   const profile = [];
   for (let corner = 0; corner < 4; ++corner) {
@@ -208,19 +217,29 @@ function frameGeometry(T, x, y, beam, depth, arch) {
     } else path.push([X, Y], [-X, Y]);
     return path;
   }
-  const boundary = contour(0);
+  const boundary = contour(0), middle = contour(beam / 2);
+  const lengths = middle.map((p, i) => {
+    const q = middle[(i + 1) % middle.length];
+    return Math.hypot(q[0] - p[0], q[1] - p[1]);
+  });
+  const total = lengths.reduce((a, b) => a + b, 0);
+  let walked = 0;
   for (let i = 0; i < boundary.length; ++i) {
     const next = (i + 1) % boundary.length;
     const dx = boundary[next][0] - boundary[i][0], dy = boundary[next][1] - boundary[i][1];
     const len = Math.hypot(dx, dy), base = positions.length / 3;
+    const curved = arch && i > 1 && i < 34; // the vault has no corners
     for (const [b, z, side, front] of profile) {
       const path = contour(b);
       for (const k of [i, next]) {
+        const along = ((path[k][0] - middle[i][0]) * dx + (path[k][1] - middle[i][1]) * dy) / len;
         positions.push(path[k][0], path[k][1], z);
         normals.push(side * dy / len, -side * dx / len, front);
         uv.push(b / beam, z / depth + .5);
+        rail.push(walked + along, total, curved ? 9 : along, curved ? 9 : lengths[i] - along);
       }
     }
+    walked += lengths[i];
     for (let j = 0; j < profile.length; ++j) {
       const a = base + j * 2, b = base + ((j + 1) % profile.length) * 2;
       indices.push(a, a + 1, b, b, a + 1, b + 1);
@@ -230,123 +249,197 @@ function frameGeometry(T, x, y, beam, depth, arch) {
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
   geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('aRail', new T.Float32BufferAttribute(rail, 4));
   geometry.setIndex(indices);
   return geometry;
 }
 
-function galleryMaterial(T, uniforms, glass) {
+// Dark polished stone and brushed metal, engraved with a lattice of light. The
+// three Standard materials share one program: only their uniforms differ.
+// skin is the undimmed palette color that tints the reflections. dress holds the
+// share of thin film color, the depth of the engraving and the light in it.
+function galleryMaterial(T, uniforms, dress, skin, glass) {
   const material = glass
     ? new T.MeshPhysicalMaterial({ transmission: .72, thickness: .34, ior: 1.46, clearcoat: .48 })
     : new T.MeshStandardMaterial();
   material.toneMapped = false;
   material.onBeforeCompile = shader => {
     shader.uniforms.uGallery = uniforms.uControl;
-    shader.uniforms.uFinish = uniforms.uP;
+    shader.uniforms.uClock = uniforms.uPhase;
     shader.uniforms.uBrass = uniforms.uSec;
     shader.uniforms.uLantern = uniforms.uAcc;
     shader.uniforms.uPulse = uniforms.uPulse;
+    shader.uniforms.uDress = dress;
+    shader.uniforms.uSkin = { value: skin };
     shader.vertexShader = `
+      attribute vec4 aRail;
+      attribute vec2 aVoice;
       varying vec3 vStone;
       varying vec2 vBand;
       varying float vFacet;
+      varying vec4 vRail;
+      varying vec2 vVoice;
     ` + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vStone = position;
       vBand = uv;
       vFacet = normal.z;
+      vRail = aRail;
+      vVoice = aVoice;
     `);
     shader.fragmentShader = `
       varying vec3 vStone;
       varying vec2 vBand;
       varying float vFacet;
-      uniform vec4 uGallery, uFinish, uPulse;
-      uniform vec3 uBrass, uLantern;
+      varying vec4 vRail;
+      varying vec2 vVoice;
+      uniform vec4 uGallery, uPulse, uDress;
+      uniform vec3 uBrass, uLantern, uSkin;
+      uniform float uClock;
+      const float TURN = 6.28318530718;
+      // One smooth crest per turn, always positive.
+      float ripple(float angle, float focus) { return exp(focus * (cos(angle) - 1.0)); }
+      // A line of half width w that never gets thinner than its pixel.
+      float hairline(float d, float w, float px) { return 1.0 - smoothstep(w, w + 1.4 * px, abs(d)); }
     ` + shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
-      // Plaster tooth fades out before it goes subpixel, so it never fizzes.
+      // Stone tooth fades out before it goes subpixel, so it never fizzes.
       vec3 cell = fract(floor(vStone * 110.0) * vec3(.1031,.11369,.13787));
       cell += dot(cell, cell.yzx + 19.19);
       vec3 toothPx = fwidth(vStone) * 110.0;
       float tooth = 1.0 - smoothstep(.6, 1.5, max(toothPx.x, max(toothPx.y, toothPx.z)));
       float grain = (fract((cell.x + cell.y) * cell.z) - .5) * tooth;
-      float stone = smoothstep(.25, .75, roughness);
-      float vein = abs(sin(dot(vStone, vec3(2.9,1.7,2.3))
-        + 1.6 * sin(dot(vStone, vec3(-1.9,3.1,1.3)))));
-      vein = 1.0 - smoothstep(0.0, .22, vein);
-      diffuseColor.rgb *= 1.0 + grain * (.02 + .07 * stone) - .055 * vein * stone;
+      diffuseColor.rgb *= 1.0 + .08 * grain;
       roughnessFactor = clamp(roughnessFactor + .035 * grain, .04, 1.0);
-      float band = abs(vBand.x - .5);
-      float aa = max(.001, fwidth(band));
-      float seam = 1.0 - smoothstep(.026 - aa, .026 + aa, band);
-      float inlay = uFinish.x == 3.0 ? 1.0 :
-        (uFinish.x == 1.0 || uFinish.x == 6.0 ? smoothstep(.38, .9, uGallery.x) : 0.0);
-      seam *= inlay * step(.97, abs(2.0 * vBand.y - 1.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, uBrass, seam);
-      roughnessFactor = mix(roughnessFactor, .23, seam);
-    `).replace('#include <metalnessmap_fragment>', `
-      #include <metalnessmap_fragment>
-      metalnessFactor = mix(metalnessFactor, .83, seam);
+
+      // band is the distance from the middle of the beam, lap the way around it.
+      float voice = vVoice.x, nested = step(.5, vVoice.y);
+      float lap = vRail.x / vRail.y;
+      float band = abs(vBand.x - .5), bandPx = max(.0015, fwidth(vBand.x));
+      float front = smoothstep(.80, .98, abs(vFacet));
+      float reveal = 1.0 - smoothstep(.02, .20, abs(vFacet));
+
+      // Two trains of light chase each other around every frame. Whole numbers of
+      // crests per lap close the loop.
+      float outbound = ripple(TURN * (2.0 * lap - .34 * uClock + voice), mix(13.0, 5.0, uPulse.x));
+      float inbound = ripple(TURN * (3.0 * lap + .26 * uClock - 1.7 * voice), mix(20.0, 8.0, uPulse.y));
+      float standing = .5 + .5 * cos(TURN * 8.0 * lap) * cos(1.7 * uClock + TURN * voice);
+
+      // Engraving on the two broad faces: a groove, two rails, and between rail and
+      // edge two mirrored zigzags with a breathing diamond in every mesh.
+      float groove = hairline(band, .012, bandPx);
+      float rails = hairline(band - .085, .005, bandPx);
+      float mesh = lap * max(4.0, floor(vRail.y * 7.0 + .5));
+      float climb = (band - .12) / .29, climbPx = bandPx / .29;
+      float weavePx = 2.0 * fwidth(mesh) + climbPx;
+      float zig = abs(2.0 * fract(mesh) - 1.0);
+      float lace = max(hairline(zig - climb, .05, weavePx), hairline(1.0 - zig - climb, .05, weavePx));
+      float gem = zig + abs(2.0 * climb - 1.0);
+      float bloom = .46 + .24 * sin(1.3 * uClock + TURN * (3.0 * lap + voice));
+      lace = max(lace, .8 * hairline(gem - bloom, .04, 1.5 * weavePx));
+      lace *= smoothstep(0.0, climbPx, climb) * (1.0 - smoothstep(1.0 - climbPx, 1.0, climb));
+      lace *= 1.0 - smoothstep(.45, 1.1, weavePx);
+
+      // The walls of the opening face each other like two mirrors. Their echoes
+      // crowd toward the middle of the depth and keep travelling inward.
+      float well = abs(2.0 * vBand.y - 1.0);
+      float fold = -2.1 * log(well + .07);
+      float echo = ripple(TURN * (fold - .42 * uClock + voice), 16.0) * exp(-.28 * max(0.0, fold));
+      echo *= reveal * (1.0 - smoothstep(.25, .60, fwidth(fold)));
+
+      // A prism in every corner catches the light now and then.
+      float miter = min(abs(vRail.z), abs(vRail.w));
+      float prism = front * exp(-700.0 * miter * miter - 24.0 * band * band)
+        * (.18 + ripple(1.9 * uClock + TURN * (voice + 3.0 * lap), 5.0) + 1.2 * uPulse.z);
+
+      float etched = front * (groove * (.20 + 1.25 * outbound + .95 * inbound)
+        + rails * (.10 + .55 * inbound + .25 * standing)
+        + uDress.y * lace * (.060 + .30 * standing * standing + .70 * outbound + .90 * uPulse.z * standing)
+        + .16 * exp(-60.0 * band * band) * (outbound + inbound));
+      float inscribed = (etched + echo * (.17 + .75 * outbound + .45 * uPulse.x) + prism)
+        * uDress.z * (.55 + .70 * uGallery.z) * (1.0 + .25 * nested + .80 * uPulse.w);
     `).replace('#include <opaque_fragment>', `
-      // Analytic softboxes in the reflected view, including the bevels.
-      vec3 ray = reflect(-geometryViewDir, normal);
-      float strip = 1.0 - smoothstep(.025, .06 + .35 * roughnessFactor,
-        abs(abs(ray.x + .21 * ray.y) - .62));
-      float panel = smoothstep(.23, .93, ray.y);
-      float studio = .05 + .32 * panel * (1.0 + .70 * uPulse.x)
-        + .79 * strip * (1.0 + .90 * uPulse.y + .50 * uPulse.w);
-      if (uFinish.x == 8.0) studio += .11 * smoothstep(-.8, .45, ray.x);
-      outgoingLight += studio * (metalnessFactor * diffuseColor.rgb +
-        (uFinish.x == 4.0 ? vec3(.14,.20,.24) : vec3(0.0)));
-      // Obsidian is drawn by its reflections, or it would vanish in the void.
-      if (uFinish.x == 3.0) {
-        float graze = pow(1.0 - clamp(dot(geometryViewDir, normal), 0.0, 1.0), 5.0);
-        outgoingLight += (.012 + studio * (.14 + .48 * graze)) * vec3(.93,.96,1.0) * (1.0 - seam);
-      }
+      // A studio at a finite distance: the reflected ray leans with the place on
+      // the sculpture, so no flat face ever carries one flat tone. The camera sits
+      // ten units from the origin and always looks at it.
+      vec3 place = vec3(-vViewPosition.xy, 10.0 - vViewPosition.z);
+      float facing = clamp(abs(dot(geometryViewDir, normal)), 0.0, 1.0), graze = 1.0 - facing;
+      vec3 ray = reflect(-geometryViewDir, normal) + .24 * place;
+      // Brushed metal: fine strokes along the beam bend the reflection sideways.
+      float brush = sin(vBand.x * 95.0 + 3.0 * sin(vBand.x * 37.0)) * (1.0 - smoothstep(.012, .030, bandPx));
+      ray.x += .045 * brush * front;
+      ray = normalize(ray);
+      float lean = abs(ray.x + .21 * ray.y + .40 * sin(.41 * uClock + 2.0 * voice)) - .56;
+      float strip = exp(-lean * lean / (.004 + .060 * roughnessFactor));
+      float panel = smoothstep(.10, .95, ray.y);
+      float blinds = ripple(17.0 * ray.y + 6.0 * ray.x - 1.1 * uClock, 5.0);
+      float chamber = .040 + .34 * panel * (1.0 + .70 * uPulse.x)
+        + .85 * strip * (1.0 + .90 * uPulse.y + .50 * uPulse.w)
+        + .20 * blinds * (1.0 + 1.10 * uPulse.z);
+      // Thin film: the hue follows the angle, so it slides whenever a frame turns.
+      vec3 film = .5 + .5 * cos(TURN * (vec3(0.0,.33,.67) + .55 * ray.x + .38 * ray.y
+        + .75 * facing + .07 * uClock + .21 * voice));
+      vec3 tint = mix(vec3(1.0), uSkin / max(.02, max(uSkin.r, max(uSkin.g, uSkin.b))), .62);
+      tint = mix(tint, tint * .35 + film * 1.05, uDress.x * (.40 + .60 * graze));
+      float fresnel = graze * graze * graze * graze * graze;
+      float mirror = mix(.17, .40, metalnessFactor) + .08 * nested;
+      mirror += (1.0 - mirror) * fresnel;
+      outgoingLight += chamber * mirror * tint;
+      outgoingLight += film * uDress.x * fresnel * .30;
       float albedo = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
       #if NUM_DIR_LIGHTS > 0
         // Object normals mix side and front only on a bevel: 0 on every flat
         // face, 1 at 45 degrees. The key is the sole shadow caster, so index 0.
         float bevelEdge = 4.0 * vFacet * vFacet * max(0.0, 1.0 - vFacet * vFacet);
         vec3 keyRay = directionalLights[0].direction;
-        float rake = pow(clamp(dot(normal, normalize(keyRay + geometryViewDir)), 0.0, 1.0), 14.0);
+        vec3 hKey = keyRay + geometryViewDir;
+        hKey *= inversesqrt(max(dot(hKey, hKey), 1e-10));
+        float rake = pow(clamp(dot(normal, hKey), 0.0, 1.0), 14.0);
         float skim = pow(1.0 - clamp(dot(geometryViewDir, normal), 0.0, 1.0), 3.0)
           * max(0.0, dot(normal, keyRay));
-        // Received light includes the shadow map, so stone and obsidian edges
-        // in a well stay dark. Bronze and chrome live off the room instead.
+        // Received light includes the shadow map, so edges deep in a well stay
+        // dim. A quarter always remains: the bevels draw the sculpture.
         vec3 received = reflectedLight.directDiffuse;
-        float exposed = max(smoothstep(.60, .90, metalnessFactor), smoothstep(.12, .55,
-          max(received.r, max(received.g, received.b)) / max(albedo, 1e-4)));
-        outgoingLight += bevelEdge * exposed * (1.0 - seam) * (.08 + .75 * rake + .45 * skim)
-          * (1.0 + 1.60 * uPulse.y)
-          * mix(vec3(1.0,.98,.95), diffuseColor.rgb, .75 * metalnessFactor);
+        float exposed = .25 + .75 * smoothstep(.12, .55,
+          max(received.r, max(received.g, received.b)) / max(albedo * (1.0 - metalnessFactor), 1e-4));
+        outgoingLight += bevelEdge * exposed * (.12 + .75 * rake + .45 * skim)
+          * (1.0 + 1.60 * uPulse.y) * mix(vec3(1.0,.98,.95), tint, .55);
       #endif
-      outgoingLight += seam * uBrass * (uFinish.x == 3.0 ? .55 : .29)
-        * (1.0 + 1.20 * uPulse.y + .90 * uPulse.w);
-      // A lantern in the crossing. The camera always looks at the origin from ten
-      // units away, so in view space the center sits at (0, 0, -10). It is dark in
-      // silence, breathes on the kick and floods the depth of the portals on a drop.
+      // The light in the engraving, a little dispersed where the film is strong.
+      vec3 flame = mix(uLantern, uBrass / max(.02, max(uBrass.r, max(uBrass.g, uBrass.b))),
+        .18 + .34 * standing);
+      flame = mix(flame, film * 1.15, .45 * uDress.x);
+      outgoingLight += inscribed * flame;
+      // A lantern in the crossing. In view space the center sits at (0, 0, -10). It
+      // glows faintly in silence, so the depth between the frames has volume,
+      // breathes on the kick and floods the portals on a drop.
       vec3 toCenter = vViewPosition - vec3(0.0, 0.0, 10.0);
       float gapToCenter = max(length(toCenter), 1e-4);
       float inward = max(0.0, dot(normal, toCenter / gapToCenter));
-      outgoingLight += (diffuseColor.rgb + .05) * uLantern * (.12 + .88 * inward)
-        * exp(-.42 * gapToCenter * gapToCenter) * (.45 * uPulse.x + 1.10 * uPulse.w);
-      // Shadow toe, relative to albedo: unlit plaster falls to black instead
-      // of gray, while naturally dark stone keeps its modelling.
+      outgoingLight += (diffuseColor.rgb + .10) * uLantern * (.12 + .88 * inward)
+        * exp(-.42 * gapToCenter * gapToCenter)
+        * (.42 + .14 * sin(1.1 * uClock) + .55 * uPulse.x + 1.10 * uPulse.w);
+      // Shadow toe, relative to albedo: unlit stone falls to black, not to gray.
       float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
-      float toeK = (uFinish.x == 0.0 ? .026 : .042) * (1.0 + .80 * uPulse.w);
+      float toeK = .042 * (1.0 + .80 * uPulse.w);
       float toe = peak / max(peak + toeK * albedo, 1e-5);
       outgoingLight *= toe;
       peak *= toe;
-      // Preserve the host's highlight knee for luminous worlds; let Alabaster
-      // Paradox reach crisp museum white on obsidian without triggering bloom haze.
-      float knee = uFinish.x == 0.0 ? .78 : .68;
-      float room = (uFinish.x == 0.0 ? .115 : .147) + .04 * uPulse.y + .06 * uPulse.w;
+      // Stone stays under the host's bloom knee. Only the light veins may cross it.
+      float knee = .68;
+      float room = .147 + .04 * uPulse.y + .06 * uPulse.w + .09 * min(1.0, inscribed);
       if (peak > knee) outgoingLight *= (knee + room * (1.0 - exp(-6.8 * (peak - knee)))) / peak;
       #include <opaque_fragment>
     `);
   };
   return material;
 }
+
+// How dark the body is, then its dress: film color, engraving, light in the veins.
+const garments = [
+  [.060,.34,1,1], [.085,.20,.85,.8], [.075,.55,1,.9], [.90,.22,.9,1], [.30,.80,.7,.85],
+  [.34,.16,.8,.8], [.10,.26,.8,.8], [.085,.75,1,.9], [.16,.62,.9,.9], [.17,.16,.8,.8],
+];
 
 function catoptric(T, { shadowMapSize = 2048 } = {}) {
   const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, step, orbit } = stage(T, sculptures, 0, 10);
@@ -381,13 +474,21 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
     renderer.transmissionResolutionScale = oldTransmissionScale;
   };
 
-  const stone = galleryMaterial(T, uniforms, false);
-  const detail = galleryMaterial(T, uniforms, false);
-  const glass = galleryMaterial(T, uniforms, true);
+  const dress = { value: new T.Vector4() };
+  const stone = galleryMaterial(T, uniforms, dress, primary, false);
+  const detail = galleryMaterial(T, uniforms, dress, secondary, false);
+  const prism = galleryMaterial(T, uniforms, dress, accent, false);
+  const glass = galleryMaterial(T, uniforms, dress, primary, true);
+  // Light tunnels hang in the openings. Solid frames in front of them hide them.
+  const tunnels = lightMaterial(T, uniforms, hallVertex, hallFragment);
+  tunnels.depthTest = true;
+  const ribbon = new T.Float32BufferAttribute([-1,-1,0, 1,-1,0, 1,1,0, -1,1,0], 3);
   const geometries = [];
   const cycleAxis = new T.Vector3(1, 1, 1).normalize();
   const xAxis = new T.Vector3(1, 0, 0), yAxis = new T.Vector3(0, 1, 0), zAxis = new T.Vector3(0, 0, 1);
-  const turn = new T.Quaternion();
+  const tumbles = [new T.Vector3(1, .35, .2).normalize(), new T.Vector3(-.25, 1, .3).normalize(),
+    new T.Vector3(.6, -.3, 1).normalize()];
+  const lean = new T.Quaternion(), turn = new T.Quaternion();
   const groups = [], motions = [];
   // At neutral zoom the sheet shows .68 of an extent above and below the center.
   // Allow for the swept radius of the moving vertices on the shorter axis.
@@ -404,20 +505,72 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
     root.add(group);
     group.visible = layout === 0;
     function frame(x, y, beam = b, depth = d, arch = layout === 5) {
-      const geo = frameGeometry(T, x, y, beam, depth, arch);
-      geometries.push(geo);
-      return geo;
+      return frameGeometry(T, x, y, beam, depth, arch);
     }
-    function place(parent, geo, mat) {
-      const mesh = new T.Mesh(geo, mat);
+    // Frames of one shape share their buffers. Only the voice is their own: the
+    // moment their light enters, and how deep they are nested.
+    function place(parent, geo, mat, voice = 0, level = 0) {
+      const own = new T.BufferGeometry(), size = geo.getAttribute('position').count;
+      for (const name in geo.attributes) own.setAttribute(name, geo.attributes[name]);
+      own.setIndex(geo.index);
+      const voices = new Float32Array(size * 2);
+      for (let i = 0; i < size; ++i) {
+        voices[2 * i] = voice - Math.floor(voice);
+        voices[2 * i + 1] = level;
+      }
+      own.setAttribute('aVoice', new T.BufferAttribute(voices, 2));
+      geometries.push(own);
+      const mesh = new T.Mesh(own, mat);
       mesh.castShadow = mesh.receiveShadow = true;
       parent.add(mesh);
       return mesh;
     }
-    // spin is a constant turning rate around the hinge, on top of its small swing.
-    function track(node, axis, hinge, offset, gain = 1, spin = 0) {
+    // slide: telescoping along a local axis. hinge: a small swing, tilt times the
+    // authored angle. axis: the endless spin and the wider sway, before the hinge
+    // when first is set. fan: a breath in the space of the parent.
+    function track(node, { slide = xAxis, hinge = yAxis, offset = 0, gain = 1, tilt = 1,
+      axis = zAxis, spin = 0, sway = 0, lag = 0, way = 1, fan = null, first = false }) {
       tracks.push({ node, origin: node.position.clone(), base: node.quaternion.clone(),
-        slide: axis.clone().applyQuaternion(node.quaternion), hinge, offset, gain, spin });
+        slide: slide.clone().applyQuaternion(node.quaternion), hinge, offset, gain, tilt,
+        axis, spin, sway, lag, way, fan: fan || new T.Vector3(), first });
+    }
+    // Frames within frames, each hung in the one before and turning against it.
+    // room is the radius of the open sphere and free the open distance on both
+    // sides of the plane: what fits inside free tumbles, the rest turns flat.
+    const nested = new Map();
+    function nest(parent, room, levels, free, voice) {
+      let host = parent;
+      for (let k = 0; k < levels; ++k) {
+        const a = room / 1.425, tumbling = room <= free;
+        const name = room.toFixed(4);
+        if (!nested.has(name)) nested.set(name, frame(a, a, .14 * a, .15 * a, false));
+        const m = place(host, nested.get(name), k % 2 ? detail : prism, voice + .21 * (k + 1), k + 1);
+        m.castShadow = a > .12;
+        const way = k % 2 ? -1 : 1;
+        track(m, { gain: 0, tilt: 0, axis: tumbling ? tumbles[k % 3] : zAxis,
+          spin: way * (.66 + .28 * k), sway: .30, lag: TAU * voice + .9 * k, way });
+        host = m;
+        room = .86 * a - .012;
+      }
+    }
+    // Rings of light that sink from the opening into its depth, over and over.
+    function hall(parent, x, y, reach, smallest, rings, voice) {
+      const geo = new T.InstancedBufferGeometry(), edge = [], shape = [];
+      for (let ring = 0; ring < rings; ++ring) {
+        for (let side = 0; side < 4; ++side) {
+          edge.push(ring, side, voice - Math.floor(voice), rings);
+          shape.push(x, y, reach, smallest);
+        }
+      }
+      geo.setAttribute('position', ribbon);
+      geo.setIndex([0,1,2, 0,2,3]);
+      geo.setAttribute('aEdge', new T.InstancedBufferAttribute(new Float32Array(edge), 4));
+      geo.setAttribute('aHall', new T.InstancedBufferAttribute(new Float32Array(shape), 4));
+      geo.instanceCount = 4 * rings;
+      geometries.push(geo);
+      const mesh = new T.Mesh(geo, tunnels);
+      mesh.frustumCulled = false; // The ribbons get their place in the shader.
+      parent.add(mesh);
     }
 
     if (layout === 9) {
@@ -427,41 +580,49 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
       // every arch and every turning rib.
       const portal = frame(.74, 1.05, b, d, true);
       const rib = frame(.64, .64, .10, .12, false);
+      const outer = frame(.56, .56, .055, .06, false);
       const beam = frame(.28, 1.95, .10, .12, false);
       for (let arm = 0; arm < 4; ++arm) {
         // Arms point to +Z, +X, -Z, -X. Each owns its sector: portals start at
         // .80 along the arm and stay within .74 across it, swing included.
         const heading = arm * PI / 2, dx = sin(heading), dz = cos(heading), way = arm % 2 ? -1 : 1;
         for (let bay = 0; bay < 2; ++bay) {
-          const r = .92 + .60 * bay, m = place(group, portal, stone);
+          const r = .92 + .60 * bay, voice = .25 * arm + .5 * bay, m = place(group, portal, stone, voice);
           m.position.set(r * dx, 0, r * dz);
           m.rotation.y = heading;
-          track(m, yAxis, yAxis, heading + bay * PI / 2);
+          track(m, { slide: yAxis, offset: heading + bay * PI / 2 });
+          hall(m, .54, .55, .16, .6, 8, voice);
         }
-        // A square rib turns in its own slab between two portals. Its open
-        // half width of .54 clears the beam, whose far corner sits at .29.
-        const m = place(group, rib, detail);
-        m.position.set(1.22 * dx, 0, 1.22 * dz);
-        m.rotation.y = heading;
-        track(m, zAxis, zAxis, heading, 0, .34 * way);
+        // Two square ribs turn against each other, one in the slab between the
+        // portals and a slim one outside. Their open half widths of .54 and .50
+        // clear the beam, whose far corner sits at .29.
+        for (const [r, geo, mat, rate] of [[1.22, rib, detail, .55], [1.80, outer, prism, -.82]]) {
+          const m = place(group, geo, mat, .25 * arm + r, 1);
+          m.position.set(r * dx, 0, r * dz);
+          m.rotation.y = heading;
+          track(m, { gain: 0, tilt: 0, spin: rate * way, sway: .16, lag: heading + r, way });
+        }
       }
       // Three equal frames share one center: long in X, Y and Z, narrow in Y, Z
       // and X. Each passes through the opening of the next and around the third.
       // Their rails keep .18 from the center, their neighbors are .06 thick,
       // so a slide along the long axis and a 3 degree twist never touch.
       for (let i = 0; i < 3; ++i) {
-        const m = place(group, beam, i === 1 ? detail : stone);
+        const m = place(group, beam, i === 1 ? detail : stone, i / 3);
         if (i === 0) m.rotation.z = PI / 2;
         else if (i === 1) m.rotation.y = PI / 2;
         else m.rotation.x = PI / 2;
-        track(m, yAxis, yAxis, i * TAU / 3, 1.4);
+        track(m, { slide: yAxis, offset: i * TAU / 3, gain: 1.4 });
       }
-      for (const [y, size, rate] of [[1.29, .62, .27], [1.53, .46, -.38], [-1.29, .74, -.18]]) {
-        // Lantern above and plinth below the crossing, each in its own layer.
-        const m = place(group, frame(size, size, .11, .11, false), y > 0 ? detail : stone);
+      // Lantern above and plinth below the crossing, each in its own layer. The
+      // slim rings inside them turn the other way, and their openings of .30 and
+      // .345 still let the upright beam frame through.
+      for (const [y, size, bar, mat, rate] of [[1.29, .62, .11, detail, .46], [1.53, .46, .11, detail, -.65],
+        [-1.29, .74, .11, stone, -.31], [1.29, .355, .055, prism, -.74], [-1.29, .435, .09, prism, .58]]) {
+        const m = place(group, frame(size, size, bar, bar, false), mat, y + size, 1);
         m.position.y = y;
         m.rotation.x = PI / 2;
-        track(m, zAxis, zAxis, y, 0, rate);
+        track(m, { gain: 0, tilt: 0, spin: rate, lag: y, way: Math.sign(rate) });
       }
       continue;
     }
@@ -475,9 +636,15 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
         group.add(cage);
         cage.rotation.set(.38 * j, -.47 * j, .31 * j);
         for (let i = 0; i < 3; ++i) {
-          place(cage, shells[j], j === 1 ? detail : stone).quaternion.setFromAxisAngle(cycleAxis, i * TAU / 3);
+          const m = place(cage, shells[j], j === 1 ? detail : stone, j / 3 + i / 9, j);
+          m.quaternion.setFromAxisAngle(cycleAxis, i * TAU / 3);
+          if (j === 0) hall(m, 2.1, 1.4, .10, .72, 6, i / 3);
+          if (j === 1) hall(m, .92, .58, .06, .70, 5, i / 3 + .5);
         }
-        track(cage, zAxis, [xAxis, yAxis, zAxis][j], j * TAU / 3, .4);
+        // Each shell is a sphere to its neighbors, so it may tumble endlessly.
+        track(cage, { slide: zAxis, hinge: [xAxis, yAxis, zAxis][j], offset: j * TAU / 3, gain: .4,
+          axis: tumbles[j], spin: [.16, -.30, .55][j], way: j % 2 ? -1 : 1 });
+        if (j === 2) nest(cage, .16, 3, .16, .4);
       }
       continue;
     }
@@ -488,89 +655,139 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
       const q = TAU * i / count, k = i - (count - 1) / 2, sign = i % 2 ? -1 : 1;
       const mat = layout === 4 ? (i < 2 ? glass : detail)
         : ((layout === 1 || layout === 5 || layout === 6) && i % 3 === 1 ? detail : stone);
-      const m = place(group, geo, mat);
+      const voice = i / count, m = place(group, geo, mat, voice);
       switch (layout) {
         case 0: {
-          // Three parallel sheets per axis. A sheet reaches at most
-          // .52 + .11 + 2.2 * sin(4 deg) = .79 along its normal, inside the
-          // crossing aperture (.96). End beams stay beyond 1.84, clear of 1.2.
-          // Sheets of one axis share a phase, so their .30 gap is constant.
-          const axis = TAU * (i % 3) / 3;
+          // Three parallel sheets per axis, breathing apart and together. A sheet
+          // reaches at most .52 + 1.35 * .10 + .11 + 2.2 * sin(4 deg) = .92 along
+          // its normal, inside the crossing aperture (.96). End beams telescope
+          // but stay beyond 1.67, clear of 1.2. The heart fits in all openings.
+          const axis = TAU * (i % 3) / 3, slab = Math.floor(i / 3) - 1;
           m.quaternion.setFromAxisAngle(cycleAxis, axis);
-          m.translateZ((Math.floor(i / 3) - 1) * .52);
-          track(m, xAxis, yAxis, axis);
+          m.translateZ(slab * .52);
+          track(m, { offset: axis + .5 * slab, gain: 2.6, lag: axis,
+            fan: new T.Vector3(0, 0, .10 * slab).applyQuaternion(m.quaternion) });
+          if (slab === 0) hall(m, 1.9, .9, .18, .62, 9, voice);
+          if (i === 0) nest(group, .88, 5, .88, 0);
           break;
         }
         case 1:
           m.position.set(1.01 * sin(q), k * .56, 1.01 * cos(q));
           m.rotation.set(-PI / 2, q, 0, 'YXZ');
-          track(m, xAxis, xAxis, q);
+          track(m, { hinge: xAxis, offset: q, sway: .34, lag: q, way: sign, fan: new T.Vector3(0, k * .056, 0) });
+          nest(m, .47, 3, 0, voice);
+          hall(m, .96, .44, .10, .42, 8, voice);
           break;
         case 3:
           m.position.set(.56 * sin(q), .2 * cos(q), k * .78);
-          track(m, yAxis, zAxis, q);
+          track(m, { slide: yAxis, hinge: zAxis, offset: q, sway: .42, lag: .62 * k, way: sign,
+            fan: new T.Vector3(0, 0, k * .094) });
+          nest(m, .62, 4, .5, voice);
+          hall(m, .6, 1.58, .26, .2, 11, voice);
           break;
         case 4:
           // Two parallel pairs. Inner edge .94 clears opposing slabs
-          // (.4 + .17 + 1.2 * sin(7 deg)); slide only along the long axis.
+          // (.4 + .095 + .17 + 1.2 * sin(7 deg)); slide only along the long axis.
           if (i >= 2) m.quaternion.setFromAxisAngle(cycleAxis, TAU / 3);
           m.translateZ(sign * .4);
-          track(m, xAxis, xAxis, q);
+          track(m, { hinge: xAxis, offset: q, gain: 1.8, lag: i < 2 ? 0 : PI / 2,
+            fan: new T.Vector3(0, 0, .07 * sign).applyQuaternion(m.quaternion) });
+          hall(m, 1.9, .9, .16, .7, 7, voice);
+          if (i === 0) nest(group, .80, 5, .80, 0);
           break;
         case 5:
-          m.position.set(1.85 * sin(q), 0, 1.85 * cos(q));
+          // Every arch turns on its own footing. Neighbors stand 2.09 apart and
+          // an arch sweeps a circle of .83.
+          m.position.set(1.78 * sin(q), 0, 1.78 * cos(q));
           m.rotation.y = q;
-          track(m, yAxis, zAxis, q);
+          track(m, { slide: yAxis, hinge: zAxis, offset: q, axis: yAxis, spin: .40, sway: .22, lag: q, first: true });
+          nest(m, .53, 4, .53, voice);
+          hall(m, .5, .82, .34, .15, 10, voice);
           break;
         case 6:
           m.position.set(.21 * sign, k * .48, 0);
           m.rotation.set(-PI / 2, sign * .38, 0, 'YXZ');
-          track(m, xAxis, yAxis, i * PI + .23 * i);
+          track(m, { offset: i * PI + .23 * i, sway: .62, lag: .46 * i, way: sign, fan: new T.Vector3(0, k * .043, 0) });
+          nest(m, .70, 4, .25, voice);
+          hall(m, 1.5, .69, .14, .3, 9, voice);
           break;
         case 7:
+          // One common roll, so the half turn itself travels around the ring.
           m.position.set(1.94 * cos(q), 1.94 * sin(q), 0);
           m.rotation.set(PI / 2, 0, q, 'ZXY');
           m.rotateZ(q / 2);
-          track(m, xAxis, xAxis, q);
+          track(m, { hinge: xAxis, offset: q, spin: .36 });
+          nest(m, .30, 3, .30, voice);
+          hall(m, .65, .28, .16, .3, 7, voice);
           break;
         case 8:
           m.position.z = k * .61;
-          track(m, xAxis, zAxis, q);
+          track(m, { hinge: zAxis, offset: q, sway: .50, lag: .5 * k, way: sign, fan: new T.Vector3(0, 0, k * .061) });
+          nest(m, 1.20, 4, .25, voice);
+          hall(m, 1.18, 1.48, .20, .12, 12, voice);
           break;
       }
     }
+  }
+
+  // Polished stone keeps the hue of the palette but never its brightness, also
+  // when a listener picks a light palette. ceiling is the lightest it may get.
+  function darken(color, source, amount, ceiling) {
+    color.copy(source).multiplyScalar(amount);
+    const peak = max(color.r, color.g, color.b);
+    if (peak > ceiling) color.multiplyScalar(ceiling / peak);
   }
 
   function update(s, width, height, dt) {
     const t = step(s, width, height, dt), idx = s.varIndex | 0;
     const p = uniforms.uQ.value, a = felt, n = s.neural;
     for (let j = 0; j < groups.length; ++j) groups[j].visible = j === idx;
-    // Every position is a function of the integrated phase alone. A beat may
-    // touch the light on the stone, never the place where the stone stands.
-    const tracks = motions[idx];
+    // Every position follows the integrated phase. The kick only adds its eased
+    // swell; sweeping the mouse opens nearby mirror frames like kinetic valves ("klepjes opengaan").
+    const tracks = motions[idx], swell = uniforms.uSwell.value;
+    const ptr = s.pointer, ptrV = s.pointerVel;
+    const pAct = ptr ? (ptr[2] || 0) : 0, pEng = ptr ? (ptr[3] || 0) : 0;
+    const pX = ptr ? (ptr[0] - .5) * 4.2 : 0, pY = ptr ? (ptr[1] - .5) * 3.4 : 0;
+    const pRip = ptrV ? (ptrV[2] ?? 4) : 4;
     for (let j = 0; j < tracks.length; ++j) {
-      const m = tracks[j], angle = t * .63 + m.offset;
-      m.node.position.copy(m.origin).addScaledVector(m.slide, p.x * sin(angle) * m.gain);
-      m.node.quaternion.copy(m.base).multiply(
-        turn.setFromAxisAngle(m.hinge, p.y * DEG * cos(angle) + m.spin * t));
+      const m = tracks[j], angle = t * .95 + m.offset, node = m.node;
+      let pOpen = 0;
+      if (pAct > .001) {
+        const dx = m.origin.x - pX, dy = m.origin.y - pY;
+        const d2 = dx * dx + dy * dy;
+        const ringFade = min(1, pRip / .14) * Math.exp(-1.15 * pRip);
+        pOpen = pAct * (.55 + .85 * pEng) * (Math.exp(-.55 * d2) + .55 * Math.exp(-1.8 * (Math.sqrt(d2) - .35 - 1.4 * pRip) ** 2) * ringFade);
+      }
+      node.position.copy(m.origin).addScaledVector(m.slide, (p.x * sin(angle) + .26 * pOpen) * m.gain)
+        .addScaledVector(m.fan, sin(.72 * t + m.lag) + .35 * swell + .75 * pOpen);
+      lean.setFromAxisAngle(m.hinge, (p.y * DEG * cos(angle) + .42 * pOpen * m.way) * m.tilt);
+      turn.setFromAxisAngle(m.axis, m.spin * t + m.sway * sin(.62 * t + m.lag) + .10 * m.way * swell + .32 * pOpen * m.way);
+      node.quaternion.copy(m.base).multiply(m.first ? turn : lean).multiply(m.first ? lean : turn);
     }
-    root.rotation.set(.09 * sin(.21 * t) + .05 * n[2], .16 * t,
-      .16 * s.cam[3] + .1 * sin(.31 * t) + .04 * n[3]);
-    stone.color.copy(primary);
-    detail.color.copy(secondary);
-    if (idx === 6) detail.color.multiply(accent).lerp(accent, .33);
-    glass.color.copy(primary);
-    stone.roughness = detail.roughness = glass.roughness = p.z;
-    stone.metalness = idx === 8 ? .94 : idx === 3 ? .32 : .015;
-    detail.metalness = idx === 4 ? .35 : idx === 6 ? .76 : idx === 9 ? .58 : .09;
-    if (idx === 9) detail.roughness = .46 - .06 * min(1, a[3]);
+    root.rotation.set(.12 * sin(.27 * t) + .05 * n[2] - .14 * pAct * (ptr ? ptr[1] - .5 : 0),
+      .24 * t + .20 * pAct * (ptr ? ptr[0] - .5 : 0),
+      .16 * s.cam[3] + .12 * sin(.37 * t) + .04 * n[3]);
+    const cloth = garments[idx];
+    dress.value.set(cloth[1], cloth[2], cloth[3], 0);
+    darken(stone.color, primary, cloth[0], .24);
+    darken(detail.color, secondary, 1.8 * cloth[0], .24);
+    if (idx === 6) detail.color.multiply(accent).lerp(accent, .10);
+    darken(prism.color, accent, .22 + .5 * cloth[0], .34);
+    glass.color.copy(primary).multiplyScalar(.62);
+    // The authored roughness still ranks the editions, but all of them are polished.
+    stone.roughness = glass.roughness = .16 + .38 * p.z;
+    detail.roughness = .14 + .30 * p.z - (idx === 9 ? .06 * min(1, a[3]) : 0);
+    prism.roughness = .12 + .16 * p.z;
+    stone.metalness = idx === 8 ? .90 : idx === 3 ? .32 : .10;
+    detail.metalness = idx === 5 ? .45 : .78;
+    prism.metalness = .92;
     // Rake the key across the view, never along it: one white plane, one
     // half tone from the kicker, one plane left to the dark.
     const az = (p.w + 40) * DEG + .19 * n[0], back = .33 * n[1] - 1.45;
     // In the cathedral the sun stands lower, so arch falls across arch.
     key.position.set(8.8 * sin(az), idx === 9 ? 6.1 : 8.2, 8.8 * cos(az));
     key.intensity = (2.15 + 2.65 * s.light) * (.85 + .3 * s.resonance + .07 * a[1])
-      * (idx === 0 || idx === 9 ? 1.18 : 1) // Alabaster reads as lit white, not mid gray.
+      * (idx === 0 || idx === 9 ? 1.18 : 1)
       * (1 + .34 * pulse[0] + .30 * pulse[3]);
     fill.intensity = (.17 - .1 * s.resonance) * (1 - .5 * pulse[3]);
     rim.position.set(6 * sin(back), 2, -6 * cos(back));
@@ -584,7 +801,9 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
     for (const geo of geometries) geo.dispose();
     stone.dispose();
     detail.dispose();
+    prism.dispose();
     glass.dispose();
+    tunnels.dispose();
     key.dispose();
     fill.dispose();
     rim.dispose();
@@ -599,7 +818,7 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
 const luminous = `
   uniform vec3 uPri, uSec, uAcc;
   uniform vec4 uP, uQ, uAudio, uNeural, uControl;
-  uniform vec4 uPulse; // kick, snare, air, drop
+  uniform vec4 uPulse, uPointer, uPointerVel; // kick, snare, air, drop + mouse hover
   uniform float uPhase, uSwell;
   uniform vec2 uSize;
   const float TAU = 6.28318530718;
@@ -613,6 +832,65 @@ function lightMaterial(T, uniforms, vertexShader, fragmentShader) {
   });
 }
 
+// Catoptric's light tunnels: rings that leave the frame, shrink, turn and sink
+// into the opening, as the echoes between two facing mirrors do.
+const hallVertex = luminous + `
+  #include <colorspace_pars_fragment>
+  in vec4 aEdge; // ring, side, voice, number of rings
+  in vec4 aHall; // half width, half height, depth, smallest scale
+  out vec3 vTint;
+  out vec2 vLocal;
+  flat out float vWidth;
+
+  vec2 nook(float i) { return vec2(i < .5 || i > 2.5 ? -1.0 : 1.0, i < 1.5 ? -1.0 : 1.0); }
+
+  void main() {
+    float age = fract((aEdge.x + .8 * uPhase) / aEdge.w + aEdge.z);
+    float way = mod(aEdge.x, 2.0) < .5 ? 1.0 : -1.0;
+    // Wide openings close into squares on the way down.
+    vec2 room = mix(aHall.xy, vec2(min(aHall.x, aHall.y)), age * age) * exp(log(aHall.w) * age);
+    float angle = way * (1.1 - aHall.w) * age * (.9 + .35 * sin(.5 * uPhase + TAU * aEdge.z) + .25 * uSwell);
+    mat2 twist = spin(angle);
+    float z = way * aHall.z * age;
+    vec4 A = projectionMatrix * modelViewMatrix * vec4(twist * (nook(aEdge.y) * room), z, 1.0);
+    vec4 B = projectionMatrix * modelViewMatrix * vec4(twist * (nook(mod(aEdge.y + 1.0, 4.0)) * room), z, 1.0);
+    vec2 delta = (B.xy / B.w - A.xy / A.w) * uSize;
+    vec2 normal = vec2(-delta.y, delta.x) * inversesqrt(max(dot(delta, delta), 1e-10));
+    vec4 clip = position.x < 0.0 ? A : B;
+
+    float pixels = clamp(min(uSize.x, uSize.y) / 940.0, .74, 1.65);
+    vWidth = mix(.62, .34, age) * pixels;
+    vLocal = vec2(position.x, position.y * (vWidth + 2.2));
+    clip.xy += normal * vLocal.y * 2.0 / uSize * clip.w;
+    gl_Position = clip;
+
+    // A wave of light runs down the hall. The kick feeds it, the snare the mouth.
+    float crest = exp(5.0 * (cos(TAU * (1.5 * age - .37 * uPhase + aEdge.z)) - 1.0));
+    float power = smoothstep(0.0, .14, age) * (1.0 - smoothstep(.72, 1.0, age));
+    power *= .10 + .30 * crest * (1.0 + 1.10 * uPulse.x)
+      + .30 * uPulse.y * exp(-5.0 * age) + .16 * uPulse.z * step(0.0, way) + .30 * uPulse.w;
+    power *= .55 + .60 * uControl.z;
+    vec3 prism = .5 + .5 * cos(TAU * (.8 * age - .05 * uPhase + aEdge.z + vec3(0.0,.33,.67)));
+    vec3 tint = mix(uAcc, uSec, .20 + .45 * age);
+    tint = mix(tint, prism * max(uAcc.r, max(uAcc.g, uAcc.b)), .26);
+    vTint = sRGBTransferOETF(vec4(tint, 1.0)).rgb * power;
+  }
+`;
+
+const hallFragment = `
+  in vec3 vTint;
+  in vec2 vLocal;
+  flat in float vWidth;
+  out vec4 fragColor;
+  void main() {
+    float d = abs(vLocal.y);
+    float amount = clamp(vWidth + .5 - d, 0.0, min(1.0, 2.0 * vWidth)) + .16 * exp(-d * d);
+    // The middle of a side is dimmer, so every corner reads as a spark.
+    amount *= .62 + .38 * vLocal.x * vLocal.x;
+    fragColor = vec4(vTint * amount, 1.0);
+  }
+`;
+
 const roseVertex = luminous + `
   #include <colorspace_pars_fragment>
   uniform vec4 uPair;
@@ -625,6 +903,7 @@ const roseVertex = luminous + `
   flat out float vPower;
   flat out float vHead;
   flat out float vSpark;
+  flat out float vWalk; // Place of a chord in the walk, 0 to 1.
   float petalReach; // |r| of the last flower() call: 0 at the bindu, 1 at a tip.
 
   // Integer products are reduced in degrees before converting to radians.
@@ -672,7 +951,10 @@ const roseVertex = luminous + `
       z += .084 * (layer - 3.0);
       p = spin(.17 * sin(.29 * uPhase + layer)) * p;
     }
-    return vec3(spin(shift + echo) * p * (1.0 - .033 * layer), z);
+    // The ghosts turn slowly through each other, odd layers against even ones.
+    // Counterflower's second rose is no ghost and keeps its own plane.
+    float ghost = layer < .5 || kind == 4.0 ? 0.0 : (mod(layer, 2.0) < .5 ? .042 : -.055) * uPhase;
+    return vec3(spin(shift + echo + ghost) * p * (1.0 - .033 * layer), z);
   }
 
   vec3 tracer(float k) {
@@ -710,6 +992,8 @@ const roseVertex = luminous + `
     float activeEchoes = (uQ.y - 1.0) * (.18 + .82 * uControl.x);
     float exposure = (.54 + .74 * uControl.z + .38 * uAudio.y + .42 * uPulse.x + .65 * uPulse.w) / sqrt(1.0 + .22 * activeEchoes);
     vSpark = 0.0;
+    vWalk = 0.0;
+    vWidth = 0.0;
     vHead = head ? 1.0 : 0.0;
     vec2 corner = position.xy;
     vPlane = vec2(1.0); // Only the head is exempt from the core attenuation.
@@ -753,6 +1037,7 @@ const roseVertex = luminous + `
         vPower = (classic ? .38 : .46) * twins * exposure;
       } else {
         vSpan = vec2(corner.x, 1.0);
+        vWalk = k / 360.0;
         // The chord's own geometry sets its role: how closely it passes the
         // bindu, how far it reaches into a petal tip, and whether it lies
         // square across a symmetry axis (both ends equally far out).
@@ -823,10 +1108,15 @@ const roseFragment = `
   flat in float vPower;
   flat in float vHead;
   flat in float vSpark;
+  flat in float vWalk;
   uniform vec4 uPulse;
+  uniform float uPhase;
   out vec4 fragColor;
   void main() {
     float d = abs(vLocal.y), radius = length(vPlane);
+    // One packet of light runs along every chord. Neighbors run a little later,
+    // so together the packets draw larger waves that wander through the rose.
+    float packet = exp(7.0 * (cos(6.28318530718 * (.5 * vSpan.x - .21 * uPhase + 5.0 * vWalk)) - 1.0));
     // Star chords fluoresce: a wider halo, and extra light toward the tips.
     float amount = clamp(vWidth + .5 - d, 0.0, min(1.0, 2.0 * vWidth))
       + (.10 + .07 * vSpark) * (1.0 + .70 * uPulse.y + 1.10 * uPulse.w) * exp(-d*d);
@@ -838,6 +1128,7 @@ const roseFragment = `
     // the rim of the disc, so the silhouette keeps its color.
     amount *= 1.0 - vSpan.y * (.50 * smoothstep(.94, 1.0, abs(vSpan.x))
       + .28 * smoothstep(.96, 1.0, radius));
+    amount *= 1.0 + vSpan.y * (.62 * packet * (1.0 + .80 * uPulse.z) - .10);
     if (vHead > .5) {
       float rr = dot(vLocal, vLocal);
       amount = (.70 * exp(-30.0 * rr) + .28 * exp(-6.0 * rr)) * (1.0 - smoothstep(.7, 1.0, rr));
@@ -949,7 +1240,7 @@ const dustVertex = luminous + `
     // Filaments (8) and petal halo (9) hang on the inner petals and turn with them.
     bool attached = layer > 7.5;
     float dir = attached || mod(layer, 2.0) > .5 ? -1.0 : 1.0;
-    float precession = dir * (t * (.023 + .009 * (attached ? 1.0 : layer)) + .09 * uNeural.z);
+    float precession = dir * (t * (.046 + .012 * (attached ? 1.0 : layer)) + .09 * uNeural.z);
     float theta = aOrbit.x + dir * .012 * t;
     float lane = floor(seed * 7.0) - 3.0;
     float breathe = sin(.45 * t + (attached ? 1.0 : layer) + .32 * uNeural.x);
@@ -1018,8 +1309,12 @@ const dustVertex = luminous + `
       p = polar(theta) * r;
       z = dome * (.34 - .40 * depth + .13 * lobe);
       float counter = mod(shell, 2.0) < 1.0 ? 1.0 : -1.0;
+      // Fine scallops run along every edge, against the turn of their own rose.
+      float scallop = cos(3.0 * lobes * theta + counter * 1.1 * t + shell);
+      p *= 1.0 + .011 * scallop;
+      z += .018 * dome * scallop;
       precession = 2.39996323 * shell
-        + counter * (t * (.041 - .021 * depth) + .07 * uNeural.z);
+        + counter * (t * (.100 - .050 * depth) + .07 * uNeural.z);
       // Jewel in the flanks, pearl on every petal tip and toward the rim.
       tint = jewel(mix(uPri, uSec, .85 * depth));
       tint = mix(tint, pearl, clamp(.50 * pow(lobe, 5.0) + .38 * depth, 0.0, .85));
@@ -1040,7 +1335,7 @@ const dustVertex = luminous + `
       tint = mix(jewel(mix(uPri, uSec, .3 * q)), pearl, .22 + .55 * q);
       sigma *= .10;
       // Dew travels outward along the thread.
-      float dew = pow(.5 + .5 * cos(TAU * (q - .045 * t) + thread * 2.4), 10.0);
+      float dew = pow(.5 + .5 * cos(TAU * (q - .16 * t) + thread * 2.4), 10.0);
       brightness = lace * 1.5 * (.46 + 1.05 * dew) * (1.0 - .40 * q);
     } else if (layer == 9.0) {
       // A silky halo that hugs the petal outline and thins with distance.
@@ -1156,6 +1451,17 @@ const dustVertex = luminous + `
       precession = dir * .56;
     }
     vec3 point = vec3(spin(precession) * p, z) + position * sigma * (1.0 + .23 * sin(phase + .34 * t));
+    // Tactile hover bloom ("blaadjes bewegen"): stardust lotus petals part, bloom & swirl around your cursor!
+    if (uPointer.z > .001 && layer != 6.0) {
+      vec2 pCursor = (uPointer.xy - .5) * 3.8;
+      vec2 dp = point.xy - pCursor;
+      float d2 = dot(dp, dp);
+      float pEnv = exp(-1.1 * d2) * uPointer.z * (.45 + .85 * uPointer.w);
+      float pWave = sin(6.0 * sqrt(d2) - 4.2 * t);
+      point.xy += dp * inversesqrt(max(d2, 1e-8)) * (.22 * pEnv) + uPointerVel.xy * (.16 * pEnv);
+      point.z += (.24 * pEnv * (.5 + .5 * pWave));
+      brightness *= 1.0 + .75 * pEnv;
+    }
     vec4 mv = modelViewMatrix * vec4(point, 1.0);
     gl_Position = projectionMatrix * mv;
 

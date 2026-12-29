@@ -430,6 +430,8 @@ export function createEkatvaBrain(options = {}) {
     k1: new Float32Array(4),
     audio: new Float32Array(4),
     pulse: new Float32Array(4),
+    pointer: new Float32Array([0.5, 0.5, 0, 0]),
+    pointerVel: new Float32Array([0, 0, 4, 0]),
     neural: new Float32Array(4),
     neuralExtra: new Float32Array(4),
     panini: new Float32Array([8, 0.7, 0, 0.3]),
@@ -1314,6 +1316,19 @@ export function createEkatvaBrain(options = {}) {
     state.audio[2] = clamp(lerp(0.44 + 0.10 * Math.sin(time * 0.071 + 1.3), live[2], mm));
     state.audio[3] = clamp(lerp(beat, live[3], mm));
     for (let i = 0; i < 4; i++) state.pulse[i] = clamp(pulseLive[i] * mm, 0, 1.5);
+    if (g) {
+      state.pointer[0] = clamp(num(g.px, 0.5), 0, 1);
+      state.pointer[1] = clamp(num(g.py, 0.5), 0, 1);
+      state.pointer[2] = clamp(num(g.pActive, 0), 0, 1);
+      state.pointer[3] = clamp(num(g.pEnergy, 0), 0, 1.5);
+      state.pointerVel[0] = clamp(num(g.pvx, 0), -5, 5);
+      state.pointerVel[1] = clamp(num(g.pvy, 0), -5, 5);
+      state.pointerVel[2] = clamp(num(g.pRipple, 4), 0, 8);
+      state.pointerVel[3] = clamp(num(g.pPress, 0), 0, 1);
+    } else {
+      state.pointer[2] = 0; state.pointer[3] = 0;
+      state.pointerVel[0] = 0; state.pointerVel[1] = 0; state.pointerVel[3] = 0;
+    }
 
     for (let i = 0; i < 4; i++) {
       state.neural[i] = clamp(z[i], -1, 1);
