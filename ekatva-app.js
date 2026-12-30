@@ -428,15 +428,47 @@ function syncLock() {
 }
 
 function toggleLock() {
+  const before = brain.getInfo();
   const locked = brain.toggleLocked();
   btnAuto.setAttribute('aria-pressed', String(locked));
   autoLabel.textContent = locked ? 'Locked' : 'Auto';
+  if (!locked && !shrineOpen) {
+    const wasSinglePin = typeof before.universe === 'number' || before.variationPin !== 'auto';
+    if (wasSinglePin) {
+      brain.setUniverse('auto');
+      brain.setVariation('auto');
+    }
+    const after = brain.getInfo();
+    if (!after.fuseMode && !after.sanctuaryId && !brain.getState().chorus?.active) {
+      brain.nextScene();
+    }
+    captionDirty = true;
+    syncAlchemy();
+  }
   toast(locked ? 'Locked. This scene stays and keeps breathing.' : 'Auto. The field composes itself.');
 }
 
 function setUniverse(value) {
   if (shrineOpen) return;
+  const before = brain.getInfo();
+  const wasLocked = before.locked;
+  const wasSingleWorld = typeof before.universe === 'number';
+  if (value === 'auto' || value === 'sacred' || value === 'x' || value === 'original') {
+    if (wasLocked) {
+      brain.setLocked(false);
+      syncLock();
+    }
+  }
+  if (value === 'auto' && before.variationPin !== 'auto') {
+    brain.setVariation('auto');
+  }
   brain.setUniverse(value);
+  if (value === 'auto' && (wasLocked || wasSingleWorld)) {
+    const after = brain.getInfo();
+    if (!after.fuseMode && !after.sanctuaryId && !brain.getState().chorus?.active) {
+      brain.nextScene();
+    }
+  }
   captionDirty = true;
   syncAlchemy();
 }
