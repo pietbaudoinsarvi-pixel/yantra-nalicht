@@ -9,9 +9,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Yantra Nalicht · Unified 4D & Neural Field</title>
-<meta name="description" content="Thirty-four living generative worlds in your browser: seven sacred 4D manifolds, seventeen X-Visions, and ten original series with ten curated editions each, woven together by deep neural morph algorithms and your own music.">
+<meta name="description" content="Forty living generative worlds in your browser: seven sacred 4D manifolds, twenty-three X-Visions, and ten original series with ten curated editions each, woven together by deep neural morph algorithms and your own music.">
 <meta property="og:title" content="Yantra Nalicht · Unified 4D & Neural Field">
-<meta property="og:description" content="Thirty-four living generative worlds with ten curated editions each, woven together by deep neural morph algorithms and your own music.">
+<meta property="og:description" content="Forty living generative worlds with ten curated editions each, woven together by deep neural morph algorithms and your own music.">
 <meta property="og:image" content="/og-preview.jpg">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306070a'/%3E%3Cpolygon points='32,8 54,48 10,48' fill='none' stroke='%23f5d68f' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='35' r='10' fill='none' stroke='%23daaf6c' stroke-width='2'/%3E%3C/svg%3E">
 <style>html,body{margin:0;height:100%;background:#05060a;color:#f4f0e8}</style>
@@ -128,7 +128,17 @@
       <button type="button" data-bpm="148">148</button>
     </div>
   </div>
+  <div id="ensembleRow" class="ensemble-row" role="group" aria-label="Polyphonic instrument lines">
+    <span class="field-label">Lines</span>
+    <div class="ensemble-marks">
+      <button type="button" data-ensemble="0" aria-pressed="false">Off</button>
+      <button type="button" data-ensemble="0.5" aria-pressed="false">Subtle</button>
+      <button type="button" data-ensemble="1" aria-pressed="true">Vivid</button>
+      <button type="button" data-ensemble="1.45" aria-pressed="false">Wild</button>
+    </div>
+  </div>
   <div id="eq" class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="eq-labels" aria-hidden="true"><span>Kick</span><span>Bass</span><span>Snare</span><span>Mel</span><span>Chord</span><span>Air</span></div>
   <p id="musicTip" class="tip">For Tidal Desktop, run Start-Tidal-Audio-Bridge.cmd for zero-dialog audio, or turn Exclusive Mode off and share Entire Screen with system audio.</p>
   <p id="musicStatus" class="status" role="status"></p>
 </section>

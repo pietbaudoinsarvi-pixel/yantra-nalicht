@@ -237,8 +237,9 @@ export function createEkatvaBrain(options = {}) {
   }
   const plays = new Uint16Array(totalEditions);
   let seenEditions = 0;
-  if (options.plays && options.plays.length === totalEditions) {
-    for (let i = 0; i < totalEditions; i++) {
+  if (options.plays && options.plays.length > 0) {
+    const nCopy = Math.min(options.plays.length, totalEditions);
+    for (let i = 0; i < nCopy; i++) {
       const v = Number(options.plays[i]);
       if (Number.isFinite(v) && v > 0) {
         plays[i] = Math.min(65535, Math.floor(v));
@@ -309,6 +310,16 @@ export function createEkatvaBrain(options = {}) {
   const feat = new Float32Array(12);
   const live = new Float32Array(4);
   const pulseLive = new Float32Array(4);
+  // 6-instrument separated polyphonic state + 4 strictly monotone integrated voice phases
+  const instLiveA = new Float32Array(4); // [kick, bassline, snare, melody]
+  const instLiveB = new Float32Array([0, 0, 0.45, 0]); // [hihat, chords, melodyPitch, polyphony]
+  const instPhase = new Float32Array(4); // [bassPhase, melPhase, chordPhase, hatPhase]
+  let harmAngleLive = 0;
+  let melVelLive = 0;
+  let chordPulseLive = 0;
+  let hihatPulseLive = 0;
+  let dominantPitchLive = 0;
+  let ensembleGain = options.ensembleGain != null ? clamp(num(options.ensembleGain, 1.0), 0, 1.6) : 1.0;
 
   (function initLatent() {
     for (let i = 0; i < 8; i++) {
@@ -430,6 +441,16 @@ export function createEkatvaBrain(options = {}) {
     k1: new Float32Array(4),
     audio: new Float32Array(4),
     pulse: new Float32Array(4),
+    instA: new Float32Array(4),
+    instB: new Float32Array([0, 0, 0.45, 0]),
+    instPhase: new Float32Array(4),
+    musicMix: 0,
+    ensembleGain: 1.0,
+    harmonicAngle: 0,
+    melodyVel: 0,
+    chordPulse: 0,
+    hihatPulse: 0,
+    dominantPitch: 0,
     pointer: new Float32Array([0.5, 0.5, 0, 0]),
     pointerVel: new Float32Array([0, 0, 4, 0]),
     neural: new Float32Array(4),
@@ -1185,17 +1206,57 @@ export function createEkatvaBrain(options = {}) {
           : i === 2 ? feat[7] : Math.max(feat[10], clamp(num(m.beatPulse)) * .5, feat[11]);
         live[i] += (target - live[i]) * (target > live[i] ? rise : fall);
       }
-      // Fast-attack, silky exponential-decay musical detail punches (bass, snare/flux, air/melody, drop/climax)
+      // Fast-attack, silky exponential-decay separated musical voices (NO kick-leakage into melody/snare/chords!)
       const snare = clamp(num(m.snarePulse));
       const mel = clamp(num(m.melodicPulse));
+      const mi = m.inst || null;
+      const gKick = mi ? clamp(num(mi.kick)) : Math.max(feat[0] * 0.85, feat[10]);
+      const gBass = mi ? clamp(num(mi.bassline)) : Math.max(feat[1], feat[2] * 0.75);
+      const gSnare = mi ? clamp(num(mi.snare)) : Math.max(snare, feat[6] * 0.72);
+      const gMel = mi ? clamp(num(mi.melody)) : Math.max(feat[3], mel * 0.85);
+      const gHat = mi ? clamp(num(mi.hihat)) : Math.max(feat[5], feat[4] * 0.65);
+      const gChords = mi ? clamp(num(mi.chords)) : Math.max(feat[2] * 0.55 + feat[3] * 0.55, feat[8] * 0.8);
+      const gPitch = mi ? clamp(num(mi.melodyPitch, 0.45)) : feat[7];
+      const gPoly = mi ? clamp(num(mi.polyphony)) : clamp((gKick + gBass + gSnare + gMel + gHat + gChords) / 3.8);
+
+      const iGoalsA = [gKick, gBass, gSnare, gMel];
+      const iRiseA = [0.022, 0.055, 0.014, 0.036];
+      const iFallA = [0.145, 0.240, 0.125, 0.220];
+      for (let i = 0; i < 4; i++) {
+        const tau = iGoalsA[i] > instLiveA[i] ? iRiseA[i] : iFallA[i];
+        instLiveA[i] += (iGoalsA[i] - instLiveA[i]) * -Math.expm1(-dt / tau);
+      }
+      const iGoalsB = [gHat, gChords, gPitch, gPoly];
+      const iRiseB = [0.015, 0.075, 0.060, 0.140];
+      const iFallB = [0.130, 0.300, 0.160, 0.340];
+      for (let i = 0; i < 4; i++) {
+        const tau = iGoalsB[i] > instLiveB[i] ? iRiseB[i] : iFallB[i];
+        instLiveB[i] += (iGoalsB[i] - instLiveB[i]) * -Math.expm1(-dt / tau);
+      }
+      if (mi) {
+        // Shortest-arc circular smoothing for Circle-of-Fifths harmonic orientation
+        const rawAng = num(mi.harmonicAngle, harmAngleLive);
+        const diffAng = ((((rawAng - harmAngleLive + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+        harmAngleLive = (harmAngleLive + diffAng * -Math.expm1(-dt / 0.22) + Math.PI * 2) % (Math.PI * 2);
+        melVelLive += (clamp(num(mi.melodyVel, 0), -1, 1) - melVelLive) * -Math.expm1(-dt / 0.09);
+        chordPulseLive = Math.max(clamp(num(mi.chordPulse, 0)), chordPulseLive * Math.exp(-dt * 2.2));
+        hihatPulseLive = Math.max(clamp(num(mi.hihatPulse, 0)), hihatPulseLive * Math.exp(-dt * 4.8));
+      } else {
+        chordPulseLive = Math.max(feat[8], chordPulseLive * Math.exp(-dt * 2.2));
+        hihatPulseLive = Math.max(gHat, hihatPulseLive * Math.exp(-dt * 4.8));
+      }
+      dominantPitchLive = Number.isFinite(m.dominantPitch) ? (m.dominantPitch | 0) : dominantPitchLive;
+
+      // Balanced multi-instrument pulse goals (bassline+kick, snare/perc, melody+hihat, chords+harmony)
+      // Zero kick-leakage into snare, melody, or chords!
       const pGoals = [
-        Math.min(1.5, Math.max(feat[0] * 1.25, feat[1] * 1.15, feat[10] * 1.35)),
-        Math.min(1.5, Math.max(snare * 1.35, feat[6] * 1.25, feat[10] * 0.72)),
-        Math.min(1.5, Math.max(feat[4] * 1.15, feat[5] * 1.25, mel * 1.25, feat[8] * 1.15)),
-        Math.min(1.5, Math.max(feat[11] * 1.45, Math.max(0, live[1] - 0.45) * 1.65 + feat[10] * 0.55)),
+        Math.min(1.45, Math.max(gBass * 1.15, gKick * 1.15, feat[0] * 1.15, feat[1] * 1.15)),
+        Math.min(1.45, Math.max(gSnare * 1.35, snare * 1.35)),
+        Math.min(1.45, Math.max(gMel * 1.22, gHat * 1.22, feat[4] * 1.15, feat[5] * 1.22, mel * 1.22)),
+        Math.min(1.45, Math.max(gChords * 1.20, chordPulseLive * 1.25, feat[11] * 1.42)),
       ];
-      const pRise = [0.018, 0.012, 0.022, 0.025];
-      const pFall = [0.145, 0.115, 0.165, 0.440];
+      const pRise = [0.022, 0.012, 0.020, 0.028];
+      const pFall = [0.165, 0.115, 0.175, 0.360];
       for (let i = 0; i < 4; i++) {
         const tau = pGoals[i] > pulseLive[i] ? pRise[i] : pFall[i];
         pulseLive[i] += (pGoals[i] - pulseLive[i]) * -Math.expm1(-dt / tau);
@@ -1205,8 +1266,23 @@ export function createEkatvaBrain(options = {}) {
       const pd = Math.exp(-dt * 5.0);
       for (let k = 0; k < 12; k++) feat[k] *= d;
       live[0] *= d; live[1] *= d; live[3] *= d;
-      for (let i = 0; i < 4; i++) pulseLive[i] *= pd;
+      for (let i = 0; i < 4; i++) {
+        pulseLive[i] *= pd;
+        instLiveA[i] *= pd;
+      }
+      instLiveB[0] *= pd;
+      instLiveB[1] *= pd;
+      instLiveB[2] += (0.45 - instLiveB[2]) * (1 - d);
+      instLiveB[3] *= pd;
+      melVelLive *= pd;
+      chordPulseLive *= pd;
+      hihatPulseLive *= pd;
     }
+    // 4 strictly monotone integrated instrument phases (each voice moves at its own living tempo!)
+    instPhase[0] += dt * (0.42 + 1.55 * instLiveA[1] * musicMix + 0.35 * instLiveA[0] * musicMix);
+    instPhase[1] += dt * (0.62 + 2.15 * instLiveA[3] * musicMix + 0.65 * Math.abs(melVelLive) * musicMix);
+    instPhase[2] += dt * (0.28 + 1.05 * instLiveB[1] * musicMix + 0.55 * chordPulseLive * musicMix);
+    instPhase[3] += dt * (0.90 + 3.10 * instLiveB[0] * musicMix + 0.85 * instLiveA[2] * musicMix);
   }
 
   function updateLatent(dt) {
@@ -1271,14 +1347,15 @@ export function createEkatvaBrain(options = {}) {
       userSmooth[n] += (userMacro[n] - userSmooth[n]) * sk;
     }
     const mm = musicMix;
+    // Deep multi-instrument macro choreography (polyphony, bassline+melody, harmony+air, pitch+chords)
     const dens = lerp(A.baseDensity, B.baseDensity, e) + 0.08 * z[4]
-      + 0.24 * mm * (feat[3] - 0.28) + 0.16 * mm * pulseLive[0];
+      + 0.24 * mm * (instLiveB[3] - 0.25) + 0.18 * mm * (instLiveB[1] - 0.22);
     const flow = lerp(A.baseFlow, B.baseFlow, e) + 0.09 * z[5]
-      + 0.34 * mm * live[1] + 0.22 * mm * pulseLive[1] + 0.03 * (prana - 0.5);
+      + 0.30 * mm * instLiveA[1] + 0.28 * mm * instLiveA[3] + 0.16 * mm * Math.abs(melVelLive) + 0.03 * (prana - 0.5);
     const reso = lerp(A.baseResonance, B.baseResonance, e) + 0.08 * z[6]
-      + 0.32 * mm * (feat[8] + feat[4] * 0.55) + 0.20 * mm * pulseLive[2];
+      + 0.30 * mm * instLiveA[3] + 0.24 * mm * instLiveB[0] + 0.22 * mm * chordPulseLive;
     const lite = lerp(A.baseLight, B.baseLight, e) + 0.07 * z[7]
-      + 0.24 * mm * (live[2] - 0.35) + 0.32 * mm * pulseLive[1] + 0.38 * mm * pulseLive[3];
+      + 0.24 * mm * (instLiveB[2] - 0.42) + 0.22 * mm * instLiveB[1] + 0.20 * mm * instLiveA[2];
     const mk = 1 - Math.exp(-dt * (mm > 0.05 ? 16 : 8));
     macroGoal[0] = dens; macroGoal[1] = flow; macroGoal[2] = reso; macroGoal[3] = lite;
     for (let i = 0; i < 4; i++) {
@@ -1289,24 +1366,25 @@ export function createEkatvaBrain(options = {}) {
     }
 
     const kGain = lerp(0.55, 1.25, userSmooth.resonance);
-    const kAudio0 = mm * 0.36 * (pulseLive[0] - 0.25);
-    const kAudio1 = mm * 0.38 * (pulseLive[1] - 0.20);
-    const kAudio2 = mm * 0.36 * (pulseLive[2] - 0.20);
-    const kAudio3 = mm * 0.42 * pulseLive[3];
+    // Map each 4D geometric coupling channel to a distinct instrument voice (NO kick-only lock!)
+    const kAudio0 = mm * 0.42 * (instLiveA[1] - 0.22); // bassline contour
+    const kAudio1 = mm * 0.44 * (instLiveA[2] - 0.18); // snare / percussive filigree
+    const kAudio2 = mm * 0.46 * (instLiveA[3] - 0.22); // melody / vocal arc
+    const kAudio3 = mm * 0.44 * (instLiveB[1] - 0.20); // chords / harmonic fullness
     const kMod0 = [kAudio0, kAudio1, kAudio2, kAudio3];
-    const kMod1 = [kAudio2, -kAudio0 * 0.7, kAudio0 * 1.1, kAudio1 * 0.9];
+    const kMod1 = [mm * 0.42 * (instLiveB[0] - 0.18), mm * 0.40 * (instLiveB[2] - 0.45), kAudio2 * 0.85, mm * 0.38 * (instLiveB[3] - 0.25)];
     for (let i = 0; i < 4; i++) {
       state.k0[i] = clamp(lerp(A.k0[i], B.k0[i], e) * kGain + kMod0[i], -1, 1);
       state.k1[i] = clamp(lerp(A.k1[i], B.k1[i], e) * kGain + kMod1[i], -1, 1);
     }
     const uf = userSmooth.flow;
     const phaseRate = (uf < 0.5 ? (uf - 0.5) * 0.72 : (uf - 0.5) * 1.6)
-      + 1.15 * mm * live[1] + 0.55 * mm * pulseLive[0];
+      + 0.75 * mm * instLiveA[1] + 0.85 * mm * instLiveA[3] + 0.42 * mm * instLiveB[0];
     sutraPhase += dt * phaseRate;
-    state.panini[0] = clamp(lerp(A.symOrder, B.symOrder, e) + (userSmooth.density - 0.5) * 5 + 2.2 * mm * (pulseLive[0] - 0.25), 3, 16);
+    state.panini[0] = clamp(lerp(A.symOrder, B.symOrder, e) + (userSmooth.density - 0.5) * 5 + 2.4 * mm * (instLiveB[3] - 0.28), 3, 16);
     state.panini[1] = clamp(vak);
     state.panini[2] = sutraPhase;
-    state.panini[3] = clamp(lerp(A.lopaCut, B.lopaCut, e) + 0.24 * mm * pulseLive[2]);
+    state.panini[3] = clamp(lerp(A.lopaCut, B.lopaCut, e) + 0.28 * mm * (instLiveA[3] * 0.6 + instLiveB[0] * 0.5));
 
     heart += dt * 0.92;
     const wave = .5 - .5 * Math.cos(heart * 2 * Math.PI);
@@ -1315,7 +1393,19 @@ export function createEkatvaBrain(options = {}) {
     state.audio[1] = clamp(lerp(0.12 + 0.10 * prana + 0.04 * z[5], live[1], mm));
     state.audio[2] = clamp(lerp(0.44 + 0.10 * Math.sin(time * 0.071 + 1.3), live[2], mm));
     state.audio[3] = clamp(lerp(beat, live[3], mm));
-    for (let i = 0; i < 4; i++) state.pulse[i] = clamp(pulseLive[i] * mm, 0, 1.5);
+    for (let i = 0; i < 4; i++) {
+      state.pulse[i] = clamp(pulseLive[i] * mm, 0, 1.4);
+      state.instA[i] = clamp(instLiveA[i] * mm, 0, 1.2);
+      state.instB[i] = i === 2 ? lerp(0.45, instLiveB[2], mm) : clamp(instLiveB[i] * mm, 0, 1.2);
+      state.instPhase[i] = instPhase[i];
+    }
+    state.musicMix = mm;
+    state.ensembleGain = ensembleGain;
+    state.harmonicAngle = harmAngleLive;
+    state.melodyVel = melVelLive * mm;
+    state.chordPulse = chordPulseLive * mm;
+    state.hihatPulse = hihatPulseLive * mm;
+    state.dominantPitch = dominantPitchLive;
     if (g) {
       state.pointer[0] = clamp(num(g.px, 0.5), 0, 1);
       state.pointer[1] = clamp(num(g.py, 0.5), 0, 1);
@@ -1353,23 +1443,31 @@ export function createEkatvaBrain(options = {}) {
     const ca = A.cam, cb = B.cam;
     const engaged = g ? clamp(num(g.engaged)) : 0;
     const calm = reducedMotion ? CALM_ORBIT : 1;
-    const rate = lerp(0.3, 1.9, userSmooth.flow) * (1 + 0.90 * live[1] * mm + 0.40 * pulseLive[3] * mm) * (1 - 0.85 * engaged) * calm;
-    yawAuto += dt * lerp(ca.yawRate, cb.yawRate, e) * rate;
-    xwAuto += dt * lerp(ca.xwRate, cb.xwRate, e) * rate;
-    ywAuto += dt * lerp(ca.ywRate, cb.ywRate, e) * rate;
-    zwAuto += dt * lerp(ca.zwRate, cb.zwRate, e) * rate;
+    // Each 4D orbital plane moves independently on its own musical stem (bassline, melody, chords, air)!
+    const baseRate = lerp(0.3, 1.9, userSmooth.flow) * (1 - 0.85 * engaged) * calm;
+    const rateYaw = baseRate * (1 + 0.65 * instLiveA[1] * mm + 0.55 * instLiveA[3] * mm);
+    const rateXw  = baseRate * (1 + 0.80 * instLiveA[1] * mm + 0.45 * instLiveB[1] * mm);
+    const rateYw  = baseRate * (1 + 0.85 * instLiveA[3] * mm + 0.45 * Math.abs(melVelLive) * mm);
+    const rateZw  = baseRate * (1 + 0.75 * instLiveB[0] * mm + 0.50 * instLiveA[2] * mm);
+    yawAuto += dt * lerp(ca.yawRate, cb.yawRate, e) * rateYaw;
+    xwAuto += dt * lerp(ca.xwRate, cb.xwRate, e) * rateXw;
+    ywAuto += dt * lerp(ca.ywRate, cb.ywRate, e) * rateYw;
+    zwAuto += dt * lerp(ca.zwRate, cb.zwRate, e) * rateZw;
     const gYaw = g ? num(g.yaw) : 0;
     const gPitch = g ? num(g.pitch) : 0;
     const gZoom = g ? num(g.zoom, DEFAULT_ZOOM) : DEFAULT_ZOOM;
     state.cam[0] = gYaw + yawAuto;
     state.yawUser = gYaw;
     state.zoomUser = gZoom;
-    const pitchBase = lerp(ca.pitch, cb.pitch, e) + 0.05 * calm * Math.sin(time * 0.113 + 0.7);
+    // Subtle graceful melodic elevation drift (no cheap kick-drum bounce!)
+    const pitchBase = lerp(ca.pitch, cb.pitch, e) + 0.05 * calm * Math.sin(time * 0.113 + 0.7)
+      + 0.045 * mm * calm * (instLiveB[2] - 0.45);
     info.camPitchBase = pitchBase;
     state.cam[1] = clamp(gPitch + pitchBase, -EKATVA_PITCH_LIMIT, EKATVA_PITCH_LIMIT);
     const zt = clamp((gZoom - EKATVA_ZOOM_MIN) / ZOOM_EASE_SPAN);
-    const bassBreath = 1 - 0.08 * mm * pulseLive[0] * calm;
-    const zoomMul = lerp(ca.zoomMul, cb.zoomMul, e) * (1 + 0.022 * (prana - 0.5)) * bassBreath;
+    // Smooth harmonic phrase breath driven by chords & polyphony (NO cheap kick zoom pumping!)
+    const harmonicBreath = 1 - 0.028 * mm * (instLiveB[1] * 0.6 + instLiveB[3] * 0.4) * calm;
+    const zoomMul = lerp(ca.zoomMul, cb.zoomMul, e) * (1 + 0.022 * (prana - 0.5)) * harmonicBreath;
     state.cam[2] = clamp(gZoom * lerp(1, zoomMul, zt * zt * (3 - 2 * zt)), EKATVA_ZOOM_MIN, CAM_ZOOM_FAR);
     const secA = A.sectionCenter, secB = B.sectionCenter;
     const sw = lerp(secA ? 1 : 0, secB ? 1 : 0, e);
@@ -1390,9 +1488,10 @@ export function createEkatvaBrain(options = {}) {
       state.cam4DExtra[0] = (g ? num(g.yw) : 0) + ywAuto;
       state.cam4DExtra[1] = zwAuto;
     }
-    const breathGoal = mm > 0.01 ? (0.55 * state.audio[3] + 0.65 * pulseLive[0] + 0.45 * pulseLive[3]) : state.audio[3];
-    lensBreath += (breathGoal - lensBreath) * -Math.expm1(-dt / (mm > 0.01 ? .14 : .55));
-    state.cam4DExtra[2] = lerp(ca.fov, cb.fov, e) * (1 + (.005 + .075 * mm) * calm * lensBreath);
+    // Subtle harmonic lens depth driven by melody & chords (NO cheap kick pump!)
+    const breathGoal = mm > 0.01 ? (0.45 * instLiveA[3] + 0.45 * instLiveB[1] + 0.30 * instLiveB[3]) : state.audio[3];
+    lensBreath += (breathGoal - lensBreath) * -Math.expm1(-dt / (mm > 0.01 ? .24 : .55));
+    state.cam4DExtra[2] = lerp(ca.fov, cb.fov, e) * (1 + (.005 + .035 * mm) * calm * lensBreath);
     state.cam4DExtra[3] = clamp(prana);
 
     if (resumeChorus && !sanctuary && phase === 'hold' && cur === desired()) {
@@ -1959,6 +2058,8 @@ export function createEkatvaBrain(options = {}) {
     toggleFuseMode: () => setFuseMode(!fuseMode && !savedFuseState),
     setPalette,
     setMacro,
+    setEnsembleGain: (v) => { ensembleGain = clamp(num(v, 1.0), 0, 1.6); state.ensembleGain = ensembleGain; },
+    getEnsembleGain: () => ensembleGain,
     setLocked,
     toggleLocked: () => setLocked(!locked),
     setReducedMotion,

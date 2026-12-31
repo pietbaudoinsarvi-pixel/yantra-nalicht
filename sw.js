@@ -1,16 +1,16 @@
 // Network-first, with a complete app shell for offline starts and deep links.
-const CACHE = 'yantra-nalicht-shell-v14';
+const CACHE = 'yantra-nalicht-shell-v15';
 const SCOPE = self.registration.scope;
 const INDEX = new URL('index.html', SCOPE).href;
 const GALLERY = new URL('24-yantras/index.html', SCOPE).href;
 const SHELL = [
   'index.html', 'ekatva.css', 'ekatva-app.js', 'ekatva-brain.js', 'ekatva-engine.js',
   'ekatva-shaders.js', 'music-reactor.js', 'panini-grammar.js', 'sandhi-field.js',
-  'worlds/chorus-dna.js', 'worlds/gpu-tier.js', 'worlds/neural-chorus.js',
+  'worlds/chorus-dna.js', 'worlds/gpu-tier.js', 'worlds/neural-chorus.js', 'worlds/polyphonic-ensemble.js',
   'worlds/registry.js', 'worlds/sacred-editions.js', 'worlds/neural-morph.js', 'worlds/creative-transitions.js',
   'worlds/glsl-pack-a.js', 'worlds/glsl-pack-b.js', 'worlds/glsl-pack-c.js',
-  'worlds/glsl-pack-d.js', 'worlds/glsl-pack-e.js',
-  'worlds/three-host.js', 'worlds/three-pack-a.js', 'worlds/three-pack-b.js', 'worlds/three-pack-c.js',
+  'worlds/glsl-pack-d.js', 'worlds/glsl-pack-e.js', 'worlds/glsl-pack-f.js', 'worlds/glsl-pack-g.js',
+  'worlds/three-host.js', 'worlds/three-pack-a.js', 'worlds/three-pack-b.js', 'worlds/three-pack-c.js', 'worlds/three-pack-d.js',
   'vendor/three.module.min.js', 'vendor/three.core.min.js',
   'nada-audio.js', 'bhairavi-stuti.js', 'linga-articles.js',
   'assets/dhyanalinga-portrait.webp', 'assets/linga-bhairavi-portrait.webp',

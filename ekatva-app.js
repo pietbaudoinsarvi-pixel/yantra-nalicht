@@ -124,6 +124,20 @@ const urlMusic = (params.get('music') || '').toLowerCase();
 const BPM_MIN = 72, BPM_MAX = 168, BPM_DEFAULT = 124;
 const urlBpm = Number((params.get('bpm') || '').trim() || NaN);
 let demoBpm = Number.isFinite(urlBpm) ? clamp(Math.round(urlBpm), BPM_MIN, BPM_MAX) : BPM_DEFAULT;
+const urlEnsembleRaw = params.get('ensemble');
+let ensembleGain = 1.0;
+try {
+  const rawEns = window.localStorage.getItem('yantra-ensemble-gain');
+  if (rawEns != null && rawEns !== '') {
+    const savedEns = Number(rawEns);
+    if (Number.isFinite(savedEns) && savedEns >= 0 && savedEns <= 1.6) ensembleGain = savedEns;
+  }
+} catch {}
+if (urlEnsembleRaw != null && urlEnsembleRaw.trim() !== '') {
+  const low = urlEnsembleRaw.trim().toLowerCase();
+  const parsed = low === 'off' ? 0 : low === 'subtle' ? 0.5 : low === 'vivid' ? 1 : low === 'wild' ? 1.45 : Number(low);
+  if (Number.isFinite(parsed)) ensembleGain = clamp(parsed, 0, 1.6);
+}
 const urlMotion = (params.get('motion') || '').toLowerCase();
 
 // ---------------------------------------------------------------------------
@@ -191,6 +205,7 @@ for (const name of Object.keys(brain.getMacros())) {
   if (value != null && value.trim() !== '' && Number.isFinite(Number(value))) brain.setMacro(name, Number(value));
 }
 if (urlLock) brain.setLocked(true);
+if (typeof brain.setEnsembleGain === 'function') brain.setEnsembleGain(ensembleGain);
 
 // Reduced motion reaches the canvas too: the brain slows its own orbit to about 15 percent and
 // holds each chapter much longer. Dragging, pinching and scrolling stay exactly as responsive.
@@ -226,6 +241,13 @@ const nadaFrame = {
   energy: 0, flux: 0, centroid: 0.4, harmonicChange: 0.08, harmonicPulse: 0,
   kickPulse: 0, beatPulse: 0, dropPulse: 0, beatPhase: 0, barPhase: 0,
   snareOnset: false, dominantPitch: 0, bpm: 0, bars: [0, 0, 0, 0, 0, 0],
+  stemBars: [0, 0, 0, 0, 0, 0],
+  inst: {
+    kick: 0, bassline: 0, snare: 0, melody: 0, chords: 0, hihat: 0,
+    melodyPitch: 0.48, melodyVel: 0, polyphony: 0.45, tonality: 0.92,
+    harmonicAngle: 0, chordPulse: 0, hihatPulse: 0,
+    melodyOnset: false, hihatOnset: false, chordOnset: false, chordNotes: [0, 4, 7],
+  },
 };
 
 function resize() {
@@ -682,48 +704,53 @@ function buildChorus() {
     chorusActiveOnly = !chorusActiveOnly;
     syncChorus();
   });
-  let lastChorusGroup = '';
-  for (const w of EKATVA_ANATOMIES) {
-    const i = w.index;
-    const g = w.group || (i < 7 ? 'sacred' : 'x');
-    if (g !== lastChorusGroup) {
-      lastChorusGroup = g;
-      const head = el('h3', '', g === 'sacred' ? 'Sacred 4D' : (g === 'original' ? 'Originals' : 'X-Visions'));
-      head.dataset.group = g;
-      chorusHeads.push(head);
-      $('chorusRows').append(head);
+  const CHORUS_GROUPS = [
+    ['sacred', 'Sacred 4D'],
+    ['x', 'X-Visions'],
+    ['original', 'Originals'],
+  ];
+  chorusRows.length = EKATVA_ANATOMIES.length;
+  for (const [g, labelText] of CHORUS_GROUPS) {
+    const head = el('h3', '', labelText);
+    head.dataset.group = g;
+    chorusHeads.push(head);
+    $('chorusRows').append(head);
+    for (const w of EKATVA_ANATOMIES) {
+      const i = w.index;
+      const wg = w.group || (i < 7 ? 'sacred' : 'x');
+      if (wg !== g) continue;
+      const row = el('div','chorus-row');
+      const track = el('div','chorus-track range-track');
+      const input = el('input','range');
+      Object.assign(input,{type:'range',min:0,max:1,step:.01,value:0,id:'voice'+i});
+      input.setAttribute('aria-label',w.name);
+      const label = el('label','',w.short);
+      label.htmlFor = input.id;
+      const output = el('output','');
+      output.htmlFor.add(input.id);
+      row.append(el('i',''),label,track);
+      let chip = null;
+      if (w.variations?.length) {
+        chip = el('button','voice-var');
+        chip.type = 'button';
+        chip.hidden = true;
+        chip.addEventListener('click',ev=>stepVoiceEdition(i,ev.shiftKey?-1:1));
+        row.append(chip);
+      }
+      row.append(output);
+      track.append(input);
+      const voice = {row,input,output,chip,dragging:false};
+      chorusRows[i] = voice;
+      $('chorusRows').append(row);
+      input.addEventListener('input', () => {
+        brain.setChorusWeight(i, input.valueAsNumber);
+        syncChorus();
+      });
+      bindTouchRange(input, dragging => {
+        voice.dragging = dragging;
+        if (!dragging) syncChorus();
+      });
     }
-    const row = el('div','chorus-row');
-    const track = el('div','chorus-track range-track');
-    const input = el('input','range');
-    Object.assign(input,{type:'range',min:0,max:1,step:.01,value:0,id:'voice'+i});
-    input.setAttribute('aria-label',w.name);
-    const label = el('label','',w.short);
-    label.htmlFor = input.id;
-    const output = el('output','');
-    output.htmlFor.add(input.id);
-    row.append(el('i',''),label,track);
-    let chip = null;
-    if (w.variations?.length) {
-      chip = el('button','voice-var');
-      chip.type = 'button';
-      chip.hidden = true;
-      chip.addEventListener('click',ev=>stepVoiceEdition(i,ev.shiftKey?-1:1));
-      row.append(chip);
-    }
-    row.append(output);
-    track.append(input);
-    const voice = {row,input,output,chip,dragging:false};
-    chorusRows.push(voice);
-    $('chorusRows').append(row);
-    input.addEventListener('input', () => {
-      brain.setChorusWeight(i, input.valueAsNumber);
-      syncChorus();
-    });
-    bindTouchRange(input, dragging => {
-      voice.dragging = dragging;
-      if (!dragging) syncChorus();
-    });
   }
 }
 
@@ -1448,14 +1475,29 @@ function sampleMusic(dt) {
     f.barPhase = (nadaClock * 0.11) % 1;
     f.bars[0] = f.sub; f.bars[1] = f.bass; f.bars[2] = f.lowMid;
     f.bars[3] = f.mid; f.bars[4] = f.presence; f.bars[5] = f.air;
+    const ni = f.inst;
+    ni.kick = clamp(t.pulse * 0.28);
+    ni.bassline = clamp(t.bass * 1.45);
+    ni.snare = clamp(t.pulse * 0.22);
+    ni.melody = clamp(t.mid * 1.35 + 0.12 * Math.sin(nadaClock * 0.9));
+    ni.chords = clamp(0.35 + t.mid * 1.15);
+    ni.hihat = clamp(t.high * 1.65);
+    ni.melodyPitch = clamp(0.45 + 0.25 * Math.sin(nadaClock * 0.35) + 0.2 * t.high);
+    ni.polyphony = clamp((ni.bassline + ni.melody + ni.chords + ni.hihat) / 2.6);
+    ni.harmonicAngle = (nadaClock * 0.14) % (Math.PI * 2);
+    ni.chordPulse = clamp(t.pulse * 0.55);
+    ni.hihatPulse = clamp(t.high * 1.4);
+    f.stemBars[0] = ni.kick; f.stemBars[1] = ni.bassline; f.stemBars[2] = ni.snare;
+    f.stemBars[3] = ni.melody; f.stemBars[4] = ni.chords; f.stemBars[5] = ni.hihat;
     return f;
   }
   return null;
 }
 
 function drawEq(frame) {
+  const src = (frame && frame.stemBars) || (frame && frame.bars) || null;
   for (let i = 0; i < eqBars.length; i++) {
-    const v = frame && frame.bars ? clamp(frame.bars[i]) : 0;
+    const v = src ? clamp(src[i]) : 0;
     eqBars[i].style.transform = `scaleY(${(0.04 + 0.96 * v).toFixed(3)})`;
   }
 }
@@ -2105,6 +2147,22 @@ bindTouchRange($('tempoRange'));
 for (const mark of $('tempoRow').querySelectorAll('[data-bpm]')) {
   mark.addEventListener('click', () => setTempo(Number(mark.dataset.bpm)));
 }
+const ensembleButtons = Array.from(document.querySelectorAll('#ensembleRow [data-ensemble]'));
+function syncEnsembleUI() {
+  for (const btn of ensembleButtons) {
+    const v = Number(btn.dataset.ensemble);
+    btn.setAttribute('aria-pressed', String(Math.abs(v - ensembleGain) < 0.12));
+  }
+}
+for (const btn of ensembleButtons) {
+  btn.addEventListener('click', () => {
+    ensembleGain = clamp(Number(btn.dataset.ensemble), 0, 1.6);
+    if (typeof brain.setEnsembleGain === 'function') brain.setEnsembleGain(ensembleGain);
+    try { window.localStorage.setItem('yantra-ensemble-gain', String(ensembleGain)); } catch {}
+    syncEnsembleUI();
+  });
+}
+syncEnsembleUI();
 for (const btn of document.querySelectorAll('[data-close]')) {
   btn.addEventListener('click', () => setPanel(null));
 }

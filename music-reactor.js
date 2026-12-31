@@ -70,8 +70,45 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
   let freqData = null;
   let timeData = null;
   let prevMag = null;
+  let harmFloor = null;
   let sampleRate = 48000;
   let binHz = 48000 / 2048;
+
+  // Smart real-time 6-instrument HPSS stem separation state (zero-GC)
+  const STEM_FLOORS = { kick: 0.12, bassline: 0.10, snare: 0.08, melody: 0.06, chords: 0.12, hihat: 0.06 };
+  const stemPeaks = { ...STEM_FLOORS };
+  const stemSmooth = { kick: 0, bassline: 0, snare: 0, melody: 0, chords: 0, hihat: 0 };
+  let melodyPitchSmooth = 0.45;
+  let melodyVelSmooth = 0;
+  let harmVecX = 1;
+  let harmVecY = 0;
+  let polyphonySmooth = 0;
+  let tonalitySmooth = 0.5;
+  let hihatPulse = 0;
+  let chordPulse = 0;
+  let lastHihatMs = -1000;
+  let lastChordMs = -1000;
+  const chordNotes = [0, 4, 7];
+  const inst = {
+    kick: 0,
+    bassline: 0,
+    snare: 0,
+    melody: 0,
+    chords: 0,
+    hihat: 0,
+    melodyPitch: 0.45,
+    melodyVel: 0,
+    polyphony: 0,
+    tonality: 0.5,
+    harmonicAngle: 0,
+    chordPulse: 0,
+    hihatPulse: 0,
+    melodyOnset: false,
+    hihatOnset: false,
+    chordOnset: false,
+    chordNotes,
+  };
+  const stemBars = [0, 0, 0, 0, 0, 0];
 
   // Rolling flux history for adaptive kick & snare onset thresholds
   const FLUX_HIST = 44;
@@ -186,8 +223,10 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
     beatCount: 0,
     barCount: 0,
     section: 'still',
-    // Compact 6-bar array for HUD spectrum meter
+    // Compact 6-bar array for HUD spectrum meter + 6 separated musical instrument stems
     bars: [0, 0, 0, 0, 0, 0],
+    stemBars,
+    inst,
     silenceWarning: false,
     exclusiveWarning: false,
     deviceName: '',
@@ -225,7 +264,7 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
       stream = null;
     }
     analyser = null;
-    freqData = timeData = prevMag = null;
+    freqData = timeData = prevMag = harmFloor = null;
     resumingContext = null;
     silentSec = 0;
     everHeardSignal = false;
@@ -257,6 +296,24 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
       bandsSmooth[key] = 0;
       frame[key] = 0;
     }
+    for (const key in STEM_FLOORS) {
+      stemPeaks[key] = STEM_FLOORS[key];
+      stemSmooth[key] = 0;
+      inst[key] = 0;
+    }
+    if (harmFloor) harmFloor.fill(0);
+    melodyPitchSmooth = 0.45;
+    melodyVelSmooth = 0;
+    harmVecX = 1; harmVecY = 0;
+    polyphonySmooth = 0; tonalitySmooth = 0.5;
+    hihatPulse = chordPulse = 0;
+    lastHihatMs = lastChordMs = -Infinity;
+    inst.melodyPitch = 0.45; inst.melodyVel = 0;
+    inst.polyphony = 0; inst.tonality = 0.5; inst.harmonicAngle = 0;
+    inst.chordPulse = inst.hihatPulse = 0;
+    inst.melodyOnset = inst.hihatOnset = inst.chordOnset = false;
+    chordNotes[0] = 0; chordNotes[1] = 4; chordNotes[2] = 7;
+    stemBars.fill(0);
     fluxCursor = 0; fluxSmooth = rmsSmooth = 0;
     hopAcc = 0; primeHops = 6; liveSec = 0; lastHopMs = -1;
     lastResumeMs = -5000;
@@ -313,6 +370,7 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
     freqData = new Uint8Array(nBins);
     timeData = new Float32Array(analyser.fftSize);
     prevMag = new Float32Array(nBins);
+    harmFloor = new Float32Array(nBins);
 
     sourceNode = ctx.createMediaStreamSource(mediaStream);
     // Keep Chromium's audio render thread actively pulling samples without outputting sound
@@ -414,6 +472,7 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
         freqData = new Uint8Array(1024);
         timeData = new Float32Array(2048);
         prevMag = new Float32Array(1024);
+        harmFloor = new Float32Array(1024);
         bridgeRmsRaw = 0;
         bridgeFlags = 0;
         bridgeDevice = 'Windows Audio Bridge';
@@ -536,11 +595,13 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
     hopAcc = 0;
     primeHops = Math.max(primeHops, 2);
     onsetTimes.length = 0;
-    lastKickMs = lastSnareMs = lastMelodicMs = -Infinity;
+    lastKickMs = lastSnareMs = lastMelodicMs = lastHihatMs = lastChordMs = -Infinity;
     lastKickGap = lastKickStrength = lull = 0;
-    kickTarget = kickPulse = snarePulse = melodicPulse = dropPulse = harmonicPulse = 0;
+    kickTarget = kickPulse = snarePulse = melodicPulse = dropPulse = harmonicPulse = hihatPulse = chordPulse = 0;
     frame.kickPulse = frame.snarePulse = frame.melodicPulse = frame.dropPulse = frame.harmonicPulse = frame.beatPulse = 0;
     frame.kickOnset = frame.snareOnset = frame.melodicOnset = false;
+    inst.chordPulse = inst.hihatPulse = 0;
+    inst.melodyOnset = inst.hihatOnset = inst.chordOnset = false;
   }
 
   function resumeAnalysis() {
@@ -776,17 +837,64 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
     const snareEnv = (.08 + .92 * backbeat ** 6) * lerp(.92, .2, hush);
     const mel = 0.42 + 0.35 * Math.sin(demoClock * 1.45) + 0.18 * Math.cos(demoClock * 3.1);
     const hihat = Math.pow(0.5 + 0.5 * Math.sin(totalBeats * TAU * 2), 4) * 0.78;
+    // Independent 6-instrument polyphonic voices for demo mode (NOT kick-locked!)
+    const bassWalk = (0.38 + 0.36 * Math.sin(totalBeats * TAU * 0.5 + 0.9) + 0.22 * Math.cos(totalBeats * TAU * 0.75)) * lerp(0.95, 0.42, hush);
+    const leadPhrase = (0.5 + 0.5 * Math.sin(demoClock * 0.62)) * (0.45 + 0.55 * Math.max(0, Math.sin(totalBeats * TAU * 0.375 + 0.4)));
+    const leadPitchGoal = clamp(0.46 + 0.34 * Math.sin(demoClock * 0.85) + 0.14 * Math.cos(totalBeats * 1.15), 0.08, 0.96);
+    const prevMelPitch = melodyPitchSmooth;
+    melodyPitchSmooth = lerp(melodyPitchSmooth, leadPitchGoal, ease(dt, 0.14));
+    melodyVelSmooth = lerp(melodyVelSmooth, clamp((melodyPitchSmooth - prevMelPitch) / Math.max(0.008, dt) * 0.8, -1, 1), ease(dt, 0.10));
+    const chordPad = clamp(0.36 + 0.34 * Math.sin(barP * TAU - 0.5) * 0.5 + 0.28 * (1 - hush * 0.3) + 0.22 * hush);
+    const hatSwing = Math.pow(0.5 + 0.5 * Math.sin(totalBeats * TAU * 2 + 0.35 * Math.sin(totalBeats * TAU)), 5) * lerp(0.92, 0.55, hush);
+    const ghostSnare = Math.pow(Math.max(0, Math.sin(totalBeats * TAU * 1.5 - 0.6)), 10) * 0.58 * (1 - hush);
 
     kickPulse = pulse * (1 - hush);
-    snarePulse = .92 * backbeat ** 3 * (1 - hush);
+    snarePulse = Math.max(.92 * backbeat ** 3 * (1 - hush), ghostSnare);
     if (isDrop) dropPulse = 1.0;
 
     dropPulse = Math.max(0, dropPulse - dt * 0.75);
 
     const pitchIdx = (Math.floor(totalBeats / 4) * 5) % 12;
     const chordSwitch = newBeat && (bFloor % 4 === 0);
-    if (chordSwitch) harmonicPulse = 0.9;
+    if (chordSwitch) {
+      harmonicPulse = 0.92;
+      chordPulse = 1.0;
+    }
     harmonicPulse = Math.max(0, harmonicPulse - dt * 1.8);
+    chordPulse = Math.max(0, chordPulse - dt * 1.35);
+    hihatPulse = Math.max(hatSwing, hihatPulse - dt * 5.2);
+
+    // Populate live 12-bin chromagram triad for demo harmony
+    const third = (pitchIdx + (bFloor % 8 < 4 ? 4 : 3)) % 12;
+    const fifth = (pitchIdx + 7) % 12;
+    const seventh = (pitchIdx + 10) % 12;
+    chordNotes[0] = pitchIdx; chordNotes[1] = third; chordNotes[2] = fifth;
+    for (let p = 0; p < 12; p++) {
+      const g = p === pitchIdx ? 0.92 : p === fifth ? 0.72 : p === third ? 0.64 : p === seventh ? 0.38 : 0.05;
+      chroma[p] = lerp(chroma[p], g, ease(dt, 0.14));
+    }
+    const fifthAngle = ((pitchIdx * 7) % 12) * (TAU / 12);
+    harmVecX = lerp(harmVecX, Math.cos(fifthAngle), ease(dt, 0.25));
+    harmVecY = lerp(harmVecY, Math.sin(fifthAngle), ease(dt, 0.25));
+
+    inst.kick = softKnee(kickEnv * 0.92 * sensitivity);
+    inst.bassline = softKnee(clamp(bassWalk) * 0.95 * sensitivity);
+    inst.snare = softKnee(Math.max(snareEnv, ghostSnare) * 0.95 * sensitivity);
+    inst.melody = softKnee(clamp(0.22 + leadPhrase * 0.85) * sensitivity);
+    inst.chords = softKnee(clamp(chordPad) * sensitivity);
+    inst.hihat = softKnee(clamp(0.14 + hatSwing * 0.92) * sensitivity);
+    inst.melodyPitch = melodyPitchSmooth;
+    inst.melodyVel = melodyVelSmooth;
+    inst.polyphony = clamp((inst.kick + inst.bassline + inst.snare + inst.melody + inst.chords + inst.hihat) / 3.6);
+    inst.tonality = clamp(0.62 + 0.22 * hush - 0.18 * snarePulse);
+    inst.harmonicAngle = (Math.atan2(harmVecY, harmVecX) + TAU) % TAU;
+    inst.chordPulse = chordPulse;
+    inst.hihatPulse = hihatPulse;
+    inst.melodyOnset = newBeat && leadPhrase > 0.55;
+    inst.hihatOnset = hatSwing > 0.62;
+    inst.chordOnset = chordSwitch;
+    stemBars[0] = inst.kick; stemBars[1] = inst.bassline; stemBars[2] = inst.snare;
+    stemBars[3] = inst.melody; stemBars[4] = inst.chords; stemBars[5] = inst.hihat;
 
     frame.sub = softKnee(kickEnv * 0.95 * sensitivity);
     frame.bass = softKnee((kickEnv * 0.85 + 0.18) * sensitivity);
@@ -859,6 +967,7 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
     if (hopAcc < MIN_HOP) {
       // Between two analysis hops (or paused): hold the picture, but never repeat an onset
       frame.kickOnset = frame.snareOnset = frame.melodicOnset = false;
+      inst.melodyOnset = inst.hihatOnset = inst.chordOnset = false;
       return frame;
     }
     dt = Math.min(hopAcc, 0.1);
@@ -950,7 +1059,8 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
     const presence = normBand('presence', rawPres);
     const air = normBand('air', rawAir);
 
-    // 3. Multi-band Positive Half-Wave Spectral Flux + Centroid + Flatness + 12-Bin Chromagram
+    // 3. Multi-band Positive Half-Wave Spectral Flux + Real-Time HPSS Instrument Separation
+    //    + Centroid + Flatness + 12-Bin Chromagram + Continuous Melodic Pitch Tracking
     let lowFlux = 0, midFlux = 0, highFlux = 0;
     let magSum = 1e-6, weightedFreq = 0, logMagSum = 0, flatSum = 0, flatCount = 0;
     chromaRaw.fill(0);
@@ -960,11 +1070,43 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
     const maxBin = Math.min(freqData.length - 1, Math.ceil(16000 / binHz));
     const lowEndBin = Math.ceil(220 / binHz);
     const midEndBin = Math.ceil(2800 / binHz);
+    const kickEndBin = Math.ceil(115 / binHz);
+    const bassStartBin = Math.max(2, Math.floor(55 / binHz));
+    const bassEndBin = Math.ceil(265 / binHz);
+    const snareStartBin = Math.max(kickEndBin + 2, Math.ceil(185 / binHz));
+    const melStartBin = Math.max(3, Math.floor(250 / binHz));
+    const melEndBin = Math.min(maxBin, Math.ceil(3600 / binHz));
+    const hatStartBin = Math.min(maxBin, Math.ceil(5400 / binHz));
+
+    const harmUp = priming ? 1 : ease(dt, 0.145);
+    const harmDn = priming ? 1 : ease(dt, 0.085);
+    let percKick = 0, harmBass = 0, tonalBass = 0, percSnare = 0;
+    let tonalMelody = 0, harmChords = 0, percHihat = 0, airBody = 0;
+    let harmTotal = 0, percTotal = 0;
+    let melPeakWeight = 0, melPeakLogHz = 0, melBestPeak = 0;
+    let kickBins = 0, bassBins = 0, snareBins = 0, melBins = 0, chordBins = 0, hatBins = 0;
+    if (!harmFloor || harmFloor.length !== freqData.length) harmFloor = new Float32Array(freqData.length);
 
     for (let i = 1; i <= maxBin; i++) {
       const m = freqData[i] / 255;
-      const diff = priming ? 0 : (m - prevMag[i]) * Math.min(1, m * audible);
+      const prev = prevMag[i];
+      const diff = priming ? 0 : (m - prev) * Math.min(1, m * audible);
       prevMag[i] = m;
+
+      // Temporal Harmonic-Percussive Source Separation (HPSS) per FFT bin:
+      // Sustained narrowband peaks persist in harmFloor; sudden broadband bursts spike above it.
+      const hfPrev = harmFloor[i];
+      const hf = hfPrev + (m - hfPrev) * (m > hfPrev ? harmUp : harmDn);
+      harmFloor[i] = hf;
+      const nbL = freqData[i > 3 ? i - 3 : 1] / 255;
+      const nbR = freqData[i + 3 <= maxBin ? i + 3 : maxBin] / 255;
+      // True narrowband spectral peak rises above BOTH left and right flanks (rejects flat broadband noise & band cliffs!)
+      const peakProm = Math.max(0, m - Math.max(nbL, nbR) * 1.04);
+      const tonalE = Math.min(m, hf * 1.30) * (0.42 + 1.65 * peakProm);
+      const percE = priming ? 0 : Math.max(0, m - hfPrev * 0.92) * Math.min(1, m * audible);
+      harmTotal += tonalE;
+      percTotal += percE;
+
       if (diff > 0) {
         if (i <= lowEndBin) lowFlux += diff;
         else if (i <= midEndBin) midFlux += diff;
@@ -978,6 +1120,48 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
         flatSum += m + 0.002;
         flatCount++;
       }
+
+      // Route separated harmonic & percussive energy into the 6 musical instrument registers
+      if (i <= kickEndBin) {
+        percKick += percE + Math.max(0, diff) * 0.65;
+        kickBins++;
+      }
+      if (i >= bassStartBin && i <= bassEndBin) {
+        // Bassline = sustained tonal bass minus kick transient
+        const sustained = Math.max(0, hf - percE * 0.72);
+        harmBass += sustained;
+        tonalBass += peakProm * sustained;
+        bassBins++;
+      }
+      if (i >= snareStartBin && i <= melEndBin) {
+        // Snare / clap / rim = broadband percussive transient above kick fundamentals
+        const broadband = 1 - clamp(peakProm * 2.4, 0, 0.78);
+        percSnare += percE * broadband;
+        snareBins++;
+      }
+      if (i >= melStartBin && i <= melEndBin) {
+        // Lead melody / vocal / synth / strings = prominent narrowband harmonic peaks (percussive attenuated)
+        const harmonicGate = 1 - clamp(percE * 2.2, 0, 0.82);
+        const melScore = peakProm * (0.35 + 0.95 * Math.min(m, hf * 1.25)) * harmonicGate;
+        tonalMelody += melScore;
+        melBins++;
+        if (peakProm > 0.035 && m > 0.09 && harmonicGate > 0.25) {
+          const wPeak = melScore * melScore;
+          melPeakWeight += wPeak;
+          melPeakLogHz += wPeak * Math.log2(hz);
+          if (melScore > melBestPeak) melBestPeak = melScore;
+        }
+      }
+      if (hz >= 130 && hz <= 2400) {
+        harmChords += hf * (1 - clamp(percE * 2.4, 0, 0.8));
+        chordBins++;
+      }
+      if (i >= hatStartBin) {
+        percHihat += percE * 1.45 + Math.max(0, diff) * 0.85;
+        airBody += m;
+        hatBins++;
+      }
+
       // Chromagram mapping across musical range (65Hz .. 2200Hz)
       if (hz >= 65 && hz <= 2200 && m > 0.06) {
         const midi = 69 + 12 * Math.log2(hz / 440);
@@ -1182,6 +1366,108 @@ export function createMusicReactor({ bpm: initialBpm } = {}) {
     const alive = smoothstep(0.08, 0.22, energyFast);
     const gridPulse = beatWave(beatPhase) * 0.75 * rhythm;
     const swell = (0.5 - 0.5 * Math.cos(phrasePhase * TAU)) * 0.18 * (1 - rhythm);
+
+    // 7b. Finalize Smart 6-Instrument Stem Separation (Kick, Bassline, Snare, Melody, Chords, Hi-Hat)
+    //     Each stem gets independent adaptive AGC so quiet vocals, chords, basslines & hi-hats
+    //     each live their own expressive visual life instead of being drowned out by the kick drum.
+    const stemDecay = Math.pow(0.84, dt);
+    const normStem = (key, rawVal, upSlow, upFast, dnSlow, dnFast) => {
+      const pk = Math.max(STEM_FLOORS[key], stemPeaks[key] * stemDecay, rawVal);
+      stemPeaks[key] = pk;
+      const v = softKnee((rawVal / pk) * (0.76 + 0.44 * sensitivity));
+      stemSmooth[key] = glide(stemSmooth[key], v, dt, upSlow, upFast, dnSlow, dnFast);
+      return stemSmooth[key];
+    };
+
+    // Count active polyphonic chord pitch classes + Circle-of-Fifths continuous harmonic vector
+    let activeChordVoices = 0;
+    let cX = 0, cY = 0;
+    let c0 = 0, c1 = 4, c2 = 7, v0 = -1, v1 = -1, v2 = -1;
+    for (let p = 0; p < 12; p++) {
+      const cv = chroma[p];
+      if (cv > 0.24) activeChordVoices++;
+      const ang = ((p * 7) % 12) * (TAU / 12);
+      cX += cv * Math.cos(ang);
+      cY += cv * Math.sin(ang);
+      if (cv > v0) { v2 = v1; c2 = c1; v1 = v0; c1 = c0; v0 = cv; c0 = p; }
+      else if (cv > v1) { v2 = v1; c2 = c1; v1 = cv; c1 = p; }
+      else if (cv > v2) { v2 = cv; c2 = p; }
+    }
+    chordNotes[0] = c0; chordNotes[1] = c1; chordNotes[2] = c2;
+    if (cX * cX + cY * cY > 1e-4) {
+      const cLen = Math.hypot(cX, cY);
+      harmVecX = lerp(harmVecX, cX / cLen, ease(dt, 0.28));
+      harmVecY = lerp(harmVecY, cY / cLen, ease(dt, 0.28));
+    }
+
+    const rawKickStem = (percKick / Math.max(1, kickBins)) * 2.4 + kickPulse * 0.42;
+    const rawBassStem = (harmBass / Math.max(1, bassBins)) * 0.78 + (tonalBass / Math.max(1, bassBins)) * 2.8;
+    const rawSnareStem = (percSnare / Math.max(1, snareBins)) * 3.8 * (0.45 + 0.9 * flatnessSmooth) + snarePulse * 0.48;
+    const rawMelStem = (tonalMelody / Math.max(1, melBins)) * 4.8 + melBestPeak * 1.4;
+    const chordSpread = clamp((activeChordVoices - 0.8) / 3.8, 0.15, 1.0);
+    const rawChordStem = (harmChords / Math.max(1, chordBins)) * (0.65 + 0.95 * chordSpread);
+    const rawHatStem = (percHihat / Math.max(1, hatBins)) * 3.4 + (airBody / Math.max(1, hatBins)) * 0.85;
+
+    const sKick = normStem('kick', rawKickStem, 0.06, 0.010, 0.20, 0.08);
+    const sBass = normStem('bassline', rawBassStem, 0.12, 0.025, 0.28, 0.11);
+    const sSnare = normStem('snare', rawSnareStem, 0.05, 0.008, 0.18, 0.07);
+    const sMelody = normStem('melody', rawMelStem, 0.10, 0.020, 0.26, 0.10);
+    const sChords = normStem('chords', rawChordStem, 0.18, 0.045, 0.38, 0.16);
+    const sHihat = normStem('hihat', rawHatStem, 0.06, 0.010, 0.19, 0.07);
+
+    // Continuous log-frequency pitch contour of the lead harmonic voice (250 Hz .. 3400 Hz -> 0..1)
+    const prevMelPitch = melodyPitchSmooth;
+    if (melPeakWeight > 1e-6 && sMelody > 0.12) {
+      const logHz = melPeakLogHz / melPeakWeight;
+      const pGoal = clamp((logHz - Math.log2(240)) / (Math.log2(3200) - Math.log2(240)), 0, 1);
+      melodyPitchSmooth = lerp(melodyPitchSmooth, pGoal, ease(dt, 0.09));
+    } else {
+      melodyPitchSmooth = lerp(melodyPitchSmooth, 0.45, ease(dt, 0.9));
+    }
+    const rawVel = clamp((melodyPitchSmooth - prevMelPitch) / Math.max(0.01, dt) * 0.55, -1, 1);
+    melodyVelSmooth = lerp(melodyVelSmooth, rawVel, ease(dt, 0.08));
+
+    const hihatOnset = !priming && highFlux > highMean + Math.max(0.016, highStd * 1.35)
+      && (sHihat > 0.25) && (nowMs - lastHihatMs > 95);
+    if (hihatOnset) {
+      lastHihatMs = nowMs;
+      hihatPulse = Math.max(hihatPulse, clamp(0.55 + 0.45 * sHihat));
+    }
+    hihatPulse = Math.max(0, hihatPulse - dt * 5.0);
+
+    const chordOnset = !priming && harmonicChange > 0.38 && sChords > 0.18 && (nowMs - lastChordMs > 420);
+    if (chordOnset) {
+      lastChordMs = nowMs;
+      chordPulse = Math.max(chordPulse, clamp(0.65 + 0.45 * harmonicChange));
+    }
+    chordPulse = Math.max(0, chordPulse - dt * 1.3);
+
+    // Arrangement polyphony (how many distinct instruments sound at once) + tonality ratio
+    const activeVoices = smoothstep(0.14, 0.55, sKick) + smoothstep(0.14, 0.55, sBass)
+      + smoothstep(0.14, 0.55, sSnare) + smoothstep(0.14, 0.55, sMelody)
+      + smoothstep(0.14, 0.55, sChords) + smoothstep(0.14, 0.55, sHihat);
+    polyphonySmooth = lerp(polyphonySmooth, clamp(activeVoices / 4.2), ease(dt, 0.22));
+    const hRatio = harmTotal / Math.max(1e-5, harmTotal + percTotal * 1.6);
+    tonalitySmooth = lerp(tonalitySmooth, clamp(0.6 * hRatio + 0.4 * (1 - flatnessSmooth)), ease(dt, 0.20));
+
+    inst.kick = sKick;
+    inst.bassline = sBass;
+    inst.snare = sSnare;
+    inst.melody = sMelody;
+    inst.chords = sChords;
+    inst.hihat = sHihat;
+    inst.melodyPitch = melodyPitchSmooth;
+    inst.melodyVel = melodyVelSmooth;
+    inst.polyphony = polyphonySmooth;
+    inst.tonality = tonalitySmooth;
+    inst.harmonicAngle = (Math.atan2(harmVecY, harmVecX) + TAU) % TAU;
+    inst.chordPulse = chordPulse;
+    inst.hihatPulse = hihatPulse;
+    inst.melodyOnset = melodicOnset || (sMelody > 0.48 && Math.abs(melodyVelSmooth) > 0.28);
+    inst.hihatOnset = hihatOnset;
+    inst.chordOnset = chordOnset;
+    stemBars[0] = sKick; stemBars[1] = sBass; stemBars[2] = sSnare;
+    stemBars[3] = sMelody; stemBars[4] = sChords; stemBars[5] = sHihat;
 
     // Populate zero-GC telemetry frame
     frame.sub = sub;

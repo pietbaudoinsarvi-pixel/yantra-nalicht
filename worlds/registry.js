@@ -1,6 +1,6 @@
 // worlds/registry.js
-// Canonical registry of all 34 Yantra Nalicht worlds (7 Sacred 4D Manifolds + 17 X-Visions
-// + 10 Original Series worlds, each with 10 curated artistic editions = 340 visuals) and Neural Warp modes.
+// Canonical registry of all 40 Yantra Nalicht worlds (7 Sacred 4D Manifolds + 23 X-Visions
+// + 10 Original Series worlds, each with 10 curated artistic editions = 400 visuals) and Neural Warp modes.
 
 import { SACRED_EDITIONS } from './sacred-editions.js';
 import { WORLDS as GLSL_A } from './glsl-pack-a.js';
@@ -11,6 +11,9 @@ import { WORLDS as THREE_B } from './three-pack-b.js';
 import { WORLDS as GLSL_D } from './glsl-pack-d.js';
 import { WORLDS as GLSL_E } from './glsl-pack-e.js';
 import { WORLDS as THREE_C } from './three-pack-c.js';
+import { WORLDS as THREE_D } from './three-pack-d.js';
+import { WORLDS as GLSL_F } from './glsl-pack-f.js';
+import { WORLDS as GLSL_G } from './glsl-pack-g.js';
 import { WARP_MODES } from './neural-morph.js';
 
 export { WARP_MODES };
@@ -124,10 +127,17 @@ const DEFAULT_WARP_BY_ID = {
   'suspended-rain': 9,      // Loom
   'origami-vault': 11,      // Yantra Lock
   'glass-medusa': 0,        // SIREN Neural Flow
+  'polyhedral-swarm': 1,    // Optimal Transport
+  'archaic-citadel': 10,    // Carved Relief
+  'celestial-draft': 11,    // Yantra Lock
+  'glyph-melt': 2,          // Turing Morphogenesis
+  'neon-unfold': 4,         // Neural Cellular Automata
+  'veined-canopy': 0,       // SIREN Neural Flow
 };
 
 const RAW_X_WORLDS = [...GLSL_A, ...GLSL_B, ...GLSL_C, ...THREE_A, ...THREE_B];
 const RAW_ORIGINAL_WORLDS = [...GLSL_D, ...GLSL_E, ...THREE_C];
+const RAW_X_WORLDS_WAVE2 = [...THREE_D, ...GLSL_F, ...GLSL_G];
 
 function normalizeWorld(w, index, group) {
   return Object.freeze({
@@ -148,6 +158,7 @@ export const EKATVA_WORLDS = Object.freeze([
   })),
   ...RAW_X_WORLDS.map((w, i) => normalizeWorld(w, SACRED_BASE.length + i, 'x')),
   ...RAW_ORIGINAL_WORLDS.map((w, i) => normalizeWorld(w, SACRED_BASE.length + RAW_X_WORLDS.length + i, 'original')),
+  ...RAW_X_WORLDS_WAVE2.map((w, i) => normalizeWorld(w, SACRED_BASE.length + RAW_X_WORLDS.length + RAW_ORIGINAL_WORLDS.length + i, 'x')),
 ]);
 
 export const SACRED_WORLDS = Object.freeze(EKATVA_WORLDS.filter((w) => w.group === 'sacred'));
@@ -258,6 +269,19 @@ export const KINDRED_PAIRS = Object.freeze([
   { a: 'starburst-tunnel', varA: 9, b: 'glass-medusa', varB: 5, warp: 'transport', strength: 0.86, relation: 'radial-bell-pulse' },
   { a: 'catoptric', varA: 9, b: 'origami-vault', varB: 0, warp: 'skyspace', strength: 0.85, relation: 'ribbed-vault-procession' },
   { a: 'opart-strata', varA: 8, b: 'kintsugi-plate', varB: 7, warp: 'mirrors', strength: 0.80, relation: 'shard-partition' },
+  // Tier E: X-Visions Wave 2 structural & artistic kinships
+  { a: 'polyhedral-swarm', varA: 0, b: 'murmuration', varB: 2, warp: 'transport', strength: 0.94, relation: 'volumetric-flocking-braid' },
+  { a: 'polyhedral-swarm', varA: 1, b: 'toric-plasma', varB: 1, warp: 'transport', strength: 0.88, relation: 'helical-curl-stream' },
+  { a: 'archaic-citadel', varA: 0, b: 'cathedral', varB: 0, warp: 'relief', strength: 0.95, relation: 'recursive-temple-polychoron' },
+  { a: 'archaic-citadel', varA: 4, b: 'origami-vault', varB: 1, warp: 'skyspace', strength: 0.86, relation: 'stepped-architectural-relief' },
+  { a: 'celestial-draft', varA: 0, b: 'energybody', varB: 0, warp: 'yantra', strength: 0.94, relation: 'symmetrical-sacred-axis' },
+  { a: 'celestial-draft', varA: 1, b: 'maurer-rose', varB: 3, warp: 'yantra', strength: 0.90, relation: 'ruled-harmonic-chords' },
+  { a: 'glyph-melt', varA: 0, b: 'halftone-iris', varB: 0, warp: 'turing', strength: 0.95, relation: 'halftone-ornament-dissolution' },
+  { a: 'glyph-melt', varA: 1, b: 'opart-strata', varB: 0, warp: 'spectral', strength: 0.88, relation: 'multiscale-stamp-curtain' },
+  { a: 'neon-unfold', varA: 0, b: 'conduit-weave', varB: 5, warp: 'nca', strength: 0.92, relation: 'luminous-cellular-circuitry' },
+  { a: 'neon-unfold', varA: 8, b: 'kintsugi-plate', varB: 0, warp: 'mirrors', strength: 0.88, relation: 'voronoi-pod-partition' },
+  { a: 'veined-canopy', varA: 0, b: 'lotus', varB: 0, warp: 'siren', strength: 0.94, relation: 'living-botanical-venation' },
+  { a: 'veined-canopy', varA: 1, b: 'flora', varB: 0, warp: 'turing', strength: 0.91, relation: 'bioluminescent-cellular-flora' },
 ].map((entry) => Object.freeze(entry)));
 
 export function getKindredPartners(worldIdOrIdx) {

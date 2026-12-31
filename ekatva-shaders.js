@@ -840,8 +840,8 @@ void main(){
     float peakCenter=max(rawCenter.r,max(rawCenter.g,rawCenter.b));
     // Protect paper-white graphic grounds from bloom or chromatic washout while letting dark/HDR scenes blaze!
     float paperGuard=1.-smoothstep(.38,.62,peakCenter);
-    // Cinema-lens range: the split stays below a pixel or two at the corners.
-    float prismAmt=2.4*uLight+paperGuard*(5.2*uPulse.y+3.2*uPulse.x+4.8*uPulse.w);
+    // Cinema-lens range: refined harmonic prism split driven by snare & melody/air shimmer (no cheap bass flash!)
+    float prismAmt=2.2*uLight+paperGuard*(3.8*uPulse.y+2.6*uPulse.z+2.2*uPulse.w);
     vec2 d=r*dot(r,r)*prismAmt*invRes;
     if(ptrCrest>.005){
         d+=ptrDir*ptrCrest*paperGuard*2.8*invRes;
@@ -870,7 +870,8 @@ void main(){
         c=mix(c,vec3(aa.r+(c.r-rawCenter.r),aa.g,aa.b+(c.b-rawCenter.b)),aaMix*.88);
     }
     vec3 l=vec3(.2126,.7152,.0722);
-    float bloomGain=.120+.150*uLight+paperGuard*(.16*uPulse.x+.22*uPulse.y+.14*uPulse.z+.24*uPulse.w);
+    // Chic harmonic radiance driven by melody, chords & hi-hat shimmer (ZERO cheap kick-drum pumping!)
+    float bloomGain=.120+.145*uLight+paperGuard*(.12*uPulse.y+.18*uPulse.z+.16*uPulse.w);
     c+=texture(uBloom,sampleUv).rgb*bloomGain;
     // Whisper-fine opalescent glint on the liquid-glass cursor wake crest (ONLY on real geometry, never empty void!).
     float hasScene=smoothstep(.018,.18,peakCenter);
@@ -878,12 +879,11 @@ void main(){
         vec3 sheen=.65+.35*cos(6.2831853*(vec3(.0,.33,.67)+2.2*length(uv-uPointer.xy)+.6*uPointerVel.z));
         c+=sheen*ptrCrest*ptrCrest*paperGuard*hasScene*.12;
     }
-    // Vivid musical chroma & dynamic micro-punch on dark/luminous scenes without clipping jewel hues to flat white
+    // Refined harmonic color depth driven by melody & chords (no cheap brightness or vignette pumping!)
     float cy=dot(c,l);
-    float satBoost=1.+paperGuard*(.16*uAudio.y+.24*uPulse.z+.20*uPulse.w);
+    float satBoost=1.+paperGuard*(.14*uAudio.y+.18*uPulse.z+.14*uPulse.w);
     c=max(vec3(0.),mix(vec3(cy),c,satBoost));
-    c*=1.+paperGuard*(.08*uPulse.x+.10*uPulse.y+.12*uPulse.w);
-    float vig=1.-(.57-.12*paperGuard*uPulse.x)*dot(r,r);
+    float vig=1.-.55*dot(r,r);
     c=pow(aces(c*vig),vec3(.454545));
     float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     color=vec4(c+(noise-.5)/255.,1.);

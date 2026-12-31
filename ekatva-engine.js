@@ -8,6 +8,7 @@ import { createThreeHost, THREE_BLIT_FRAGMENT } from './worlds/three-host.js';
 import { detectGpuTier } from './worlds/gpu-tier.js';
 import { DNA } from './worlds/chorus-dna.js';
 import { createNeuralChorusEngine } from './worlds/neural-chorus.js';
+import { createPolyphonicEnsemble } from './worlds/polyphonic-ensemble.js';
 
 export const EKATVA_FAMILIES = EKATVA_WORLDS;
 export { WARP_MODES };
@@ -73,6 +74,7 @@ export function createEkatvaEngine(canvas) {
   let threeBlit = null;
   let neuralMorph = null;
   let creativeTransitions = null;
+  let polyphonicEnsemble = null;
   let threeHost = null;
 
   // FBO targets: [sceneA, sceneB, compositeHDR, bloomH, bloomV]
@@ -100,7 +102,8 @@ export function createEkatvaEngine(canvas) {
     time: 0, density: 0.5, flow: 0.25, resonance: 0.5, light: 0.5, paletteMix: 0,
     viewportHeight: null,
     cam: defaults.cam, yawUser: 0, cam4DExtra: defaults.cam4DExtra,
-    k0: zero, k1: zero, audio: zero, pulse: zero, pointer: lastPointer, pointerVel: lastPointerVel, neural: zero, neuralExtra: zero, panini: defaults.panini,
+    k0: zero, k1: zero, audio: zero, pulse: zero, instA: zero, instB: zero, instPhase: zero,
+    pointer: lastPointer, pointerVel: lastPointerVel, neural: zero, neuralExtra: zero, panini: defaults.panini,
     varIndex: 0, var0: defaultVar0, var1: defaultVar1,
     colVoid: defaults.colVoid, colPrimary: defaults.colPrimary,
     colSecondary: defaults.colSecondary, colAccent: defaults.colAccent,
@@ -454,6 +457,9 @@ export function createEkatvaEngine(canvas) {
     if (u.uK1) gl.uniform4fv(u.uK1, state.k1 ?? zero);
     if (u.uAudio) gl.uniform4fv(u.uAudio, state.audio ?? zero);
     if (u.uPulse) gl.uniform4fv(u.uPulse, state.pulse ?? zero);
+    if (u.uInstA) gl.uniform4fv(u.uInstA, state.instA ?? zero);
+    if (u.uInstB) gl.uniform4fv(u.uInstB, state.instB ?? zero);
+    if (u.uInstPhase) gl.uniform4fv(u.uInstPhase, state.instPhase ?? zero);
     if (u.uPointer) gl.uniform4fv(u.uPointer, state.pointer ?? lastPointer);
     if (u.uPointerVel) gl.uniform4fv(u.uPointerVel, state.pointerVel ?? lastPointerVel);
     if (u.uNeural) gl.uniform4fv(u.uNeural, state.neural ?? zero);
@@ -550,6 +556,9 @@ export function createEkatvaEngine(canvas) {
       threeState.k1 = state.k1 ?? zero;
       threeState.audio = state.audio ?? zero;
       threeState.pulse = state.pulse ?? zero;
+      threeState.instA = state.instA ?? zero;
+      threeState.instB = state.instB ?? zero;
+      threeState.instPhase = state.instPhase ?? zero;
       threeState.pointer = state.pointer ?? lastPointer;
       threeState.pointerVel = state.pointerVel ?? lastPointerVel;
       threeState.neural = state.neural ?? zero;
@@ -946,6 +955,12 @@ export function createEkatvaEngine(canvas) {
     }
 
     if (!rendered || gl.isContextLost()) return false;
+    // Render the 6-instrument HDR polyphonic calligraphy & travelling figure-sets directly
+    // into targets[2] BEFORE bloom, hover liquid-glass refraction and ACES filmic tone mapping.
+    // Called every frame so Lines: Off / Music Stop smoothly fades out & resets trails cleanly!
+    if (polyphonicEnsemble) {
+      polyphonicEnsemble.render(state, targets[2], snapshot ? 0 : dt);
+    }
     const audioNow = state.audio ?? zero;
     const pulseNow = state.pulse ?? zero;
     const pointerNow = state.pointer ?? lastPointer;
@@ -1045,6 +1060,7 @@ export function createEkatvaEngine(canvas) {
     chorusEngine?.destroy();
     if (neuralMorph) { neuralMorph.destroy(); neuralMorph = null; }
     if (creativeTransitions) { creativeTransitions.destroy(); creativeTransitions = null; }
+    if (polyphonicEnsemble) { polyphonicEnsemble.destroy(); polyphonicEnsemble = null; }
     if (threeHost) { threeHost.destroy(); threeHost = null; }
     releaseTargets();
     const allEntries = [...programs.values(), ...pairPrograms.values(), ...post];
@@ -1067,6 +1083,7 @@ export function createEkatvaEngine(canvas) {
   function initialize() {
     parallel = gl.getExtension('KHR_parallel_shader_compile');
     gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');
+    gl.getExtension('EXT_float_blend');
     vao = gl.createVertexArray();
     sdfVertex = compile(gl.VERTEX_SHADER, vertexShader);
     passVertex = compile(gl.VERTEX_SHADER, PASSTHRU_VERTEX);
@@ -1080,6 +1097,7 @@ export function createEkatvaEngine(canvas) {
     if (!finish(threeBlit, true)) throw new Error('Ekatva Three blit shader failed');
     // Both transition engines own their context restoration listeners.
     if (tier.hdr) neuralMorph ??= createNeuralMorphEngine(gl, PASSTHRU_VERTEX);
+    polyphonicEnsemble = createPolyphonicEnsemble(gl);
     initialized = true;
   }
 
@@ -1100,6 +1118,7 @@ export function createEkatvaEngine(canvas) {
     cells = null;
     threeUploads.length = 0;
     threeBlit = sdfVertex = passVertex = vao = parallel = null;
+    polyphonicEnsemble = null;
     renderW = renderH = 0;
     resetTiming();
     lastActiveKey = null;

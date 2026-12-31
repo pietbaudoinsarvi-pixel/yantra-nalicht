@@ -4,8 +4,8 @@ import { DNA, createChorusState, updateDNA, foreignDNA, luma, tradeChroma } from
 import { createEkatvaBrain } from '../ekatva-brain.js';
 import { EKATVA_WORLDS, ORIGINAL_WORLDS, WORLD_COUNT, getVariation } from '../worlds/registry.js';
 
-test('all 34 solos preserve their ordinary uniforms and have zero tension',()=>{
-  assert.equal(WORLD_COUNT, 34);
+test('all 40 solos preserve their ordinary uniforms and have zero tension',()=>{
+  assert.equal(WORLD_COUNT, 40);
   assert.equal(DNA.length, WORLD_COUNT);
   for (let i=0;i<WORLD_COUNT;i++) {
     const b=createEkatvaBrain({family:i,seed:108});
@@ -23,7 +23,7 @@ test('all 34 solos preserve their ordinary uniforms and have zero tension',()=>{
   }
 });
 
-test('all 34 weights contribute even with only three slots',()=>{
+test('all 40 weights contribute even with only three slots',()=>{
   const c=createChorusState(3);
   c.weights.fill(1);
   updateDNA(c,.016);
@@ -180,7 +180,7 @@ test('each voice keeps its own edition until Clear hands it back',()=>{
   assert.ok(c.variations.every(v=>v===-1));
 });
 
-test('34 worlds x 10 curated editions = 340 unique visuals with fair-play Auto',()=>{
+test('40 worlds x 10 curated editions = 400 unique visuals with fair-play Auto',()=>{
   assert.equal(ORIGINAL_WORLDS.length, 10);
   const worldIds = new Set();
   let total = 0;
@@ -202,12 +202,12 @@ test('34 worlds x 10 curated editions = 340 unique visuals with fair-play Auto',
       total++;
     }
   }
-  assert.equal(total, 340);
+  assert.equal(total, 400);
 
   // Explicit family starts on edition 0; fresh Auto rotates without bias
   const b = createEkatvaBrain({ family: 24, seed: 108 });
   assert.equal(b.getInfo().chapter.varIndex, 0);
-  assert.equal(b.getInfo().totalEditions, 340);
+  assert.equal(b.getInfo().totalEditions, 400);
 
   // Sanctuaries never carry Sacred 4D edition overlays
   b.enterSanctuary('dhyanalinga');
