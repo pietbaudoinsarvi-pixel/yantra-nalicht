@@ -2,7 +2,7 @@
 const uniforms = `
 uniform vec2 uSize;
 uniform float uTime, uMorph, uDensity, uFlow, uResonance, uLight;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uPointer, uPointerVel, uNeural, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uPointer, uPointerVel, uRift, uRiftMeta, uNeural, uPanini;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 mat2 rot(float a){ float c=cos(a), s=sin(a); return mat2(c,s,-s,c); }
 float sat(float x){ return clamp(x,0.,1.); }
@@ -19,6 +19,7 @@ flat ${direction} vec4 optics;
 flat ${direction} vec4 emission;
 flat ${direction} vec4 lean;
 flat ${direction} vec4 ptrW;
+flat ${direction} vec4 riftW;
 `;
 
 // Move per-frame trigonometry and the unnormalised camera ray out of
@@ -65,6 +66,12 @@ void main(){
     pRay.yz=pitch*pRay.yz; pRay.xz=yaw*pRay.xz;
     vec3 pFocus=eye+normalize(pRay)*length(eye);
     ptrW=vec4(pFocus,uPointer.z*(.50+.75*uPointer.w));
+    // Project active dimensional rift UV into 3D world space for direct 4D spatial fracture.
+    vec2 rndc=uRift.xy*2.-1.;
+    vec3 rRay=vec3(rndc*uSize*(fov/side),-1.);
+    rRay.yz=pitch*rRay.yz; rRay.xz=yaw*rRay.xz;
+    vec3 rFocus=eye+normalize(rRay)*length(eye);
+    riftW=vec4(rFocus,uRift.w);
     // Heading of the eye, silky slow breath (zero jerky snap!) and vivid musical spark.
     lean=vec4(eye.xz/max(length(eye.xz),1.e-4),
               .42*sin(.61*phase)+.16*uAudio.x+.10*uPulse.w,
@@ -162,8 +169,35 @@ vec3 face(vec3 p,vec2 tilt){
     vec2 h=(tilt.x*g-tilt.y*p.y)*lean.xy+dot(p.xz,across)*across;
     return vec3(h.x,tilt.x*p.y+tilt.y*g,h.y);
 }
+vec3 riftState(vec3 p){
+    if(uRift.w<=.001) return vec3(0.);
+    float d=length(p-riftW.xyz);
+    float shellR=uRiftMeta.z*2.35;
+    float pwr=sat(uRift.w);
+    float crest=exp(-12.*(d-shellR)*(d-shellR))*pwr;
+    float zone=(1.-smoothstep(shellR-.55,shellR+.40,d))*pwr;
+    float open=uRiftMeta.w*(.50+.50*uRiftMeta.y)*pwr;
+    return vec3(open,crest,zone);
+}
 vec4 warp(vec3 p, out float wall){
     vec4 q=vec4(p,section.z);
+    if(uRift.w>.001){
+        vec3 rVec=p-riftW.xyz;
+        float rDist=length(rVec);
+        float pwr=sat(uRift.w);
+        float shellR=uRiftMeta.z*2.35;
+        float rCrest=exp(-14.*(rDist-shellR)*(rDist-shellR))*pwr;
+        float rZone=(1.-smoothstep(shellR-.55,shellR+.35,rDist))*pwr;
+        float rOpen=uRiftMeta.w*(.55+.45*uRiftMeta.y)*pwr;
+        float rSign=mod(floor(uRiftMeta.x),2.)<.5?1.:-1.;
+        float twistX=rSign*(.62*rOpen+.42*rCrest)*exp(-.55*rDist)+rSign*.24*rZone*sin(uRift.z*2.1-rDist*2.4);
+        float twistY=-rSign*(.48*rOpen+.34*rCrest)*exp(-.60*rDist)+.16*rZone*cos(uRift.z*1.7+rDist*2.1);
+        q.xw=rot(twistX)*q.xw;
+        q.yw=rot(twistY)*q.yw;
+        float partAmt=(.14*rOpen*exp(-1.15*rDist*rDist)+.095*rCrest)*exp(-.22*rDist);
+        q.xyz-=unit(rVec)*partAmt;
+        q.w+=rSign*(.34*rOpen*rZone+.18*rCrest);
+    }
     q.xw=mat2(angles.xy,-angles.y,angles.x)*q.xw;
     q.yw=mat2(angles.zw,-angles.w,angles.z)*q.yw;
     q.zw=mat2(section.xy,-section.y,section.x)*q.zw;
@@ -175,6 +209,10 @@ vec4 warp(vec3 p, out float wall){
     q.x+=q.y*(.062*uK0.z*flow*wave+.072*uNeural.y);
     // The local fold modulates the wall thickness before the anatomy cut.
     wall=section.w+.012*uK0.x*cos(5.*flux+q.w*3.);
+    if(uRift.w>.001){
+        float rD=length(p-riftW.xyz);
+        wall+=.014*exp(-14.*(rD-uRiftMeta.z*2.35)*(rD-uRiftMeta.z*2.35))*sat(uRift.w);
+    }
     return q;
 }
 `;
@@ -204,17 +242,18 @@ vec4 cathedral(vec4 q,float w){
     float R=length(qn);
     // Local cursor aperture opening ("klepjes opengaan"): moving the mouse opens nearby rose-window shutters!
     float ptrOpen=ptrW.w*exp(-1.1*dot(q.xyz-ptrW.xyz,q.xyz-ptrW.xyz));
+    vec3 rS=riftState(qn.xyz);
     // Three nested sculpted gothic-sacred lace vaults cleanly bounded well inside the camera orbit:
     // zero camera clipping ever! Every arch is curved, delicate, and alive with counter-rotating rose tracery.
     for(int i=0;i<3;i++){
         float k=float(i), way=i==1?-1.:1.;
         float size=i==0?.50:(i==1?.96:1.42);
-        size*=1.+.045*sin(.68*phase-1.4*k)+.036*iBass*sin(uInstPhase.x-1.15*k)+.028*lean.z+.06*ptrOpen;
+        size*=1.+.045*sin(.68*phase-1.4*k)+.036*iBass*sin(uInstPhase.x-1.15*k)+.028*lean.z+.06*ptrOpen+.06*rS.x+.075*rS.y;
         vec4 z=qn/size;
         float spireTw=(1.-.34*k)*iMel*(.30+.44*pitchP)*z.y;
-        z.xz=rot(way*((.22+.04*k)*phase+.16*mPh.x)+spireTw+.6*k)*z.xz;
+        z.xz=rot(way*((.22+.04*k)*phase+.16*mPh.x+.42*rS.z)+spireTw+.6*k)*z.xz;
         z.xy=rot(way*.32*sin(.27*phase+.22*mPh.z+k)+.5*k)*z.xy;
-        z.zw=rot(way*.24*mPh.z)*z.zw;
+        z.zw=rot(way*(.24*mPh.z+.36*rS.z))*z.zw;
         vec3 t=abs(z.xyz);
         t.xy=vec2(max(t.x,t.y),min(t.x,t.y));
         t.xz=vec2(max(t.x,t.z),min(t.x,t.z));
@@ -224,7 +263,7 @@ vec4 cathedral(vec4 q,float w){
         float vault=(R/size)-1.-(.26+.072*iChord*(.6+.4*sin(uInstPhase.z-.8*k)))*groin;
         // F4 rose windows & filigree mullions open harmoniously on chords + hover
         vec4 b=chamber((vec4(t,z.w)-vec4(.60+.05*sin(.53*phase+k)+.04*iChord*sin(uInstPhase.z+k),.30,.11+.05*cos(.41*phase-k),0.))*2.5);
-        float aperture=.64+.09*sin(.58*phase-k)+.11*iChord*(.65+.35*sin(uInstPhase.z+k))+.14*ptrOpen;
+        float aperture=.64+.09*sin(.58*phase-k)+.11*iChord*(.65+.35*sin(uInstPhase.z+k))+.14*ptrOpen+.18*rS.x+.14*rS.y;
         float rose=min(abs(length(b.xyz)-aperture),.70710678*abs(b.y-b.z))/2.5;
         float buttress=.0095+.07*w+.0032*iBass*(.5+.5*cos(uInstPhase.x-k));
         float beam=bevel(abs(vault)-.038,rib-buttress,.008);
@@ -275,18 +314,19 @@ vec4 energybody(vec4 q,float w){
     // Cursor proximity awakens the nearest chakra tier & surrounding sacred geometry rings.
     float ptrTier=ptrW.w*exp(-2.2*(y-ptrW.y*1.15)*(y-ptrW.y*1.15));
     float ptrNear=ptrW.w*exp(-1.1*dot(q.xyz-ptrW.xyz,q.xyz-ptrW.xyz));
+    vec3 rS=riftState(q.xyz);
     // Seven yantras seated on the same axial crystal, each driven by its own sacred instrument stem.
     float i=clamp(floor(y/.492+.5),-3.,3.);
     float cAct=chakraVoice(i);
     float cPh=i<-1.5?.42*mPh.x:(i<-.5?.38*mPh.w:(i<.5?.40*mPh.z:(i<2.5?.46*mPh.y:.52*mPh.w)));
     float v=y-.492*i, hue=(i+3.)/6., way=mod(i+4.,2.)*2.-1.;
     vec3 f=vec3(dot(qe.xz,vec2(-lean.y,lean.x)),v,dot(qe.xz,lean.xy));
-    float rho=length(f.xy), th=az(f.xy), spin=way*(.31*phase+cPh+.45*ptrTier);
+    float rho=length(f.xy), th=az(f.xy), spin=way*(.31*phase+cPh+.45*ptrTier+.72*rS.z);
     // Traditional petal counts, root to crown (24 stands for the thousand).
     float petals=i<-2.5?4.:(i<-1.5?6.:(i<-.5?10.:(i<.5?12.:(i<1.5?16.:(i<2.5?2.:24.)))));
     float calm=min(1.,10./petals)*smoothstep(.02,.1,rho);
-    float rimA=rho-.205-.020*calm*cos(petals*(th+spin))-.018*ptrTier-.030*cAct;
-    float rimB=rho-.146-.014*calm*cos(petals*(th-1.4*spin))-.014*ptrTier-.021*cAct;
+    float rimA=rho-.205-.020*calm*cos(petals*(th+spin))-.018*ptrTier-.030*cAct-.055*rS.x-.045*rS.y;
+    float rimB=rho-.146-.014*calm*cos(petals*(th-1.4*spin))-.014*ptrTier-.021*cAct-.042*rS.x;
     // Nested Sri-Yantra interlocking Shatkona (six-pointed star) + sacred circumcircle per chakra
     vec2 star=rot(.7*spin)*f.xy;
     vec2 star2=rot(-.5*spin+.5236)*f.xy;
@@ -306,14 +346,14 @@ vec4 energybody(vec4 q,float w){
     // Ida and Pingala: fine silk-braided twin nadis ascending along the 7 centres.
     float belly=max(0.,1.-.29*y*y);
     vec2 h=rot(6.386*y-.42*phase-.48*mPh.x)*qe.xz;
-    vec2 c=vec2(abs(h.x)-(.285+.04*ptrTier+.024*iBass)*belly,h.y);
+    vec2 c=vec2(abs(h.x)-(.285+.04*ptrTier+.024*iBass+.11*rS.x+.08*rS.y)*belly,h.y);
     vec2 m=rot(36.*y+1.4*phase+.95*mPh.y)*c;
     float cord=min(length(vec2(abs(m.x)-.0155,m.y))-.0045,length(c)-.0052);
     cord=max(.52*cord,ay-1.78);
 
     // Sacred Energetic Aura: 36 ultra-fine pranic meridian nadis + rising harmonic wave rings
     // + outer counter-rotating razor-crisp sacred geometry star-polyhedra & circumcircles!
-    float egg=(1.00+.04*sin(2.1*y-.85*phase)+.032*iChord*sin(2.3*y-uInstPhase.z)+.024*iBass*sin(1.7*y-uInstPhase.x)+.03*lean.z+.06*ptrNear)*(1.-.26*y*y);
+    float egg=(1.00+.04*sin(2.1*y-.85*phase)+.032*iChord*sin(2.3*y-uInstPhase.z)+.024*iBass*sin(1.7*y-uInstPhase.x)+.03*lean.z+.06*ptrNear+.09*rS.x+.11*rS.y)*(1.-.26*y*y);
     float bow=.76*(r-egg);
     float rib=r*abs(sector(a+.09*phase+.15*mPh.x,36.));
     float fineRib=r*abs(sector(a-.14*phase-.20*mPh.w+.55*y,24.));
@@ -374,6 +414,7 @@ vec4 glass(vec4 q,float w){
     vec4 mPh=instExcess();
     float pitchS=instPitchSigned();
     vec3 p=q.xyz*.82;
+    vec3 rS=riftState(q.xyz);
     // Liquid glass mouse-hover ripple wave directly across Hopf fibres!
     if(ptrW.w>.001){
         vec3 dp=q.xyz-ptrW.xyz;
@@ -381,14 +422,19 @@ vec4 glass(vec4 q,float w){
         float pEnv=exp(-1.2*pd*pd)*ptrW.w;
         p+=unit(dp)*(.085*pEnv*sin(7.5*pd-4.2*phase));
     }
-    p.yz=rot(.61+.23*resonance)*p.yz;
-    p.xy=rot(.13*phase+.08*mPh.z)*p.xy;
+    if(uRift.w>.001){
+        vec3 dr=q.xyz-riftW.xyz;
+        float rd=length(dr);
+        p+=unit(dr)*(.085*rS.y*sin(7.5*rd-5.2*uRift.z)+.045*rS.x*rS.z);
+    }
+    p.yz=rot(.61+.23*resonance+.22*rS.z)*p.yz;
+    p.xy=rot(.13*phase+.08*mPh.z+.28*rS.z)*p.xy;
     // Lift to the 3-sphere and rock it there: rings swell toward the eye
     // and shrink on the far side while every fibre stays a closed circle.
     float P=length(p), k=2./(1.+P*P);
     vec4 z=vec4(k*p,k-1.);
-    z.xz=rot(.17*sin(.43*phase)+.05*lean.z+.055*iBass*sin(uInstPhase.x))*z.xz;
-    z.yw=rot(.14*sin(.37*phase+1.3)+.055*iChord*sin(uInstPhase.z))*z.yw;
+    z.xz=rot(.17*sin(.43*phase)+.05*lean.z+.055*iBass*sin(uInstPhase.x)+.28*rS.z)*z.xz;
+    z.yw=rot(.14*sin(.37*phase+1.3)+.055*iChord*sin(uInstPhase.z)-.24*rS.x)*z.yw;
     vec3 h=vec3(2.*vec2(dot(z.xy,z.zw),z.y*z.z-z.x*z.w),
                 2.*dot(z.xy,z.xy)-1.);
     float s=length(h.xy), a=az(h.xy)+.2*q.w, psi=az(z.xy);
@@ -421,6 +467,7 @@ vec4 lotus(vec4 q,float w){
     vec3 pPtr=face(ptrW.xyz,vec2(.7109,.7033));
     float pSpot=ptrW.w*exp(-1.1*dot(p.xz-pPtr.xz,p.xz-pPtr.xz));
     float pFlutter=pSpot*sin(5.5*r-4.2*phase);
+    vec3 rS=riftState(q.xyz);
     float d=1.e3, rim=1.;
     vec4 leaf=vec4(0.,0.,1.,0.);
     // Five whorls: inner crown petals dance on melody + uInstPhase.y, mid-lotus tiers
@@ -431,21 +478,21 @@ vec4 lotus(vec4 q,float w){
         float wMid=i==2?1.:(i==1?.32:(i==3?.72:0.));
         float wOuter=i==4?1.:(i==3?.42:0.);
         float turnPh=wInner*.30*mPh.y+wMid*.18*mPh.z+wOuter*.12*mPh.x;
-        float b=sector(a+way*((.15+.02*k)*phase+turnPh)+2.3999632*k+.14*pSpot*way,8.);
+        float b=sector(a+way*((.15+.02*k)*phase+turnPh+.32*rS.z)+2.3999632*k+.14*pSpot*way,8.);
         vec2 u=r*vec2(cos(b),sin(b));
-        float span=(.40+.27*k)*(1.+.055*wOuter*iBass*(.55+.45*sin(uInstPhase.x-.6)));
+        float span=(.40+.27*k)*(1.+.055*wOuter*iBass*(.55+.45*sin(uInstPhase.x-.6))+.08*rS.y);
         float beat=.86*phase-.95*k;
         float musTilt=-.15*wInner*iMel*(.55+.45*sin(1.35*uInstPhase.y-.8*k))
                       -.21*wMid*iChord*(.65+.35*sin(uInstPhase.z-.6*k))
                       -.15*wOuter*iBass*(.55+.45*sin(uInstPhase.x));
-        float tilt=1.24-.30*k+.16*sin(beat)-.08*lean.z+.40*(.5-resonance)-.36*pSpot+.12*pFlutter+musTilt;
+        float tilt=1.24-.30*k+.16*sin(beat)-.08*lean.z+.40*(.5-resonance)-.36*pSpot+.12*pFlutter+musTilt-.38*rS.x-.22*rS.y;
         vec2 o=vec2(cos(tilt),sin(tilt));
         vec2 m=vec2(u.x-.28-.03*k,p.y+.03*k);
         float s=dot(m,o)/span, sc=sat(s);
         // A cupped sheet over the chord: bow, side lift and a running ripple.
         float side=min(abs(u.y),.3*span);
-        float curl=.17+.055*sin(beat-1.1)+.10*pSpot+.048*wMid*iChord+.035*wInner*iMel;
-        float ripAmp=.018+.028*pSpot+.020*wInner*iMel;
+        float curl=.17+.055*sin(beat-1.1)+.10*pSpot+.048*wMid*iChord+.035*wInner*iMel+.12*rS.x;
+        float ripAmp=.018+.028*pSpot+.020*wInner*iMel+.032*rS.y;
         float sheet=span*sc*(-4.*curl*(1.-sc)+ripAmp*sin(11.*sc-1.7*phase-1.8*wInner*mPh.y+2.*k))+.95*side*side/span;
         float h=o.x*m.y-o.y*m.x-sheet;
         float breadth=min(1.08*span*sc*(1.-sc)*(.72+.5*sc),.37*max(u.x,0.));
@@ -508,26 +555,27 @@ vec4 expressionism(vec4 q,float w){
     vec4 mPh=instExcess();
     vec3 p=q.xyz;
     float pSpot=ptrW.w*exp(-1.1*dot(p-ptrW.xyz,p-ptrW.xyz));
+    vec3 rS=riftState(p);
     // Monumental obsidian color-field ring; strata breathe on chords + bassline.
     float th=az(p.xy), rad=length(p.xy);
     float press=.5+.5*cos(th-.27*phase-.18*mPh.x);
-    float strataSw=.052*iBass*sin(2.*th-uInstPhase.x)+.044*iChord*(.6+.4*sin(th+uInstPhase.z));
-    vec2 ring=vec2(rad-1.00-.09*sin(2.*th+.6*phase)-strataSw-.04*lean.z-.08*pSpot,
+    float strataSw=.052*iBass*sin(2.*th-uInstPhase.x)+.044*iChord*(.6+.4*sin(th+uInstPhase.z))+.075*rS.y*sin(3.*th-2.*uRift.z);
+    vec2 ring=vec2(rad-1.00-.09*sin(2.*th+.6*phase)-strataSw-.04*lean.z-.08*pSpot-.11*rS.x-.08*rS.y,
                    p.z-.22*sin(th-.5*phase-.20*mPh.z)+.3*q.w);
-    vec3 e=stroke(ring,th,.035+(.13+.20*density+.055*iChord+.045*iBass)*press,th+.35*phase+.18*mPh.z+.45*pSpot,0.);
+    vec3 e=stroke(ring,th,.035+(.13+.20*density+.055*iChord+.045*iBass)*press,th+.35*phase+.18*mPh.z+.45*pSpot+.48*rS.z,0.);
     float d=.64*e.x, seam=e.y, tone=.5+.5*e.z, kind=4.;
     // Four bold diagonal knife strokes slash & flex through space on snare + melody.
     for(int i=0;i<4;i++){
         float k=float(i), way=(i&1)==0?1.:-1.;
         vec3 s=p;
-        s.xy=rot(.42+.83*k+.16*sin(.31*phase+1.7*k)+way*(.10*iSnare+.085*iMel*sin(uInstPhase.y+1.4*k)))*s.xy;
-        s.yz=rot(1.9*k)*s.yz;
+        s.xy=rot(.42+.83*k+.16*sin(.31*phase+1.7*k)+way*(.10*iSnare+.085*iMel*sin(uInstPhase.y+1.4*k)+.38*rS.z))*s.xy;
+        s.yz=rot(1.9*k+.28*way*rS.x)*s.yz;
         float x=s.x;
         vec2 c=s.yz-vec2(.46*sin(1.25*x+way*(.66*phase+.40*mPh.y)+2.1*k)+(.09+.06*iSnare)*sin(3.1*x-.9*phase-.5*mPh.w),
-                         .40*cos(1.05*x-way*(.52*phase+.32*mPh.y)+1.3*k)-.25+.17*k);
+                         .40*cos(1.05*x-way*(.52*phase+.32*mPh.y)+1.3*k)-.25+.17*k+way*.09*rS.x);
         float taper=max(1.-.155*x*x,-.5);
         float breadth=(.13+.20*density+.045*iChord+.035*iBass+.05*sin(1.9*x-.8*phase+k)+.5*w)*taper-.05;
-        float knifeTurn=way*(.9*x+.30*phase+.26*mPh.y)+k+.35*pSpot+way*(.36*iSnare+.24*iMel)*sin(1.7*x+k);
+        float knifeTurn=way*(.9*x+.30*phase+.26*mPh.y)+k+.35*pSpot+way*.65*rS.z+way*(.36*iSnare+.24*iMel)*sin(1.7*x+k);
         e=stroke(c,x,breadth,knifeTurn,1.7*k);
         if(.64*e.x<d){
             d=.64*e.x; seam=e.y; tone=.5+.5*e.z;
@@ -542,10 +590,11 @@ vec4 flora(vec4 q,float w){
     float pitchS=instPitchSigned(), pitchP=instPitch();
     vec3 p=q.xyz;
     float pSpot=ptrW.w*exp(-1.1*dot(p-ptrW.xyz,p-ptrW.xyz));
+    vec3 rS=riftState(p);
     float R=length(p), r=length(p.xz), a=az(p.xz)+.06*phase;
     // Organic gyroid coral chambers expand gently on chords + bassline.
     float chExpand=.12*iChord*(.6+.4*sin(uInstPhase.z))+.09*iBass*(.6+.4*sin(uInstPhase.x));
-    float freq=(2.7+1.5*density)/(1.+.16*chExpand);
+    float freq=(2.7+1.5*density)/(1.+.16*chExpand+.12*rS.x);
     vec3 v=freq*p+vec3(.23,.36,-.19)*phase+vec3(.18*mPh.z,.20*mPh.x,-.15*mPh.z)+vec3(q.w,0.,-q.w);
     vec3 s=sin(v), c=cos(v);
     float gyroid=dot(s,c.yzx), schwarz=c.x+c.y+c.z;
@@ -553,15 +602,15 @@ vec4 flora(vec4 q,float w){
     float sheet=(abs(web)-.15-1.5*w)/(1.62*freq);
     vec3 n=22.*p-vec3(.50,-.72,.41)*phase-vec3(.30,-.42,.24)*mPh.w;
     vec3 sn=sin(n), cn=cos(n);
-    float pore=(cn.x+cn.y+cn.z-.55-.20*iChord-.12*iBass-.32*pSpot)/38.;
+    float pore=(cn.x+cn.y+cn.z-.55-.20*iChord-.12*iBass-.32*pSpot-.38*rS.x-.24*rS.y)/38.;
     float coral=smax(sheet,pore,.016);
     // A lobed bulb in front, a reef that always lies well beyond the eye.
-    float bloom=1.32+.08*sin(.6*phase)+.10*chExpand+(.14+.04*iChord)*cos(5.*a)*r/max(R,.2)+.04*lean.z+.08*pSpot;
+    float bloom=1.32+.08*sin(.6*phase)+.10*chExpand+(.14+.04*iChord)*cos(5.*a)*r/max(R,.2)+.04*lean.z+.08*pSpot+.11*rS.x+.09*rS.y;
     float beyond=max(4.4,length(eye)+1.65);
     float d=smax(coral,.85*min(R-bloom,beyond-R),.05);
     d=smax(d,.58-.04*chExpand-R,.05);
     // Bioluminescent tendril filaments curl smoothly on melody + melodyPitch + uInstPhase.y (Lipschitz-bounded!).
-    float tendrilAng=a+(.22*iMel+.18*pitchP)*sin(1.8*p.y-1.25*uInstPhase.y)+.26*pitchS*p.y+.22*mPh.y;
+    float tendrilAng=a+(.22*iMel+.18*pitchP)*sin(1.8*p.y-1.25*uInstPhase.y)+.26*pitchS*p.y+.22*mPh.y+.65*rS.z*sin(2.4*p.y-2.6*uRift.z);
     float meridian=r*abs(sector(tendrilAng,10.));
     float ribLift=.02+.044*iMel*(.5+.5*sin(3.0*R-1.7*uInstPhase.y));
     float rib=.78*(length(vec2(.8*(R-bloom-ribLift),meridian))-.022-.16*w-.0055*iMel);
@@ -580,6 +629,7 @@ vec4 synthesis(vec4 q,float w){
     // Generous sculptural framing (scaled cleanly to sit with breathing room inside dark museum space, never jammed in your face!)
     vec3 p=face(q.xyz,vec2(.8139,.5810))*1.22;
     float pSpot=ptrW.w*exp(-1.0*dot(q.xyz-ptrW.xyz,q.xyz-ptrW.xyz));
+    vec3 rS=riftState(q.xyz);
     float r=length(p.xz), R=max(length(p),.02), a=az(p.xz);
     float s=max(r/R,.02), c=abs(p.y)/R, polar=az(vec2(r,p.y));
     // Dipole shells with fine Sanskrit geometric lattice harmonics intensifying on polyphony + chords.
@@ -595,7 +645,7 @@ vec4 synthesis(vec4 q,float w){
     // Concentric harmonic mandala shells rotate independently across uInstPhase.x/y/z/w!
     float ringIdx=mod(abs(j),4.);
     float ringPh=ringIdx<.5?mPh.x:(ringIdx<1.5?mPh.y:(ringIdx<2.5?mPh.z:mPh.w));
-    float turn=a+way*(.14*phase+.30*ringPh)+.55*size+.22*pSpot*way;
+    float turn=a+way*(.14*phase+.30*ringPh+.62*rS.z)+.55*size+.22*pSpot*way;
     float ordEff=clamp(order+2.4*iPoly+1.6*iChord,3.,24.);
     float fan=flutes(turn,ordEff);
     float edge=r*(fan-mix(-.12,(1.28-.68*uPanini.w)/ordEff,live)+.06*pSpot);
@@ -606,14 +656,14 @@ vec4 synthesis(vec4 q,float w){
     // Three concentric astrolabe mandala hoops rotating independently across uInstPhase.x/y/z/w!
     float orb=1.e3, tick=1.;
     for(int i=0;i<3;i++){
-        float k=float(i), reach=1.34-.28*k+.05*pSpot+.024*iChord;
+        float k=float(i), reach=1.34-.28*k+.05*pSpot+.024*iChord+.075*rS.x+.085*rS.y;
         float hPhA=i==0?mPh.x:(i==1?mPh.y:mPh.w);
         float hPhB=i==0?mPh.z:(i==1?mPh.x:mPh.y);
         float beadPh=i==0?mPh.y:(i==1?mPh.w:mPh.z);
         float ang=(.42+.26*k)*phase+.48*beadPh;
         vec3 g=p;
-        g.xy=rot(.5+.9*k+.21*(k-1.)*phase+.32*(k-1.)*hPhA+.28*(1.-abs(k-1.))*mPh.y+.28*pSpot)*g.xy;
-        g.yz=rot(.7*k+(.15+.05*k)*phase+.26*hPhB)*g.yz;
+        g.xy=rot(.5+.9*k+.21*(k-1.)*phase+.32*(k-1.)*hPhA+.28*(1.-abs(k-1.))*mPh.y+.28*pSpot+.55*(k-1.)*rS.z)*g.xy;
+        g.yz=rot(.7*k+(.15+.05*k)*phase+.26*hPhB+.35*rS.z)*g.yz;
         float rr=length(g.xz);
         float hoop=slab(vec2(rr-reach,g.y),vec2(.0045,.018))-.0035;
         float bead=length(g-reach*vec3(cos(ang),0.,sin(ang)))-.040-.008*iSnare;
@@ -878,6 +928,19 @@ vec3 illuminate(vec3 p,vec3 rd,vec3 n,vec4 hit,float curve,float ao,float thin,f
     // Filigree: veins carry the pulse, creases ignite on snare and drop.
     vec3 glow=mat.edge*mat.glow*(seam*(.28+1.20*run)+halo*(.5+run))*emission.x*(.35+.85*light+.75*spark);
     glow+=mat.edge*crevice*(.025+.30*spark)*(.3+.7*run)+mat.edge*ridge*(.03+.10*uPulse.x);
+    if(uRift.w>.001){
+        float rD=length(p-riftW.xyz);
+        float shellR=uRiftMeta.z*2.35;
+        float rPow=sat(uRift.w);
+        float rCrest=exp(-18.*(rD-shellR)*(rD-shellR))*rPow;
+        float rZone=(1.-smoothstep(shellR-.45,shellR+.30,rD))*rPow;
+        vec3 rHue=.55+.45*cos(TAU*(uRiftMeta.x*.173+rD*1.35-uRift.z*.45+vec3(.0,.30,.66)));
+        vec3 rCore=mix(vec3(1.,.78,.28),rHue,.58);
+        float rSeam=band(hit.y,filteredWidth*1.45+pixel*.5);
+        float rCrack=(.85*rSeam+.28*crevice)*rZone*(.45+.95*rCrest);
+        float rWave=rCrest*(.32+1.25*rSeam+.35*fresnel);
+        glow+=compress(rCore*(1.85*rCrack+1.65*rWave)*(.45+.55*ao));
+    }
     return (velvet+scatter+compress(reflected)+refracted)*ao+compress(glow)*(.42+.58*ao);
 }
 `;
@@ -885,6 +948,7 @@ vec3 illuminate(vec3 p,vec3 rd,vec3 n,vec4 hit,float curve,float ao,float thin,f
 const march = `
 void main(){
     float stride=operators.x;
+    if(uRift.w>.001) stride/=(1.+.52*sat(uRift.w));
     vec3 ro=eye, rd=normalize(ray);
     float center=-dot(ro,rd);
     float radial2=max(dot(ro,ro)-center*center,0.);
@@ -1017,8 +1081,8 @@ void main(){
 
 export const compositeShader=fragment+`
 uniform highp sampler2D uSource,uBloom;
-uniform float uLight;
-uniform vec4 uAudio,uPulse,uPointer,uPointerVel;
+uniform float uLight,uTime;
+uniform vec4 uAudio,uPulse,uPointer,uPointerVel,uRift,uRiftMeta;
 vec3 aces(vec3 x){
     return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);
 }
@@ -1026,15 +1090,162 @@ float pluma(vec3 rgb){
     float y=max(0.,dot(rgb,vec3(.2126,.7152,.0722)));
     return sqrt(y/(1.+y));
 }
+mat2 rRot(float a){ float c=cos(a), s=sin(a); return mat2(c,s,-s,c); }
+float rHash21(vec2 p){
+    vec3 p3=fract(vec3(p.xyx)*.1031);
+    p3+=dot(p3,p3.yzx+33.33);
+    return fract((p3.x+p3.y)*p3.z);
+}
+vec2 rHash22(vec2 p){
+    vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+    p3+=dot(p3,p3.yzx+33.33);
+    return fract((p3.xx+p3.yz)*p3.zy);
+}
+vec3 riftDimension(vec2 rp,float rSeed,float riftTear,float riftCharge,float tNow){
+    float pScale=1./max(.24,.20+.14*riftCharge+.22*riftTear);
+    vec2 q=rp*pScale+vec2(sin(tNow*.23+rSeed*1.7),cos(tNow*.19+rSeed*2.3))*.09;
+    float qR=length(q)+1.e-4;
+    float qA=atan(q.y,abs(q.x)<1.e-6?1.e-6:q.x);
+    float pt=tNow*(.65+.28*riftCharge)+rSeed*3.17;
+    int dimId=int(mod(floor(abs(rSeed)),5.));
+    if(dimId==0){
+        // Golden-Cyan Hyper-Cathedral KIFS Tunnel
+        vec3 col=vec3(.008,.014,.042);
+        float zScroll=pt*.58;
+        float glowAcc=0., goldAcc=0.;
+        for(int i=0;i<6;i++){
+            float fi=float(i);
+            float z=fract(fi*.166667-zScroll*.28);
+            float persp=1./max(z*1.65+.09,.09);
+            float fade=smoothstep(0.,.18,z)*(1.-smoothstep(.72,1.,z));
+            vec2 tp=rRot(fi*.26+pt*(.14-.02*fi)+rSeed*.31)*q*persp*.52;
+            tp=abs(tp);
+            if(tp.y>tp.x) tp=tp.yx;
+            tp=abs(rRot(.392699)*tp);
+            float arch=abs(length(tp-vec2(.42,.18))-.38);
+            float rib=min(abs(tp.x-.28),abs(tp.y-.14));
+            float lancet=exp(-min(arch,rib)*34.)*fade;
+            float fine=exp(-abs(length(tp)-.55)*28.)*fade;
+            glowAcc+=lancet*(.45+.55*z)+fine*.38;
+            goldAcc+=exp(-rib*52.)*fade*(.5+.5*sin(fi*2.1+pt*1.8));
+        }
+        float spoke=abs(sin(qA*8.+log(qR)*2.2-pt*.55));
+        float roseBeam=exp(-spoke*16.)*exp(-qR*.55);
+        float g2=clamp(glowAcc*.24,0.,1.);
+        col+=vec3(.06,.78,1.)*(glowAcc*.52+roseBeam*.36);
+        col+=vec3(1.,.68,.16)*(goldAcc*.68+exp(-qR*3.6)*.34);
+        col+=vec3(1.,.94,.82)*(exp(-qR*11.)*.52+g2*g2*.28);
+        return col;
+    } else if(dimId==1){
+        // Obsidian Bismuth Crystal Abyss
+        vec3 col=vec3(.009,.008,.018);
+        vec3 sheenAcc=vec3(0.);
+        float rimAcc=0.;
+        for(int i=0;i<4;i++){
+            float fi=float(i);
+            float z=fract(fi*.25-pt*.15);
+            float persp=1./max(z*1.85+.14,.14);
+            float fade=smoothstep(0.,.16,z)*(1.-smoothstep(.76,1.,z));
+            vec2 bp=rRot(fi*.48+rSeed*.73+sin(pt*.35+fi)*.12)*q*persp*.42;
+            float sq=max(abs(bp.x),abs(bp.y));
+            float sq2=max(abs(bp.x+bp.y)*.70710678,abs(bp.x-bp.y)*.70710678);
+            float terr=mix(sq,sq2,step(.5,fract(fi*.5+.1)));
+            float stepId=floor(terr*5.);
+            float stepF=fract(terr*5.);
+            float edge=(1.-smoothstep(0.,.085,min(stepF,1.-stepF)))*fade;
+            float bevel=smoothstep(.08,.45,stepF)*(1.-smoothstep(.55,.92,stepF));
+            float filmOrd=stepId*.34+fi*.29+pt*.18+.22*(bp.x-bp.y);
+            vec3 bis=.52+.48*cos(6.2831853*(filmOrd+vec3(.0,.28,.64)));
+            bis*=bis;
+            sheenAcc+=bis*(edge*.85+bevel*fade*.22);
+            rimAcc+=edge*(.45+.55*step(.65,fract(stepId*.37+fi*.2)));
+        }
+        col+=sheenAcc*.92+vec3(1.,.74,.24)*(rimAcc*.28+exp(-qR*6.5)*.65);
+        return col;
+    } else if(dimId==2){
+        // Cosmic Sri-Yantra Nebula
+        vec3 col=vec3(.012,.005,.044);
+        vec2 np=rRot(pt*.07+rSeed)*q;
+        float neb1=sin(np.x*2.8+sin(np.y*3.1+pt*.25))*cos(np.y*2.4-cos(np.x*2.7-pt*.18));
+        float neb2=sin((np.x+np.y)*4.2-pt*.22)*cos((np.x-np.y)*3.6+neb1*1.4);
+        float cloud=clamp(.5+.5*(.65*neb1+.35*neb2),0.,1.);
+        col+=mix(vec3(.16,.04,.46),vec3(.76,.16,.54),cloud)*(cloud*cloud*.55*exp(-qR*.32));
+        col+=vec3(.08,.42,.88)*(clamp(.5+.5*neb2,0.,1.)*.22*exp(-qR*.45));
+        for(int i=0;i<2;i++){
+            float fi=float(i);
+            float sZoom=fract(fi*.5-pt*.065);
+            vec2 sp=rRot(fi*1.1+rSeed*.4)*q*mix(10.,26.,1.-sZoom);
+            vec2 sc=floor(sp), sf=fract(sp)-.5;
+            vec2 sh=rHash22(sc+rSeed*3.7+fi*19.3)-.5;
+            float sd=length(sf-sh*.62);
+            float spark=step(.72,rHash21(sc+fi*7.1+rSeed))*exp(-sd*sd*210.);
+            float sFade=smoothstep(0.,.2,sZoom)*(1.-smoothstep(.78,1.,sZoom));
+            col+=mix(vec3(.75,.86,1.),vec3(1.,.78,.48),rHash21(sc+13.1))*(spark*sFade*1.65);
+        }
+        vec2 yp1=rRot(pt*.24)*q, yp2=rRot(-pt*.19+.5236)*q;
+        float triUp1=abs(max(-yp1.y,.8660254*abs(yp1.x)+.5*yp1.y)-.34);
+        float triDn1=abs(max( yp1.y,.8660254*abs(yp1.x)-.5*yp1.y)-.34);
+        float triUp2=abs(max(-yp2.y,.8660254*abs(yp2.x)+.5*yp2.y)-.56);
+        float triDn2=abs(max( yp2.y,.8660254*abs(yp2.x)-.5*yp2.y)-.56);
+        float yLine=min(min(triUp1,triDn1),min(triUp2,triDn2));
+        float lotusR=abs(qR-.66-.048*cos(12.*(qA-pt*.16)));
+        col+=vec3(1.,.72,.22)*(exp(-yLine*62.)*.92+exp(-abs(qR-.46)*52.)*.48);
+        col+=vec3(.92,.36,.92)*(exp(-lotusR*54.)*.72);
+        col+=vec3(1.,.92,.70)*(exp(-qR*14.)*.62);
+        return col;
+    } else if(dimId==3){
+        // Hyperbolic Liquid-Mercury Escher Vault
+        vec3 col=vec3(.012,.016,.028);
+        vec2 hz=q/(.85+.28*qR*qR);
+        float mAcc=0., arcAcc=0.;
+        for(int i=0;i<5;i++){
+            float fi=float(i);
+            hz=rRot(pt*.14+fi*.6283185+rSeed*.19)*hz;
+            float d2=max(dot(hz,hz),.16);
+            hz=clamp(abs(hz/d2)-vec2(.88+.08*sin(pt*.4+fi),.52),vec2(-4.),vec2(4.));
+            float rib=abs(sin(hz.x*3.1+pt*.35)*cos(hz.y*3.1-pt*.28));
+            arcAcc+=exp(-rib*11.)*.28;
+            mAcc+=abs(length(hz)-.65);
+        }
+        vec3 mNorm=vec3(sin(hz.x*4.5+hz.y*2.2+pt*.8)*.45,cos(hz.y*4.8-hz.x*2.5-pt*.65)*.45,1.);
+        mNorm*=inversesqrt(max(dot(mNorm,mNorm),1.e-6));
+        float fres=1.-max(mNorm.z,0.);
+        vec3 opal=.54+.46*cos(6.2831853*(mAcc*.22+fres*1.4+pt*.12+vec3(.02,.36,.72)));
+        float spec=max(dot(mNorm,vec3(-.48,.66,.58)),0.);
+        spec*=spec; spec*=spec; spec*=spec;
+        col+=mix(vec3(.55,.62,.78),opal,.62)*(.18+.68*fres+arcAcc*.95);
+        col+=vec3(.96,.98,1.)*(spec*1.15+exp(-qR*6.)*.55);
+        return col;
+    }
+    // dimId == 4: Sapphire-Magenta Quantum Lattice
+    vec3 col=vec3(.006,.012,.056);
+    float pz=.72/max(qR+.04,.04);
+    float twist=qA+.28*sin(pz*.42-pt*.6)+pt*.16;
+    vec2 lUv=vec2(twist*(12./6.28318530718),pz-pt*1.35);
+    vec2 lCell=abs(fract(lUv)-.5);
+    float strut=min(lCell.x,lCell.y);
+    float diag=abs(fract((lUv.x+lUv.y)*.5)-.5);
+    float fog=exp(-qR*.22)*(1.-exp(-qR*7.5));
+    float pLane=sin(lUv.y*1.6-pt*2.8+2.*sin(twist*3.));
+    float syn=pLane*pLane; syn*=syn; syn*=syn;
+    vec2 lUv2=vec2((qA-pt*.22)*(6./6.28318530718),pz*.55-pt*.85);
+    vec2 lC2=abs(fract(lUv2)-.5);
+    float spire=min(lC2.x,lC2.y);
+    float node=exp(-length(lC2)*14.);
+    col+=vec3(.08,.56,1.)*(exp(-strut*26.)*.78+exp(-diag*30.)*.36)*fog;
+    col+=vec3(1.,.14,.72)*(exp(-strut*20.)*syn*.95+exp(-spire*34.)*.48)*fog;
+    col+=vec3(.80,.92,1.)*(node*.72*fog+exp(-qR*12.)*.58);
+    return col;
+}
 void main(){
     vec2 res=vec2(textureSize(uSource,0));
     vec2 invRes=1./res;
+    float asp=res.x/max(res.y,1.);
     // Universal liquid-glass mouse-hover ripple wake across all 34 worlds (exactly zero when idle!).
     vec2 sampleUv=uv;
     vec2 ptrDir=vec2(0.);
     float ptrCrest=0.;
     if(uPointer.z>.001){
-        float asp=res.x/max(res.y,1.);
         vec2 dp=(uv-uPointer.xy)*vec2(asp,1.);
         float dist=length(dp)+1.e-4;
         vec2 dir=dp/dist;
@@ -1050,6 +1261,96 @@ void main(){
         sampleUv=clamp(uv+refrOff,invRes,1.-invRes);
         ptrCrest=clamp((abs(ripWave)*.7+localEnv*.35)*energy,0.,1.);
     }
+    // Worldshattering Interdimensional Portal + Faceted Voronoi Crystal Reality Shatter (0 GPU cost when idle!).
+    bool riftOn=uRift.w>.001;
+    float tearMask=0., tearEdge=1., crackLine=0., crackHalo=0., blastEnv=0., shockBand=0., facetGlint=.5, rimOpen=0., origPaperGuard=1.;
+    vec2 rDir=vec2(0.), shardPrism=vec2(0.), riftRp=vec2(0.);
+    vec3 shardRnd=vec3(.5);
+    float rDist=1., rAng=0.;
+    if(riftOn){
+        float bg0=dot(texture(uSource,vec2(.05,.05)).rgb,vec3(.2126,.7152,.0722));
+        float bg1=dot(texture(uSource,vec2(.95,.05)).rgb,vec3(.2126,.7152,.0722));
+        float bg2=dot(texture(uSource,vec2(.05,.95)).rgb,vec3(.2126,.7152,.0722));
+        float bg3=dot(texture(uSource,vec2(.95,.95)).rgb,vec3(.2126,.7152,.0722));
+        float bgLum=.25*(bg0+bg1+bg2+bg3);
+        float bgMin=min(min(bg0,bg1),min(bg2,bg3));
+        // Classify paper strictly from the 4 screen corners (never per-pixel rawOrig!) so bright cosmic centers never draw dark paper cracks.
+        origPaperGuard=1.-smoothstep(.34,.56,mix(bgLum,bgMin,.35));
+        float rSeed=uRiftMeta.x;
+        float rCharge=clamp(uRiftMeta.y,0.,1.);
+        // Convert NDC-height shock radius (0..2.8) into UV-height units (0..1.4) so composite & polyphonic-ensemble rings align 1:1.
+        float rShockR=uRiftMeta.z*.5;
+        float rTear=max(0.,uRiftMeta.w);
+        float rPwr=clamp(uRift.w,0.,1.5);
+        float rPwrN=min(rPwr,1.);
+        rimOpen=smoothstep(0.,.08,rTear)*rPwrN;
+        riftRp=(uv-uRift.xy)*vec2(asp,1.);
+        rDist=length(riftRp)+1.e-4;
+        rDir=riftRp/rDist;
+        rAng=atan(riftRp.y,abs(riftRp.x)<1.e-6?1.e-6:riftRp.x);
+        // Seamless 2D radial-power 3x3 Voronoi crystal shatter (zero atan branch cut anywhere!).
+        float radScale=2.95*inversesqrt(rDist+.075);
+        vec2 orgWarp=vec2(sin(riftRp.y*8.5+rSeed),cos(riftRp.x*8.5-rSeed*1.37))*.15;
+        vec2 vCoord=riftRp*radScale+orgWarp;
+        vec2 vCell=floor(vCoord), vFrac=fract(vCoord);
+        float d1=9., d2=9.;
+        vec2 mr1=vec2(0.), mr2=vec2(0.), bestId=vec2(0.);
+        for(int j=-1;j<=1;j++){
+            for(int i=-1;i<=1;i++){
+                vec2 nb=vec2(float(i),float(j));
+                vec2 cid=vCell+nb;
+                vec2 seedCell=cid+rSeed*.713;
+                vec2 site=nb+(.14+.72*rHash22(seedCell))-vFrac;
+                float dSq=dot(site,site);
+                if(dSq<d1){
+                    d2=d1; mr2=mr1;
+                    d1=dSq; mr1=site;
+                    bestId=cid;
+                } else if(dSq<d2){
+                    d2=dSq; mr2=site;
+                }
+            }
+        }
+        vec2 bDiff=mr2-mr1;
+        float edgeDist=dot(.5*(mr1+mr2),bDiff/max(length(bDiff),1.e-4));
+        vec2 rnd=rHash22(bestId+rSeed*1.19);
+        float rnd2=rHash21(bestId*2.31+rSeed*.43);
+        shardRnd=vec3(rnd,rnd2);
+        // Jagged Voronoi-faceted portal aperture opening around uRift.xy.
+        float portalBaseR=rTear*(.20+.14*rCharge);
+        float toothFreq=6.+mod(floor(rSeed),4.);
+        float jagged=.032*sin(rAng*toothFreq+rSeed)+.018*sin(rAng*13.-rSeed*2.4);
+        float shardBias=(rnd.x-.42)*.078;
+        float portalR=portalBaseR+(shardBias*clamp(portalBaseR*3.5,0.,1.)+jagged*clamp(portalBaseR*2.8,0.,1.));
+        tearEdge=rDist-portalR;
+        tearMask=rTear>.002?(1.-smoothstep(-.003,.0035,tearEdge)):0.;
+        // Hypersonic shockwave ring + blast zone affecting crystal shards.
+        float ds=rDist-rShockR;
+        shockBand=exp(-85.*ds*ds)*rPwrN*exp(-.55*max(uRiftMeta.z,0.));
+        float shardHit=1.-smoothstep(-.04,.08,ds);
+        blastEnv=rPwrN*shardHit*exp(-1.35*max(rDist-portalBaseR,0.))*(1.-tearMask);
+        float tremble=sin(uRift.z*26.+rnd.x*40.)*.0035*shockBand;
+        float shardPush=blastEnv*(.016+.064*rnd.x)*(1.+.35*rCharge)+tremble;
+        vec2 shardOff=clamp(mr1/max(radScale,1.),vec2(-.13),vec2(.13));
+        float shardRot=blastEnv*(rnd.y-.5)*.24;
+        vec2 rotDelta=rRot(shardRot)*shardOff-shardOff;
+        vec2 tilt=(rnd-.5)*blastEnv*.036;
+        vec3 sNorm=vec3(tilt*20.,1.);
+        sNorm*=inversesqrt(max(dot(sNorm,sNorm),1.e-6));
+        facetGlint=clamp(dot(sNorm,vec3(-.44,.64,.63)),0.,1.);
+        // Inward gravitational lensing around portal lip + hypersonic shockwave distortion.
+        float gravEnv=exp(-12.5*max(tearEdge,0.))*clamp(rTear*1.15,0.,1.)*rPwrN;
+        float shockWave=sin(ds*55.)*shockBand;
+        vec2 riftDisp=(-rDir*shardPush+rotDelta+tilt+rDir*(.044*gravEnv+.028*shockWave))/vec2(asp,1.);
+        sampleUv=clamp(sampleUv+riftDisp,invRes,1.-invRes);
+        // Per-shard chromatic RGB prism split + razor crystal bevel fracture lines.
+        shardPrism=((rnd-.5)*.013*blastEnv+rDir*(.0075*blastEnv+.018*shockBand))/vec2(asp,1.);
+        shardPrism*=mix(.32,1.,origPaperGuard);
+        float crackThick=clamp(.026/(rDist*4.5+1.)+.0045,.0065,.030);
+        float crackReach=shardHit*exp(-1.1*max(rDist-portalBaseR,0.))*rPwrN*(1.-tearMask);
+        crackLine=(1.-smoothstep(0.,crackThick,edgeDist))*crackReach;
+        crackHalo=exp(-edgeDist/max(crackThick*4.5,.01))*crackReach;
+    }
     vec2 r=sampleUv-.5;
     vec3 rawCenter=texture(uSource,sampleUv).rgb;
     float peakCenter=max(rawCenter.r,max(rawCenter.g,rawCenter.b));
@@ -1061,7 +1362,10 @@ void main(){
     if(ptrCrest>.005){
         d+=ptrDir*ptrCrest*paperGuard*2.8*invRes;
     }
-    vec3 c=vec3(texture(uSource,sampleUv+d).r,rawCenter.g,texture(uSource,sampleUv-d).b);
+    if(riftOn){
+        d+=shardPrism;
+    }
+    vec3 c=vec3(texture(uSource,clamp(sampleUv+d,invRes,1.-invRes)).r,rawCenter.g,texture(uSource,clamp(sampleUv-d,invRes,1.-invRes)).b);
     // Perceptual FXAA-style edge smoother in compressed luma space: detects both dark-on-dark
     // and bright HDR stair-steps cleanly without blurring fine metallic detail.
     float lC=pluma(rawCenter);
@@ -1093,6 +1397,46 @@ void main(){
     if(ptrCrest>.01 && paperGuard>.05 && hasScene>.01){
         vec3 sheen=.65+.35*cos(6.2831853*(vec3(.0,.33,.67)+2.2*length(uv-uPointer.xy)+.6*uPointerVel.z));
         c+=sheen*ptrCrest*ptrCrest*paperGuard*hasScene*.12;
+    }
+    if(riftOn){
+        float rSeed=uRiftMeta.x;
+        float isPaper=1.-origPaperGuard;
+        float rimFlicker=.68+.32*sin(rAng*11.+uTime*4.2+rSeed*1.9)*cos(rAng*7.-uTime*3.1);
+        vec3 dichroic=.56+.44*cos(6.2831853*(rSeed*.19+rAng*.3183+uTime*.22+vec3(.0,.31,.67)));
+        vec3 crackDarkCol=mix(dichroic,vec3(1.,.82,.36),.45);
+        // Subtle 3D glass facet sheen across displaced shards (strictly <= 1.0 on paper!).
+        c*=mix(1.,mix(.86+.26*facetGlint,.82+.18*facetGlint,isPaper),blastEnv*(.45+.35*isPaper));
+        // Crystal bevel fracture lines: blazing cyan/gold on dark worlds, crisp ink + kintsugi gold on paper!
+        c+=crackDarkCol*(crackLine*1.65+crackHalo*.34)*origPaperGuard;
+        vec3 crackPaperCol=mix(vec3(.032,.024,.068),vec3(.82,.52,.12),smoothstep(.45,.92,facetGlint)*.75);
+        c=mix(c,crackPaperCol,clamp((crackLine*.82+crackHalo*.22)*isPaper,0.,1.));
+        // Hypersonic shockwave ring crest dispersion glow.
+        c+=dichroic*(shockBand*.62*origPaperGuard);
+        c*=1.-shockBand*.16*isPaper;
+        // Alternate 4D dimension pouring straight through the torn jagged portal opening!
+        if(tearMask>.001){
+            vec3 dimCol=riftDimension(riftRp,rSeed,max(0.,uRiftMeta.w),clamp(uRiftMeta.y,0.,1.),uTime);
+            float innerLip=exp(-max(-tearEdge,0.)*48.)*rimOpen;
+            float innerShadow=smoothstep(0.,.095,-tearEdge);
+            dimCol*=.22+.78*innerShadow;
+            vec3 dimPaper=dimCol/(1.+.52*dimCol);
+            dimCol=mix(dimCol,dimPaper,isPaper);
+            vec3 innerPlasma=mix(dichroic,vec3(1.,.84,.38),.38)*innerLip*(.72+.42*rimFlicker);
+            dimCol+=innerPlasma*origPaperGuard;
+            dimCol=mix(dimCol,vec3(.78,.50,.13),clamp(innerLip*isPaper*.78,0.,1.));
+            c=mix(c,dimCol,tearMask);
+        }
+        // Event-horizon portal rim on outside glass teeth: scorched indigo + antique gold on archival paper!
+        float outerEdge=max(tearEdge,0.);
+        float rimOuter=exp(-outerEdge*44.)*rimOpen*(1.-tearMask);
+        float rimTight=exp(-outerEdge*145.)*rimOpen*(1.-tearMask);
+        c+=mix(dichroic,vec3(1.,.90,.55),.42)*rimOuter*(.95+.55*rimFlicker)*origPaperGuard;
+        c+=vec3(1.,.96,.84)*(rimTight*1.45*origPaperGuard);
+        // On paper sheets: charred obsidian bevel + molten kintsugi gold lip (zero glare blowout!).
+        float scorch=exp(-outerEdge*52.)*rimOpen*(1.-tearMask)*isPaper;
+        c*=1.-.80*scorch;
+        c=mix(c,vec3(.028,.018,.075),clamp(exp(-outerEdge*95.)*rimOpen*(1.-tearMask)*isPaper*.90,0.,1.));
+        c=mix(c,vec3(.82,.54,.14),clamp(rimTight*isPaper*.92,0.,1.));
     }
     // Refined harmonic color depth driven by melody & chords (no cheap brightness or vignette pumping!)
     float cy=dot(c,l);

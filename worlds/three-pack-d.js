@@ -12,6 +12,8 @@ const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const ease = t => t * t * (3 - 2 * t);
 const silence = [0, 0, 0, 0];
 const neutralB = [0, 0, 0.45, 0];
+const defaultRift = [0.5, 0.5, 9, 0];
+const defaultRiftMeta = [1, 0, 0, 0];
 const tame = x => (x > 0.7 ? 1 - 0.3 * Math.exp((0.7 - x) / 0.3) : max(0, x || 0));
 
 const V = (index, id, name, subtitle, params, colors) => ({
@@ -154,6 +156,15 @@ const STUDIO_GLSL = `
     vec3 night = uVoid * (0.50 + 0.95 * pool)
       + (0.022 * uSec + 0.010 * uAcc) * pool * (1.0 + 0.35 * uPulse.x + 0.28 * uInstB.y + 0.20 * uInstA.y);
     vec3 dayAir = uVoid * (0.86 + 0.14 * pool);
+    if (uRift.w > 0.001) {
+      vec2 rq = (frag - uRift.xy * uSize) / max(uSize.y, 1.0);
+      float rd = length(rq);
+      float dr = rd - 0.48 * uRiftMeta.z;
+      float ring = exp(-18.0 * dr * dr) * uRift.w * exp(-0.45 * uRift.z);
+      float core = exp(-7.5 * rd * rd) * uRift.w * uRiftMeta.w;
+      night += (0.055 * uSec + 0.075 * uAcc) * (ring + 0.65 * core);
+      dayAir *= 1.0 - 0.075 * min(1.0, ring + 0.55 * core);
+    }
     return mix(night, dayAir, uPaper);
   }
 `;
@@ -164,7 +175,7 @@ function studioBackdrop(T, uniforms) {
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 1.0, 1.0); }',
     fragmentShader: `
       uniform vec3 uVoid, uSec, uAcc;
-      uniform vec4 uPulse, uInstA, uInstB;
+      uniform vec4 uPulse, uInstA, uInstB, uRift, uRiftMeta;
       uniform vec2 uSize;
       uniform float uPaper;
       ${STUDIO_GLSL}
@@ -182,7 +193,7 @@ function studioBackdrop(T, uniforms) {
 function swarmMaterial(T, uniforms) {
   const material = new T.MeshStandardMaterial({ toneMapped: false, roughness: 0.4, metalness: 0 });
   material.onBeforeCompile = shader => {
-    for (const name of ['uLook', 'uVoid', 'uAcc', 'uSec', 'uPaper', 'uPulse', 'uInstA', 'uInstB', 'uSize', 'uFilm']) {
+    for (const name of ['uLook', 'uVoid', 'uAcc', 'uSec', 'uPaper', 'uPulse', 'uInstA', 'uInstB', 'uRift', 'uRiftMeta', 'uSize', 'uFilm']) {
       shader.uniforms[name] = uniforms[name];
     }
     shader.vertexShader = `
@@ -195,7 +206,7 @@ function swarmMaterial(T, uniforms) {
       vSwarmDepth = -mvPosition.z;
     `);
     shader.fragmentShader = `
-      uniform vec4 uLook, uPulse, uInstA, uInstB;
+      uniform vec4 uLook, uPulse, uInstA, uInstB, uRift, uRiftMeta;
       uniform vec3 uVoid, uAcc, uSec;
       uniform vec2 uSize;
       uniform float uPaper, uFilm;
@@ -277,6 +288,8 @@ function polyhedralSwarm(T, options) {
     uSize: { value: new T.Vector2(1, 1) }, uFilm: { value: 0 }, uPaper: { value: 0 },
     uPulse: { value: new T.Vector4() }, uLook: { value: new T.Vector4() },
     uInstA: { value: new T.Vector4() }, uInstB: { value: new T.Vector4(0, 0, 0.45, 0) },
+    uRift: { value: new T.Vector4(0.5, 0.5, 9, 0) },
+    uRiftMeta: { value: new T.Vector4(1, 0, 0, 0) },
   };
   const mat = swarmMaterial(T, uniforms);
   const backMat = studioBackdrop(T, uniforms);
@@ -351,6 +364,7 @@ function polyhedralSwarm(T, options) {
   const felt = new Float32Array(4), pulse = new Float32Array(4);
   const instA = new Float32Array(4), instB = new Float32Array([0, 0, 0.45, 0]), instPhase = new Float32Array(4);
   const pointer = new Float32Array([0.5, 0.5, 0, 0]), pointerVel = new Float32Array([0, 0, 4, 0]);
+  const rift = new Float32Array(defaultRift), riftMeta = new Float32Array(defaultRiftMeta);
   const p = new Float32Array(8);
   let tPhase = 0, tumble = 0, melTumble = 0, stir = 0, pace = 0, breath = 0, sway = 0, air = 0, wake = 0, primed = false;
 
@@ -582,6 +596,17 @@ function polyhedralSwarm(T, options) {
     else { pointer[2] = pointer[3] = 0; }
     if (ptrV) { for (let i = 0; i < 4; ++i) pointerVel[i] = ptrV[i] || 0; }
     else { pointerVel[0] = pointerVel[1] = pointerVel[3] = 0; pointerVel[2] = 4; }
+    const rf = s.rift || defaultRift, rm = s.riftMeta || defaultRiftMeta;
+    rift[0] = Number.isFinite(rf[0]) ? clamp(rf[0], 0, 1) : 0.5;
+    rift[1] = Number.isFinite(rf[1]) ? clamp(rf[1], 0, 1) : 0.5;
+    rift[2] = Number.isFinite(rf[2]) ? clamp(rf[2], 0, 12) : 9;
+    rift[3] = Number.isFinite(rf[3]) ? clamp(rf[3], 0, 1.5) : 0;
+    riftMeta[0] = Number.isFinite(rm[0]) ? clamp(rm[0], 0, 100) : 1;
+    riftMeta[1] = Number.isFinite(rm[1]) ? clamp(rm[1], 0, 1.2) : 0;
+    riftMeta[2] = Number.isFinite(rm[2]) ? clamp(rm[2], 0, 3) : 0;
+    riftMeta[3] = Number.isFinite(rm[3]) ? clamp(rm[3], 0, 1.3) : 0;
+    uniforms.uRift.value.fromArray(rift);
+    uniforms.uRiftMeta.value.fromArray(riftMeta);
 
     const form = clamp(round(v.params[0]), 0, 9);
     const strands = clamp(round(v.params[1]), 2, MAX_STRANDS);
@@ -628,6 +653,29 @@ function polyhedralSwarm(T, options) {
     const force = 0.75 + 0.40 * clamp(pointer[3], 0, 1) + 0.60 * wake;
     const ringFade = min(1, pRip / 0.14) * Math.exp(-1.15 * pRip);
     const ringR = 0.25 + 2.4 * pRip;
+
+    // Click-rift world-space projection & tilted 3D dimensional torus basis (zero allocations).
+    const rAge = rift[2], rPow = rift[3], rSeed = riftMeta[0], rShock = riftMeta[2], rTear = riftMeta[3];
+    const rActive = rPow > 0.001;
+    const rDir = (floor(rSeed) & 1) ? -1 : 1;
+    const rPlaneX = (rift[0] * 2 - 1) * halfH * aspect, rPlaneY = (rift[1] * 2 - 1) * halfH;
+    const rcX = cosY * rPlaneX + upX * rPlaneY;
+    const rcY = upY * rPlaneY;
+    const rcZ = -sinY * rPlaneX + upZ * rPlaneY;
+    const tRoll = 0.52 * cos(rSeed * 2.13), ctR = cos(tRoll), stR = sin(tRoll);
+    const tTilt = 0.44 + 0.24 * sin(rSeed * 1.37), ctT = cos(tTilt), stT = sin(tTilt);
+    const ax1X = cosY * ctR + upX * stR, ax1Y = upY * stR, ax1Z = -sinY * ctR + upZ * stR;
+    const ay0X = -cosY * stR + upX * ctR, ay0Y = upY * ctR, ay0Z = sinY * stR + upZ * ctR;
+    const ay1X = ay0X * ctT + dirX * stT, ay1Y = ay0Y * ctT + dirY * stT, ay1Z = ay0Z * ctT + dirZ * stT;
+    const az1X = -ay0X * stT + dirX * ctT, az1Y = -ay0Y * stT + dirY * ctT, az1Z = -ay0Z * stT + dirZ * ctT;
+    const rBlastEnv = rActive ? rPow * ease(min(1, rAge / 0.09)) * Math.exp(-1.55 * max(0, rAge - 0.14)) : 0;
+    const rShockWorld = rShock * max(1.6, halfH * 0.92) * 1.15;
+    const rShockFade = rActive ? rPow * Math.exp(-0.44 * rAge) : 0;
+    const rTorusIn = rActive ? ease(clamp((rAge - 0.24) / 0.30, 0, 1)) : 0;
+    const rTorusOut = rActive ? 1 - ease(clamp((rAge - 2.18) / 0.95, 0, 1)) : 0;
+    const rTorusMix = rActive ? clamp(rTorusIn * rTorusOut * clamp(rPow / 0.95, 0, 1) * (0.52 + 0.48 * clamp(rTear, 0, 1.25)), 0, 0.96) : 0;
+    const rMaj = (1.12 + 0.44 * rTear) * min(1.38, halfH * 0.56);
+    const rMinScale = min(1.32, halfH * 0.52);
 
     weaveRails(form, strands, tPhase, curl, sway, bassEnv, chordEnv, melEnv, bPh, cPh, mPh);
 
@@ -752,12 +800,46 @@ function polyhedralSwarm(T, options) {
           spin = hover * (1.5 + 0.9 * sin(0.7 * stir + phase));
         }
 
+        // Click-rift worldshattering blast, high-velocity spin, and temporary 3D dimensional torus/ring rearrangement (riftAge 0.5..2.2s).
+        let riftGlint = 0;
+        if (rActive) {
+          const rdx = x - rcX, rdy = y - rcY, rdz = z - rcZ;
+          const rd2 = rdx * rdx + rdy * rdy + rdz * rdz;
+          const rd = sqrt(rd2) + 1e-4;
+          const roff = rd - rShockWorld;
+          const shock = Math.exp(-(roff * roff) / (0.65 * halfH)) * rShockFade;
+          const near = Math.exp(-rd2 / (3.2 * halfH));
+          const bPush = ((1.70 * near + 0.55) * rBlastEnv + 0.88 * shock) * (dust ? 1.15 : hero ? 0.85 : 1.0);
+          const bx = x + (rdx / rd) * bPush + ax1X * (0.42 * rBlastEnv * sin(phase + rSeed));
+          const by = y + (rdy / rd) * bPush + ay1Y * (0.42 * rBlastEnv * cos(phase + rSeed));
+          const bz = z + (rdz / rd) * bPush + az1Z * (0.36 * rBlastEnv * sin(2 * phase));
+          if (rTorusMix > 0.001) {
+            const uT = TAU * u + rDir * (1.90 * rAge + 0.45 * strand) + 0.25 * rSeed;
+            const vT = TAU * thread + 3.0 * uT - rDir * 2.45 * rAge + phase;
+            const cuT = cos(uT), suT = sin(uT), cvT = cos(vT), svT = sin(vT);
+            const rMin = (hero ? 0.20 + 0.14 * pick : dust ? 0.36 + 0.32 * pick : 0.28 + 0.22 * pick) * rMinScale;
+            const rrT = rMaj + rMin * cvT;
+            const lxT = rrT * cuT, lyT = rrT * suT, lzT = rMin * svT * 1.15;
+            const tx = rcX + ax1X * lxT + ay1X * lyT + az1X * lzT;
+            const ty = rcY + ax1Y * lxT + ay1Y * lyT + az1Y * lzT;
+            const tz = rcZ + ax1Z * lxT + ay1Z * lyT + az1Z * lzT;
+            x = bx + (tx - bx) * rTorusMix;
+            y = by + (ty - by) * rTorusMix;
+            z = bz + (tz - bz) * rTorusMix;
+          } else {
+            x = bx; y = by; z = bz;
+          }
+          const spinRate = 0.75 + 0.85 * abs(seeds[so + 5]);
+          spin += rDir * spinRate * (4.8 * rBlastEnv * (0.6 + 0.8 * near) + rTorusMix * (4.6 + 2.4 * rAge) + 3.2 * shock);
+          riftGlint = min(1.4, 0.95 * shock + 0.65 * rTorusMix + 0.85 * rBlastEnv * near);
+        }
+
         const loose = isLoop(form, strand, strands) ? 1 : ease(min(1, 14 * u)) * ease(min(1, 14 * (1 - u)));
         const grow = min(1, active - i);
         const classPulse = hero
           ? (kind !== 1 ? 1 + 0.10 * bassEnv + 0.08 * chordEnv : 1 + 0.14 * snareEnv + 0.08 * melEnv)
           : (dust ? 1 + 0.12 * hatEnv : 1 + 0.12 * snareEnv + 0.08 * melEnv);
-        const size = max(1e-4, seeds[so + 4] * kMul * loose * grow * classPulse * (1 + 0.20 * hover)
+        const size = max(1e-4, seeds[so + 4] * kMul * loose * grow * classPulse * (1 + 0.20 * hover + 0.16 * riftGlint)
           * (hero ? heroScale * local : dust ? 1 : midScale * (0.35 + 0.65 * local)));
         // Tetrahedra and medium grains tumble crisply on snare + melody via monotone melTumble.
         const extraSpin = (!dust && (!hero || kind === 1)) ? melTumble * seeds[so + 5] : 0;
@@ -818,9 +900,9 @@ function polyhedralSwarm(T, options) {
           ? hatGlint * (1.45 * hatEnv + 0.65 * snareEnv) + 0.28 * melEnv * max(0, 0.5 + pitchD)
           : ((!hero || kind === 1) ? 0.55 * snareEnv + 0.35 * melEnv : 0.25 * chordEnv);
         fxArr[fi] = crevice;
-        fxArr[fi + 1] = glint * (0.12 + (dust ? 1.25 : 0.45) * air) + classGlint + 0.75 * hover;
+        fxArr[fi + 1] = glint * (0.12 + (dust ? 1.25 : 0.45) * air) + classGlint + 0.75 * hover + 0.85 * riftGlint;
         fxArr[fi + 2] = metal;
-        fxArr[fi + 3] = 0.18 * thread + 0.32 * pitchD;
+        fxArr[fi + 3] = 0.18 * thread + 0.32 * pitchD + 0.25 * riftGlint;
       }
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor.needsUpdate = true;

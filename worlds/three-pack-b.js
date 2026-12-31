@@ -103,6 +103,10 @@ export const WORLDS = [
 
 const silence = [0, 0, 0, 0];
 const neutralB = [0, 0, 0.45, 0];
+const defaultRift = [0.5, 0.5, 9, 0];
+const defaultRiftMeta = [1, 0, 0, 0];
+const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
+const ease = t => t * t * (3 - 2 * t);
 // A pulse may arrive as high as 1.5. Straight up to .7, then a soft shoulder toward
 // 1, so loud hits still differ from each other and no amplitude leaves its bounds.
 const tame = x => x > .7 ? 1 - .3 * Math.exp((.7 - x) / .3) : max(0, x || 0);
@@ -131,12 +135,19 @@ function stage(T, editions, fov, distance) {
     uInstPhase: { value: new T.Vector4() },
     uPointer: { value: new T.Vector4(.5, .5, 0, 0) },
     uPointerVel: { value: new T.Vector4(0, 0, 4, 0) },
+    uRift: { value: new T.Vector4(.5, .5, 9, 0) },
+    uRiftMeta: { value: new T.Vector4(1, 0, 0, 0) },
+    uRiftWorld: { value: new T.Vector4(0, 0, 0, 1) },
+    uRiftRight: { value: new T.Vector3(1, 0, 0) },
+    uRiftUp: { value: new T.Vector3(0, 1, 0) },
+    uRiftFwd: { value: new T.Vector3(0, 0, 1) },
   };
   // The brain already shapes the sound, so only take off the zipper here (16 ms).
   // pulse holds kick, snare, air and drop, for light and color. uSwell is the kick
   // eased over a few frames, for anything that moves: matter never jumps.
   const felt = new Float32Array(4), pulse = new Float32Array(4);
   const instA = new Float32Array(4), instB = new Float32Array([0, 0, 0.45, 0]), instPhase = new Float32Array(4);
+  const rift = new Float32Array(defaultRift), riftMeta = new Float32Array(defaultRiftMeta);
   let phase = 0, pace = 0, primed = false;
   function step(s, w, h, dt) {
     const gap = max(0, dt || 0), quick = primed ? 1 - Math.exp(-gap / .016) : 1;
@@ -150,6 +161,17 @@ function stage(T, editions, fov, distance) {
       instB[i] += (aimB - instB[i]) * quick;
       instPhase[i] = iP[i] || 0;
     }
+    const rf = s.rift ?? defaultRift, rm = s.riftMeta ?? defaultRiftMeta;
+    rift[0] = Number.isFinite(rf[0]) ? clamp(rf[0], 0, 1) : .5;
+    rift[1] = Number.isFinite(rf[1]) ? clamp(rf[1], 0, 1) : .5;
+    rift[2] = Number.isFinite(rf[2]) ? clamp(rf[2], 0, 12) : 9;
+    rift[3] = Number.isFinite(rf[3]) ? clamp(rf[3], 0, 1.5) : 0;
+    riftMeta[0] = Number.isFinite(rm[0]) ? clamp(rm[0], 0, 100) : 1;
+    riftMeta[1] = Number.isFinite(rm[1]) ? clamp(rm[1], 0, 1.2) : 0;
+    riftMeta[2] = Number.isFinite(rm[2]) ? clamp(rm[2], 0, 3) : 0;
+    riftMeta[3] = Number.isFinite(rm[3]) ? clamp(rm[3], 0, 1.3) : 0;
+    uniforms.uRift.value.fromArray(rift);
+    uniforms.uRiftMeta.value.fromArray(riftMeta);
     uniforms.uSwell.value += (pulse[0] - uniforms.uSwell.value) * (1 - Math.exp(-gap / .032));
     // The clock follows the energy slowly, so its speed never jerks on a beat.
     pace += (felt[1] - pace) * (primed ? 1 - Math.exp(-gap / .35) : 1);
@@ -194,6 +216,23 @@ function stage(T, editions, fov, distance) {
     camera.position.set(distance * sin(yaw) * cos(pitch), distance * sin(pitch),
       distance * cos(yaw) * cos(pitch));
     camera.lookAt(0, 0, 0);
+    if (rift[3] > 0.001) {
+      camera.updateMatrixWorld();
+      const e = camera.matrixWorld.elements;
+      uniforms.uRiftRight.value.set(e[0], e[1], e[2]).normalize();
+      uniforms.uRiftUp.value.set(e[4], e[5], e[6]).normalize();
+      uniforms.uRiftFwd.value.set(e[8], e[9], e[10]).normalize();
+      const m = camera.projectionMatrix.elements;
+      const ndcX = rift[0] * 2 - 1, ndcY = rift[1] * 2 - 1;
+      const halfW = fov ? distance / max(0.05, m[0]) : camera.right;
+      const halfH = fov ? distance / max(0.05, m[5]) : camera.top;
+      const offX = fov ? m[8] : 0, offY = fov ? m[9] : 0;
+      const px = (ndcX + offX) * halfW, py = (ndcY + offY) * halfH;
+      const r = uniforms.uRiftRight.value, up = uniforms.uRiftUp.value;
+      uniforms.uRiftWorld.value.set(r.x * px + up.x * py, r.y * px + up.y * py, r.z * px + up.z * py, halfH);
+    } else {
+      uniforms.uRiftWorld.value.set(0, 0, 0, 1);
+    }
   }
   // Planar flowers always bloom toward the viewer. The endless autonomous yaw
   // becomes a sway of .42, a drag adds its own bounded turn in its own
@@ -202,7 +241,7 @@ function stage(T, editions, fov, distance) {
     const user = s.yawUser || 0;
     return (.42 * sin(s.cam[0] - user) + .4 * sin(user)) * cos(pitch);
   }
-  return { scene, camera, primary, secondary, accent, uniforms, felt, pulse, instA, instB, instPhase, step, orbit, facing };
+  return { scene, camera, primary, secondary, accent, uniforms, felt, pulse, instA, instB, instPhase, rift, riftMeta, step, orbit, facing };
 }
 
 // Sweep a closed, two-segment bevel profile around the aperture. Each ring
@@ -285,12 +324,16 @@ function galleryMaterial(T, uniforms, dress, skin, glass) {
     shader.uniforms.uInstA = uniforms.uInstA;
     shader.uniforms.uInstB = uniforms.uInstB;
     shader.uniforms.uInstPhase = uniforms.uInstPhase;
+    shader.uniforms.uRift = uniforms.uRift;
+    shader.uniforms.uRiftMeta = uniforms.uRiftMeta;
+    shader.uniforms.uRiftWorld = uniforms.uRiftWorld;
     shader.uniforms.uDress = dress;
     shader.uniforms.uSkin = { value: skin };
     shader.vertexShader = `
       attribute vec4 aRail;
       attribute vec2 aVoice;
       varying vec3 vStone;
+      varying vec3 vWorldPos;
       varying vec2 vBand;
       varying float vFacet;
       varying vec4 vRail;
@@ -298,6 +341,7 @@ function galleryMaterial(T, uniforms, dress, skin, glass) {
     ` + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vStone = position;
+      vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
       vBand = uv;
       vFacet = normal.z;
       vRail = aRail;
@@ -305,11 +349,12 @@ function galleryMaterial(T, uniforms, dress, skin, glass) {
     `);
     shader.fragmentShader = `
       varying vec3 vStone;
+      varying vec3 vWorldPos;
       varying vec2 vBand;
       varying float vFacet;
       varying vec4 vRail;
       varying vec2 vVoice;
-      uniform vec4 uGallery, uPulse, uDress, uInstA, uInstB, uInstPhase;
+      uniform vec4 uGallery, uPulse, uDress, uInstA, uInstB, uInstPhase, uRift, uRiftMeta, uRiftWorld;
       uniform vec3 uBrass, uLantern, uSkin;
       uniform float uClock;
       const float TURN = 6.28318530718;
@@ -378,6 +423,16 @@ function galleryMaterial(T, uniforms, dress, skin, glass) {
         + .16 * exp(-60.0 * band * band) * (outbound + inbound + melShimmer));
       float inscribed = (etched + echo * (.17 + .75 * outbound + .45 * uPulse.x + .50 * uInstA.y + .45 * uInstB.y) + prism)
         * uDress.z * (.55 + .70 * uGallery.z) * (1.0 + .25 * nested + .35 * uInstA.w * nested + .80 * uPulse.w);
+      float riftBevel = 0.0;
+      if (uRift.w > 0.001) {
+        float rDist = length(vWorldPos - uRiftWorld.xyz);
+        float rScale = max(1.2, uRiftWorld.w * 0.92);
+        float rsd = (rDist - uRiftMeta.z * rScale * 1.15) / (0.48 * rScale);
+        float rWave = exp(-(rsd * rsd)) * uRift.w * exp(-0.36 * uRift.z);
+        float rCore = exp(-0.45 * rDist * rDist) * uRift.w * uRiftMeta.w;
+        riftBevel = clamp(1.55 * rWave + 0.95 * rCore, 0.0, 2.4);
+        inscribed += (0.55 * groove + 0.70 * prism + 0.40 * echo + 0.25 * rails) * riftBevel;
+      }
     `).replace('#include <opaque_fragment>', `
       // A studio at a finite distance: the reflected ray leans with the place on
       // the sculpture, so no flat face ever carries one flat tone. The camera sits
@@ -423,13 +478,17 @@ function galleryMaterial(T, uniforms, dress, skin, glass) {
         float exposed = .25 + .75 * smoothstep(.12, .55,
           max(received.r, max(received.g, received.b)) / max(albedo * (1.0 - metalnessFactor), 1e-4));
         outgoingLight += bevelEdge * exposed * (.12 + .75 * rake + .45 * skim)
-          * (1.0 + 1.60 * uPulse.y + 1.15 * uInstA.z + .75 * uInstB.x) * mix(vec3(1.0,.98,.95), tint, .55);
+          * (1.0 + 1.60 * uPulse.y + 1.15 * uInstA.z + .75 * uInstB.x + 1.85 * riftBevel)
+          * mix(vec3(1.0,.98,.95), mix(tint, film * 1.25, min(1.0, .65 * riftBevel)), .55);
       #endif
       // The light in the engraving, a little dispersed where the film is strong.
       vec3 flame = mix(uLantern, uBrass / max(.02, max(uBrass.r, max(uBrass.g, uBrass.b))),
         .18 + .34 * standing);
-      flame = mix(flame, film * 1.15, .45 * uDress.x);
+      flame = mix(flame, film * 1.15, clamp(.45 * uDress.x + .40 * riftBevel, 0.0, 1.0));
       outgoingLight += inscribed * flame;
+      if (riftBevel > 0.001) {
+        outgoingLight += film * uLantern * (0.20 + 0.80 * graze) * riftBevel * 0.48;
+      }
       // A lantern in the crossing. In view space the center sits at (0, 0, -10). It
       // glows faintly in silence, so the depth between the frames has volume,
       // breathes on the kick and floods the portals on a drop.
@@ -462,7 +521,7 @@ const garments = [
 ];
 
 function catoptric(T, { shadowMapSize = 2048 } = {}) {
-  const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, instA, instB, instPhase, step, orbit } = stage(T, sculptures, 0, 10);
+  const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, instA, instB, instPhase, rift, riftMeta, step, orbit } = stage(T, sculptures, 0, 10);
   const key = new T.DirectionalLight(0xfffcf8, 3.15);
   const fill = new T.DirectionalLight(0xb9d7ff, .34);
   const rim = new T.DirectionalLight(0xffffff, .78);
@@ -508,7 +567,8 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
   const xAxis = new T.Vector3(1, 0, 0), yAxis = new T.Vector3(0, 1, 0), zAxis = new T.Vector3(0, 0, 1);
   const tumbles = [new T.Vector3(1, .35, .2).normalize(), new T.Vector3(-.25, 1, .3).normalize(),
     new T.Vector3(.6, -.3, 1).normalize()];
-  const lean = new T.Quaternion(), turn = new T.Quaternion();
+  const lean = new T.Quaternion(), turn = new T.Quaternion(), flipQ = new T.Quaternion(), invRootQ = new T.Quaternion();
+  const riftDir = new T.Vector3(), flipAxis = new T.Vector3(), riftLocal = new T.Vector3();
   const groups = [], motions = [];
   // At neutral zoom the sheet shows .68 of an extent above and below the center.
   // Allow for the swept radius of the moving vertices on the shorter axis.
@@ -762,6 +822,9 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
     const t = step(s, width, height, dt), idx = s.varIndex | 0;
     const p = uniforms.uQ.value, a = felt, n = s.neural;
     for (let j = 0; j < groups.length; ++j) groups[j].visible = j === idx;
+    // Update camera orbit first so uRiftWorld has the exact 3D click projection for frame rearrangement.
+    orbit(s, (idx === 8 ? .26 : .636) + s.cam[0] + .11 * sin(.11 * t),
+      (idx === 8 ? .09 : .35) + .67 * s.cam[1] + .025 * n[1], extents[idx]);
     // Every position follows the integrated phase. The kick only adds its eased
     // swell; sweeping the mouse opens nearby mirror frames like kinetic valves ("klepjes opengaan").
     const tracks = motions[idx], swell = uniforms.uSwell.value;
@@ -772,6 +835,20 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
     const pAct = ptr && ptr[2] > 0 ? ptr[2] : 0, pEng = ptr && ptr[3] > 0 ? ptr[3] : 0;
     const pX = ptr ? (ptr[0] - .5) * 4.2 : 0, pY = ptr ? (ptr[1] - .5) * 3.4 : 0;
     const pRip = ptrV ? (ptrV[2] ?? 4) : 4;
+    const rAge = rift[2], rPow = rift[3], rSeed = riftMeta[0], rShock = riftMeta[2], rTear = riftMeta[3];
+    const rw = uniforms.uRiftWorld.value;
+    const rScale = max(1.4, rw.w * 0.92);
+    const rSnap = rPow > 0.001
+      ? ease(clamp((rAge - 1.90) / 0.45, 0, 1)) * Math.exp(-1.45 * max(0, rAge - 2.05)) * sin(9.0 * (rAge - 2.0)) * rPow
+      : 0;
+    const rAlign = rPow > 0.001
+      ? ease(clamp((rAge - 0.14) / 0.52, 0, 1)) * (1 - ease(clamp((rAge - 2.10) / 1.45, 0, 1))) * min(1.2, rPow)
+      : 0;
+    root.rotation.set(.12 * sin(.27 * t) + .05 * n[2] - .14 * pAct * (ptr ? ptr[1] - .5 : 0) + .22 * rAlign * sin(rSeed * 1.3),
+      .24 * t + .20 * pAct * (ptr ? ptr[0] - .5 : 0) + .36 * rAlign * cos(rSeed * 0.9),
+      .16 * s.cam[3] + .12 * sin(.37 * t) + .04 * n[3] + .18 * rAlign * sin(rSeed * 2.1));
+    invRootQ.setFromEuler(root.rotation).invert();
+    riftLocal.set(rw.x, rw.y, rw.z).applyQuaternion(invRootQ);
     for (let j = 0; j < tracks.length; ++j) {
       const m = tracks[j], angle = t * .95 + m.offset, node = m.node;
       const isInterior = m.gain === 0 && m.tilt === 0;
@@ -786,20 +863,48 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
       const bassGlide = .14 * bass * sin(bPh + m.offset);
       const chordFan = .26 * chord * sin(.7 * cPh + m.lag);
       const melHinge = .16 * mel * (.55 + .95 * pitchD) * sin(mPh + m.lag);
-      node.position.copy(m.origin).addScaledVector(m.slide, (p.x * sin(angle) + bassGlide + .26 * pOpen) * m.gain)
-        .addScaledVector(m.fan, sin(.72 * t + m.lag) + chordFan + .35 * swell + .75 * pOpen);
+      let slideRift = 0, fanRift = 0, spinRift = 0, hasFlip = false;
+      if (rPow > 0.001) {
+        const dx = m.origin.x - riftLocal.x, dy = m.origin.y - riftLocal.y, dz = m.origin.z - riftLocal.z;
+        const dist = Math.hypot(dx, dy, dz);
+        const sd = (dist - rShock * rScale * 1.15) / (0.65 * rScale);
+        const shock = Math.exp(-(sd * sd)) * rPow * Math.exp(-0.38 * rAge);
+        const localAge = max(0, rAge - 0.055 * dist);
+        const localBurst = rPow * ease(min(1, localAge / 0.11)) * Math.exp(-0.78 * max(0, localAge - 0.16));
+        const localFlip = ease(clamp((localAge - 0.06) / 0.80, 0, 1))
+          * (1 - ease(clamp((localAge - 2.00) / 1.45, 0, 1))) * min(1.15, rPow) * (0.55 + 0.45 * min(1.2, rTear));
+        slideRift = (0.95 * localBurst + 0.62 * shock + 0.34 * localFlip * sin(rSeed + j * 1.7)) * m.way;
+        fanRift = 1.65 * localBurst + 1.05 * localFlip + 0.58 * shock - 0.25 * rSnap;
+        if (isInterior) {
+          spinRift = (TAU * localFlip + 1.8 * localBurst + 1.2 * shock) * m.way;
+        } else {
+          spinRift = (0.45 * shock - 0.12 * rSnap) * m.way;
+          if (dist > 1e-4) riftDir.set(dx / dist, dy / dist, dz / dist);
+          else riftDir.set(sin(j * 2.4 + rSeed), cos(j * 1.7 + rSeed), 0.3).normalize();
+          flipAxis.set(cos(rSeed * 0.7 + j * 0.618), sin(rSeed * 0.7 + j * 0.618), 0.42 * m.way).normalize();
+          flipQ.setFromAxisAngle(flipAxis, PI * localFlip * m.way + 0.38 * shock * m.way - 0.14 * rSnap * m.way);
+          hasFlip = true;
+        }
+        node.position.copy(m.origin)
+          .addScaledVector(m.slide, (p.x * sin(angle) + bassGlide + .26 * pOpen + slideRift) * (m.gain > 0 ? m.gain : 0.45))
+          .addScaledVector(m.fan, sin(.72 * t + m.lag) + chordFan + .35 * swell + .75 * pOpen + fanRift);
+        if (!isInterior) {
+          node.position.addScaledVector(riftDir, (0.62 * localBurst + 0.40 * shock + 0.24 * localFlip - 0.10 * rSnap));
+        }
+      } else {
+        node.position.copy(m.origin).addScaledVector(m.slide, (p.x * sin(angle) + bassGlide + .26 * pOpen) * m.gain)
+          .addScaledVector(m.fan, sin(.72 * t + m.lag) + chordFan + .35 * swell + .75 * pOpen);
+      }
       const hingeAngle = isInterior
         ? (.14 * mel * (.5 + pitchD) * sin(mPh + m.lag) * m.way)
         : ((p.y * DEG * cos(angle) + melHinge + .42 * pOpen * m.way) * m.tilt);
       lean.setFromAxisAngle(m.hinge, hingeAngle);
       const innerMelTurn = isInterior ? .18 * mel * sin(.8 * mPh + m.lag) * m.way : 0;
       turn.setFromAxisAngle(m.axis, m.spin * t + m.sway * sin(.62 * t + m.lag)
-        + .10 * m.way * swell + .05 * snare * m.way + innerMelTurn + .32 * pOpen * m.way);
+        + .10 * m.way * swell + .05 * snare * m.way + innerMelTurn + .32 * pOpen * m.way + spinRift);
       node.quaternion.copy(m.base).multiply(m.first ? turn : lean).multiply(m.first ? lean : turn);
+      if (hasFlip) node.quaternion.premultiply(flipQ);
     }
-    root.rotation.set(.12 * sin(.27 * t) + .05 * n[2] - .14 * pAct * (ptr ? ptr[1] - .5 : 0),
-      .24 * t + .20 * pAct * (ptr ? ptr[0] - .5 : 0),
-      .16 * s.cam[3] + .12 * sin(.37 * t) + .04 * n[3]);
     const cloth = garments[idx];
     dress.value.set(cloth[1], cloth[2], cloth[3], 0);
     darken(stone.color, primary, cloth[0], .24);
@@ -821,14 +926,12 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
     key.position.set(8.8 * sin(az), idx === 9 ? 6.1 : 8.2, 8.8 * cos(az));
     key.intensity = (2.15 + 2.65 * s.light) * (.85 + .3 * s.resonance + .07 * a[1])
       * (idx === 0 || idx === 9 ? 1.18 : 1)
-      * (1 + .34 * pulse[0] + .18 * bass + .16 * chord + .30 * pulse[3]);
+      * (1 + .34 * pulse[0] + .18 * bass + .16 * chord + .30 * pulse[3] + .35 * rPow);
     fill.intensity = (.17 - .1 * s.resonance) * (1 - .5 * pulse[3]);
     rim.position.set(6 * sin(back), 2, -6 * cos(back));
     rim.color.copy(accent);
     rim.intensity = .22 + .42 * s.light + .2 * a[2] + .26 * min(1, a[3])
-      + .70 * pulse[1] + .75 * snare + .45 * hat + .30 * mel + .35 * pulse[2] + .60 * pulse[3];
-    orbit(s, (idx === 8 ? .26 : .636) + s.cam[0] + .11 * sin(.11 * t),
-      (idx === 8 ? .09 : .35) + .67 * s.cam[1] + .025 * n[1], extents[idx]);
+      + .70 * pulse[1] + .75 * snare + .45 * hat + .30 * mel + .35 * pulse[2] + .60 * pulse[3] + .85 * rPow;
   }
   function dispose() {
     for (const geo of geometries) geo.dispose();
@@ -855,6 +958,8 @@ const luminous = `
   uniform vec4 uInstA; // kick, bassline, snare, melody
   uniform vec4 uInstB; // hihat, chords, melodyPitch, polyphony
   uniform vec4 uInstPhase; // bassPhase, melPhase, chordPhase, hatPhase
+  uniform vec4 uRift, uRiftMeta, uRiftWorld;
+  uniform vec3 uRiftRight, uRiftUp, uRiftFwd;
   uniform float uPhase, uSwell;
   uniform vec2 uSize;
   const float TAU = 6.28318530718;
@@ -906,11 +1011,11 @@ const hallVertex = luminous + `
     float crest = exp(5.0 * (cos(TAU * (1.5 * age - .37 * uPhase + aEdge.z)) - 1.0));
     float melWave = uInstA.w * exp(6.0 * (cos(TAU * (1.5 * age - .30 * uInstPhase.y + aEdge.z)) - 1.0));
     float power = smoothstep(0.0, .14, age) * (1.0 - smoothstep(.72, 1.0, age));
-    power *= .10 + .30 * crest * (1.0 + 1.10 * uPulse.x + .45 * uInstB.y) + .36 * melWave
-      + (.30 * uPulse.y + .42 * uInstA.z) * exp(-5.0 * age)
+    power *= .10 + .30 * crest * (1.0 + 1.10 * uPulse.x + .45 * uInstB.y + .90 * uRift.w) + .36 * melWave
+      + (.30 * uPulse.y + .42 * uInstA.z + .55 * uRift.w) * exp(-5.0 * age)
       + (.16 * uPulse.z + .30 * uInstB.x) * step(0.0, way) + .30 * uPulse.w;
     power *= .55 + .60 * uControl.z;
-    vec3 prism = .5 + .5 * cos(TAU * (.8 * age - .05 * uPhase + aEdge.z + .22 * melPitch() + vec3(0.0,.33,.67)));
+    vec3 prism = .5 + .5 * cos(TAU * (.8 * age - .05 * uPhase + aEdge.z + .22 * melPitch() + .25 * uRift.w + vec3(0.0,.33,.67)));
     vec3 tint = mix(uAcc, uSec, .20 + .45 * age);
     tint = mix(tint, prism * max(uAcc.r, max(uAcc.g, uAcc.b)), .26);
     vTint = sRGBTransferOETF(vec4(tint, 1.0)).rgb * power;
@@ -944,7 +1049,42 @@ const roseVertex = luminous + `
   flat out float vHead;
   flat out float vSpark;
   flat out float vWalk; // Place of a chord in the walk, 0 to 1.
+  flat out float vRiftFlare;
   float petalReach; // |r| of the last flower() call: 0 at the bindu, 1 at a tip.
+
+  // Click-rift 3D rose bloom, higher-order dimensional torus-knot swirl, and vertex re-crystallization.
+  void riftRose(inout vec3 w, float k, float layer, out float rFlare) {
+    rFlare = 0.0;
+    if (uRift.w <= 0.001) return;
+    float rPow = uRift.w, rAge = uRift.z, rSeed = uRiftMeta.x, rShock = uRiftMeta.z, rTear = uRiftMeta.w;
+    vec3 rc = uRiftWorld.xyz;
+    float sScale = max(0.85, uRiftWorld.w * 0.90);
+    vec3 d = w - rc;
+    float dist = length(d);
+    vec3 dir = dist > 1e-4 ? d / dist : uRiftRight;
+    float rDir = mod(floor(rSeed), 2.0) < 0.5 ? 1.0 : -1.0;
+    float blast = rPow * smoothstep(0.0, 0.07, rAge) * exp(-1.05 * max(0.0, rAge - 0.14));
+    float sd = (dist - rShock * sScale * 1.05) / (0.36 * sScale);
+    float shock = exp(-(sd * sd)) * rPow * exp(-0.42 * rAge);
+    float knotMix = smoothstep(0.18, 0.66, rAge) * (1.0 - smoothstep(1.95, 3.45, rAge))
+      * clamp(rPow / 0.95, 0.0, 1.15) * (0.46 + 0.54 * clamp(rTear, 0.0, 1.2));
+    knotMix = clamp(knotMix, 0.0, 0.88);
+    float recrys = smoothstep(1.80, 2.45, rAge) * (1.0 - smoothstep(3.20, 4.45, rAge)) * rPow;
+    float near = exp(-dist / (1.35 * sScale));
+    // 1) Radial petal bloom outward from the projected click point.
+    vec3 bloomed = w + dir * ((0.62 * blast * near + 0.36 * shock) * sScale)
+      + uRiftFwd * (0.42 * shock * sin(k * 0.12 + rSeed));
+    // 2) Temporary higher-order 3D dimensional torus-knot (pK, qK) around the rift.
+    float pK = 3.0 + mod(floor(rSeed), 4.0);
+    float qK = 5.0 + 2.0 * mod(floor(rSeed * 0.37), 3.0);
+    float tK = (k / 360.0) * TAU + rDir * 0.48 * rAge + layer * 0.24;
+    float rk = (0.72 + 0.30 * cos(qK * tK + 1.45 * rAge)) * (0.84 + 0.14 * rTear) * sScale * 0.72;
+    vec3 kLocal = vec3(rk * cos(pK * tK), rk * sin(pK * tK), 0.44 * sScale * sin(qK * tK + 1.45 * rAge));
+    vec3 knotCenter = mix(vec3(0.0), rc, 0.52);
+    vec3 knotPos = knotCenter + uRiftRight * kLocal.x + uRiftUp * kLocal.y + uRiftFwd * kLocal.z;
+    w = mix(bloomed, knotPos, knotMix * (0.72 + 0.20 * exp(-0.4 * layer)));
+    rFlare = clamp(1.35 * shock + 0.95 * blast * near + 0.85 * knotMix + 1.10 * recrys, 0.0, 2.2);
+  }
 
   // Integer products are reduced in degrees before converting to radians.
   // This keeps the return to k=0 exact even at large prime strides.
@@ -1040,16 +1180,21 @@ const roseVertex = luminous + `
     vSpark = 0.0;
     vWalk = 0.0;
     vWidth = 0.0;
+    vRiftFlare = 0.0;
     vHead = head ? 1.0 : 0.0;
     vec2 corner = position.xy;
     vPlane = vec2(1.0); // Only the head is exempt from the core attenuation.
     vSpan = vec2(0.0);
     if (head) {
-      vec4 clip = projectionMatrix * modelViewMatrix * vec4(tracer(cursor), 1.0);
-      clip.xy += corner * (17.0 * pixels) * (1.0 + .70 * uPulse.y + .55 * uInstA.z + .35 * uInstB.x + .40 * uPulse.w) * 2.0 / uSize * clip.w;
+      vec3 wh = (modelMatrix * vec4(tracer(cursor), 1.0)).xyz;
+      float rFh = 0.0;
+      riftRose(wh, cursor, 0.0, rFh);
+      vec4 clip = projectionMatrix * viewMatrix * vec4(wh, 1.0);
+      clip.xy += corner * (17.0 * pixels) * (1.0 + .70 * uPulse.y + .55 * uInstA.z + .35 * uInstB.x + .40 * uPulse.w + .65 * rFh) * 2.0 / uSize * clip.w;
       gl_Position = clip;
       vTint = sRGBTransferOETF(vec4(mix(uAcc, vec3(1.0), .62), 1.0)).rgb;
-      vPower = 1.0 + .90 * uPulse.y + .75 * uInstA.z + .45 * uInstB.x + .40 * uPulse.w;
+      vPower = 1.0 + .90 * uPulse.y + .75 * uInstA.z + .45 * uInstB.x + .40 * uPulse.w + .85 * rFh;
+      vRiftFlare = rFh;
       vLocal = corner;
       return;
     }
@@ -1133,8 +1278,20 @@ const roseVertex = luminous + `
         }
       }
     }
-    vec4 A = projectionMatrix * modelViewMatrix * vec4(a, 1.0);
-    vec4 B = projectionMatrix * modelViewMatrix * vec4(b, 1.0);
+    vec3 wa = (modelMatrix * vec4(a, 1.0)).xyz;
+    vec3 wb = (modelMatrix * vec4(b, 1.0)).xyz;
+    if (uRift.w > 0.001) {
+      float kR = curve ? k * (360.0 / 4096.0) : tail ? cursor - id / 80.0 : k;
+      float kRN = curve ? (k + 1.0) * (360.0 / 4096.0) : tail ? cursor - (id - 1.0) / 80.0 : k + 1.0;
+      float rfA = 0.0, rfB = 0.0;
+      riftRose(wa, kR, layer, rfA);
+      riftRose(wb, kRN, layer, rfB);
+      vRiftFlare = 0.5 * (rfA + rfB);
+      vWidth *= 1.0 + 0.30 * min(1.5, vRiftFlare);
+      vPower *= 1.0 + 0.45 * min(1.5, vRiftFlare);
+    }
+    vec4 A = projectionMatrix * viewMatrix * vec4(wa, 1.0);
+    vec4 B = projectionMatrix * viewMatrix * vec4(wb, 1.0);
     vec2 delta = (B.xy / max(B.w, .001) - A.xy / max(A.w, .001)) * uSize;
     vec2 normal = vec2(-delta.y, delta.x) * inversesqrt(max(dot(delta,delta), 1e-10));
     vec4 clip = corner.x < 0.0 ? A : B;
@@ -1155,7 +1312,8 @@ const roseFragment = `
   flat in float vHead;
   flat in float vSpark;
   flat in float vWalk;
-  uniform vec4 uPulse, uInstA, uInstB, uInstPhase;
+  flat in float vRiftFlare;
+  uniform vec4 uPulse, uInstA, uInstB, uInstPhase, uRift, uRiftMeta;
   uniform float uPhase;
   out vec4 fragColor;
   void main() {
@@ -1163,14 +1321,15 @@ const roseFragment = `
     // One packet of light runs along every chord; melody ripples star-chords continuously on melPhase.
     float packet = exp(7.0 * (cos(6.28318530718 * (.5 * vSpan.x - .21 * uPhase + 5.0 * vWalk)) - 1.0));
     float melRipple = uInstA.w * exp(8.0 * (cos(6.28318530718 * (.5 * vSpan.x - .28 * uInstPhase.y + 4.0 * vWalk)) - 1.0));
-    // Nodal jewel vertices near chord endpoints glitter crisply on hihat + snare.
+    // Nodal jewel vertices near chord endpoints glitter crisply on hihat + snare + click-rift re-crystallization.
     float nodeMask = vSpan.y * smoothstep(.72, .98, abs(vSpan.x));
     float hatGlitter = uInstB.x * pow(.5 + .5 * sin(24.0 * vWalk + 2.6 * uInstPhase.w), 6.0);
     float snareJewel = uInstA.z * (nodeMask + .65 * vSpark);
+    float riftSpark = vRiftFlare * (nodeMask * (1.25 + 1.45 * pow(max(0.0, .5 + .5 * sin(36.0 * vWalk + 5.5 * uRift.z + uRiftMeta.x)), 5.0)) + .55 * vSpark);
     // Star chords fluoresce: a wider halo, and extra light toward the tips.
     float amount = clamp(vWidth + .5 - d, 0.0, min(1.0, 2.0 * vWidth))
-      + (.10 + .07 * vSpark) * (1.0 + .70 * uPulse.y + .65 * uInstA.z + .35 * uInstB.y + 1.10 * uPulse.w) * exp(-d*d);
-    amount *= 1.0 + (.26 + .90 * uPulse.y + .75 * uInstA.z) * vSpark * smoothstep(.62, 1.0, radius);
+      + (.10 + .07 * vSpark + .06 * min(1.5, vRiftFlare)) * (1.0 + .70 * uPulse.y + .65 * uInstA.z + .35 * uInstB.y + 1.10 * uPulse.w + .75 * vRiftFlare) * exp(-d*d);
+    amount *= 1.0 + (.26 + .90 * uPulse.y + .75 * uInstA.z + .65 * vRiftFlare) * vSpark * smoothstep(.62, 1.0, radius);
     // Chords crowd toward the axis as 1/r. Thin them there, so the core
     // stays a readable star instead of an additive white hole.
     amount *= mix(.36, 1.0, smoothstep(0.0, .48, radius));
@@ -1178,12 +1337,17 @@ const roseFragment = `
     // the rim of the disc, so the silhouette keeps its color.
     amount *= 1.0 - vSpan.y * (.50 * smoothstep(.94, 1.0, abs(vSpan.x))
       + .28 * smoothstep(.96, 1.0, radius));
-    amount *= 1.0 + vSpan.y * (.62 * packet * (1.0 + .80 * uPulse.z) + .85 * melRipple + 1.35 * hatGlitter * nodeMask + 1.05 * snareJewel - .10);
+    amount *= 1.0 + vSpan.y * (.62 * packet * (1.0 + .80 * uPulse.z) + .85 * melRipple + 1.35 * hatGlitter * nodeMask + 1.05 * snareJewel + 1.15 * riftSpark - .10);
     if (vHead > .5) {
       float rr = dot(vLocal, vLocal);
       amount = (.70 * exp(-30.0 * rr) + .28 * exp(-6.0 * rr)) * (1.0 - smoothstep(.7, 1.0, rr));
     }
-    fragColor = vec4(vTint * amount * vPower, 1.0);
+    vec3 outTint = vTint;
+    if (vRiftFlare > 0.001) {
+      vec3 prismFlare = .5 + .5 * cos(6.28318530718 * (vec3(0.0, .33, .67) + 1.4 * vWalk + .35 * uRift.z + .1 * uRiftMeta.x));
+      outTint = mix(outTint, mix(vec3(1.0), prismFlare, 0.55), clamp(0.35 * riftSpark, 0.0, 0.72));
+    }
+    fragColor = vec4(outTint * amount * vPower, 1.0);
   }
 `;
 
@@ -1534,6 +1698,58 @@ const dustVertex = luminous + `
       point.z += (.24 * pEnv * (.5 + .5 * pWave));
       brightness *= 1.0 + .75 * pEnv;
     }
+    // Click-rift supernova: lotus tiers & stardust motes explode into a glowing spherical galaxy ring around the rift, orbit cleanly, and condense back.
+    float riftStarBoost = 0.0;
+    if (uRift.w > 0.001) {
+      float rPow = uRift.w, rAge = uRift.z, rSeed = uRiftMeta.x, rShock = uRiftMeta.z, rTear = uRiftMeta.w;
+      vec3 rc = uRiftWorld.xyz;
+      float sScale = max(1.0, uRiftWorld.w * 0.90);
+      vec3 d = point - rc;
+      float dist = length(d);
+      vec3 dirR = dist > 1e-4 ? d / dist : uRiftRight;
+      float gDir = mod(floor(rSeed), 2.0) < 0.5 ? 1.0 : -1.0;
+      float blast = rPow * smoothstep(0.0, 0.08, rAge) * exp(-1.05 * max(0.0, rAge - 0.14));
+      float sd = (dist - rShock * sScale * 1.15) / (0.35 * sScale);
+      float shock = exp(-(sd * sd)) * rPow * exp(-0.40 * rAge);
+      float galMix = smoothstep(0.20, 0.70, rAge) * (1.0 - smoothstep(1.90, 3.55, rAge))
+        * clamp(rPow / 0.95, 0.0, 1.15) * (0.46 + 0.54 * clamp(rTear, 0.0, 1.2));
+      galMix = clamp(galMix, 0.0, 0.94);
+      float condense = smoothstep(1.90, 2.55, rAge) * (1.0 - smoothstep(3.40, 4.50, rAge)) * rPow;
+      // 1) Supernova outward burst from the click singularity.
+      vec3 exploded = point + dirR * ((0.95 * blast + 0.58 * shock) * (0.45 + 0.85 * seed) * sScale)
+        + position * (0.26 * blast * sScale);
+      // 2) Glowing tilted spherical galaxy ring orbiting cleanly around rc.
+      float gTilt = 0.52 * sin(rSeed * 1.37), gRoll = 0.45 * cos(rSeed * 2.11);
+      vec3 gx = uRiftRight * cos(gRoll) + uRiftUp * sin(gRoll);
+      vec3 gy0 = -uRiftRight * sin(gRoll) + uRiftUp * cos(gRoll);
+      vec3 gy = gy0 * cos(gTilt) + uRiftFwd * sin(gTilt);
+      vec3 gz = -gy0 * sin(gTilt) + uRiftFwd * cos(gTilt);
+      float arms = 3.0 + mod(floor(rSeed), 4.0);
+      float gAng = aOrbit.x + gDir * rAge * (2.5 - 1.05 * seed) + 0.62 * layer;
+      vec3 gLocal;
+      if (layer < 0.5) {
+        float cR = (0.24 + 0.34 * seed) * sScale * 0.72;
+        gLocal = vec3(cR * cos(gAng * 1.4), cR * sin(gAng * 1.4), 0.16 * sScale * sin(phase + 2.0 * rAge));
+      } else if (layer < 2.5 || layer > 6.5) {
+        float gR = (0.58 + 0.48 * rTear + 0.64 * seed + 0.16 * sin(arms * gAng - 1.8 * rAge)) * sScale * 0.80;
+        float gZ = (0.16 * sin(arms * gAng + phase) + 0.12 * (seed - 0.5)) * sScale;
+        gLocal = vec3(gR * cos(gAng), gR * sin(gAng), gZ);
+      } else {
+        float lat = (seed * 2.0 - 1.0) * 0.90;
+        float eqR = sqrt(max(0.0, 1.0 - lat * lat));
+        float sphR = (0.86 + 0.42 * rTear + 0.30 * fract(phase * 3.1)) * sScale * 0.86;
+        gLocal = vec3(sphR * eqR * cos(gAng), sphR * eqR * sin(gAng), sphR * lat);
+      }
+      vec3 galPos = rc + gx * gLocal.x + gy * gLocal.y + gz * gLocal.z;
+      point = mix(exploded, galPos, galMix);
+      if (condense > 0.001) {
+        vec2 cRel = point.xy - rc.xy;
+        point.xy = rc.xy + spin(gDir * 0.55 * condense * (1.0 - galMix)) * cRel;
+      }
+      riftStarBoost = clamp(0.85 * shock + 0.45 * galMix * (0.45 + 0.55 * seed) + 0.45 * condense, 0.0, 1.25);
+      tint = mix(tint, mix(pearl, incandescent, 0.45), clamp(0.26 * shock + 0.14 * galMix, 0.0, 0.42));
+      brightness *= 1.0 + 0.28 * riftStarBoost;
+    }
     vec4 mv = modelViewMatrix * vec4(point, 1.0);
     gl_Position = projectionMatrix * mv;
 
@@ -1549,7 +1765,7 @@ const dustVertex = luminous + `
     vDefocus = smoothstep(.19, 1.35, abs(-mv.z - (6.5 - dome * .87)));
     float px = min(uSize.x, uSize.y) / 1080.0;
     float grain = layer == 7.0 ? 1.22 : 1.0;
-    float size = grain * aStar.x * (1.02 + .22 * uAudio.y + .22 * uSwell + .16 * uPulse.z + .32 * hatTwinkle)
+    float size = grain * aStar.x * (1.02 + .22 * uAudio.y + .22 * uSwell + .16 * uPulse.z + .32 * hatTwinkle + .42 * riftStarBoost)
       * px * 6.5 / max(.12, -mv.z);
     float star = vJewel * (1.0 + .90 * uPulse.y + .50 * uPulse.z + .65 * uInstA.z + .55 * uInstB.x);
     gl_PointSize = clamp(size * (1.0 + .5 * vDefocus + 2.2 * star), 1.4, 4.6 + 6.0 * star);

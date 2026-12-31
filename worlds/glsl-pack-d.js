@@ -26,7 +26,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uRift, uRiftMeta, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -102,6 +102,20 @@ vec2 card(vec2 p,float h){
     o.yz=X*o.yz; r.yz=X*r.yz; o.xz=Y*o.xz; r.xz=Y*r.xz;
     return (o+r*(h-o.z)/min(r.z,-.08)).xy;
 }
+// Dimensional click-rift coordinate warp. Strictly identity when power <= 0.001.
+vec2 riftWarp(vec2 p,vec2 riftP,float shockR,float tear,float power,float seed){
+    if(power<=.001) return p;
+    vec2 d=p-riftP;
+    float r=length(d);
+    vec2 dir=d/max(r,1.e-4);
+    float sgn=mod(floor(seed),2.)<.5?1.:-1.;
+    float ring=exp(-14.*(r-shockR)*(r-shockR));
+    float core=exp(-r*r/max(.06+.18*tear,.04));
+    float swirl=sgn*power*(1.15*tear*core+.52*ring)*exp(-.42*r);
+    float ripple=power*sin(18.*(r-shockR))*(.085*ring+.035*tear*core);
+    float pull=-power*.16*tear*core*(1.-smoothstep(0.,.95,r));
+    return riftP+rot(swirl)*d+dir*(ripple+pull);
+}
 
 #define PALETTE float blend=sat(uPaletteMix); vec3 cVoid=mix(uVarVoid,uColVoid,blend), cPri=mix(uVarPrimary,uColPrimary,blend), cSec=mix(uVarSecondary,uColSecondary,blend), cAcc=mix(uVarAccent,uColAccent,blend);
 `;
@@ -154,6 +168,8 @@ const float PHI = 1.61803398875;
 int gBody;
 float gN,gA,gK,gPole,gTwist,gOrder,gT,gWave;
 float gR,gTube,gW,gBlend,gGap,gRows,gPitch,gEdge,gClimb;
+float gRiftPow,gRiftShock,gRiftTear,gRiftErupt;
+vec3 gRiftP3;
 vec4 gIA,gIB;
 
 float smin(float a,float b,float k){
@@ -271,6 +287,13 @@ float map(vec3 p){
             float mag=exp(-2.4*dot(dp,dp))*uPointer.z*(.45+.55*min(uPointer.w,1.2));
             A*=1.+.58*mag;
         }
+        // Explosive magnetic crown eruption & radial mercury shockwave spikes (strictly bounded).
+        if(gRiftPow>.001){
+            float rDF=length(p-gRiftP3);
+            float rWave=exp(-14.*(rDF-gRiftShock*.85)*(rDF-gRiftShock*.85));
+            float rCrown=exp(-3.2*rDF*rDF);
+            A=min(A*(1.+gRiftErupt*(.58*rCrown+.82*rWave)),(1.+.72*max(uPointer.z,0.))*(1.+.82*gRiftErupt));
+        }
         d=smin(d,spike(rho,z,gA*A),gBlend);
     }
     if(gBody==1){
@@ -319,6 +342,11 @@ void main(){
     // Bass and polyphonic voices sculpt the needles while sizing every bounding sphere from gA.
     float surge=.42*pu.x*gA/(1.+gA)+(.24*gIA.y+.26*gIA.w+.22*gIA.z+.12*gIA.x)*gA/(1.+1.1*gA);
     gA+=surge;
+    gRiftPow=clamp(uRift.w,0.,1.5);
+    gRiftShock=max(uRiftMeta.z,0.);
+    gRiftTear=clamp(uRiftMeta.w,0.,1.25);
+    gRiftErupt=gRiftPow>.001?clamp(.85*gRiftPow*(.45+.55*gRiftTear),0.,1.25):0.;
+    float rMaxH=gA*(1.+.82*gRiftErupt);
     gWave=(gBody==1 ? .30 : .13)*(.6+.8*sat(uFlow));
     gR=.60; gTube=.19; gGap=0.; gRows=4.; gPitch=.2; gEdge=1.06; gClimb=0.;
 
@@ -326,37 +354,40 @@ void main(){
     if(gBody==0){
         gR=clamp(1.04-tall,.42,.80);
         spacing=3.64*gR/sqrt(gN);
-        Rb=gR+gA+.02;
+        Rb=gR+rMaxH+.03;
     } else if(gBody==1){
         gPitch=spacing=2.12/gN;
         // Needles keep their full height out to .62 of the pool, so that corner counts too.
-        Rb=max(gEdge,sqrt(gA*gA+.433))+.05; tilt=.52;
+        Rb=max(gEdge,sqrt(rMaxH*rMaxH+.433))+.06; tilt=.52;
     } else if(gBody==2){
         gR=.66;
         gRows=max(4.,2.*floor(gN*gTube/(gR+gTube)/1.7320508+.5));
         spacing=.5*TAU*((gR+gTube)/gN+gTube/gRows);
         gClimb=mod(.25*gTwist*gT,2.*TAU/gRows);
-        Rb=gR+gTube+gA+.02; tilt=.66;
+        Rb=gR+gTube+rMaxH+.03; tilt=.66;
     } else if(gBody==3){
         gR=.30; gEdge=.72;
         spacing=TAU*gR*1.35/gN;
         gPitch=.8660254*spacing;
         gClimb=mod(.06*gT,2.*gPitch);
-        Rb=max(1.07+.05*surge,sqrt((gR+gA)*(gR+gA)+.10)+.02); tilt=.05;
+        Rb=max(1.07+.05*surge,sqrt((gR+rMaxH)*(gR+rMaxH)+.10)+.03); tilt=.05;
     } else {
-        gR=.37; gA*=.72;
+        gR=.37; gA*=.72; rMaxH*=.72;
         gGap=.69+.025*sin(.31*gT);
         spacing=3.64*gR/sqrt(gN);
-        Rb=max(1.17,1.11+gA*(1.-gPole)+.10*surge); tilt=.10;
+        Rb=max(1.17,1.12+rMaxH+.10*surge); tilt=.10;
         yaw=.55*sin(uCam.x+.05*gT);
     }
-    Rb+=.72*gA*uPointer.z;
+    Rb+=.72*rMaxH*uPointer.z;
     gW=spacing*(.22+.075*gK);
     gBlend=max(.12*spacing,1.e-3);
 
-    vec2 p=screenP()*portrait()*clamp(uCam4DExtra.z,.6,1.6);
-    float D=cameraDistance(), pa=portrait()/max(uSize.y,1.);
+    float aspF=uSize.x/max(uSize.y,1.), portF=portrait(), zoomF=clamp(uCam4DExtra.z,.6,1.6);
+    vec2 p=screenP()*portF*zoomF;
+    float D=cameraDistance(), pa=portF/max(uSize.y,1.);
     mat3 M=viewMatrix(yaw,clamp(uCam.y+tilt,-1.40,1.45));
+    vec2 rScrF=(uRift.xy-.5)*vec2(aspF,1.)*2.*portF*zoomF;
+    gRiftP3=gRiftPow>.001?(M*vec3(rScrF*(.5*D),0.)):vec3(0.);
     vec3 ro=M*vec3(0.,0.,D), rd=M*unit(vec3(p*.5,-1.));
 
     // A dark room with one breath of colour behind the metal.
@@ -367,7 +398,7 @@ void main(){
     if(disc>0.){
         disc=sqrt(disc);
         float t0=max(0.,-b-disc), t1=-b+disc;
-        if(gBody==1&&rd.y<-1.e-4) t0=max(t0,(gA*(1.02+.72*max(uPointer.z,0.))-ro.y)/rd.y);
+        if(gBody==1&&rd.y<-1.e-4) t0=max(t0,(rMaxH*(1.02+.72*max(uPointer.z,0.))-ro.y)/rd.y);
         float t=t0, outer=t0, inner=t0, at=t0, best=1.e3;
         int refine=0;
         bool solid=false;
@@ -435,8 +466,18 @@ void main(){
             // Needle tips catch the light first. Snare erupts liquid-mercury glints at the apexes.
             surf+=mix(cAcc,vec3(1.),.30*sat(pu.y+.8*gIA.z))*smoothstep(.64,1.,lift)*deep
                 *(.05+.12*kick+.62*pu.y+.55*pu.w+.88*gIA.z+.32*gIA.w*sat(gIB.z))*power;
+            if(gRiftPow>.001){
+                float rDFs=length(pos-gRiftP3);
+                float rWs=exp(-14.*(rDFs-gRiftShock*.85)*(rDFs-gRiftShock*.85));
+                surf+=mix(irid,cAcc,.48)*(rWs*.95+smoothstep(.58,1.,lift)*rWs*.85)*gRiftPow*power;
+            }
             col=mix(col,min(surf,vec3(2.2)),cov);
         }
+    }
+    if(gRiftPow>.001){
+        float rDFp=length(p-rScrF);
+        float rWp=exp(-18.*(rDFp-gRiftShock*portF)*(rDFp-gRiftShock*portF));
+        col+=mix(cSec,cAcc,.55)*rWp*.42*gRiftPow;
     }
     color=vec4(clamp(col,0.,2.2),1.);
 }
@@ -450,6 +491,8 @@ void main(){
 const CAUSTIC = PRELUDE + `
 int gScene,gCount;
 float gT,gTop,gShaft,gDisp,gSun,gCell,gLam,gAlign,gBasin,gFocus,gRef;
+float gCRiftPow,gCRiftShock;
+vec2 gCRiftXZ;
 vec4 gW[6];
 
 // Wave vector, phase and amplitude. The curvature of all waves together has a fixed rms,
@@ -478,6 +521,18 @@ void water(vec2 x,out vec2 g,out vec3 h){
         float c=cos(ph)*amp*k/r, s=-sin(ph)*amp*k*k/(r2+.015);
         g+=d*c;
         h+=vec3(d.x*d.x*s+c, d.x*d.y*s, d.y*d.y*s+c);
+    }
+    // Sweeping underwater shockwave crater ripples triggered by click-rift.
+    if(gCRiftPow>.001){
+        vec2 dR=x-gCRiftXZ;
+        float r2R=dot(dR,dR)+.04, rR=sqrt(r2R);
+        float drR=rR-gCRiftShock*1.15;
+        float envR=exp(-4.2*drR*drR)*gCRiftPow;
+        float kR=9.0, phR=kR*drR;
+        float ampR=.085*envR;
+        float cR=cos(phR)*ampR*kR/rR, sR=-sin(phR)*ampR*kR*kR/r2R;
+        g+=dR*cR;
+        h+=vec3(dR.x*dR.x*sR+cR, dR.x*dR.y*sR, dR.y*dR.y*sR+cR);
     }
 }
 
@@ -627,9 +682,32 @@ void main(){
     if(gScene==2) ro.y=max(ro.y,.22);
     if(gScene==3) ro.y=max(ro.y,-.92);
     vec3 fwd=unit(target-ro), side=unit(cross(fwd,vec3(0.,1.,0.))), up=cross(side,fwd);
-    vec2 p=screenP()*portrait()*clamp(uCam4DExtra.z,.6,1.6);
+    float aspC=uSize.x/max(uSize.y,1.), portC=portrait(), zoomC=clamp(uCam4DExtra.z,.6,1.6);
+    vec2 p=screenP()*portC*zoomC;
     vec3 rd=unit(fwd*1.55+side*p.x+up*p.y);
-    float pa=2.*portrait()/(1.55*max(uSize.y,1.));
+    float pa=2.*portC/(1.55*max(uSize.y,1.));
+    gCRiftPow=clamp(uRift.w,0.,1.5);
+    gCRiftShock=max(uRiftMeta.z,0.);
+    gCRiftXZ=target.xz;
+    vec2 rClickP=vec2(0.);
+    float rDistP=9., rRingP=0., rCoreP=0.;
+    if(gCRiftPow>.001){
+        gDisp=min(gDisp+.85*gCRiftPow,2.2);
+        rClickP=(uRift.xy-.5)*vec2(aspC,1.)*2.*portC*zoomC;
+        vec3 rRd=unit(fwd*1.55+side*rClickP.x+up*rClickP.y);
+        float yPlane=gScene==3?-.35:.35;
+        if(abs(rRd.y)>.05){
+            float tP=(yPlane-ro.y)/rRd.y;
+            if(tP>0.&&tP<12.){
+                vec2 hitXZ=(ro+rRd*tP).xz;
+                float hl=length(hitXZ);
+                gCRiftXZ=hl>3.8?hitXZ*(3.8/hl):hitXZ;
+            }
+        }
+        rDistP=length(p-rClickP);
+        rRingP=exp(-14.*(rDistP-gCRiftShock*portC)*(rDistP-gCRiftShock*portC));
+        rCoreP=exp(-rDistP*rDistP/max(.06+.18*clamp(uRiftMeta.w,0.,1.25),.04));
+    }
 
     vec2 lean=vec2(.30,.17);
     vec3 L=unit(vec3(lean.x,gScene==3 ? -1. : 1.,lean.y));
@@ -653,6 +731,10 @@ void main(){
         float ndv=clamp(-dot(n,rd),.15,1.), foot=pa*t/ndv;
         float depth=max(depthOf(pos),0.);
         vec2 sea=pos.xz+lean*depth;
+        if(gCRiftPow>.001){
+            vec2 dirP=(p-rClickP)/max(rDistP,1.e-4);
+            sea+=dirP*(sin(22.*(rDistP-gCRiftShock*portC))*rRingP*.24*gCRiftPow);
+        }
 
         // Focal strength grows with depth: each tread, rib and carved edge meets its own focus.
         float strength=min(gFocus*depth/gRef,1.4+.12*pu.x);
@@ -711,9 +793,12 @@ void main(){
         // An accent presses more ink between the lines. The white itself never rises.
         paper=mix(mix(cPri,cVoid,.42-.26*sat(.6*pu.y+.5*pu.w+.25*pu.x+.35*ib.y+.25*ia.y)),cVoid*1.07,tone);
         paper=mix(paper,cSec,.20*vein)*(.94+.10*sat(uLight));
+        if(gCRiftPow>.001){
+            paper=mix(paper,mix(cPri,cSec,.45),.42*sat(rRingP*gCRiftPow));
+        }
     }
 
-    float shaftAmt=sat(gShaft+.52*ib.y*(1.-pol));
+    float shaftAmt=sat(gShaft+.52*ib.y*(1.-pol)+.85*gCRiftPow*(1.-pol));
     if(shaftAmt>.02){
         // Grand sunlit shafts: chords awaken cathedral beams while water bends their curtains.
         float acc=0., span=min(t,6.), jitter=h3(ivec3(ivec2(gl_FragCoord.xy),17)).x;
@@ -729,6 +814,11 @@ void main(){
         }
         vec3 shaftTint=mix(sun,mix(cSec,cAcc,.35*sat(ib.y+ia.w)),.35);
         dark+=shaftTint*acc/14.*span*shaftAmt*(.13+.03*kick+.17*pu.y+.19*pu.w+.22*ib.y+.14*ia.w)*power;
+    }
+    if(gCRiftPow>.001){
+        float rayA=az(p-rClickP);
+        float beam=.45+.55*cos(9.*rayA+max(uRift.z,0.)*2.6);
+        dark+=mix(sun,cAcc,.42)*(rRingP*.85+rCoreP*beam*.72)*gCRiftPow*power*(1.-pol);
     }
 
     vec3 col=mix(min(max(dark,vec3(0.)),vec3(2.2)),paperCap(paper),pol);
@@ -772,7 +862,17 @@ void main(){
     vec4 pu=pulse(), ia=instA(), ib=instB();
     float shards=max(2.,uVar0.y),radial=sat(uVar0.z), wid=clamp(uVar0.w,.002,.08);
     float heal=sat(uVar1.x), craze=sat(uVar1.y), tilt=sat(uVar1.z);
-    vec2 p=screenP()*portrait(), sheet=card(p,0.);
+    float aspK=uSize.x/max(uSize.y,1.), portK=portrait();
+    vec2 p=screenP()*portK, sheet=card(p,0.);
+    float rPowK=clamp(uRift.w,0.,1.5);
+    float rShockK=max(uRiftMeta.z,0.)*portK;
+    float rTearK=clamp(uRiftMeta.w,0.,1.25);
+    float rSignK=mod(floor(uRiftMeta.x),2.)<.5?1.:-1.;
+    vec2 rSheet=vec2(0.);
+    float rDistK=9., rRingK=0., rCoreK=0., rCrackRay=0.;
+    if(rPowK>.001){
+        rSheet=card((uRift.xy-.5)*vec2(aspK,1.)*2.*portK,0.);
+    }
     float foot=max(.5*(length(dFdx(sheet))+length(dFdy(sheet))),1.e-5);
 
     // Every form is analytic: a surface coordinate q, a frame, and the metric g = |dq/ds|.
@@ -844,6 +944,21 @@ void main(){
     // Impact warp: cells shrink towards the blow and stretch along its rays.
     vec2 blow=form==0 ? vec2(.20,.14) : (form==1 ? vec2(.15,-.25) : (form==3 ? vec2(-.18,.20) : vec2(.35,-.20)));
     float beta=.72*radial, F=sqrt(shards/PI)*(form==1||form==3 ? 1.5 : 1.);
+    if(rPowK>.001){
+        blow=mix(blow,rSheet,sat(.85*rPowK*(.45+.55*rTearK)));
+        beta=min(beta+.42*rPowK,.92);
+        vec2 dK=q-rSheet;
+        rDistK=length(dK);
+        rRingK=exp(-14.*(rDistK-rShockK)*(rDistK-rShockK));
+        rCoreK=exp(-rDistK*rDistK/max(.04+.16*rTearK,.04));
+        // Radiating molten-gold reality fracture rays expanding from click impact point.
+        float angK=az(dK);
+        float jag=.08*sin(17.*rDistK+uRiftMeta.x)+.04*cos(31.*rDistK-uRiftMeta.x*.7);
+        float nRay=7.+2.*mod(floor(uRiftMeta.x),4.);
+        float spoke=abs(sin(nRay*.5*(angK+jag*rSignK)));
+        float reachK=1.-smoothstep(max(rShockK-.06,0.),rShockK+.28,rDistK);
+        rCrackRay=lineAA(spoke*max(rDistK,.05),.010+.014*rTearK,spx)*reachK*smoothstep(.008,.045,rDistK);
+    }
     vec2 v=q-blow;
     float r2=dot(v,v)+.0064, a0=F*pow(r2,-.5*beta);
     vec2 x0=v*a0+(vec2(vnoise(q*2.6,51),vnoise(q*2.6,52))-.5)*.16;
@@ -855,7 +970,7 @@ void main(){
     // Bass and bassline let gap and gold breathe together, so the metal keeps filling its crack.
     float bassSeam=1.+.28*pu.x+.18*ia.y*(.65+.35*sin(uInstPhase.x))+.10*ia.x;
     float gap=wid*(1.+.6*(1.-heal))*bassSeam;
-    float gold=wid*mix(.30,1.12,fill)*(1.+.20*(swell-.5))*bassSeam;
+    float gold=wid*mix(.30,1.12,fill)*(1.+.20*(swell-.5))*bassSeam*(1.+.95*rRingK*rPowK+.45*rCoreK*rPowK);
 
     ivec2 id0=ivec2(0);
     vec2 dir0=vec2(1.,0.), dirG=vec2(1.,0.);
@@ -965,9 +1080,17 @@ void main(){
     lit+=mix(metal,vec3(1.,.66,.34),.25)*(1.-.75*rise*rise)*(.40+.60*travel)*(.62*pu.y+.80*pu.w);
     lit+=melGold*(1.-.72*rise*rise)*melRiver*(.95*ia.w);
     lit+=mix(metal,vec3(1.),.48)*junc*(1.15*ia.z+.28*ib.x);
+    if(rPowK>.001){
+        lit+=mix(metal,vec3(1.,.88,.52),.42)*(1.35*rRingK+.72*rCoreK)*rPowK;
+    }
     lit*=mix(power,1.,pol)*mix(1.,ao,.5);
     lit=mix(lit,lit*.62/(.35+lum(lit)),pol);
     col=mix(col,lit,G);
+    if(rPowK>.001){
+        vec3 rayGold=mix(metal,vec3(1.,.84,.48),.38*(1.-pol))*mix(1.35,.68,pol);
+        col=mix(col,rayGold,sat((rCrackRay*.92+rRingK*.32)*rPowK));
+        col+=metal*(rCrackRay*.65+rRingK*.48)*rPowK*power*(1.-pol);
+    }
 
     // Rims: bare clay, or metal where the bowl was mended there too.
     float bare=form==1||form==3||form==0 ? sat(lip) : 0.;
@@ -1026,8 +1149,22 @@ void main(){
     orders+=min(.24*orders,.42)*pu.x+min(.14*orders,.24)*pu.z;
     float parallelMix=sat(uVar1.x), zone=sat(uVar1.y), border=sat(uVar1.z);
     float extra=floor(uVar1.w+.5);
-    vec2 p=screenP()*portrait(), q=card(p,0.);
+    float aspPol=uSize.x/max(uSize.y,1.), portPol=portrait();
+    vec2 p=screenP()*portPol, q=card(p,0.);
     float px=max(.5*(length(dFdx(q))+length(dFdy(q))),1.e-5);
+    float rPowPol=clamp(uRift.w,0.,1.5);
+    float rShockPol=max(uRiftMeta.z,0.)*portPol;
+    float rTearPol=clamp(uRiftMeta.w,0.,1.25);
+    vec2 rQPol=vec2(0.), rVPol=vec2(1.,0.);
+    float rStress=0., rRingPol=0.;
+    if(rPowPol>.001){
+        rQPol=card((uRift.xy-.5)*vec2(aspPol,1.)*2.*portPol,0.);
+        rVPol=q-rQPol;
+        float rRPol=sqrt(dot(rVPol,rVPol)+.004);
+        rRingPol=exp(-11.*(rRPol-rShockPol)*(rRPol-rShockPol));
+        float rCorePol=exp(-rRPol*rRPol/max(.05+.22*rTearPol,.04));
+        rStress=rPowPol*(2.4*rRingPol+1.4*rCorePol+.42*sin(20.*(rRPol-rShockPol))*exp(-2.8*(rRPol-rShockPol)*(rRPol-rShockPol)));
+    }
 
     // The analyser turns slowly; snare and chords twitch the crystal extinction axis cleanly.
     float phi=mod(.11*T,TAU)+.22*sin(uCam.w)+.05*uNeural.x+.15*ia.z+.08*ib.y*sin(uInstPhase.z);
@@ -1175,7 +1312,7 @@ void main(){
             float w=.13+.17*h.z;
             float on=fillAA(abs(across)-w,px);
             float crease=1.+.30*zone*sin(9.*dot(q,e)+6.*h.x)*sin(4.*across/w);
-            float delay=on*(WAVE*orders*(.38+.50*h.x)*crease+.35*macroStress+.45*melIso+.45*chordHarm+.65*axisShim);
+            float delay=on*(WAVE*orders*(.38+.50*h.x)*crease+.35*macroStress+.45*melIso+.45*chordHarm+.65*axisShim+.45*rStress);
             vec2 fast=vec2(cos(2.*(a-phi)),sin(2.*(a-phi)));
             retarder(k1*delay,fast,rx1,ry1,ix1,iy1);
             retarder(k2*delay,fast,rx2,ry2,ix2,iy2);
@@ -1187,8 +1324,9 @@ void main(){
     }
 
     if(!jones){
-        path+=macroStress+melIso+chordHarm+axisShim;
-        spread+=WAVE*.035*ib.y;
+        path+=macroStress+melIso+chordHarm+axisShim+rStress;
+        spread+=WAVE*.035*ib.y+.075*rPowPol;
+        if(rPowPol>.001) amp=mix(amp,brush(az(rVPol),phi),sat(rRingPol*rPowPol*.85));
     }
     // I = sin^2(2(theta-phi)) * sin^2(PI*path/lambda) between crossed filters,
     // and its complement when the filters stand parallel.

@@ -1787,7 +1787,27 @@ sanctClose.addEventListener('click', closeShrine);
 const gesture = {
   yaw: 0, pitch: 0, zoom: EKATVA_DEFAULT_ZOOM, xw: 0, yw: 0, engaged: 0,
   px: 0.5, py: 0.5, pActive: 0, pEnergy: 0, pvx: 0, pvy: 0, pRipple: 0, pPress: 0,
+  rx: 0.5, ry: 0.5, rAge: 9, rPower: 0, rSeed: 1, rCharge: 0, rShockR: 0, rTear: 0,
 };
+const riftState = {
+  active: false, holding: false, downX: 0, downY: 0,
+  x: 0.5, y: 0.5, age: 9, seed: 1.37, powerPeak: 1.05, charge: 0,
+};
+function triggerRift(nx, ny, boost = 1.0) {
+  const escalating = riftState.active && riftState.age < 1.8;
+  riftState.x = clamp(nx, 0.02, 0.98);
+  riftState.y = clamp(ny, 0.02, 0.98);
+  riftState.age = 0;
+  riftState.active = true;
+  riftState.seed = ((riftState.seed + 13.719 + (Date.now() % 97) * 0.073) % 97) + 1;
+  riftState.powerPeak = escalating
+    ? Math.min(1.5, riftState.powerPeak + 0.24)
+    : clamp(1.08 * boost, 0.6, 1.5);
+  gesture.rx = riftState.x;
+  gesture.ry = riftState.y;
+  gesture.rSeed = riftState.seed;
+  if (typeof brain.impulseRift === 'function') brain.impulseRift(riftState.x, riftState.y, riftState.seed, riftState.powerPeak);
+}
 const hoverState = {
   tx: 0.5, ty: 0.5, inside: false, lastMoveMs: -1e9,
   lastX: 0.5, lastY: 0.5, speedGoal: 0, vxGoal: 0, vyGoal: 0, pressGoal: 0, rippleAge: 4,
@@ -1840,12 +1860,14 @@ function beginPinch() {
     zoom0: motion.zoomTarget, xw0: gesture.xw, yw0: gesture.yw,
   };
   drag = null;
+  riftState.holding = false;
   motion.vYaw = motion.vPitch = motion.vXw = motion.vYw = 0;
 }
 
 canvas.addEventListener('pointerdown', (ev) => {
   if (ev.pointerType === 'mouse' && ev.button !== 0 && ev.button !== 2) return;
-  if (openPanel === 'music') setPanel(null);
+  const wasMusicOpen = openPanel === 'music';
+  if (wasMusicOpen) setPanel(null);
   if (ev.pointerType !== 'mouse') {
     const now = performance.now();
     if (hudHidden && now - lastTap < 340) setHudHidden(false);
@@ -1864,6 +1886,12 @@ canvas.addEventListener('pointerdown', (ev) => {
     hoverState.speedGoal = Math.min(1.5, hoverState.speedGoal + 0.95);
     hoverState.pressGoal = 1;
     if (hoverState.rippleAge > 1.8) hoverState.rippleAge = 0;
+    if (!wasMusicOpen && pointers.size === 1 && (ev.pointerType !== 'mouse' || ev.button === 0)) {
+      riftState.holding = true;
+      riftState.downX = ev.clientX;
+      riftState.downY = ev.clientY;
+      triggerRift(hoverState.tx, hoverState.ty, 1.0);
+    }
   }
   canvas.classList.add('dragging');
 });
@@ -1912,6 +1940,9 @@ canvas.addEventListener('pointermove', (ev) => {
   p.x = ev.clientX;
   p.y = ev.clientY;
   const k = radPerPixel();
+  if (riftState.holding && Math.hypot(ev.clientX - riftState.downX, ev.clientY - riftState.downY) > 22) {
+    riftState.holding = false;
+  }
   if (pinch && pointers.size >= 2) {
     if (!pinch.ids.includes(ev.pointerId)) return;
     const [first, second] = pinch.ids;
@@ -1957,7 +1988,7 @@ canvas.addEventListener('pointermove', (ev) => {
   drag.lastT = now;
 });
 
-function endPointer(ev) {
+function endPointer(ev, cancelled = false) {
   if (!pointers.has(ev.pointerId)) return;
   pointers.delete(ev.pointerId);
   try { canvas.releasePointerCapture(ev.pointerId); } catch { /* already released */ }
@@ -1977,11 +2008,22 @@ function endPointer(ev) {
   if (pointers.size === 0) {
     canvas.classList.remove('dragging');
     hoverState.pressGoal = 0;
+    if (riftState.holding) {
+      const heldCharge = riftState.charge;
+      riftState.holding = false;
+      // Surge energy smoothly in-place after a deliberate hold without snapping age or reseeding the active constellation.
+      if (!cancelled && heldCharge > 0.35 && riftState.active) {
+        riftState.powerPeak = Math.min(1.5, Math.max(riftState.powerPeak, 1.15 + 0.35 * heldCharge));
+        if (heldCharge > 0.55 && typeof brain.impulseRift === 'function') {
+          brain.impulseRift(riftState.x, riftState.y, riftState.seed, riftState.powerPeak);
+        }
+      }
+    }
   }
 }
-canvas.addEventListener('pointerup', endPointer);
-canvas.addEventListener('pointercancel', endPointer);
-canvas.addEventListener('lostpointercapture', endPointer);
+canvas.addEventListener('pointerup', (ev) => endPointer(ev, false));
+canvas.addEventListener('pointercancel', (ev) => endPointer(ev, true));
+canvas.addEventListener('lostpointercapture', (ev) => endPointer(ev, true));
 canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
 canvas.addEventListener('dblclick', () => { if (hudHidden) setHudHidden(false); });
 canvas.addEventListener('wheel', (ev) => {
@@ -2035,6 +2077,50 @@ function updateGesture(dt) {
   hoverState.rippleAge = Math.min(8, hoverState.rippleAge + dt);
   gesture.pRipple = hoverState.rippleAge;
   gesture.pPress += (hoverState.pressGoal - gesture.pPress) * (1 - Math.exp(-dt * 10));
+
+  // Worldshattering Dimensional Rift envelope (strictly 0 when idle, holds open while pressed)
+  const chargeGoal = riftState.holding ? 1 : 0;
+  riftState.charge += (chargeGoal - riftState.charge) * (1 - Math.exp(-dt * (chargeGoal ? 2.4 : 4.2)));
+  if (riftState.charge < 0.0005 && !chargeGoal) riftState.charge = 0;
+  if (riftState.active) {
+    // While holding down near the click origin, slow & suspend time inside the open portal so it stays blazing wide open until release
+    const ageRate = riftState.holding && riftState.age > 0.35 ? 0.25 : 1.0;
+    riftState.age = riftState.holding
+      ? Math.min(1.70, riftState.age + dt * ageRate)
+      : riftState.age + dt;
+    const a = riftState.age;
+    const life = 4.65;
+    if (a >= life && !riftState.holding) {
+      riftState.active = false;
+      riftState.age = 9;
+      gesture.rAge = 9;
+      gesture.rPower = 0;
+      gesture.rTear = 0;
+      gesture.rShockR = 0;
+      gesture.rCharge = 0;
+    } else {
+      const open = Math.min(1, a / 0.09);
+      const openEase = open * open * (3 - 2 * open);
+      const heal = 1 - clamp((a - 2.15) / (life - 2.15), 0, 1);
+      const healEase = heal * heal * (3 - 2 * heal);
+      const tearHold = 1 - clamp((a - 1.75) / 2.25, 0, 1);
+      const tearEase = openEase * tearHold * tearHold * (3 - 2 * tearHold);
+      gesture.rx = riftState.x;
+      gesture.ry = riftState.y;
+      gesture.rAge = a;
+      gesture.rPower = clamp(riftState.powerPeak * openEase * healEase + 0.32 * riftState.charge, 0, 1.5);
+      gesture.rSeed = riftState.seed;
+      gesture.rCharge = riftState.charge;
+      gesture.rShockR = clamp(a * 1.38 + 0.24 * riftState.charge, 0, 2.8);
+      gesture.rTear = clamp(tearEase * (0.85 + 0.35 * riftState.charge), 0, 1.25);
+    }
+  } else {
+    gesture.rAge = 9;
+    gesture.rPower = 0;
+    gesture.rTear = 0;
+    gesture.rShockR = 0;
+    gesture.rCharge = 0;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2580,7 +2666,7 @@ if (urlMusic === 'demo') {
 
 // A small handle for automated tests and for curious hands in the console.
 window.__ekatva = {
-  brain, reactor, gesture,
+  brain, reactor, gesture, triggerRift,
   get engine() { return engine; },
   get source() { return source; },
   worlds: EKATVA_ANATOMIES,

@@ -29,7 +29,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uRift, uRiftMeta, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -91,6 +91,26 @@ vec4 instA(){ return clamp(uInstA,0.,1.2); }
 vec4 instB(){ return vec4(clamp(uInstB.xy,0.,1.2),clamp(uInstB.z,0.,1.),clamp(uInstB.w,0.,1.2)); }
 float instPitch(vec4 ia,vec4 ib){ return (ib.z-.45)*smoothstep(0.,.08,ia.w+ib.w); }
 
+// Dimensional click-rift coordinate warp. Strictly identity when power <= 0.001.
+vec2 riftWarp(vec2 p,vec2 riftP,float shockR,float tear,float power,float seed){
+    if(power<=.001) return p;
+    vec2 d=p-riftP;
+    float r=length(d);
+    vec2 dir=d/max(r,1.e-4);
+    float sgn=mod(floor(seed),2.)<.5?1.:-1.;
+    float ring=exp(-14.*(r-shockR)*(r-shockR));
+    float core=exp(-r*r/max(.06+.18*tear,.04));
+    float swirl=sgn*power*(1.15*tear*core+.52*ring)*exp(-.42*r);
+    float ripple=power*sin(18.*(r-shockR))*(.085*ring+.035*tear*core);
+    float pull=-power*.16*tear*core*(1.-smoothstep(0.,.95,r));
+    return riftP+rot(swirl)*d+dir*(ripple+pull);
+}
+// Safe Rodrigues-style tangent twist around unit axis ax, strictly identity when angle == 0.
+vec3 riftSpin3(vec3 v,vec3 ax,float angle){
+    float c=cos(angle), s=sin(angle);
+    return v*c+cross(ax,v)*s+ax*dot(ax,v)*(1.-c);
+}
+
 // Orbit shared by the solid worlds: engine camera convention plus a fixed studio roll.
 vec3 toObject(vec3 v,float spin,float roll){
     v.yz=rot(-uCam.y)*v.yz;
@@ -126,8 +146,9 @@ const glassSource = crystalTriad => PRELUDE + `
 int gTopo;
 float gN,gS,gPh,gPk,gDel,gR,gTh,gGap,gHalo,gRow,gFill,gT;
 float gPeel,gEdge,gVoiceId,gPitch;
+float gRiftPow,gRiftShock,gRiftTear,gRiftSign;
 vec4 gHit,gIA,gIB;
-vec3 gAx,gPtrDir;
+vec3 gAx,gPtrDir,gRiftDir;
 mat3 gIn;
 
 float smax(float a,float b,float k){
@@ -196,6 +217,16 @@ float shell(vec3 p){
         float pWave=sin(12.*(1.-align)-5.0*gT);
         R+=.028*pSpot*pWave+.024*pSpot;
         gap+=.026*pSpot*(.6+.4*cos(10.*(1.-align)-4.2*gT));
+    }
+    // Prismatic radial shock-split & 4D twist of glass ribbons around click-rift.
+    if(gRiftPow>.001){
+        float rAlign=clamp(dot(n,gRiftDir),-1.,1.);
+        float rAng=acos(rAlign);
+        float rRing=exp(-18.*(rAng-gRiftShock*1.15)*(rAng-gRiftShock*1.15));
+        float rSpot=exp(-2.6*rAng*rAng);
+        n=unit(riftSpin3(n,gRiftDir,gRiftSign*gRiftPow*(.82*gRiftTear*rSpot+.44*rRing)));
+        R+=.055*gRiftPow*rRing+.025*gRiftPow*gRiftTear*rSpot;
+        gap+=.052*gRiftPow*(.55*rRing+.45*gRiftTear*rSpot);
     }
     float rad=gTopo==3?facets(p):r;
     // Each shell is never nearer than its uncut thickness. That bound costs no trigonometry,
@@ -364,13 +395,17 @@ void main(){
     // Snare, air and drop pull the spectrum apart. The ceiling keeps every index above one.
     gHit=pulse();
     gIA=instA(); gIB=instB(); gPitch=instPitch(gIA,gIB);
-    float disp=min(sqrt(.0144+uVar1.y*uVar1.y)*(1.+.40*gHit.y+.55*gHit.z+.40*gHit.w+.58*gIB.x+.24*gIB.w),.82);
+    gRiftPow=clamp(uRift.w,0.,1.5);
+    gRiftShock=max(uRiftMeta.z,0.);
+    gRiftTear=clamp(uRiftMeta.w,0.,1.25);
+    gRiftSign=mod(floor(uRiftMeta.x),2.)<.5?1.:-1.;
+    float disp=min(sqrt(.0144+uVar1.y*uVar1.y)*(1.+.40*gHit.y+.55*gHit.z+.40*gHit.w+.58*gIB.x+.24*gIB.w)+.32*gRiftPow,.85);
     // Body colour of the crystal: the secondary at full strength, softened by the primary.
     vec3 jewel=mix(cSec/max(max(cSec.r,max(cSec.g,cSec.b)),.04),
                    cPri/max(max(cPri.r,max(cPri.g,cPri.b)),.04),.25);
     int alphabet=${crystalTriad ? '0' : 'int(clamp(uVar1.x,0.,4.)+.5)'};
     gS=uVar0.z*(.75+.5*sat(uFlow));
-    gPh=.35*T+uCam.w+.14*uInstPhase.x;
+    gPh=.35*T+uCam.w+.14*uInstPhase.x+gRiftSign*gRiftPow*(1.15*gRiftTear+.45*sin(max(uRift.z,0.)*2.4));
     gFill=mix(.50,.98,sat(uDensity));
     gHalo=.10+.28*sat(uResonance)+.16*gHit.w+.12*gIB.y+.09*gIB.w;
     gRow=clamp(3.5+3.5*sin(T*.28)+2.8*gPitch,0.,7.);
@@ -393,6 +428,9 @@ void main(){
     float count=gTopo==2?1.:gN;
     gPk=gTopo==2||gTopo==5?-1.:mod(turn*3.+1.,count);
     gDel=e*min(uVar0.w*1.15*(1.+.45*gHit.x),max(D-1.18,0.));
+    if(gRiftPow>.001&&gTopo!=2&&gTopo!=5){
+        gDel=max(gDel,min((.34+.28*gRiftTear)*gRiftPow,max(D-1.22,0.)));
+    }
     if(gTopo==1||gTopo==4){
         float a=(gPk+.5)/gN*TAU-PI;
         gAx=unit(vec3(cos(a),.35*uNeural.x,sin(a)));
@@ -400,19 +438,32 @@ void main(){
         float y=(2.*gPk+1.)/gN-1.;
         gAx=unit(vec3(.75*cos(turn*2.4+uNeural.x),1.5*y,.75*sin(turn*2.4+uNeural.x)));
     }
-    if(e<=0.) gPk=-1.;
+    if(e<=0.&&gRiftPow<=.001) gPk=-1.;
 
     float swell=1.+.007*sin(.31*T)*(1.+uK1.z)+.030*gHit.x;
-    vec2 p=screenP()*portrait();
+    float portG=portrait();
+    float aspG=uSize.x/max(uSize.y,1.);
+    vec2 p=screenP()*portG;
+    vec2 rPG=vec2(0.);
+    float rScreenRing=0., rScreenCore=0.;
+    if(gRiftPow>.001){
+        rPG=(uRift.xy-.5)*vec2(aspG,1.)*2.*portG;
+        vec2 rdG=p-rPG;
+        float rDG=length(rdG);
+        rScreenRing=exp(-18.*(rDG-gRiftShock*portG)*(rDG-gRiftShock*portG));
+        rScreenCore=exp(-rDG*rDG/max(.05+.18*gRiftTear,.04));
+        p=riftWarp(p,rPG,gRiftShock*portG,gRiftTear,gRiftPow*.68,uRiftMeta.x);
+    }
     mat3 M=orbitMatrix(.10*T,gTopo==2?.55:.30);
-    vec2 ptrP=(uPointer.xy-.5)*vec2(uSize.x/max(uSize.y,1.),1.)*2.*portrait();
+    vec2 ptrP=(uPointer.xy-.5)*vec2(aspG,1.)*2.*portG;
     gPtrDir=unit(M*vec3(ptrP*.75,1.0));
+    gRiftDir=gRiftPow>.001?unit(M*vec3(rPG*.75,1.0)):vec3(0.,0.,1.);
     vec3 ro=M*vec3(0.,0.,D)/swell, rd=M*normalize(vec3(p*.5,-1.));
-    float pa=portrait()/max(uSize.y,1.);
+    float pa=portG/max(uSize.y,1.);
 
     vec3 col=cVoid;
     float Rb=(gTopo==3||gTopo==4?1.14:1.02)+gDel*(gTopo==3?1.32:1.05)+(gTopo==3?1.65:1.3)*flare
-            +.06*max(max(gIA.y,gIA.w),gIB.y)+.12*uPointer.z;
+            +.06*max(max(gIA.y,gIA.w),gIB.y)+.12*uPointer.z+.16*gRiftPow;
     float b=dot(ro,rd), disc=b*b-dot(ro,ro)+Rb*Rb;
     if(disc>0.){
         disc=sqrt(disc);
@@ -567,6 +618,10 @@ void main(){
         float m=length(cross(oc[1],dc[1]));
         col+=cSec*exp(-m*m*5.)*(.022+.11*frost+.05*gHit.x+.12*gHit.w+.08*gIB.y+.05*gIB.w+.04*gIA.x)*(.4+sat(uResonance))*pass;
     }
+    if(gRiftPow>.001){
+        vec3 prismRing=rainbow(length(p-rPG)*1.4-max(uRift.z,0.)*.55);
+        col+=prismRing*(rScreenRing*.92+rScreenCore*.38*gRiftTear)*gRiftPow*(.55+.45*sat(uLight));
+    }
     color=vec4(clamp(col,0.,2.2),1.);
 }
 `;
@@ -578,6 +633,8 @@ void main(){
 const ORB = PRELUDE + `
 int gTopo;
 float gM,gNn,gWarp,gXw,gT,gRim;
+float gOrbRiftPow,gOrbRiftShock,gOrbRiftTear,gOrbRiftSign;
+vec3 gOrbRiftDir;
 
 const vec3 ICO[6]=vec3[6](vec3(0.,.525731,.850651),vec3(0.,-.525731,.850651),vec3(.850651,0.,.525731),
     vec3(.850651,0.,-.525731),vec3(.525731,.850651,0.),vec3(-.525731,.850651,0.));
@@ -585,6 +642,13 @@ const vec3 ICO[6]=vec3[6](vec3(0.,.525731,.850651),vec3(0.,-.525731,.850651),vec
 // Continuous eye field in [-1,1]. ab: vanishes on the saddles. cell: eye lattice.
 float field(vec3 n,out vec2 ab,out vec2 cell){
     float T=gT;
+    if(gOrbRiftPow>.001){
+        float rAlign=clamp(dot(n,gOrbRiftDir),-1.,1.);
+        float rAng=acos(rAlign);
+        float rRing=exp(-14.*(rAng-gOrbRiftShock*1.2)*(rAng-gOrbRiftShock*1.2));
+        float rCore=exp(-2.2*rAng*rAng);
+        n=unit(riftSpin3(n,gOrbRiftDir,gOrbRiftSign*gOrbRiftPow*(1.55*gOrbRiftTear*rCore+.72*rRing)));
+    }
     float lat=asin(clamp(n.y,-.99999,.99999)), rho=length(n.xz), th=az(n.xz);
     float open=smoothstep(.04,.40,rho);
     float A=gM*th+gWarp*1.5*sin(2.6*n.y+.55*T)+.35*sin(2.*n.x+.4*T);
@@ -670,9 +734,27 @@ void main(){
     gXw=sin(uCam.w);
     float K=max(1.,uVar0.w)*(1.+.07*ib.y+.03*ib.w), lineW=uVar1.x*(1.+.45*hit.y+.35*ia.z), relief=uVar1.z*(1.+.55*hit.x+.25*ib.y), wander=uVar1.w;
 
-    vec2 p=screenP()*portrait();
-    float D=cameraDistance(), pa=portrait()/max(uSize.y,1.);
+    float portO=portrait();
+    float aspO=uSize.x/max(uSize.y,1.);
+    vec2 p=screenP()*portO;
+    float D=cameraDistance(), pa=portO/max(uSize.y,1.);
     mat3 M=orbitMatrix(.09*T,.245);
+    gOrbRiftPow=clamp(uRift.w,0.,1.5);
+    gOrbRiftShock=max(uRiftMeta.z,0.);
+    gOrbRiftTear=clamp(uRiftMeta.w,0.,1.25);
+    gOrbRiftSign=mod(floor(uRiftMeta.x),2.)<.5?1.:-1.;
+    vec2 rPO=vec2(0.);
+    float rOrbRing=0., rOrbCore=0., rOrbInv=0.;
+    if(gOrbRiftPow>.001){
+        rPO=(uRift.xy-.5)*vec2(aspO,1.)*2.*portO;
+        vec2 rdO=p-rPO;
+        float rDO=length(rdO);
+        rOrbRing=exp(-18.*(rDO-gOrbRiftShock*portO)*(rDO-gOrbRiftShock*portO));
+        rOrbCore=exp(-rDO*rDO/max(.05+.18*gOrbRiftTear,.04));
+        rOrbInv=sat((rOrbRing*1.25+.75*rOrbCore*gOrbRiftTear)*sat(gOrbRiftPow));
+        p=riftWarp(p,rPO,gOrbRiftShock*portO,gOrbRiftTear,gOrbRiftPow*.70,uRiftMeta.x);
+    }
+    gOrbRiftDir=gOrbRiftPow>.001?unit(M*vec3(rPO*.75,1.)):vec3(0.,0.,1.);
     vec3 ro=M*vec3(0.,0.,D), rd=M*normalize(vec3(p*.5,-1.));
     // Ray distance before rotation avoids cancellation on the optical axis.
     float p2=dot(p,p), near2=D*D*p2/(4.+p2), b=dot(ro,rd);
@@ -733,6 +815,7 @@ void main(){
     if(gTopo==1) hue+=.12*j;
 
     // Rich palettes grow royal violet, cyan and acid gold out of their own channels.
+    if(gOrbRiftPow>.001) hue+=.50*rOrbInv;
     float kin=smoothstep(1.5,2.,wander);
     vec3 jewels[5];
     jewels[0]=cPri;
@@ -764,6 +847,11 @@ void main(){
     float keep=1.-smoothstep(.38,.85,g*mix(1.25,.85,sat(uDensity)));
     vec3 mean0=mix(obsidian,gem(base,jewels),.46)+white*.55*lineW;
     vec3 col=mix(mean0,rings,keep);
+    // Dimensional phase-inversion across the enamel shockwave band.
+    if(gOrbRiftPow>.001){
+        vec3 invCol=max(vec3(.025),(lit*1.25+white*.52)-col*.82);
+        col=mix(col,invCol,rOrbInv*.78);
+    }
 
     // Four-pointed stars where neighbouring eyes touch.
     if(lattice&&gTopo!=6){
@@ -875,6 +963,10 @@ void main(){
         }
         finalOrb+=shellCol;
     }
+    if(gOrbRiftPow>.001){
+        vec3 rHue=.5+.5*cos(TAU*(vec3(0.,.33,.67)+.85*length(p-rPO)-.45*max(uRift.z,0.)));
+        finalOrb+=mix(rHue,white,.32)*(rOrbRing*.88+rOrbCore*.32*gOrbRiftTear)*gOrbRiftPow;
+    }
     color=vec4(clamp(finalOrb,0.,2.2),1.);
 }
 `;
@@ -969,10 +1061,36 @@ void main(){
     // Give the stream a full tail and the twin wells space to turn on a phone.
     float fit=topo==6?1.46:topo==1?1.42:topo==3?1.39:topo==8?1.32:
               topo==4?1.25:topo==9?1.:1.19;
-    vec2 p=screenP()*fit*portrait();
-    if(uSize.x<uSize.y && (topo==1||topo==6)) p=vec2(p.y,-p.x);
+    float portS=portrait();
+    float aspS=uSize.x/max(uSize.y,1.);
+    vec2 p=screenP()*fit*portS;
+    vec2 rRawP=(uRift.xy-.5)*vec2(aspS,1.)*2.*fit*portS;
+    if(uSize.x<uSize.y && (topo==1||topo==6)){ p=vec2(p.y,-p.x); rRawP=vec2(rRawP.y,-rRawP.x); }
     vec2 pinch=(topo==6?vec2(.32,-.17):vec2(.02,-.04))+.05*uNeural.xy;
     vec2 L0=card(p,0.)-pinch, L1=card(p,.06)-pinch, L3=card(p,.20)-pinch;
+    float rPowS=clamp(uRift.w,0.,1.5);
+    float rShockS=max(uRiftMeta.z,0.)*fit*portS;
+    float rTearS=clamp(uRiftMeta.w,0.,1.25);
+    float rSignS=mod(floor(uRiftMeta.x),2.)<.5?1.:-1.;
+    vec2 rLS=vec2(0.);
+    float rLensD=9., rLensRing=0., rLensCore=0., rPhoton=0., rHorizon=0.;
+    if(rPowS>.001){
+        rLS=card(rRawP,.06)-pinch;
+        vec2 dL=L1-rLS;
+        float rL=length(dL);
+        rLensD=rL;
+        float eR=(.16+.24*rTearS)*fit;
+        float lensPull=rPowS*(eR*eR)/(rL*rL+.065)*(1.-smoothstep(0.,2.2*fit,rL));
+        float swirlS=rSignS*rPowS*(1.35*rTearS*exp(-2.2*rL)+.48*exp(-12.*(rL-rShockS)*(rL-rShockS)));
+        vec2 warpD=rot(swirlS)*dL*(1.+min(lensPull*.85,1.1));
+        vec2 shiftL=warpD-dL;
+        L0+=shiftL*.78; L1+=shiftL; L3+=shiftL*1.12;
+        rLensRing=exp(-18.*(rL-rShockS)*(rL-rShockS));
+        rLensCore=exp(-rL*rL/max(.04+.16*rTearS,.04));
+        float rPD= (rL-eR*.56)/max(.032+.018*rTearS,.02);
+        rPhoton=exp(-rPD*rPD)*sat(rTearS*1.4);
+        rHorizon=(1.-smoothstep(eR*.32,eR*.50,rL))*sat(rTearS*1.4);
+    }
     float px0=.5*(length(dFdx(L0))+length(dFdy(L0)));
     float px1=.5*(length(dFdx(L1))+length(dFdy(L1)));
     float px3=.5*(length(dFdx(L3))+length(dFdy(L3)));
@@ -1281,6 +1399,19 @@ void main(){
         }
     }
 
+    // Gravitational black-hole lensing ring & swirling accretion burst at click-rift.
+    // On paper editions this writes dark ink & pigment before ink()/paperCap().
+    if(rPowS>.001){
+        vec2 dAcc=L1-rLS;
+        float aAcc=az(dAcc);
+        float spiralArms=.5+.5*cos(3.*aAcc-rSignS*9.*rLensD-max(uRift.z,0.)*4.2);
+        float accBand=(rPhoton*(.55+.45*spiralArms)+.65*rLensRing)*sat(rPowS);
+        float holeMask=rHorizon*sat(rPowS*1.1);
+        over(col,kBlack,holeMask*.92);
+        over(col,mix(kAcc,kSec,spiralArms),sat(accBand*.82));
+        ember=max(ember,accBand*.95);
+    }
+
     // Sheet: fibre and grain at pixel scale, then light, then the hard cap below bloom.
     vec2 fp=uv*uSize;
     float fibre=vnoise(fp*vec2(.55,.09),5)+vnoise(fp*vec2(.08,.6),6)-1.;
@@ -1297,7 +1428,12 @@ void main(){
     // Tooth is only ever carved out of the capped sheet, so it survives on bright paper
     // and can never raise a pixel above .84.
     float tooth=smoothstep(-.35,.85,fibre+.35*grain);
-    color=vec4(min(paperCap(outc)*(1.-.034*tooth*gPol)+blaze,vec3(2.2)),1.);
+    vec3 finalOrbital=paperCap(outc)*(1.-.034*tooth*gPol)+blaze;
+    if(rPowS>.001){
+        vec3 rGlow=(mix(kAcc,kSec,.42)*(rPhoton*1.25+rLensRing*.85)+kPri*rLensCore*.28*rTearS)*rPowS*(1.-smoothstep(0.,.25,gPol));
+        finalOrbital+=rGlow;
+    }
+    color=vec4(min(finalOrbital,vec3(2.2)),1.);
 }
 `;
 
@@ -1514,12 +1650,30 @@ void main(){
     ivec2 glyph=ivec2(g.x,7-g.y);
 #endif
 #ifndef DISPLAY_CELLS
+    float rPowA=clamp(uRift.w,0.,1.5);
+    float rAgeA=max(uRift.z,0.);
+    float rShockA=max(uRiftMeta.z,0.);
+    float rTearA=clamp(uRiftMeta.w,0.,1.25);
+    float rSignA=mod(floor(uRiftMeta.x),2.)<.5?1.:-1.;
     vec2 centre=(vec2(cell)+.5-.5*vec2(grid))*vec2(6.,9.);
     centre-=vec2(uNeural.y*3.,0.);
+    vec2 rCentreA=vec2(0.);
+    float rDistA=9., rRingA=0., rCoreA=0.;
+    if(rPowA>.001){
+        rCentreA=((uRift.xy*uSize-margin)/s)-.5*vec2(grid)*vec2(6.,9.);
+        rCentreA-=vec2(uNeural.y*3.,0.);
+        vec2 dCA=centre-rCentreA;
+        rDistA=length(dCA)/max(F,1.e-4);
+        float rShockQ=rShockA*1.08;
+        rRingA=exp(-14.*(rDistA-rShockQ)*(rDistA-rShockQ));
+        rCoreA=exp(-rDistA*rDistA/max(.05+.16*rTearA,.04));
+        vec2 rDirA=dCA/max(length(dCA),1.e-4);
+        centre+=rDirA*(F*(.12*rRingA*sin(18.*(rDistA-rShockQ))+.06*rCoreA*rTearA)*rPowA);
+    }
     vec2 q=centre/F;
 
     // Attitude. Isometric bodies linger on the hexagon before they turn on.
-    float yaw=uCam.x+.16*T+.16*uInstPhase.x, pitch=.615+.8*(uCam.y-.12);
+    float yaw=uCam.x+.16*T+.16*uInstPhase.x+rSignA*rPowA*(.65*rTearA+.35*rRingA), pitch=.615+.8*(uCam.y-.12)+rPowA*.22*rCoreA;
     if(persp<.02) yaw-=.22*sin(4.*yaw);
     if(kind==6) pitch=.30+uCam.y*.8;
     mat3 M;
@@ -1616,7 +1770,8 @@ void main(){
     if(B.y>0&&inSpark){
         bool marker=false;
         float crown=-9.;
-        float a=uCam.w+.21*T+.22*uInstPhase.x, b=uCam4DExtra.x+.13*T+.26*uInstPhase.y;
+        float a=uCam.w+.21*T+.22*uInstPhase.x+rSignA*rPowA*(1.85*rTearA+.85*rRingA);
+        float b=uCam4DExtra.x+.13*T+.26*uInstPhase.y-rSignA*rPowA*(1.35*rTearA+.65*rCoreA);
         mat2 xw=rot(a), yw=rot(b);
         for(int i=0;i<${MAXV};i++){
             if(i>=B.y) break;
@@ -1776,6 +1931,20 @@ void main(){
         }
     }
 
+    // Matrix reality-scramble cascade along the expanding click-rift shockwave ring.
+    if(rPowA>.001){
+        float scram=sat((rRingA*1.35+.88*rCoreA*rTearA)*rPowA);
+        float roll=h3(ivec3(cell,777)).x;
+        if(scram>.18&&roll<scram*.96){
+            int tick=int(floor(rAgeA*14.+uRiftMeta.x*3.))+901;
+            int dropY=int(floor(rAgeA*18.*(.5+.5*noise.y)));
+            ch=min(22,int(h3(ivec3(cell.x,cell.y+dropY,tick)).x*23.));
+            vec3 scCol=mix(cPri,peak,sat(rRingA+.65*rCoreA));
+            ink0=max(ink0*.55,scCol*(1.12+.72*rRingA+.42*rCoreA));
+            power=1.; aura=max(aura,1.65*scram);
+        }
+    }
+
 #ifdef BUILD_CELLS
     // Aura ranges from 0 to 3.85. Keep it strictly below the next glyph index (step 4.0).
     color=vec4(ink0,4.*float(ch+1)+clamp(aura,0.,3.85));
@@ -1827,6 +1996,22 @@ void main(){
         col=edge==0||edge==lip?max(col,line):cVoid+steel;
     }
     if(uVar1.w>.05&&edge<0) col=cVoid;
+    // Glowing scanline burst & chromatic shockwave ripple (runs in both STANDALONE & DISPLAY_CELLS).
+    if(uRift.w>.001){
+        float rPowD=clamp(uRift.w,0.,1.5);
+        float rAgeD=max(uRift.z,0.);
+        float rShockD=max(uRiftMeta.z,0.);
+        float rTearD=clamp(uRiftMeta.w,0.,1.25);
+        vec2 rPD=(uv-uRift.xy)*vec2(uSize.x/max(uSize.y,1.),1.)*2.;
+        float rDD=length(rPD);
+        float rRingD=exp(-22.*(rDD-rShockD)*(rDD-rShockD));
+        float rCoreD=exp(-rDD*rDD/max(.05+.14*rTearD,.04));
+        float scanLine=.55+.45*sin(uv.y*uSize.y*.85+rAgeD*38.);
+        float rHY=(uv.y-uRift.y)*22.;
+        float horizBurst=exp(-rHY*rHY)*exp(-rAgeD*1.9);
+        vec3 burstCol=mix(cPri,cAcc,.62)*(rRingD*scanLine*.78+horizBurst*.52+rCoreD*.32*rTearD)*rPowD;
+        col+=burstCol;
+    }
     color=vec4(clamp(col,0.,2.2),1.);
 #endif
 }

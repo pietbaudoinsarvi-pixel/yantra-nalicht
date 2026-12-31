@@ -107,6 +107,10 @@ export const WORLDS = [
 
 const zero = [0, 0, 0, 0];
 const neutralB = [0, 0, 0.45, 0];
+const defaultRift = [0.5, 0.5, 9, 0];
+const defaultRiftMeta = [1, 0, 0, 0];
+const clamp01 = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
+const ease3 = t => t * t * (3 - 2 * t);
 // A pulse may arrive as high as 1.5. Straight up to .7, then a soft shoulder toward
 // 1, so loud hits still differ from each other and no amplitude leaves its bounds.
 const tame = x => x > .7 ? 1 - .3 * Math.exp((.7 - x) / .3) : Math.max(0, x || 0);
@@ -117,6 +121,10 @@ uniform vec4 uPulse; // kick, snare, air, drop: for light and color
 uniform vec4 uInstA; // kick, bassline, snare, melody
 uniform vec4 uInstB; // hihat, chords, melodyPitch, polyphony
 uniform vec4 uInstPhase; // bassPhase, melPhase, chordPhase, hatPhase
+uniform vec4 uRift; // riftX, riftY, riftAge, riftPower
+uniform vec4 uRiftMeta; // riftSeed, riftCharge, riftShockR, riftTear
+uniform vec4 uRiftWorld; // projected 3D world click point xyz + focal halfH w
+uniform vec3 uRiftRight, uRiftUp, uRiftFwd;
 uniform vec3 ink, hot, cold, glow;
 uniform vec2 viewport;
 uniform float phase, density, resonance, light;
@@ -170,9 +178,17 @@ function studio(T, index, fov) {
   const camera = new T.PerspectiveCamera(fov, 1, .05, 100);
   const background = scene.background = new T.Color();
   const u = {};
-  for (const key of ['a','b','cam','sound','brain','uPulse','uInstA','uInstB','uInstPhase']) u[key] = { value: new T.Vector4() };
+  for (const key of ['a','b','cam','sound','brain','uPulse','uInstA','uInstB','uInstPhase','uRift','uRiftMeta','uRiftWorld']) {
+    u[key] = { value: new T.Vector4() };
+  }
   u.uInstB.value.set(0, 0, 0.45, 0);
-  for (const key of ['ink','hot','cold','glow']) u[key] = { value: new T.Vector3() };
+  u.uRift.value.set(0.5, 0.5, 9, 0);
+  u.uRiftMeta.value.set(1, 0, 0, 0);
+  u.uRiftWorld.value.set(0, 0, 0, 1);
+  for (const key of ['ink','hot','cold','glow','uRiftRight','uRiftUp','uRiftFwd']) u[key] = { value: new T.Vector3() };
+  u.uRiftRight.value.set(1, 0, 0);
+  u.uRiftUp.value.set(0, 1, 0);
+  u.uRiftFwd.value.set(0, 0, 1);
   for (const key of ['phase','density','resonance','light','uSwell']) u[key] = { value: 0 };
   u.viewport = { value: new T.Vector2() };
   const resources = new Set();
@@ -233,6 +249,17 @@ function studio(T, index, fov) {
     // The clock follows the energy slowly, so its speed never jerks on a beat.
     pace += (u.sound.value.y - pace) * (started ? 1 - Math.exp(-gap / .35) : 1);
     u.brain.value.fromArray(state.neural ?? zero);
+    const rf = state.rift ?? defaultRift, rm = state.riftMeta ?? defaultRiftMeta;
+    const rx = Number.isFinite(rf[0]) ? clamp01(rf[0], 0, 1) : 0.5;
+    const ry = Number.isFinite(rf[1]) ? clamp01(rf[1], 0, 1) : 0.5;
+    const rAge = Number.isFinite(rf[2]) ? clamp01(rf[2], 0, 12) : 9;
+    const rPow = Number.isFinite(rf[3]) ? clamp01(rf[3], 0, 1.5) : 0;
+    u.uRift.value.set(rx, ry, rAge, rPow);
+    const rSeed = Number.isFinite(rm[0]) ? clamp01(rm[0], 0, 100) : 1;
+    const rCharge = Number.isFinite(rm[1]) ? clamp01(rm[1], 0, 1.2) : 0;
+    const rShock = Number.isFinite(rm[2]) ? clamp01(rm[2], 0, 3) : 0;
+    const rTear = Number.isFinite(rm[3]) ? clamp01(rm[3], 0, 1.3) : 0;
+    u.uRiftMeta.value.set(rSeed, rCharge, rShock, rTear);
     u.viewport.value.set(w, h);
     u.density.value = Math.max(0, Math.min(1, state.density ?? .5));
     u.resonance.value = state.resonance ?? .5;
@@ -247,13 +274,38 @@ function studio(T, index, fov) {
     return u.phase.value;
   }
 
+  function projectRift(tx = 0, ty = 0, tz = 0) {
+    if (u.uRift.value.w <= 0.001) {
+      u.uRiftWorld.value.set(tx, ty, tz, 1);
+      return;
+    }
+    camera.updateMatrixWorld();
+    const e = camera.matrixWorld.elements;
+    u.uRiftRight.value.set(e[0], e[1], e[2]).normalize();
+    u.uRiftUp.value.set(e[4], e[5], e[6]).normalize();
+    u.uRiftFwd.value.set(e[8], e[9], e[10]).normalize();
+    const dx = camera.position.x - tx, dy = camera.position.y - ty, dz = camera.position.z - tz;
+    const dist = Math.max(0.5, Math.hypot(dx, dy, dz));
+    const m = camera.projectionMatrix.elements;
+    const halfW = dist / Math.max(0.05, m[0]);
+    const halfH = dist / Math.max(0.05, m[5]);
+    const ndcX = u.uRift.value.x * 2 - 1, ndcY = u.uRift.value.y * 2 - 1;
+    const r = u.uRiftRight.value, up = u.uRiftUp.value;
+    u.uRiftWorld.value.set(
+      tx + r.x * ndcX * halfW + up.x * ndcY * halfH,
+      ty + r.y * ndcX * halfW + up.y * ndcY * halfH,
+      tz + r.z * ndcX * halfW + up.z * ndcY * halfH,
+      halfH
+    );
+  }
+
   function dispose() {
     scene.clear();
     for (const item of resources) item.dispose();
     resources.clear();
   }
 
-  return { scene, camera, update, dispose, draw, u,
+  return { scene, camera, update, projectRift, dispose, draw, u,
     additive: { transparent: true, depthWrite: false, blending: T.AdditiveBlending } };
 }
 
@@ -398,6 +450,46 @@ float beyond(vec4 v) {
 vec3 recede(vec3 c, float back) {
   return mix(c,mix(c,cold,.5)*vec3(.58,.78,1.0),back)*mix(1.10,.36,back);
 }
+// Click-rift 3D plasma singularity: violent outward spiral + equatorial shock-ring rearrangement.
+void riftPlasma(inout vec3 p, float seed, float weight, out float rGlow) {
+  rGlow = 0.0;
+  if (uRift.w <= 0.001) return;
+  float rPow = uRift.w, rAge = uRift.z, rSeed = uRiftMeta.x, rShock = uRiftMeta.z, rTear = uRiftMeta.w;
+  vec3 rc = uRiftWorld.xyz;
+  float sScale = max(1.0, uRiftWorld.w * 0.92);
+  float rDir = mod(floor(rSeed), 2.0) < 0.5 ? 1.0 : -1.0;
+  // Tilted equatorial plane anchored to the click singularity.
+  float tilt = 0.42 * sin(rSeed * 1.37), roll = 0.50 * cos(rSeed * 2.13);
+  vec3 ex = uRiftRight * cos(roll) + uRiftUp * sin(roll);
+  vec3 ey0 = -uRiftRight * sin(roll) + uRiftUp * cos(roll);
+  vec3 ey = ey0 * cos(tilt) + uRiftFwd * sin(tilt);
+  vec3 ez = -ey0 * sin(tilt) + uRiftFwd * cos(tilt);
+  vec3 d = p - rc;
+  float dist = length(d);
+  vec3 radDir = dist > 1e-4 ? d / dist : ex;
+  vec3 loc = vec3(dot(d, ex), dot(d, ey), dot(d, ez));
+  float shockR = rShock * sScale * 1.12;
+  float sd = (dist - shockR) / (0.38 * sScale);
+  float shell = exp(-(sd * sd)) * rPow * exp(-0.40 * rAge);
+  float blast = rPow * smoothstep(0.0, 0.07, rAge) * exp(-1.02 * max(0.0, rAge - 0.14));
+  float ringMix = smoothstep(0.18, 0.62, rAge) * (1.0 - smoothstep(2.00, 3.55, rAge))
+    * clamp(rPow / 0.95, 0.0, 1.15) * (0.48 + 0.52 * clamp(rTear, 0.0, 1.2));
+  ringMix = clamp(ringMix, 0.0, 0.94);
+  float snap = smoothstep(1.90, 2.35, rAge) * exp(-1.35 * max(0.0, rAge - 2.20)) * sin(8.5 * (rAge - 2.10)) * rPow;
+  float nearWell = exp(-dist / (1.35 * sScale));
+  // 1) Violent outward spiral blast around the projected 3D click singularity.
+  float swirlA = rDir * (2.6 * blast + 1.7 * shell) * (0.42 + 0.58 * nearWell) * weight;
+  vec2 spun = turn(swirlA) * loc.xy;
+  vec3 blasted = rc + ex * spun.x + ey * spun.y + ez * loc.z
+    + radDir * ((1.05 * blast * (0.35 + 0.65 * nearWell) + 0.72 * shell) * sScale * weight);
+  // 2) Shimmering equatorial shock-ring rearrangement before elastic snap-back.
+  float ang = atan(loc.y, abs(loc.x) < 1e-5 ? 1e-5 : loc.x) + rDir * (2.1 * rAge + 1.5 * seed);
+  float ringR = (0.66 + 0.40 * rTear + 0.18 * sin(3.0 * ang + rSeed + 2.5 * rAge) + 0.22 * (seed - 0.5)) * sScale * 0.74;
+  float ringZ = 0.15 * sScale * sin(5.0 * ang - 3.2 * rAge + seed * tau) + 0.14 * loc.z;
+  vec3 ringPos = rc + ex * (ringR * cos(ang)) + ey * (ringR * sin(ang)) + ez * ringZ;
+  p = mix(blasted, ringPos, clamp(ringMix * weight, 0.0, 0.90)) - radDir * (0.16 * snap * nearWell * weight);
+  rGlow = clamp(1.35 * shell + 1.15 * blast * nearWell + 0.95 * ringMix * (0.45 + 0.55 * nearWell), 0.0, 2.2);
+}
 `;
 
 function plasma(T, { particleScale = 1 } = {}) {
@@ -410,6 +502,7 @@ function plasma(T, { particleScale = 1 } = {}) {
     in float serial;
     out vec2 coords;
     out vec3 N, V;
+    out float vRiftGlow;
     void main() {
       float t = position.x*tau, v = position.y*tau;
       vec3 C,R,U;
@@ -422,6 +515,9 @@ function plasma(T, { particleScale = 1 } = {}) {
       N = cos(v)*R+sin(v)*U;
       vec3 p = C + N*r;
       if (mode()==2) p.y *= .29;
+      float rGlow = 0.0;
+      riftPlasma(p, fract(t * 0.15915 + v * 0.37), 0.30, rGlow);
+      vRiftGlow = rGlow;
       V = cameraPosition - p;
       coords = vec2(t,v);
       gl_Position = projectionMatrix * viewMatrix * vec4(p,1.0);
@@ -429,6 +525,7 @@ function plasma(T, { particleScale = 1 } = {}) {
   `, `
     in vec2 coords;
     in vec3 N,V;
+    in float vRiftGlow;
     void main() {
       float x = coords.x, y = coords.y;
       float z = phase*(.6+.1*brain.z);
@@ -466,7 +563,7 @@ function plasma(T, { particleScale = 1 } = {}) {
       // Dark marble: the grooves stay deep, a slow breath circles the ring.
       vec3 skin = ink*.36+cold*(.004+.024*broad*broad);
       skin += vein*(.16*silk+.09*thread)*(.10+.90*broad*broad)*(.55+.45*light)
-        *(1.0+.09*sin(x-.55*phase)+1.15*uPulse.x+.60*uPulse.w+.45*uInstB.y+.35*uInstA.y);
+        *(1.0+.09*sin(x-.55*phase)+1.15*uPulse.x+.60*uPulse.w+.45*uInstB.y+.35*uInstA.y+.75*vRiftGlow);
       skin *= .36+.64*smoothstep(0.0,1.0,facing);
       float sheen = pow(max(0.0,dot(n,normalize(view+vec3(-.35,.9,.25)))),38.0);
       skin += cold*sheen*(.035+.10*silk);
@@ -474,8 +571,8 @@ function plasma(T, { particleScale = 1 } = {}) {
       float inner = max(0.0,-cos(y));
       skin += glow*inner*inner*(.018+.10*silk)*light*(1.0+.45*uInstB.y);
       float snareArc = uInstA.z*pow(.5+.5*cos(6.0*x-2.0*y+uInstPhase.w),8.0);
-      skin += mix(cold,hot,.5+.5*sin(x))*rim*rim*rim*rim*(.22+.55*uPulse.y+.75*uInstA.z)
-        + glow*snareArc*(.28+.65*silk)*light;
+      skin += mix(cold,hot,.5+.5*sin(x))*rim*rim*rim*rim*(.22+.55*uPulse.y+.75*uInstA.z+.95*vRiftGlow)
+        + glow*snareArc*(.28+.65*silk)*light + mix(cold,glow,.65)*vRiftGlow*(.14+.45*silk+.35*rim*rim)*light;
 
       float angle = atan(q.y,q.x+.00001);
       float arms = pow(.5+.5*cos(2.0*angle+spin*(7.0*log(d+.07)-1.4*z)),3.0);
@@ -483,7 +580,7 @@ function plasma(T, { particleScale = 1 } = {}) {
       eye *= power*(1.0-smoothstep(.6,1.0,d));
       // Surface storms simmer in color; pearl heat belongs to the central eye.
       vec3 iris = mix(hash(seed+41.0)<.55 ? cold : hot,glow,.50*exp(-6.0*d));
-      paint(skin+iris*eye*(.32+.46*resonance)*light*(1.0+.90*uPulse.z+.70*uPulse.w),1.0);
+      paint(skin+iris*eye*(.32+.46*resonance)*light*(1.0+.90*uPulse.z+.70*uPulse.w+.65*vRiftGlow),1.0);
     }
   `);
 
@@ -494,12 +591,17 @@ function plasma(T, { particleScale = 1 } = {}) {
     void main() {
       float q = position.x;
       vec3 p = field(serial,q);
+      vec3 pNext = field(serial,q+.001);
+      float rGlow = 0.0, rGlowN = 0.0;
+      float rSeedS = hash(serial + 13.0);
+      riftPlasma(p, rSeedS, 0.78, rGlow);
+      riftPlasma(pNext, rSeedS, 0.78, rGlowN);
       vec4 v = viewMatrix*vec4(p,1.0);
-      vec2 t = (mat3(viewMatrix)*(field(serial,q+.001)-p)).xy;
+      vec2 t = (mat3(viewMatrix)*(pNext-p)).xy;
       gl_Position = projectionMatrix*v;
       float weight = hash(serial+5.0), side = polarity(split(serial,lanes).x);
       gl_Position.xy += vec2(-t.y,t.x)/max(.000001,length(t)) *
-        (position.y-.5)*(1.55+1.25*step(.82,weight))*gl_Position.w/viewport;
+        (position.y-.5)*(1.55+1.25*step(.82,weight)+.95*rGlow)*gl_Position.w/viewport;
       // Incandescent where a line leaves the skin, with a slow travelling pulse.
       float ember = ignite(q);
       float pulse = pow(.5+.5*sin(tau*(1.5*q-.16*phase*side)+serial*golden),6.0);
@@ -507,10 +609,10 @@ function plasma(T, { particleScale = 1 } = {}) {
       float counter = ripple(tau*(2.5*q+.27*phase*side)+serial*1.7,9.0);
       float coilArc = uInstA.z*ripple(tau*(2.0*q-.34*uInstPhase.y*side)+serial*1.3,14.0);
       float melGlow = uInstA.w*sin(3.141593*q)*(.65+.60*melPitch());
-      float arch = (.07+.17*weight*weight+.10*pulse+.11*counter+.16*melGlow+.24*coilArc)*hush(serial,q)
+      float arch = (.07+.17*weight*weight+.10*pulse+.11*counter+.16*melGlow+.24*coilArc+.22*rGlow)*hush(serial,q)
         *smoothstep(0.0,.05,min(q,1.0-q));
-      tint = vec4(recede(mix(current(serial),pearl(),clamp(.85*ember+.70*coilArc,0.0,1.0)),beyond(v)),
-        1.2*(arch*(1.0+1.10*uPulse.x+.50*uPulse.w+.38*uInstB.y)+ember*(.20+.10*pulse+.30*uPulse.y+.35*uInstA.z))*light);
+      tint = vec4(recede(mix(current(serial),pearl(),clamp(.85*ember+.70*coilArc+.55*rGlow,0.0,1.0)),beyond(v)),
+        1.2*(arch*(1.0+1.10*uPulse.x+.50*uPulse.w+.38*uInstB.y+.75*rGlow)+ember*(.20+.10*pulse+.30*uPulse.y+.35*uInstA.z))*light);
     }
   `, colorFragment, additive);
 
@@ -527,14 +629,16 @@ function plasma(T, { particleScale = 1 } = {}) {
       float outerIon = sin(3.141593*q);
       float hatSpark = uInstB.x*pow(.5+.5*sin(29.0*position.x+17.0*position.y+2.2*uInstPhase.w),6.0);
       p += (.005+.055*rare)*(1.0+1.3*uSwell+.35*uInstB.y)*sin(vec3(13,71,35)*position.y+phase+vec3(i));
+      float rGlow = 0.0;
+      riftPlasma(p, fract(position.x * 7.13 + position.z * 3.71), 0.96, rGlow);
       vec4 v = viewMatrix*vec4(p,1.0);
       gl_Position = projectionMatrix*v;
-      gl_PointSize = clamp((.009+.021*rare)*(1.0+.35*uPulse.z+.55*hatSpark*outerIon)
-        *min(viewport.x,viewport.y)/max(1.0,-v.z),1.25,8.5);
+      gl_PointSize = clamp((.009+.021*rare)*(1.0+.35*uPulse.z+.55*hatSpark*outerIon+.65*rGlow)
+        *min(viewport.x,viewport.y)/max(1.0,-v.z),1.25,9.5);
       float ember = ignite(q);
-      tint = vec4(recede(mix(mix(current(i),glow,clamp(.20*rare+.60*hatSpark,0.0,1.0)),pearl(),.8*ember),beyond(v)),
-        1.3*light*(1.0+.90*uPulse.z+.60*uPulse.w+1.35*hatSpark)
-          *((.15+.44*rare)*outerIon*hush(i,q)+.12*ember));
+      tint = vec4(recede(mix(mix(current(i),glow,clamp(.20*rare+.60*hatSpark+.55*rGlow,0.0,1.0)),pearl(),clamp(.8*ember+.35*rGlow,0.0,1.0)),beyond(v)),
+        1.3*light*(1.0+.90*uPulse.z+.60*uPulse.w+1.35*hatSpark+1.15*rGlow)
+          *((.15+.44*rare)*max(outerIon, .55*min(1.0, rGlow))*hush(i,q)+.12*ember));
     }
   `, spark, additive, T.Points);
 
@@ -589,6 +693,8 @@ function plasma(T, { particleScale = 1 } = {}) {
         float body = .100*(.26+.74*arc)*mix(.75,1.0,level)+.006;
         p += body*x*(across*cos(twist)+normal*sin(twist));
         if (mode()==2) p.y *= .29;
+        float rGlow = 0.0;
+        riftPlasma(p, fract(i * 0.37 + level), 0.45, rGlow);
         gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
       } else {
         surge = vec3(1.0,0.0,0.0);
@@ -603,6 +709,8 @@ function plasma(T, { particleScale = 1 } = {}) {
         p += body*x*(axis*cos(twist)+normal*sin(twist));
         p += .045*q*sin(17.0*q-phase*4.0+i+layer*.35)*normal;
         if (mode()==2) p.y *= .29;
+        float rGlow = 0.0;
+        riftPlasma(p, fract(i * 0.53 + q), 0.45, rGlow);
         gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
       }
       jet = vec4(x,q,i,major ? 1.0 : 0.0);
@@ -615,7 +723,7 @@ function plasma(T, { particleScale = 1 } = {}) {
       float id = floor(jet.z+.5);
       bool cool = id<.5 || (jet.w<.5 && split(id,2.0).y<.5);
       vec3 tone = cool ? cold : hot;
-      float flare = 1.0+.40*uPulse.x+.45*uPulse.y+.30*uPulse.w+.65*uInstA.z+.35*uInstA.w+.30*uInstB.y;
+      float flare = 1.0+.40*uPulse.x+.45*uPulse.y+.30*uPulse.w+.65*uInstA.z+.35*uInstA.w+.30*uInstB.y+.75*uRift.w;
       if (jet.w>.5) {
         // Matter siphons from foot to foot. When the loop dies it runs off the
         // apex first, and the last light goes out in the footpoints.
@@ -637,10 +745,24 @@ function plasma(T, { particleScale = 1 } = {}) {
     }
   `, additive);
 
-  draw(grid(T,1,1), `
+  // Instance 0: reactor central galaxy. Instance 1: Click-Rift luminous 3D plasma singularity.
+  draw(grid(T,1,1,2), `
+    in float serial;
     out vec2 v;
+    flat out float isRift;
     void main() {
       v = position.xy*2.0-1.0;
+      isRift = serial > .5 ? 1.0 : 0.0;
+      if (isRift > .5) {
+        if (uRift.w <= 0.001) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
+        float rSize = max(1.1, uRiftWorld.w * 0.92) * (0.45 + 0.85 * uRiftMeta.w + 0.30 * uRiftMeta.y);
+        vec3 worldP = uRiftWorld.xyz + uRiftRight * (v.x * rSize) + uRiftUp * (v.y * rSize);
+        gl_Position = projectionMatrix * viewMatrix * vec4(worldP, 1.0);
+        return;
+      }
       int m = mode();
       float size = m==5 ? .52 : min(1.3,.95*(a.y-a.z));
       size *= 1.0+.09*uSwell+.05*uPulse.z+.06*uPulse.w;
@@ -659,9 +781,25 @@ function plasma(T, { particleScale = 1 } = {}) {
     }
   `, `
     in vec2 v;
+    flat in float isRift;
     void main() {
       float d = length(v);
       float theta = atan(v.y,v.x+.00001), wind = log(d+.03);
+      if (isRift > .5) {
+        if (uRift.w <= 0.001) discard;
+        float rDir = mod(floor(uRiftMeta.x), 2.0) < 0.5 ? 1.0 : -1.0;
+        float swirl = pow(max(0.0, .5 + .5 * cos(3.0 * theta + rDir * (9.5 * wind - 4.8 * uRift.z))), 3.0);
+        float dr = d - (0.38 + 0.24 * uRiftMeta.w);
+        float ds = d - min(0.95, 0.28 + 0.34 * uRiftMeta.z);
+        float ring = exp(-34.0 * dr * dr);
+        float shock = exp(-42.0 * ds * ds) * exp(-0.55 * uRift.z);
+        float core = exp(-16.0 * d * d) * (0.45 + 0.75 * uRiftMeta.w);
+        float body = (core + 0.85 * ring * (0.45 + 0.55 * swirl) + 0.90 * shock + 0.42 * exp(-3.8 * d) * swirl)
+          * uRift.w * (1.0 - smoothstep(0.74, 1.0, d));
+        vec3 col = mix(mix(cold, hot, 0.35 + 0.55 * swirl), mix(glow, vec3(1.0), 0.45), clamp(core + 0.65 * ring + 0.5 * shock, 0.0, 1.0));
+        paint(col, 0.95 * body * light);
+        return;
+      }
       float arms = pow(.5+.5*cos(2.0*theta+8.5*wind-1.6*phase+.4*brain.w),3.0);
       float threads = pow(.5+.5*cos(9.0*theta+21.0*wind-2.2*phase+1.5*sin(2.0*theta+5.0*wind)),6.0);
       float disc = exp(-4.2*d)*(.03+.60*arms+.46*threads*(.35+arms));
@@ -674,7 +812,7 @@ function plasma(T, { particleScale = 1 } = {}) {
     }
   `, additive);
 
-  draw(seeds(T,4096), `
+  draw(seeds(T,4096), magnet + `
     out vec4 tint;
     void main() {
       float t = position.x*tau/.48+phase*(.25+position.z);
@@ -682,11 +820,13 @@ function plasma(T, { particleScale = 1 } = {}) {
       float hatTw = uInstB.x*pow(.5+.5*sin(19.0*position.x+31.0*position.y+2.5*uInstPhase.w),5.0);
       vec3 p = vec3(r*cos(t),.05*sin(3.0*t)+.14*(position.z-.5)+.08*uInstA.w*melPitch(),r*sin(t));
       if (position.x>.48) p = (position-.5)*vec3(19,13,9)-vec3(4.5,0,4);
+      float rGlow = 0.0;
+      riftPlasma(p, position.z, position.x > .48 ? 0.52 : 0.90, rGlow);
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
-      gl_PointSize = (1.0+2.8*position.z)*(1.0+.50*hatTw);
+      gl_PointSize = (1.0+2.8*position.z)*(1.0+.50*hatTw+.55*rGlow);
       // Distant dust stays a whisper behind the orbiting sparks.
-      tint = vec4(mix(cold,glow,clamp(position.z+.45*hatTw,0.0,1.0)),
-        (.28+.26*sin(t*4.0))*light*(1.0+.90*uPulse.z+.50*uPulse.w+1.40*hatTw)*(position.x>.48 ? .5 : 1.0));
+      tint = vec4(mix(cold,glow,clamp(position.z+.45*hatTw+.55*rGlow,0.0,1.0)),
+        (.28+.26*sin(t*4.0))*light*(1.0+.90*uPulse.z+.50*uPulse.w+1.40*hatTw+1.10*rGlow)*(position.x>.48 ? .5 : 1.0));
     }
   `, spark, additive, T.Points);
 
@@ -704,6 +844,7 @@ function plasma(T, { particleScale = 1 } = {}) {
     const d = m === 7 ? 9.1 : 8.35;
     camera.position.set(d*Math.sin(yaw)*Math.cos(pitch), d*Math.sin(pitch), d*Math.cos(yaw)*Math.cos(pitch));
     camera.lookAt(0,0,0);
+    s.projectRift(0,0,0);
   }
   return { scene, camera, update, dispose };
 }
@@ -763,7 +904,33 @@ vec3 sway(vec3 p, float id) {
   p.xz += drift*hh*(.17+.08*uSwell);
   p.y += .045*hh*sin(1.3*phase-.62*id)+.08*hh*uInstA.w*(.5+melPitch())*sin(uInstPhase.y+.7*id);
   if (mode()==5) p.y += .13*sin(.9*phase+1.7*id); // citadels ride the cloud
+  // Click-rift radial gravity-wave lift, tilt, and torsional ripple across every tower.
+  if (uRift.w > 0.001) {
+    vec2 d2 = t.xz - uRiftWorld.xz;
+    float dist = length(d2);
+    float sScale = max(2.5, uRiftWorld.w * 1.15);
+    float sR = uRiftMeta.z * sScale * 1.25;
+    float cs = (dist - sR) / (2.2 + 0.35 * sScale);
+    float crest = exp(-(cs * cs)) * uRift.w * exp(-0.36 * uRift.z);
+    float reorg = smoothstep(0.14, 0.56, uRift.z) * (1.0 - smoothstep(2.05, 3.60, uRift.z)) * min(1.25, uRift.w);
+    vec2 dir = dist > 0.01 ? d2 / dist : vec2(cos(id * 2.39996 + uRiftMeta.x), sin(id * 2.39996 + uRiftMeta.x));
+    float twist = hh * (0.52 * crest + 0.30 * reorg * sin(uRift.z * 2.1 + id + uRiftMeta.x)) * (mod(id, 2.0) < 0.5 ? 1.0 : -1.0);
+    p.xz = t.xz + turn(twist) * (p.xz - t.xz);
+    p.xz += dir * (hh * (1.15 * crest + 0.48 * reorg * sin(uRift.z * 2.3 - dist * 0.42 + uRiftMeta.x)));
+    p.y += (0.68 * crest + 0.42 * reorg * (0.5 + 0.5 * cos(dist * 0.55 - uRift.z * 2.6 + id))) * (0.20 + 0.80 * h);
+  }
   return p;
+}
+float riftBeacon(vec3 p, float id) {
+  if (uRift.w <= 0.001) return 0.0;
+  float dist = length(p - uRiftWorld.xyz);
+  float sScale = max(2.5, uRiftWorld.w * 1.15);
+  float sR = uRiftMeta.z * sScale * 1.25;
+  float cs = (dist - sR) / (2.0 + 0.30 * sScale);
+  float crest = exp(-(cs * cs)) * uRift.w * exp(-0.34 * uRift.z);
+  float cascade = ripple(tau * (0.38 * p.y - 1.55 * uRift.z + 0.23 * id + 0.11 * uRiftMeta.x), 7.5)
+    * uRift.w * (1.0 - smoothstep(2.4, 4.4, uRift.z)) * exp(-0.10 * dist);
+  return clamp(1.35 * crest + 0.95 * cascade, 0.0, 2.0);
 }
 vec3 spoke(vec4 tower, float id) {
   float y = (id+.5)/b.y*2.0-1.0;
@@ -892,6 +1059,14 @@ function spires(T) {
         sky += cold*.045*(1.0-smoothstep(.0,.028,min(line.x,line.y)));
       }
       if (mode()==9) sky += cold*.27*exp(-8.0*abs(p.y-.38-.19*sin(3.0*p.x+.16*phase)));
+      if (uRift.w > 0.001) {
+        vec2 rp = (uRift.xy * 2.0 - 1.0) * viewport / min(viewport.x, viewport.y);
+        float rd = length(p - rp);
+        float dr = rd - 0.85 * uRiftMeta.z;
+        float rRing = exp(-16.0 * dr * dr) * uRift.w * exp(-0.45 * uRift.z);
+        float rCore = exp(-4.5 * rd * rd) * uRift.w * uRiftMeta.w;
+        sky += mix(cold, glow, 0.55) * (0.28 * rRing + 0.16 * rCore) * mix(1.0, 0.25, bright);
+      }
       // Leave headroom for the fine dust layer and 8-bit rounding.
       sky = max(sky+grain*.009,vec3(0.0));
       paint(sky*min(1.0,.78/max(.001,max(sky.r,max(sky.g,sky.b)))),1.0);
@@ -906,6 +1081,7 @@ function spires(T) {
     flat out vec2 ribs; // fins on this wall, tower
     out vec4 details;
     out vec3 body;
+    out float vRiftCascade;
     void main() {
       vec2 part = split(serial,20.0);
       float n = part.y, floorId = mod(n,8.0);
@@ -954,6 +1130,7 @@ function spires(T) {
       facade = vec3(uv,p.y);
       ribs = vec2(max(5.0,floor(w*17.0+.5)),part.x);
       p = sway(p,part.x);
+      vRiftCascade = riftBeacon(p, part.x);
       details = vec4(part.x*19.0+n,kind,haze(p),dot(side,vec3(-.42,.70,.30)));
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
@@ -962,6 +1139,7 @@ function spires(T) {
     flat in vec2 ribs;
     in vec4 details;
     in vec3 body;
+    in float vRiftCascade;
     void main() {
       // The interpolated block id is rounded before it seeds any hash.
       float block = floor(details.x+.5);
@@ -990,19 +1168,22 @@ function spires(T) {
         // Every slat is lit over a length that breathes. Adjacent rows follow the
         // same two waves, which draws travelling hourglass figures on the wall.
         float reach = .34+.34*sin(.47*row-1.5*phase+ribs.y)+.24*sin(.19*row+.9*phase+2.1*ribs.y);
-        reach = reach*(.62+.85*density)+.22*hit+.20*voice+.05*sound.z+.04*brain.x;
+        reach = reach*(.62+.85*density)+.22*hit+.20*voice+.05*sound.z+.04*brain.x+.35*vRiftCascade;
         float away = 2.0*abs(facade.x-.5-.15*sin(.31*row+.7*phase+ribs.y));
         float awake = 1.0-smoothstep(reach-.12,reach+.06,away);
         float slat = 1.0-smoothstep(.17-louvrePx,.17+louvrePx,abs(fract(louvre)-.5));
         slat = mix(slat,.34,smoothstep(.45,1.0,louvrePx));
         col = mix(col,lamp*light*(.42+.80*surge+.45*counter
-          +(.75*hit+.55*voice+.35*uInstB.y+.80*uPulse.w)*(1.0-.6*day())),awake*slat*(.30+.62*surge+.20*counter));
+          +(.75*hit+.55*voice+.35*uInstB.y+.80*uPulse.w+.95*vRiftCascade)*(1.0-.6*day())),awake*slat*(.30+.62*surge+.20*counter+.45*min(1.0,vRiftCascade)));
         // Filigree: hairline fins, each with its own light packet on the way up.
         float seed = hash(fin*3.1+block*1.7);
         float hair = (1.0-smoothstep(.040,.040+1.3*bayPx,abs(fract(bay+.5)-.5)))
           *(1.0-smoothstep(.35,.85,bayPx));
         float packet = ripple(tau*(.55*rise-(.38+.34*seed)*phase+seed),mix(20.0,9.0,min(1.0,max(uPulse.z,uInstB.x))));
-        col = mix(col,mix(lamp*.55,glow*(1.0+.70*uPulse.z+.65*uInstB.x),packet)*light,hair*(.16+.80*packet));
+        col = mix(col,mix(lamp*.55,glow*(1.0+.70*uPulse.z+.65*uInstB.x+.85*vRiftCascade),packet)*light,hair*(.16+.80*packet));
+        // Dimensional beacon cascade band across every facade slat (capped via sheet()).
+        float riftBand = vRiftCascade * (.35 + .65 * slat);
+        col = mix(col, mix(glow, lamp, .35 * day()) * light * (1.05 + .65 * vRiftCascade), clamp(.62 * riftBand, 0.0, .86));
       } else if (details.y>1.5) {
         // Two opposing strands and their rungs scroll up every board.
         float swing = .31*sin(tau*(1.5*facade.y-.46*phase)+block);
@@ -1015,8 +1196,10 @@ function spires(T) {
         float frame = max(1.0-step(.07,edge.x),1.0-step(.016,edge.y));
         // Ink boards with burning strands alternate with burning boards.
         float solid = step(.5,hash(block+3.0));
-        vec3 fire = glow*light*(1.0+.80*uPulse.y+.70*uInstA.z+.40*uInstA.w+.50*uPulse.w);
+        vec3 fire = glow*light*(1.0+.80*uPulse.y+.70*uInstA.z+.40*uInstA.w+.50*uPulse.w+.90*vRiftCascade);
         col =mix(mix(body*.6,fire*.9,solid),mix(fire,cream*light,solid),max(marks,frame));
+      } else if (vRiftCascade > 0.001) {
+        col = mix(col, glow * light * (1.0 + .5 * vRiftCascade), clamp(.48 * vRiftCascade, 0.0, .75));
       }
       paint(sheet(sunlit(veil(col,details.z),details.z)),1.0);
     }
@@ -1068,12 +1251,13 @@ function spires(T) {
         +.7*ripple(tau*(.80*p.y+.47*phase+.25*j),14.0)
         +.55*uInstB.x*ripple(tau*(1.4*p.y-.60*uInstPhase.w+.25*j),10.0);
       p = sway(p,part.x);
+      float rb = riftBeacon(p, part.x);
       fog = haze(p);
       // Night masts need a trace of reflected light to separate from the sky.
       // On a drop the whole skeleton glows, by night only.
       color = pigment(part.x) + cold*mix(.17,.036,day())
-        + mix(cold,glow,.5)*(1.0-day())*(.12*uPulse.x+.24*uInstB.y+.22*tv+.42*uPulse.w);
-      color = mix(color,glow*light*(.72+.50*uPulse.y+.55*tv),min(.85,shimmer*mix(.46,.34,day())*(1.0+.8*uPulse.y+.65*uInstA.z)));
+        + mix(cold,glow,.5)*(1.0-day())*(.12*uPulse.x+.24*uInstB.y+.22*tv+.42*uPulse.w+.55*rb);
+      color = mix(color,glow*light*(.72+.50*uPulse.y+.55*tv+.80*rb),min(.90,(shimmer+rb*.85)*mix(.46,.34,day())*(1.0+.8*uPulse.y+.65*uInstA.z)));
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
   `,cityFragment);
@@ -1218,13 +1402,14 @@ function spires(T) {
       float swell = breath(part.x);
       float beacon = hub ? uInstA.z*(towerReg(part.x)>2.5 && towerReg(part.x)<3.5 ? 1.2 : .65) : uInstB.x;
       p = sway(p,part.x);
-      p += position*(hub ? .070+.010*swell+.030*uSwell+.028*beacon : (.012+.024*hash(i+1.0))*(1.0+.45*uPulse.z+.50*uInstB.x));
+      float rb = riftBeacon(p, part.x);
+      p += position*(hub ? .070+.010*swell+.030*uSwell+.028*beacon+.045*rb : (.012+.024*hash(i+1.0))*(1.0+.45*uPulse.z+.50*uInstB.x+.55*rb));
       fog = sqrt(haze(t.xyz));
       // A pulse leaves the hub and reaches every fifth tip as an ember.
       color = receiver(part.x);
-      if (!hub && split(i,5.0).y<.5) color = mix(color,glow*light*(1.15+.70*uPulse.y+.85*uInstA.z),min(1.0,.35+.65*beat+.25*sound.w+.50*uPulse.y+.60*uInstA.z));
-      else color = mix(color,glow*light,min(1.0,hub ? .60*uPulse.x+.75*beacon : .55*uPulse.z+.65*uInstB.x));
-      color *= (.90+.12*normal.y)*(hub ? .88+.24*swell+.50*uPulse.x+.65*beacon+.50*uPulse.w : 1.0);
+      if (!hub && split(i,5.0).y<.5) color = mix(color,glow*light*(1.15+.70*uPulse.y+.85*uInstA.z+.90*rb),min(1.0,.35+.65*beat+.25*sound.w+.50*uPulse.y+.60*uInstA.z+.70*rb));
+      else color = mix(color,glow*light,min(1.0,hub ? .60*uPulse.x+.75*beacon+.85*rb : .55*uPulse.z+.65*uInstB.x+.65*rb));
+      color *= (.90+.12*normal.y)*(hub ? .88+.24*swell+.50*uPulse.x+.65*beacon+.50*uPulse.w+.65*rb : 1.0);
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
   `,cityFragment);
@@ -1352,12 +1537,23 @@ function spires(T) {
       // Motes wander on the warm air. They fade in and out at the ends of their climb.
       float idle = mode()==1 ? 0.0 : 1.0;
       p.x += idle*.42*sin(phase*.13+position.z*17.0+q*5.0);
+      float rBoost = 0.0;
+      if (uRift.w > 0.001) {
+        vec3 d = p - uRiftWorld.xyz;
+        float dist = length(d);
+        float sR = uRiftMeta.z * max(2.5, uRiftWorld.w * 1.15) * 1.25;
+        float cs = (dist - sR) / 3.2;
+        float crest = exp(-(cs * cs)) * uRift.w * exp(-0.40 * uRift.z);
+        p.y += 1.6 * crest;
+        p.xz = uRiftWorld.xz + turn(0.75 * crest * (mod(floor(uRiftMeta.x), 2.0) < 0.5 ? 1.0 : -1.0)) * (p.xz - uRiftWorld.xz);
+        rBoost = crest;
+      }
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
-      gl_PointSize = mode()==1 ? 9.0 : (1.2+position.z*2.2)*max(1.0,viewport.y/1080.0);
+      gl_PointSize = mode()==1 ? 9.0 : (1.2+position.z*2.2+.9*rBoost)*max(1.0,viewport.y/1080.0);
       float mote = mix(.20,.004,day())*smoothstep(0.0,.12,q)*(1.0-smoothstep(.75,1.0,q))
         *(.55+.45*sin(phase*.7+position.x*61.0));
       tint = vec4(mix(cold,glow,.35+.65*position.z),
-        (mode()==9 ? .48 : mode()==1 ? .17 : mote)*(1.0+.90*uPulse.z*(1.0-day())));
+        (mode()==9 ? .48 : mode()==1 ? .17 : mote)*(1.0+(.90*uPulse.z+1.20*rBoost)*(1.0-day())));
     }
   `,`
     in vec4 tint;
@@ -1375,6 +1571,20 @@ function spires(T) {
     const bass = iA.y, snare = iA.z, mel = iA.w, hat = iB.x, chord = iB.y;
     const pitchD = (iB.z - .45) * Math.min(1, mel * 2 + iB.w);
     const m = a.x, n = a.y;
+    // Set camera first so projectRift resolves the exact 3D click point before tower rearrangement.
+    camera.position.set(.45*Math.sin(time*.084)+.66*Math.sin(cam.x)+.21*cam.w,
+      2.15+b.w+.49*cam.y,10.8);
+    camera.lookAt(.15,4.7+.26*cam.y,-2.8);
+    s.projectRift(.15,4.7+.26*cam.y,-2.8);
+    const rAge = u.uRift.value.z, rPow = u.uRift.value.w;
+    const rSeed = u.uRiftMeta.value.x, rShock = u.uRiftMeta.value.z;
+    const rw = u.uRiftWorld.value;
+    const rScale = Math.max(2.5, rw.w * 1.15);
+    const rShockWorld = rShock * rScale * 1.25;
+    const rWaveDecay = rPow > 0.001 ? rPow * Math.exp(-0.36 * rAge) : 0;
+    const rReorg = rPow > 0.001
+      ? ease3(clamp01((rAge - 0.14) / 0.42, 0, 1)) * (1 - ease3(clamp01((rAge - 2.05) / 1.55, 0, 1))) * Math.min(1.25, rPow)
+      : 0;
     for (let i=0; i<n; i++) {
       const q = i/(n-1), edge = Math.abs(q*2-1);
       const noise = .5+.5*Math.sin(i*21.23+1.3);
@@ -1412,8 +1622,21 @@ function spires(T) {
       } else {
         y *= 1 + .07 * hat * (.60 + .40 * Math.sin(iP.w + i * 1.7));
       }
+      let head = (grit(i*5.3+m*1.7+2)-.5)*1.15;
+      if (rPow > 0.001) {
+        const dx = x - rw.x, dz = z - rw.z;
+        const dist = Math.hypot(dx, 0.55 * dz);
+        const wave = Math.exp(-Math.pow((dist - rShockWorld) / (2.2 + 0.35 * rScale), 2)) * rWaveDecay;
+        const dirX = dist > 0.01 ? dx / dist : Math.cos(i * 2.39996 + rSeed);
+        const dirZ = dist > 0.01 ? dz / dist : Math.sin(i * 2.39996 + rSeed);
+        const near = Math.exp(-dist * 0.16);
+        y *= 1 + 0.34 * wave + 0.22 * rReorg * Math.sin(rSeed + i * 1.37 + rAge * 1.8);
+        x += dirX * (1.35 * wave + 0.95 * rReorg * near) + Math.sin(rSeed * 0.7 + i * 1.9 + rAge * 1.4) * 0.55 * rReorg;
+        z += dirZ * (0.90 * wave + 0.65 * rReorg * near);
+        head += (0.95 * wave + 0.72 * rReorg * Math.sin(rSeed + i * 2.1 + rAge * 1.5)) * (i % 2 ? 1 : -1);
+      }
       towers[i].set(x,y*a.z,z,width*a.w);
-      seats[i].set((grit(i*5.3+m*1.7+2)-.5)*1.15, roofs[m] ?? .44+.17*grit(i*3.7+m));
+      seats[i].set(head, roofs[m] ?? .44+.17*grit(i*3.7+m));
     }
     buildings.instanceCount = 20*n;
     lattice.instanceCount = 174*n;
@@ -1425,9 +1648,6 @@ function spires(T) {
     signals.instanceCount = 12*n;
     halos.instanceCount = 9*n;
     spans.instanceCount = (n-1)*8;
-    camera.position.set(.45*Math.sin(time*.084)+.66*Math.sin(cam.x)+.21*cam.w,
-      2.15+b.w+.49*cam.y,10.8);
-    camera.lookAt(.15,4.7+.26*cam.y,-2.8);
   }
   return { scene, camera, update, dispose };
 }
@@ -1536,20 +1756,64 @@ function flock(T) {
       if (mode()==5) center.y += .14*sin(center.x*3.1+phase);
       if (mode()==9) center.y *= .73;
       vec3 forward = direction*normalize(vec3(radial.x-a.w*radial.y,radial.y+a.w*radial.x,.38));
-      vec3 span = normalize(cross(forward,vec3(0,0,1)));
+      float rGlow = 0.0, rBank = 0.0, rFlap = 0.0;
+      if (uRift.w > 0.001) {
+        float rPow = uRift.w, rAge = uRift.z, rSeed = uRiftMeta.x, rShock = uRiftMeta.z, rTear = uRiftMeta.w;
+        float rDir = mod(floor(rSeed), 2.0) < 0.5 ? 1.0 : -1.0;
+        vec2 ndc = uRift.xy * 2.0 - 1.0;
+        float depth = max(1.0, 6.4 - center.z);
+        float scaleY = depth / max(0.1, projectionMatrix[1][1]);
+        float scaleX = depth / max(0.1, projectionMatrix[0][0]);
+        vec3 riftAtZ = cameraPosition - uRiftFwd * depth + uRiftRight * (ndc.x * scaleX) + uRiftUp * (ndc.y * scaleY);
+        vec3 diff = center - riftAtZ;
+        vec2 d2 = vec2(dot(diff, uRiftRight), dot(diff, uRiftUp));
+        float rn = length(d2) / max(0.2, scaleY);
+        vec2 dir2 = length(d2) > 1e-4 ? d2 / length(d2) : vec2(cos(id * golden), sin(id * golden));
+        float blast = rPow * smoothstep(0.0, 0.07, rAge) * exp(-1.15 * max(0.0, rAge - 0.14));
+        float sd = (rn - rShock * 0.85) / 0.28;
+        float shock = exp(-(sd * sd)) * rPow * exp(-0.42 * rAge);
+        float vortexMix = smoothstep(0.18, 0.66, rAge) * (1.0 - smoothstep(1.95, 3.55, rAge))
+          * clamp(rPow / 0.95, 0.0, 1.15) * (0.46 + 0.54 * clamp(rTear, 0.0, 1.2));
+        vortexMix = clamp(vortexMix, 0.0, 0.92);
+        // 1) Explosive radial parting around the click portal ray.
+        float cavity = exp(-rn * rn * 2.1);
+        vec3 parted = center + (uRiftRight * dir2.x + uRiftUp * dir2.y) * ((0.85 * blast * (0.35 + 0.65 * cavity) + 0.42 * shock) * scaleY)
+          + uRiftFwd * (0.55 * shock * sin(theta + rSeed));
+        // 2) Massive swirling 3D orbital vortex ring around the portal.
+        float zRing = -1.7 + 1.85 * sin(2.0 * theta + rSeed + 1.3 * rAge) * (0.35 + 0.65 * seed);
+        float depthMid = max(1.0, 6.4 - zRing);
+        float sMidY = depthMid / max(0.1, projectionMatrix[1][1]);
+        float sMidX = depthMid / max(0.1, projectionMatrix[0][0]);
+        vec3 riftMid = cameraPosition - uRiftFwd * depthMid + uRiftRight * (ndc.x * sMidX) + uRiftUp * (ndc.y * sMidY);
+        float oAng = atan(d2.y, abs(d2.x) < 1e-5 ? 1e-5 : d2.x) + rDir * (2.5 * rAge + 1.5 * seed + 0.6 * q);
+        float ringR = (0.44 + 0.28 * rTear + 0.56 * fract(seed * 7.3) + 0.08 * sin(5.0 * oAng - 3.0 * rAge)) * sMidY;
+        vec3 ringPos = riftMid + uRiftRight * (ringR * cos(oAng)) + uRiftUp * (ringR * sin(oAng));
+        center = mix(parted, ringPos, vortexMix);
+        // 3) Freshly angled flock trajectory during graceful re-formation.
+        float reform = smoothstep(1.35, 2.25, rAge) * rPow;
+        center.xy = turn(reform * 0.42 * sin(rSeed * 2.1)) * center.xy;
+        vec3 orbFwd = rDir * (-sin(oAng) * uRiftRight + cos(oAng) * uRiftUp) + 0.22 * uRiftFwd * cos(2.0 * oAng);
+        vec3 blendedFwd = mix(forward, orbFwd, vortexMix);
+        forward = blendedFwd * inversesqrt(max(dot(blendedFwd, blendedFwd), 1e-8));
+        rBank = rDir * (1.25 * vortexMix + 1.35 * shock);
+        rFlap = 0.55 * (blast + vortexMix);
+        rGlow = clamp(1.15 * shock + 0.72 * vortexMix * exp(-abs(rn - 0.52) * 2.4) + 0.75 * blast * cavity, 0.0, 2.0);
+      }
+      vec3 span = cross(forward,vec3(0,0,1));
+      span = span * inversesqrt(max(dot(span,span), 1e-8));
       vec3 normal = cross(span,forward);
       // Whole bands roll together; snare snaps synchronized banking maneuvers.
       float bank = .52*wave+.66*surge+.22*sin(id*golden+phase)+.13*cam.w
-                 + .72*uInstA.z*cos(3.0*q-.5*uInstPhase.w+1.7*arm);
+                 + .72*uInstA.z*cos(3.0*q-.5*uInstPhase.w+1.7*arm) + rBank;
       span = cos(bank)*span+sin(bank)*normal;
-      float flap = sin(id*golden+phase*(4.1+2.3*speed)*b.w+.30*sound.y*sin(13.0*q-phase))*(1.0+.26*uInstA.z);
+      float flap = sin(id*golden+phase*(4.1+2.3*speed)*b.w+.30*sound.y*sin(13.0*q-phase))*(1.0+.26*uInstA.z+rFlap);
       float tip = abs(position.x);
       vec3 local = span*position.x + forward*(position.y+.22*flap*tip)
                  + normal*(.43*flap*tip);
       // Sized in the image plane, so deep birds remain legible silhouettes.
       float size = (.0095+.0165*q)*(1.0-z/6.4)*(.82+.36*hash(id+37.0))*(.81+.38*density);
       size *= smoothstep(0.0,.03,q)*(1.0-smoothstep(.97,1.0,q));
-      size *= 1.0+uSwell*(.04+.16*crest)+.08*uInstB.y;
+      size *= 1.0+uSwell*(.04+.16*crest)+.08*uInstB.y+.22*rGlow;
       if (mode()==6) size *= 1.0+.20*surge;
       gl_Position = projectionMatrix*viewMatrix*vec4(center+size*local,1.0);
       // Whole currents turn color. Only their borders dissolve bird by bird.
@@ -1570,8 +1834,8 @@ function flock(T) {
       // Waves of shimmer run outward over the wings; hihat sparkles wingtips.
       float shimmer = pow(.5+.5*sin(11.0*q-1.7*phase+2.1*arm),4.0);
       float tipGlint = uInstB.x*tip*pow(.5+.5*sin(17.0*q-2.4*uInstPhase.w+3.1*arm+id*.13),5.0);
-      lit *= 1.0+.95*uPulse.z*shimmer+.45*uPulse.x*crest+.30*uPulse.w+.32*uInstB.y+1.45*tipGlint+.45*uInstA.z*turned;
-      tint = vec4(mix(feather,glow,clamp(.07*speed*speed+.18*exp(-20.0*q)+.50*uPulse.z*shimmer+.75*tipGlint,0.0,1.0))*lit*light,1.0);
+      lit *= 1.0+.95*uPulse.z*shimmer+.45*uPulse.x*crest+.30*uPulse.w+.32*uInstB.y+1.45*tipGlint+.45*uInstA.z*turned+.36*rGlow;
+      tint = vec4(mix(feather,glow,clamp(.07*speed*speed+.18*exp(-20.0*q)+.50*uPulse.z*shimmer+.75*tipGlint+.24*rGlow,0.0,1.0))*lit*light,1.0);
     }
   `,colorFragment);
 
@@ -1627,12 +1891,12 @@ function flock(T) {
       float whirl = .5+.5*sin(angle+.23*phase+.7);
       float comb = .5+.5*sin(3.0*angle+.41*phase+1.3*sin(angle+.17*phase));
       float flow = .10+.66*whirl*whirl+.24*comb*comb*comb;
-      vec3 gleam = mix(cold,glow,.35+.40*comb)*flow*light*(1.0+1.30*uPulse.y+.70*uInstA.z+.45*uInstA.w+.35*uInstB.y+.80*uPulse.w);
+      vec3 gleam = mix(cold,glow,.35+.40*comb)*flow*light*(1.0+1.30*uPulse.y+.70*uInstA.z+.45*uInstA.w+.35*uInstB.y+.80*uPulse.w+.85*uRift.w);
       float crease = (e+.030)/.020;
       view += gleam*(.50*exp(-crease*crease)+.07*exp(9.0*min(e,0.0)));
 
       float body = 1.0-smoothstep(1.0-feather,1.0+.3*feather,r);
-      float halo = (1.0-body)*.42*(1.0+.70*uPulse.y+.60*uPulse.w)*flow*exp(-13.0*max(e,0.0))*(1.0-smoothstep(1.14,1.28,r));
+      float halo = (1.0-body)*.42*(1.0+.70*uPulse.y+.60*uPulse.w+.75*uRift.w)*flow*exp(-13.0*max(e,0.0))*(1.0-smoothstep(1.14,1.28,r));
       float cover = body+halo;
       paint((view*body+gleam*.55*halo)/max(cover,.0001),cover);
     }
@@ -1748,12 +2012,41 @@ function flock(T) {
       vec3 center = vec3(place*(6.4-z)*.35412,z);
       // The wings are swept, so the model flies toward its own negative y.
       vec3 forward = -normalize(vec3(course,.22));
-      vec3 span = normalize(cross(forward,vec3(0,0,1)));
+      float rGlow = 0.0, rBank = 0.0;
+      if (uRift.w > 0.001) {
+        float rPow = uRift.w, rAge = uRift.z, rSeed = uRiftMeta.x, rShock = uRiftMeta.z, rTear = uRiftMeta.w;
+        float rDir = mod(floor(rSeed), 2.0) < 0.5 ? 1.0 : -1.0;
+        vec2 ndc = uRift.xy * 2.0 - 1.0;
+        float depth = max(1.0, 6.4 - center.z);
+        float sY = depth / max(0.1, projectionMatrix[1][1]);
+        float sX = depth / max(0.1, projectionMatrix[0][0]);
+        vec3 riftAtZ = cameraPosition - uRiftFwd * depth + uRiftRight * (ndc.x * sX) + uRiftUp * (ndc.y * sY);
+        vec3 diff = center - riftAtZ;
+        vec2 d2 = vec2(dot(diff, uRiftRight), dot(diff, uRiftUp));
+        float rn = length(d2) / max(0.2, sY);
+        vec2 dir2 = length(d2) > 1e-4 ? d2 / length(d2) : vec2(cos(id * golden), sin(id * golden));
+        float blast = rPow * smoothstep(0.0, 0.07, rAge) * exp(-1.15 * max(0.0, rAge - 0.14));
+        float sd = (rn - rShock * 0.85) / 0.30;
+        float shock = exp(-(sd * sd)) * rPow * exp(-0.42 * rAge);
+        float vortexMix = clamp(smoothstep(0.18, 0.66, rAge) * (1.0 - smoothstep(1.95, 3.55, rAge)) * min(1.1, rPow) * (0.45 + 0.55 * rTear), 0.0, 0.88);
+        float oAng = atan(d2.y, abs(d2.x) < 1e-5 ? 1e-5 : d2.x) + rDir * (2.6 * rAge + 1.4 * seed);
+        float ringR = (0.44 + 0.28 * rTear + 0.42 * lane) * sY;
+        vec3 parted = center + (uRiftRight * dir2.x + uRiftUp * dir2.y) * ((0.75 * blast + 0.36 * shock) * sY);
+        vec3 ringPos = riftAtZ + uRiftRight * (ringR * cos(oAng)) + uRiftUp * (ringR * sin(oAng));
+        center = mix(parted, ringPos, vortexMix);
+        vec3 orbFwd = rDir * (-sin(oAng) * uRiftRight + cos(oAng) * uRiftUp);
+        vec3 bFwd = mix(forward, orbFwd, vortexMix);
+        forward = bFwd * inversesqrt(max(dot(bFwd, bFwd), 1e-8));
+        rBank = rDir * (1.15 * vortexMix + 1.2 * shock);
+        rGlow = clamp(shock + 0.65 * vortexMix + 0.65 * blast, 0.0, 1.8);
+      }
+      vec3 span = cross(forward,vec3(0,0,1));
+      span = span * inversesqrt(max(dot(span,span), 1e-8));
       vec3 normal = cross(span,forward);
       float bank = .70*sin(1.9*x-.35*phase+2.0*group)+.20*sin(id*golden+phase)+.13*cam.w
-                 + .65*uInstA.z*cos(2.5*x-uInstPhase.w*.4+group);
+                 + .65*uInstA.z*cos(2.5*x-uInstPhase.w*.4+group) + rBank;
       span = cos(bank)*span+sin(bank)*normal;
-      float flap = sin(id*golden+phase*(3.6+1.7*speed)*b.w)*(1.0+.25*uInstA.z);
+      float flap = sin(id*golden+phase*(3.6+1.7*speed)*b.w)*(1.0+.25*uInstA.z+.45*rGlow);
       float tip = abs(position.x);
       vec3 local = span*position.x+forward*(position.y+.22*flap*tip)+normal*(.43*flap*tip);
       float size = (.022+.013*speed)*(.81+.38*density);
@@ -1761,8 +2054,8 @@ function flock(T) {
       gl_Position = projectionMatrix*viewMatrix*vec4(center+size*local,1.0);
       float turned = smoothstep(-.80,.85,sin(1.35*bank));
       float tipGlint = uInstB.x*tip*pow(.5+.5*sin(12.0*s-2.2*uInstPhase.w+id*.2),4.0);
-      vec3 feather = mix(group<.5 ? cold : hot,glow,clamp(.22+.65*tipGlint,0.0,1.0));
-      tint = vec4(feather*(.70+.34*seed)*mix(.30,1.15,turned)*light*(1.0+.20*uPulse.x+.50*uPulse.z+1.25*tipGlint),1.0);
+      vec3 feather = mix(group<.5 ? cold : hot,glow,clamp(.22+.65*tipGlint+.26*rGlow,0.0,1.0));
+      tint = vec4(feather*(.70+.34*seed)*mix(.30,1.15,turned)*light*(1.0+.20*uPulse.x+.50*uPulse.z+1.25*tipGlint+.40*rGlow),1.0);
     }
   `,colorFragment,{ transparent:true }).renderOrder = 4;
 
@@ -1774,6 +2067,7 @@ function flock(T) {
       .19*Math.sin(cam.y)+.08*u.brain.value.y,6.4);
     camera.lookAt(0,0,0);
     camera.rotateZ(.069*Math.sin(time*.081)+.076*cam.w);
+    s.projectRift(0,0,0);
   }
   return { scene, camera, update, dispose };
 }

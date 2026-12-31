@@ -22,7 +22,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uRift, uRiftMeta, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -122,6 +122,10 @@ vec2 screenPlane(vec2 u){
 // Exactly zero whenever the pointer is away.
 float hoverAmount(){
   return smoothstep(0.0, 0.08, uPointer.z) * clamp(uPointer.z, 0.0, 1.0) * (0.45 + 0.85 * clamp(uPointer.w, 0.0, 1.0));
+}
+// Dimensional click-rift energy. Strictly 0.0 while idle (uRift.w <= 0.001).
+float riftAmount(){
+  return uRift.w > 0.001 ? clamp(uRift.w, 0.0, 1.5) * smoothstep(0.001, 0.015, uRift.w) : 0.0;
 }
 `;
 
@@ -284,6 +288,26 @@ void main(){
     pw -= dp * 0.17 * ptrAmt * exp(-7.0 * dot(dp, dp));
   }
 
+  // Click-rift radial shatter outward from uRift.xy via continuous domain warp (3x3 Voronoi neighbor search stays 100% safe!)
+  float rP = riftAmount();
+  vec2 riftP = vec2(0.0);
+  float rShock = 0.0, rTear = 0.0, rSeed = uRiftMeta.x;
+  if (rP > 0.0) {
+    riftP = card(screenPlane(uRift.xy), 0.0) * fit;
+    rShock = uRiftMeta.z * fit;
+    rTear = clamp(uRiftMeta.w, 0.0, 1.25);
+    vec2 dr = p - riftP;
+    float rDist = sqrt(dot(dr, dr) + 1e-5);
+    float sDel = rDist - rShock;
+    float shockRing = exp(-12.0 * sDel * sDel) * sat(rP);
+    float coreBlast = sat(rTear) * exp(-2.6 * rDist * rDist);
+    float nFrac = 5.0 + floor(mod(rSeed, 5.0));
+    float fracRay = (0.65 + 0.35 * cos(nFrac * ang(dr) + rSeed)) * smoothstep(0.0, 0.12, rDist);
+    pw -= (dr / rDist) * (0.27 * coreBlast + 0.18 * shockRing * fracRay) * min(rP, 1.35);
+    float twDir = mod(floor(rSeed), 2.0) < 0.5 ? 1.0 : -1.0;
+    pw = riftP + rot(twDir * 0.30 * coreBlast) * (pw - riftP);
+  }
+
   // Lattice per silhouette. Logarithmic maps are conformal: pods grow outward and stay well shaped.
   ivec2 wrapN = ivec2(0);
   vec2 piv = vec2(0.0), shift = vec2(0.0);
@@ -347,12 +371,29 @@ void main(){
     zs = rot(-lattice) * site / k;
   }
   vec2 ps = piv + rot(frame) * zs;
+  float podShock = 0.0, podPortal = 0.0, podWake = 0.0, cellRift = 0.0;
+  vec2 podRadDir = vec2(0.0, 1.0), podTanDir = vec2(-1.0, 0.0);
+  float podDist = 1.0;
+  if (rP > 0.0) {
+    vec2 podDr = ps - riftP;
+    podDist = sqrt(dot(podDr, podDr) + 1e-5);
+    podRadDir = podDr / podDist;
+    podTanDir = vec2(-podRadDir.y, podRadDir.x);
+    float pDel = podDist - rShock;
+    podShock = exp(-10.0 * pDel * pDel) * sat(rP * 1.2);
+    podPortal = exp(-2.2 * podDist * podDist) * sat(rTear);
+    podWake = (1.0 - smoothstep(rShock - 0.10, rShock + 0.14, podDist))
+            * smoothstep(rShock - 1.15, rShock - 0.22, podDist) * sat(rP);
+    cellRift = sat(podShock + 0.88 * podPortal + 0.60 * podWake);
+  }
   vec2 sil = silhouette(zs, topo, T);
-  float ds = sil.x + marg / sclS;
+  float ds = sil.x + marg / sclS - (0.20 * podShock + 0.15 * podPortal) * (0.35 + 0.65 * ch.z);
   if (topo == 2) ds += 0.16 * sil.y * (ch.z - 0.35);
   float vis = 1.0 - smoothstep(-0.02, 0.05, ds);
   float inFrame = 1.0 - smoothstep(0.80, 0.92, abs(ps.y));
-  float ghost = (1.0 - smoothstep(0.02, 0.20, ds)) * (1.0 - vis) * 0.26 * inFrame;
+  float ghostReach = rP > 0.0 ? 0.20 + 0.24 * sat(rP) : 0.20;
+  float ghostGain = 0.26 + 0.62 * podShock + 0.38 * podPortal;
+  float ghost = (1.0 - smoothstep(0.02, ghostReach, ds)) * (1.0 - vis) * ghostGain * inFrame;
   // Log-polar pods shrink to nothing at the pole, so the open heart stays clean
   if (logMap) ghost *= smoothstep(0.12, 0.24, length(zs));
   float shown = max(vis, ghost);
@@ -369,10 +410,10 @@ void main(){
   float swell = 0.5 + 0.5 * sin(rate * T - waves * sil.y + 1.4 * ch.x
               + 0.72 * iChord * sin(uInstPhase.z * 0.55) + 0.45 * iPoly * cos(uInstPhase.z * 0.35));
   float budWave = 0.5 + 0.5 * sin(uInstPhase.z * 0.65 - 3.0 * sil.y + ch.x * 2.0);
-  float open = sat(mix(1.0, swell, 0.62 * min(unfold, 1.0)) + 0.8 * cellHover + 0.22 * iChord * budWave + 0.14 * iPoly);
+  float open = sat(mix(1.0, swell, 0.62 * min(unfold, 1.0)) + 0.8 * cellHover + 0.22 * iChord * budWave + 0.14 * iPoly + 1.15 * cellRift);
 
   // Pod body
-  float inset = 0.042 + 0.070 * (1.0 - open) * (1.0 - open) + 0.10 * (1.0 - vis) - 0.016 * min(cellHover, 1.0);
+  float inset = max(0.042 + 0.070 * (1.0 - open) * (1.0 - open) + 0.10 * (1.0 - vis) - 0.016 * min(cellHover, 1.0) - 0.016 * podShock, 0.022);
   float pd = ed - inset;
   float inside = fillAA(-pd, cpx * 1.1);
   vec2 lp = x - site;
@@ -395,26 +436,48 @@ void main(){
 
   // Nested windows: the outer frames follow the pod, the inner ones settle into a small square
   float winCadence = 0.5 + 0.5 * sin(uInstPhase.w * 2.5 + ch.x * TAU * 3.0 + ch.y * 5.0);
-  float win = smoothstep(-0.05, 0.05, ch.z - (1.0 - 0.40 * windows - 0.30 * cellHover - 0.14 * (iSnare + iHat)));
-  vec2 lq = abs(rot(0.35 * (ch.x - 0.5)) * lp);
+  float ringCascade = 0.0;
+  if (cellRift > 0.001) {
+    float cOsc = smoothstep(0.28, 0.72, 0.5 + 0.5 * cos(15.0 * (podDist - rShock) + rSeed + ch.y * 2.0));
+    ringCascade = sat((podShock + 0.80 * podPortal + 0.75 * podWake) * cOsc);
+  }
+  float win = smoothstep(-0.05, 0.05, ch.z - (1.0 - 0.40 * windows - 0.30 * cellHover - 0.14 * (iSnare + iHat) - 0.82 * ringCascade));
+  vec2 lq = abs(rot(0.35 * (ch.x - 0.5) + 0.65 * cellRift * sin(1.8 * uRift.z + ch.y * TAU)) * lp);
   float wd = smin(pd, 0.25 - max(lq.x, lq.y) + 0.06 * ch.y, 0.06);
   float rf = 7.5 + 3.0 * ch.y;
-  float rc = wd * rf - 0.20 * T * (ch.x > 0.5 ? 1.0 : -1.0) + 0.34 * iPitch;
+  float rc = wd * rf - 0.20 * T * (ch.x > 0.5 ? 1.0 : -1.0) + 0.34 * iPitch - 1.65 * cellRift * uRift.z;
   float ringFade = 1.0 - smoothstep(0.20, 0.45, cpx * rf);
   float rings = lineAA(abs(fract(rc) - 0.5) / rf, max(0.0095, 0.62 * cpx), cpx) * smoothstep(0.035, 0.085, wd) * ringFade;
   float lantern = smoothstep(0.02, 0.27, wd);
-  float beat = 0.62 + 0.38 * sin(1.7 * T - 8.0 * wd + ch.x * TAU) + (0.68 * iSnare + 0.58 * iHat) * winCadence;
+  float beat = 0.62 + 0.38 * sin(1.7 * T - 8.0 * wd + ch.x * TAU) + (0.68 * iSnare + 0.58 * iHat) * winCadence + 1.25 * ringCascade;
 
-  // Parallel arched hatching, flowing smoothly on bassline + melody (uInstPhase.x/y).
+  // Parallel arched hatching, flowing smoothly on bassline + melody (uInstPhase.x/y),
+  // and spinning into concentric swirling vortex arcs around uRift.xy on click!
   float hAng = floor(ch.x * 4.0) * (PI * 0.25) + 0.14 * sin(0.42 * T + ch.y * TAU)
              + 0.22 * iMel * sin(uInstPhase.y * 0.55 + ch.z * TAU);
   vec2 hl = rot(hAng) * lp;
   float bend = (0.34 + 0.45 * cellHover + 0.32 * iBass * sin(uInstPhase.x * 0.75 + ch.x * TAU)) * (ch.y > 0.5 ? 1.0 : -1.0);
+  if (cellRift > 0.001) {
+    float a0 = hAng - orient;
+    vec2 baseTan = vec2(cos(a0), -sin(a0));
+    float vDir = mod(floor(rSeed), 2.0) < 0.5 ? 1.0 : -1.0;
+    vec2 vortTan = rot(vDir * (0.30 + 0.12 * sin(2.2 * uRift.z))) * podTanDir;
+    float radSign = dot(baseTan, vortTan) < 0.0 ? -1.0 : 1.0;
+    vortTan *= radSign;
+    float wV = sat(cellRift * 1.25);
+    vec2 bTan = mix(baseTan, vortTan, wV);
+    bTan *= inversesqrt(max(dot(bTan, bTan), 1e-4));
+    vec2 bRad = vec2(-bTan.y, bTan.x);
+    hl = vec2(dot(ls, bTan), dot(ls, bRad));
+    float vortBend = -radSign * 0.55 / max(podDist * scl, 0.45);
+    bend = mix(bend, vortBend, wV);
+  }
   float freq = hatchFreq * (0.62 + 0.55 * ch.y);
   float hc = (hl.y + bend * hl.x * hl.x) * freq + 0.22 * sin(0.5 * T + ch.z * TAU)
            + 0.65 * iBass * sin(uInstPhase.x * 0.80 + ch.x * TAU)
            + 0.52 * iMel * cos(uInstPhase.y * 0.95 + ch.y * TAU)
-           + 0.55 * cellHover * sin(7.0 * hl.x - 2.6 * T);
+           + 0.55 * cellHover * sin(7.0 * hl.x - 2.6 * T)
+           + 2.40 * cellRift * (1.5 * uRift.z - 2.2 * podDist);
   float hi = floor(hc);
   float seg = h3(ivec3(cid, int(hi) + 55)).x;
   float dash = smoothstep(0.03, 0.12, abs(fract(hl.x * 1.35 + seg + 0.06 * T) - 0.5));
@@ -433,12 +496,14 @@ void main(){
   float grain = (h3(ivec3(ivec2(floor(uv * uSize)), 431)).x - 0.5);
   float amber = smoothstep(0.84, 0.88, ch.y);
 
+  float hatchMask = max(1.0 - win, 0.48 * cellRift);
   if (isPaper < 0.5) {
     vec3 warm = mix(cA, vec3(1.0, 0.52, 0.14), 0.62);
     vec3 hue = jewel(mix(cP, cS, grad), 1.30);
-    if (prismAmt > 0.05) {
-      vec3 prism = 0.52 + 0.48 * cos(TAU * (vec3(0.0, 0.33, 0.67) + 0.75 * grad + 0.35 * sil.y + 0.05 * T));
-      hue = mix(hue, prism * max(maxc(hue), 0.75), prismAmt * 0.58);
+    float effPrism = max(prismAmt, 0.68 * cellRift);
+    if (effPrism > 0.05) {
+      vec3 prism = 0.52 + 0.48 * cos(TAU * (vec3(0.0, 0.33, 0.67) + 0.75 * grad + 0.35 * sil.y + 0.05 * T + 0.45 * cellRift));
+      hue = mix(hue, prism * max(maxc(hue), 0.75), effPrism * 0.58);
     }
     hue = mix(hue, warm, 0.68 * amber);
 
@@ -446,29 +511,35 @@ void main(){
     float dp = silhouette(rot(-frame) * (p - piv), topo, T).x;
     vec3 col = cV * (0.42 + 0.58 * exp(-0.75 * dot(p, p)));
     col += mix(cP, cS, sat(0.5 + 0.4 * p.x)) * 0.016 * exp(-5.0 * max(dp, 0.0)) * (1.0 + 0.7 * au.x + 0.90 * iChord + 0.52 * iBass);
+    if (rP > 0.0) {
+      float vr = sqrt(dot(p - riftP, p - riftP) + 1e-5);
+      float vWave = exp(-18.0 * (vr - rShock) * (vr - rShock)) * sat(rP);
+      float vCore = exp(-9.0 * vr * vr) * sat(rTear);
+      col += mix(hue, warm, 0.45) * (0.14 * vWave + 0.18 * vCore);
+    }
     if (topo == 6) col += mix(cA, warm, 0.6) * exp(-75.0 * dot(z, z)) * (0.16 + 0.10 * hit.x + 0.24 * iChord + 0.14 * iKick);
     col *= 1.0 + 0.05 * grain;
     col *= 1.0 - 0.55 * vis * (1.0 - inside);
 
     // Deep jewel body. Squared hue keeps the fill dark and saturated under the bright lines.
     vec3 deep = hue * hue;
-    vec3 winHue = mix(warm, hue, sat(0.30 - 0.36 * iPitch));
+    vec3 winHue = mix(warm, hue, sat(0.30 - 0.36 * iPitch + 0.25 * ringCascade));
     vec3 body = deep * (0.006 + 0.060 * domeH * diff) * (0.45 + 0.55 * rimShade);
     body += deep * 0.030 * open * h * (0.6 + 0.8 * uLight + 0.5 * au.x + 0.65 * iChord + 0.40 * iPoly);
     body += hue * sheen * 0.045;
-    body = mix(body, body * 0.55 + winHue * lantern * lantern * beat * (0.13 + 0.10 * open + 0.08 * hit.y + 0.16 * iSnare + 0.12 * iHat), win);
-    body *= 1.0 + 0.9 * cellHover;
+    body = mix(body, body * 0.55 + winHue * lantern * lantern * beat * (0.13 + 0.10 * open + 0.08 * hit.y + 0.16 * iSnare + 0.12 * iHat + 0.14 * ringCascade), win);
+    body *= 1.0 + 0.9 * cellHover + 0.85 * cellRift;
     body *= 1.0 + 0.09 * grain;
     col = mix(col, body, inside * shown);
 
     // Neon tube: tight glow, coloured line, and a small white-hot core only where the current passes
-    float power = (0.60 + 0.42 * uLight) * (0.62 + 0.38 * open) * (1.0 + 0.16 * hit.y + 0.14 * au.w + 0.18 * iChord + 0.75 * cellHover);
+    float power = (0.60 + 0.42 * uLight) * (0.62 + 0.38 * open) * (1.0 + 0.16 * hit.y + 0.14 * au.w + 0.18 * iChord + 0.75 * cellHover + 0.85 * podShock + 0.65 * podPortal);
     float current = pow(sat(0.5 + 0.5 * sin(1.3 * T - 7.0 * sil.y + 3.0 * ls.x + ch.x * 2.0)), 6.0);
-    float core = lineAA(pd, 0.42 * w1, cpx) * (0.10 + 0.55 * current + 0.24 * hit.z + 0.42 * iSnare * winCadence + 0.28 * iHat * winCadence);
+    float core = lineAA(pd, 0.42 * w1, cpx) * (0.10 + 0.55 * current + 0.24 * hit.z + 0.42 * iSnare * winCadence + 0.28 * iHat * winCadence + 0.45 * cellRift);
     vec3 lines = hue * (0.80 * outline1 + 0.26 * outline2 + 0.10 * exp(-26.0 * abs(pd)));
     lines += mix(hue, cA, 0.55) * core * 0.45;
-    lines += hue * hatch * (1.0 - win) * (0.24 + 0.22 * ripple + 0.14 * hit.z);
-    lines += winHue * rings * win * (0.42 + 0.32 * beat + 0.20 * hit.w + 0.42 * iSnare * winCadence + 0.36 * iHat * winCadence);
+    lines += hue * hatch * hatchMask * (0.24 + 0.22 * ripple + 0.14 * hit.z + 0.32 * cellRift);
+    lines += winHue * rings * win * (0.42 + 0.32 * beat + 0.20 * hit.w + 0.42 * iSnare * winCadence + 0.36 * iHat * winCadence + 0.55 * ringCascade);
     col += lines * shown * power;
     color = vec4(velvet(col), 1.0);
   } else {
@@ -481,13 +552,13 @@ void main(){
     col *= 1.0 - 0.085 * smoothstep(0.5, 1.9, length(p));
     float drop = vis * (1.0 - inside);
     col *= 1.0 - 0.16 * drop;
-    vec3 washC = mix(mix(pen, ochre, 0.70 * amber), ochre, win * 0.55 * lantern);
+    vec3 washC = mix(mix(pen, ochre, 0.70 * amber), ochre, max(win * 0.55 * lantern, 0.50 * ringCascade));
     float washA = (0.13 + 0.20 * (1.0 - domeH) + 0.10 * open + 0.16 * win * lantern * beat) * (0.75 + 0.50 * stain);
-    vec3 body = mix(cV, washC, sat(washA + 0.16 * cellHover));
+    vec3 body = mix(cV, washC, sat(washA + 0.16 * cellHover + 0.22 * cellRift));
     body *= 0.90 + 0.13 * diff;
     col = mix(col, body, inside * shown);
-    float lineAll = sat(max(max(outline1, 0.55 * outline2), max(hatch * (1.0 - win) * 0.74, rings * win * 0.86)));
-    col = mix(col, mix(pen, cA, 0.25 * outline1), lineAll * shown * 0.92);
+    float lineAll = sat(max(max(outline1, 0.55 * outline2), max(hatch * hatchMask * 0.78, rings * win * 0.88)));
+    col = mix(col, mix(pen, ochre, 0.45 * cellRift), lineAll * shown * 0.92);
     col *= 0.95 + 0.07 * uLight;
     color = vec4(press(col), 1.0);
   }
@@ -609,7 +680,7 @@ bool pinnate(int sp){ return sp == 4 || sp == 5 || sp == 7 || sp == 9; }
 // One illustrated leaf. pxl is the pixel size in leaf units, lit the light falling along the leaf plane.
 vec3 paintLeaf(vec2 d, int sp, float sd, float s, float cw, float rho, float seed, float pxl, float lit,
                float veinDens, float inkW, float wash, float night, vec4 hit, vec4 au,
-               float layerF, vec4 iA, vec4 iB, float iPitch){
+               float layerF, vec4 iA, vec4 iB, float iPitch, float rSap, float rAge){
   // Dichotomous tree: each level splits every branch of the previous one.
   float fork = 0.55 + 0.45 * veinDens;
   float g1 = smoothstep(0.16, 0.62, rho), g2 = smoothstep(0.42, 0.84, rho), g3 = smoothstep(0.64, 1.02, rho) * fork;
@@ -654,31 +725,43 @@ vec3 paintLeaf(vec2 d, int sp, float sd, float s, float cw, float rho, float see
   float veinWave = 0.5 + 0.5 * sin(uInstPhase.y * 2.1 - rho * (5.5 + 3.0 * iPitch) + seed * TAU);
   float layerWeight = layerF > 2.5 ? 1.0 : layerF > 1.5 ? 0.42 : 0.18;
   float veinShimmer = (0.85 * iMel * layerWeight + 0.32 * iChord * (1.0 - step(2.5, layerF)) + 0.18 * iBass * step(layerF, 1.5)) * (0.35 + 0.65 * veinWave);
+  float sapPulse = rSap > 0.0 ? rSap * (0.45 + 0.55 * sin(8.5 * rho - 5.2 * rAge + seed * TAU)) : 0.0;
 
   if (night < 0.5) {
     pig = mix(pig, vec3(0.80, 0.74, 0.60), 0.26 * heart + 0.10 * puff * bleed + 0.14 * iChord * (1.0 - abs(layerF - 2.0) * 0.5));
+    if (rSap > 0.0) {
+      pig = mix(pig, mix(cA, vec3(0.84, 0.72, 0.38), 0.45), 0.26 * rSap * heart);
+    }
     pig *= mix(vec3(1.0), vec3(0.60, 0.56, 0.62), pool * (0.35 + 0.50 * wash));
     vec3 dark = mix(vec3(0.050, 0.038, 0.055), c1 * 0.16, 0.45);
     vec3 veinInk = mix(dark, mix(cA, cP, 0.35), sat(0.42 * veinShimmer));
-    pig = mix(pig, veinInk, veins * 0.80);
+    if (sapPulse > 0.0) {
+      vec3 sapInk = jewel(mix(cA, cS, 0.35 + 0.35 * sin(5.0 * rho - 3.5 * rAge + seed * TAU)), 1.30) * 0.78;
+      veinInk = mix(veinInk, sapInk, sat(1.15 * sapPulse));
+    }
+    pig = mix(pig, veinInk, sat(veins * (0.80 + 0.16 * rSap)));
     pig = mix(pig, dark * 0.8, rim * 0.92);
   } else {
     vec3 gem = jewel(pig, 1.25);
     vec3 body = gem * gem * (0.13 + 0.07 * uLight + 0.06 * iChord * step(1.5, layerF)) + gem * 0.012;
     body *= mix(1.0, 0.40, pool);
-    body += mix(cA, gem, 0.5) * heart * (0.045 + 0.05 * au.x + 0.08 * iMel * layerWeight);
     vec3 glow = mix(cA, gem, sat(0.52 - 0.28 * iPitch));
-    float reach = 0.24 + 0.14 * uLight + 0.08 * hit.y + 0.06 * hit.z + 0.06 * au.w + 0.46 * veinShimmer;
-    pig = mix(body, glow * reach * (1.15 - 0.45 * rho), veins * 0.88);
+    if (rSap > 0.0) {
+      vec3 sapHue = mix(vec3(0.14, 0.96, 0.82), vec3(1.0, 0.80, 0.26), 0.5 + 0.5 * sin(4.2 * rho - 3.0 * rAge + seed * TAU));
+      glow = mix(glow, sapHue, sat(0.72 * rSap));
+    }
+    body += mix(cA, glow, 0.5) * heart * (0.045 + 0.05 * au.x + 0.08 * iMel * layerWeight + 0.16 * rSap);
+    float reach = 0.24 + 0.14 * uLight + 0.08 * hit.y + 0.06 * hit.z + 0.06 * au.w + 0.46 * veinShimmer + 0.98 * sapPulse;
+    pig = mix(body, glow * reach * (1.15 - 0.45 * rho), sat(veins * (0.88 + 0.10 * rSap)));
     pig = mix(pig, gem * 0.012, rim * 0.80);
     // A hairline of light just inside the margin separates one leaf from the next
-    pig += glow * (0.085 + 0.14 * veinShimmer) * lineAA(sd + wu * 3.2, max(wu * 0.6, 0.5 * pxl), pxl);
+    pig += glow * (0.085 + 0.14 * veinShimmer + 0.24 * sapPulse) * lineAA(sd + wu * 3.2, max(wu * 0.6, 0.5 * pxl), pxl);
   }
   return pig;
 }
 
 // Centre line of vine fi. ptr.z is the hover amount; zero leaves the stem at rest.
-float vineX(float y, float fi, float T, float sway, vec3 ptr, float vel){
+float vineX(float y, float fi, float T, float sway, vec3 ptr, float vel, vec4 riftV, float rTear){
   float m = mod(fi, 3.0);
   float x = (m - 1.0) * 1.08 + (fi > 2.5 ? 0.46 : -0.08) + 0.12 * sin(0.28 * T + fi * 1.9)
           + (0.17 + 0.12 * sway) * sin(y * (1.75 + 0.42 * m) - 0.34 * T + fi * 2.1)
@@ -689,11 +772,20 @@ float vineX(float y, float fi, float T, float sway, vec3 ptr, float vel){
     x += near * (0.040 * dx / (dx * dx + 0.06) + 0.05 * vel * exp(-3.0 * dx * dx)
                + 0.012 * sin(4.0 * T + 6.0 * dy) * exp(-3.0 * dx * dx));
   }
+  if (riftV.z > 0.0) {
+    float dx = x - riftV.x, dy = y - riftV.y;
+    float dR = sqrt(dx * dx + dy * dy + 0.015);
+    float sDel = dR - riftV.w;
+    float bowWave = exp(-10.0 * sDel * sDel) * sat(riftV.z * 1.15);
+    float bowCore = exp(-2.8 * dR * dR) * sat(rTear);
+    // Arterial vines bow gracefully outward along the botanical cyclone portal & shockwave crest
+    x += (dx / dR) * (0.18 * bowCore + 0.13 * bowWave) * min(riftV.z, 1.35);
+  }
   return x;
 }
 
 void vines(vec2 p, float first, float T, float sway, float beadDens, float px, float inkW, float night,
-           vec3 ptr, float vel, vec4 hit, vec4 au, inout vec3 col){
+           vec3 ptr, float vel, vec4 riftV, float rTear, vec4 hit, vec4 au, inout vec3 col){
   vec4 iA = instA();
   vec4 iB = instB();
   float iBass = iA.y, iSnare = iA.z, iMel = iA.w;
@@ -702,12 +794,20 @@ void vines(vec2 p, float first, float T, float sway, float beadDens, float px, f
     float fi = float(i) + first;
     float swayDyn = sway + 0.34 * iBass * (0.5 + 0.5 * sin(uInstPhase.x * 0.55 + fi))
                   + 0.22 * iChord * (0.5 + 0.5 * cos(uInstPhase.z * 0.48 + fi));
-    float cx = vineX(p.y, fi, T, swayDyn, ptr, vel);
-    float slope = (vineX(p.y + 0.01, fi, T, swayDyn, ptr, vel) - cx) / 0.01;
+    float cx = vineX(p.y, fi, T, swayDyn, ptr, vel, riftV, rTear);
+    float slope = (vineX(p.y + 0.01, fi, T, swayDyn, ptr, vel, riftV, rTear) - cx) / 0.01;
     float inv = inversesqrt(1.0 + slope * slope);
     float dx = (p.x - cx) * inv;
-    if (abs(dx) > 0.22) continue;
-    float w = 0.0185 + 0.0045 * sin(p.y * 3.0 + fi) + 0.0015 * hit.x;
+    if (abs(dx) > (riftV.z > 0.0 ? 0.26 : 0.22)) continue;
+    float vineRift = 0.0, vineDirX = 0.0;
+    if (riftV.z > 0.0) {
+      vec2 dvR = vec2(cx, p.y) - riftV.xy;
+      float vrD = sqrt(dot(dvR, dvR) + 0.01);
+      vineDirX = dvR.x / vrD;
+      float vDel = vrD - riftV.w;
+      vineRift = sat((exp(-10.0 * vDel * vDel) + 0.80 * exp(-2.5 * vrD * vrD) * sat(rTear)) * sat(riftV.z * 1.2));
+    }
+    float w = 0.0185 + 0.0045 * sin(p.y * 3.0 + fi) + 0.0015 * hit.x + 0.0035 * vineRift;
 
     // Cast shadow, falling down and to the right
     float shade = 1.0 - smoothstep(-0.012, 0.050, abs(dx - 0.030) - w);
@@ -715,8 +815,8 @@ void vines(vec2 p, float first, float T, float sway, float beadDens, float px, f
 
     // Curling tendril that winds around the stem
     float turn = p.y * 7.0 + fi * 2.7 + 0.25 * T + 0.42 * iMel * sin(uInstPhase.y * 0.80 + fi)
-               + 0.28 * iHat * sin(uInstPhase.w * 1.40 + fi);
-    float tx = dx - 0.052 * sin(turn) * (0.75 + 0.25 * sin(p.y * 1.7 + fi));
+               + 0.28 * iHat * sin(uInstPhase.w * 1.40 + fi) + 1.8 * vineRift * sin(2.6 * uRift.z + fi);
+    float tx = dx - (0.052 + 0.020 * vineRift) * sin(turn) * (0.75 + 0.25 * sin(p.y * 1.7 + fi));
     float tw = 0.0052 + 0.0015 * cos(turn);
     float tpx = px * 1.07;
     float tMask = fillAA(abs(tx) - tw, tpx);
@@ -735,27 +835,31 @@ void vines(vec2 p, float first, float T, float sway, float beadDens, float px, f
       vec3 vc = stem * dif * grainL;
       vc = night > 0.5 ? vc * vc * 0.42 + stem * 0.012 : vc;
       float glint = exp(-22.0 * (q + 0.38) * (q + 0.38));
-      vc += mix(stem, vec3(1.0, 0.92, 0.82), 0.5) * glint * (night > 0.5 ? 0.075 + 0.04 * au.y + 0.08 * iHat : 0.10);
+      vc += mix(stem, vec3(1.0, 0.92, 0.82), 0.5) * glint * (night > 0.5 ? 0.075 + 0.04 * au.y + 0.08 * iHat + 0.16 * vineRift : 0.10 + 0.10 * vineRift);
       vc = mix(vc, stemInk, lineAA(dV, max(0.0026 * inkW, 0.85 * px), px) * 0.92);
       col = mix(col, vc, mask);
     }
     col = mix(col, tCol, tMask * 0.95 * smoothstep(0.0, 0.3, cos(turn)));
 
-    // Pearls: constant pitch and speed per vine; glide & sparkle along curling vines on hihat + snare
+    // Pearls: constant pitch and speed per vine; clamped cleanly within cell headroom!
     float pitch = 0.145 + 0.018 * mod(fi, 3.0);
     float run = (0.052 + 0.014 * mod(fi, 3.0)) * T;
     float bi = floor((p.y - run) / pitch);
     vec3 bh = h3(ivec3(int(bi), int(fi) * 17 + 3, 613));
-    float grow = smoothstep(0.0, 0.18, beadDens - 0.78 * bh.z);
+    float grow = smoothstep(0.0, 0.18, min(1.0, beadDens + 0.45 * vineRift) - 0.78 * bh.z);
     if (grow > 0.0) {
       float beadSpark = 0.5 + 0.5 * sin(uInstPhase.w * 2.8 + bh.z * TAU * 3.0 + bh.x * 7.0);
-      float instGlint = (0.85 * iHat + 0.95 * iSnare) * beadSpark * beadSpark;
-      float glideY = clamp((0.16 * iHat + 0.12 * iSnare) * pitch * sin(uInstPhase.w * 1.35 + bh.x * TAU + fi * 1.3), -0.022, 0.022);
+      float instGlint = (0.85 * iHat + 0.95 * iSnare) * beadSpark * beadSpark + 0.85 * vineRift;
+      float brRaw = (0.0145 + 0.0270 * bh.y * bh.y) * grow * (1.0 + 0.06 * hit.y + 0.10 * iSnare * beadSpark + 0.07 * iHat * beadSpark + 0.22 * vineRift);
+      float br = clamp(brRaw, 1e-3, 0.34 * pitch);
+      float maxGlideY = max(0.5 * pitch - br - 0.021, 0.004);
+      float cellY = (bi + 0.5) * pitch + run;
+      float surgeDirY = cellY >= riftV.y ? 1.0 : -1.0;
+      float glideY = clamp((0.16 * iHat + 0.12 * iSnare) * pitch * sin(uInstPhase.w * 1.35 + bh.x * TAU + fi * 1.3) + 0.020 * vineRift * surgeDirY, -maxGlideY, maxGlideY);
       vec2 bc;
       bc.y = (bi + 0.5) * pitch + run + glideY;
-      bc.x = vineX(bc.y, fi, T, swayDyn, ptr, vel) + (bh.x - 0.5) * 0.050
-           + 0.016 * (iHat + 0.6 * iSnare) * sin(uInstPhase.w * 1.7 + bh.z * TAU);
-      float br = max((0.0145 + 0.0270 * bh.y * bh.y) * grow * (1.0 + 0.06 * hit.y + 0.10 * iSnare * beadSpark + 0.07 * iHat * beadSpark), 1e-3);
+      float offX = clamp((bh.x - 0.5) * 0.050 + 0.016 * (iHat + 0.6 * iSnare) * sin(uInstPhase.w * 1.7 + bh.z * TAU) + 0.042 * vineRift * vineDirX, -0.12, 0.12);
+      bc.x = vineX(bc.y, fi, T, swayDyn, ptr, vel, riftV, rTear) + offX;
       vec2 b = p - bc;
       float bd = length(b) - br;
       col *= 1.0 - (night > 0.5 ? 0.55 : 0.36) * (1.0 - smoothstep(-0.006, 0.020, length(b - vec2(0.012, -0.016)) - br));
@@ -770,27 +874,81 @@ void vines(vec2 p, float first, float T, float sway, float beadDens, float px, f
                   : mix(cP, vec3(0.86, 0.16, 0.34), 0.50);
         // Nacre shifts hue towards the edge, light gathers opposite the highlight
         vec3 nacre = 0.5 + 0.5 * cos(TAU * (vec3(0.02, 0.35, 0.68) + 0.55 * nz + 0.18 * n.y + bh.x));
-        tint = mix(tint, nacre * maxc(tint), 0.30 * (1.0 - nz) + 0.08 + 0.18 * instGlint);
+        tint = mix(tint, nacre * maxc(tint), 0.30 * (1.0 - nz) + 0.08 + 0.18 * sat(instGlint));
         float through = exp(-2.6 * dot(n - vec2(0.30, -0.38), n - vec2(0.30, -0.38)));
         float body = 0.34 + 0.40 * nz + 0.52 * through;
-        float shimmer = 0.0;
+        float shimmer = 0.85 * vineRift;
         if (ptr.z > 0.0) {
           float far = length(bc - ptr.xy);
-          shimmer = ptr.z * exp(-2.2 * far * far) * (0.5 + 0.5 * sin(15.0 * far - 5.0 * T));
+          shimmer += ptr.z * exp(-2.2 * far * far) * (0.5 + 0.5 * sin(15.0 * far - 5.0 * T));
         }
         vec3 bcCol = night > 0.5
           ? tint * tint * body * 0.34 + tint * through * (0.10 + 0.08 * hit.z + 0.44 * instGlint)
-          : tint * body + mix(tint, vec3(0.95, 0.92, 0.84), 0.5) * 0.16 * instGlint;
-        bcCol *= 1.0 + 0.7 * shimmer;
+          : tint * body + mix(tint, vec3(0.95, 0.92, 0.84), 0.5) * 0.16 * sat(instGlint);
+        bcCol *= 1.0 + 0.7 * sat(shimmer);
         float npx = px / br;
         float spec = fillAA(length((n - vec2(-0.34, 0.38)) * vec2(1.0, 1.25)) - 0.17, max(npx, 0.10));
         float bounce = exp(-30.0 * (length(n) - 0.78) * (length(n) - 0.78)) * sat(0.7 * n.x - 0.7 * n.y);
         vec3 white = night > 0.5 ? vec3(0.95, 0.92, 0.86) : vec3(0.80, 0.79, 0.75);
-        bcCol += tint * bounce * (night > 0.5 ? 0.16 + 0.36 * instGlint : 0.18 + 0.12 * instGlint);
+        bcCol += tint * bounce * (night > 0.5 ? 0.16 + 0.36 * instGlint : 0.18 + 0.12 * sat(instGlint));
         bcCol = mix(bcCol, white, spec * (0.88 + 0.12 * sat(shimmer + instGlint)));
         bcCol = mix(bcCol, stemInk, lineAA(bd, max(0.0022 * inkW, 0.80 * px), px) * 0.92);
         col = mix(col, bcCol, bm);
       }
+    }
+  }
+}
+
+// Counter-rotating concentric rings of glossy 3D jewel-pearl spores surging outward with the botanical cyclone!
+void riftSpores(vec2 p, vec2 riftP, float rP, float rShock, float rSeed, float px, float inkW, float night, inout vec3 col){
+  vec2 dv = p - riftP;
+  float r = sqrt(dot(dv, dv) + 1e-6);
+  float a = ang(dv);
+  vec3 stem = mix(mix(cA, cP, 0.22), vec3(0.62, 0.10, 0.12), 0.35);
+  vec3 stemInk = night > 0.5 ? stem * 0.015 : vec3(0.050, 0.030, 0.045);
+  for (int ring = 0; ring < 2; ring++) {
+    float fr = float(ring);
+    float Rk = rShock * (ring == 0 ? 0.92 : 0.60);
+    float fade = sat(rP * 1.2) * smoothstep(0.05, 0.16, Rk) * (1.0 - smoothstep(1.95, 2.65, Rk));
+    if (fade <= 0.01 || abs(r - Rk) > 0.09) continue;
+    float nb = ring == 0 ? 14.0 : 10.0;
+    float dirS = (ring == 0 ? 1.0 : -1.0) * (mod(floor(rSeed), 2.0) < 0.5 ? 1.0 : -1.0);
+    float spin = dirS * (0.65 + 0.25 * fr) * uRift.z + rSeed * (0.53 + 0.31 * fr);
+    float da = TAU / nb;
+    float j = floor((a - spin) / da + 0.5);
+    int ni = int(nb);
+    int jWrap = ((int(j) % ni) + ni) % ni;
+    vec3 bh = h3(ivec3(jWrap + 128, ring + int(floor(rSeed)), 631));
+    float ab = j * da + spin;
+    vec2 bc = riftP + (Rk + (bh.x - 0.5) * 0.028) * vec2(cos(ab), sin(ab));
+    float br = max((0.018 + 0.018 * bh.y) * fade, 1e-3);
+    vec2 b = p - bc;
+    float bd = length(b) - br;
+    col *= 1.0 - (night > 0.5 ? 0.55 : 0.36) * fade * (1.0 - smoothstep(-0.006, 0.020, length(b - vec2(0.012, -0.016)) - br));
+    float bm = fillAA(bd, px);
+    if (bm > 0.0) {
+      vec2 n = b / br;
+      float rr = min(dot(n, n), 1.0);
+      float nz = sqrt(1.0 - rr);
+      float pick = fract(bh.z * 5.0 + bh.x * 3.0);
+      vec3 tint = pick < 0.34 ? mix(cA, vec3(0.96, 0.46, 0.12), 0.45)
+                : pick < 0.67 ? mix(cS, vec3(0.10, 0.62, 0.66), 0.55)
+                : mix(cP, vec3(0.86, 0.16, 0.34), 0.50);
+      vec3 nacre = 0.5 + 0.5 * cos(TAU * (vec3(0.02, 0.35, 0.68) + 0.55 * nz + 0.18 * n.y + bh.x));
+      tint = mix(tint, nacre * maxc(tint), 0.32 * (1.0 - nz) + 0.22);
+      float through = exp(-2.6 * dot(n - vec2(0.30, -0.38), n - vec2(0.30, -0.38)));
+      float body = 0.34 + 0.40 * nz + 0.52 * through;
+      vec3 bcCol = night > 0.5
+        ? tint * tint * body * 0.42 + tint * through * 0.48
+        : tint * body + mix(tint, vec3(0.90, 0.86, 0.76), 0.45) * 0.18;
+      float npx = px / br;
+      float spec = fillAA(length((n - vec2(-0.34, 0.38)) * vec2(1.0, 1.25)) - 0.17, max(npx, 0.10));
+      float bounce = exp(-30.0 * (length(n) - 0.78) * (length(n) - 0.78)) * sat(0.7 * n.x - 0.7 * n.y);
+      vec3 white = night > 0.5 ? vec3(0.95, 0.92, 0.86) : vec3(0.80, 0.79, 0.75);
+      bcCol += tint * bounce * (night > 0.5 ? 0.42 : 0.24);
+      bcCol = mix(bcCol, white, spec * 0.94);
+      bcCol = mix(bcCol, stemInk, lineAA(bd, max(0.0022 * inkW, 0.80 * px), px) * 0.92);
+      col = mix(col, bcCol, bm);
     }
   }
 }
@@ -825,6 +983,24 @@ void main(){
     ptrV = clamp(uPointerVel.xy, -1.0, 1.0);
   }
 
+  float rP = riftAmount();
+  vec2 riftP = vec2(0.0);
+  float rShock = 0.0, rTear = 0.0, rSeed = uRiftMeta.x;
+  float rDistPx = 1e3, rSapSurge = 0.0;
+  if (rP > 0.0) {
+    riftP = card(screenPlane(uRift.xy), 0.0);
+    rShock = uRiftMeta.z;
+    rTear = clamp(uRiftMeta.w, 0.0, 1.25);
+    vec2 drP = p - riftP;
+    rDistPx = sqrt(dot(drP, drP) + 1e-5);
+    float sDel = rDistPx - rShock;
+    float sapRing = exp(-12.0 * sDel * sDel);
+    float sapCore = exp(-2.2 * rDistPx * rDistPx) * sat(rTear);
+    float sapWake = (1.0 - smoothstep(rShock - 0.08, rShock + 0.14, rDistPx))
+                  * smoothstep(rShock - 0.95, rShock - 0.15, rDistPx);
+    rSapSurge = sat((sapRing + 0.85 * sapCore + 0.55 * sapWake) * sat(rP * 1.2));
+  }
+
   // Habit: 0 drifting tapestry, 1 rising growth, 2 pond turning around its centre
   int habit = (lead == 2 || lead == 3 || lead == 5 || lead == 7) ? 1 : (lead == 4 || lead == 8) ? 2 : 0;
   int guest = lead == 0 ? 8 : lead == 1 ? 5 : lead == 2 ? 9 : lead == 3 ? 0 : lead == 4 ? 5
@@ -843,6 +1019,7 @@ void main(){
     vec3 tideA = mix(cV, cS, 0.30), tideB = mix(cV, mix(cP, cA, 0.35), 0.26);
     col = mix(cV, tideA, smoothstep(0.42, 0.72, mott));
     col = mix(col, tideB, smoothstep(0.52, 0.80, 1.0 - m1) * 0.85);
+    if (rSapSurge > 0.0) col = mix(col, mix(cV, cA, 0.32), 0.34 * rSapSurge);
     // Drying edge where one wash stopped
     col *= 1.0 - 0.10 * wash * (1.0 - smoothstep(0.0, 0.035, abs(mott - 0.52)));
     float linen = vnoise(p * vec2(95.0, 20.0), 653) + vnoise(p * vec2(19.0, 97.0), 659) - 1.0;
@@ -852,12 +1029,14 @@ void main(){
     vec3 haze = mix(cP, cS, smoothstep(0.30, 0.70, m1));
     col = cV * (0.55 + 0.75 * mott);
     col += haze * haze * 0.055 * smoothstep(0.34, 0.80, mott) * (1.0 - 0.75 * corner) * (1.0 + 0.45 * au.x + 0.52 * iBass + 0.34 * iChord);
+    if (rSapSurge > 0.0) col += jewel(mix(cA, cS, 0.45), 1.25) * (0.12 * rSapSurge);
     col *= (1.0 - 0.55 * corner) * (1.0 + 0.10 * (m3 - 0.5));
   }
 
   vec2 L = vec2(-0.55, 0.835);
   float tilt = lead == 7 ? 0.10 : 0.80 * sin(2.4 * fs + 0.6);
   mat2 tiltM = rot(tilt);
+  float rPolarity = mod(floor(rSeed), 2.0) < 0.5 ? 1.0 : -1.0;
 
   // Layer 0 is a misty silhouette in the ground, 1 to 3 are painted leaves from far to near
   for (int layer = 0; layer < 4; layer++) {
@@ -868,7 +1047,18 @@ void main(){
     if (layer == 3) {
       vec2 q = tiltM * p;
       vec3 qPtr = vec3(tiltM * ptrP, ptrAmt);
-      vines(q, 0.0, T, sway, beadDens, px, inkW, night, qPtr, (tiltM * ptrV).x, hit, au, col);
+      vec4 qRift = vec4(tiltM * riftP, rP, rShock);
+      vines(q, 0.0, T, sway, beadDens, px, inkW, night, qPtr, (tiltM * ptrV).x, qRift, rTear, hit, au, col);
+    }
+
+    vec2 pLayer = p;
+    float cycSign = dir * rPolarity;
+    if (rP > 0.0) {
+      float sDelL = rDistPx - rShock;
+      float ringW = exp(-9.0 * sDelL * sDelL);
+      float eyeW = exp(-2.0 * rDistPx * rDistPx);
+      float cycAng = cycSign * sat(rP * 1.15) * ((0.58 + 0.18 * fl) * sat(rTear) * eyeW + (0.46 + 0.12 * fl) * ringW);
+      pLayer = riftP + rot(cycAng) * (p - riftP);
     }
 
     vec2 scroll = habit == 1 ? vec2(0.05 * sin(0.2 * T + fl), -(0.035 + 0.018 * fl) * T)
@@ -877,9 +1067,10 @@ void main(){
     scroll += vec2(3.7, 1.9) * fl;
     float turn = habit == 2 ? 0.045 * T * dir : 0.0;
     mat2 turnM = rot(turn);
-    vec2 lp = turnM * p * depth + scroll;
+    vec2 lp = turnM * pLayer * depth + scroll;
     vec2 lit2 = turnM * L;
     vec2 pCell = turnM * ptrP * depth + scroll;
+    vec2 rCell = turnM * riftP * depth + scroll;
     vec2 vCell = turnM * ptrV;
     ivec2 cell = ivec2(floor(lp));
 
@@ -909,12 +1100,31 @@ void main(){
           lean = push * (0.34 * dp.x / sqrt(d2 + 0.05) + 0.07 * sin(5.0 * T + h.z * TAU));
         }
 
+        float riftScaleLeaf = 1.0;
+        if (rP > 0.0) {
+          vec2 dpR = c - rCell;
+          vec2 drC = dpR / depth;
+          float dC = sqrt(dot(drC, drC) + 0.02);
+          float sDelC = dC - rShock;
+          float ringPush = exp(-8.5 * sDelC * sDelC) * sat(rP * 1.15);
+          float eyePush = exp(-2.6 * dC * dC) * sat(rTear);
+          vec2 pushDir = dpR * inversesqrt(dot(dpR, dpR) + 0.04);
+          vec2 tanC = vec2(-pushDir.y, pushDir.x) * cycSign;
+          c += (pushDir * (0.20 * eyePush + 0.14 * ringPush) + tanC * (0.10 * ringPush)) * min(depth, 1.35);
+          // Clamp strictly within 3x3 cell search headroom so no leaf ever clips at cell boundaries!
+          c = clamp(c, vec2(id) + vec2(0.05), vec2(id) + vec2(0.95));
+          lean += cycSign * (0.65 * eyePush + 0.55 * ringPush) + 0.14 * sat(rP) * sin(6.0 * uRift.z + h.z * TAU) * (eyePush + ringPush);
+          if (layer >= 2) {
+            riftScaleLeaf = 1.0 - (layer == 3 ? 0.30 : 0.16) * eyePush * sat(rP);
+          }
+        }
+
         float pick = fract(h.z * 7.3 + h.y * 3.1);
         int sp = (layer < 3 && pick > 0.70) ? guest : lead;
         float layerBreath = layer <= 1 ? (0.055 * iBass * sin(uInstPhase.x * 0.72 + h.y * TAU) + 0.020 * iKick)
                           : layer == 2 ? (0.065 * iChord * sin(uInstPhase.z * 0.65 + h.y * TAU) + 0.030 * iPoly)
                           : (0.048 * iMel * sin(uInstPhase.y * 0.85 + h.z * TAU) + 0.036 * iPitch);
-        float rad = (0.42 + 0.20 * fract(h.z * 5.7)) * (1.0 + 0.020 * au.x + layerBreath);
+        float rad = (0.42 + 0.20 * fract(h.z * 5.7)) * (1.0 + 0.020 * au.x + layerBreath) * riftScaleLeaf;
         if (sp == 5 || sp == 7 || sp == 9) rad *= 1.10;
         vec2 off = lp - c;
         if (dot(off, off) > 2.1 * rad * rad) continue;
@@ -945,7 +1155,7 @@ void main(){
 
         float mask = fillAA(sd, pxl);
         if (mask > 0.0) {
-          vec3 leaf = paintLeaf(d, sp, sd, s, cw, rho, seed, pxl, along, veinDens, inkW, wash, night, hit, au, fl, iA, iB, iPitch);
+          vec3 leaf = paintLeaf(d, sp, sd, s, cw, rho, seed, pxl, along, veinDens, inkW, wash, night, hit, au, fl, iA, iB, iPitch, rSapSurge, uRift.z);
           if (night < 0.5) leaf = mix(leaf, cV * 0.92, layer == 1 ? 0.36 : layer == 2 ? 0.12 : 0.0);
           else leaf *= layer == 1 ? 0.42 : layer == 2 ? 0.74 : 1.0;
           col = mix(col, leaf, mask);
@@ -956,7 +1166,10 @@ void main(){
 
   // A second set of vines in front of the canopy, crossing the first
   mat2 frontM = rot(tilt * -0.55 + (lead == 7 ? 0.0 : 0.18));
-  vines(frontM * p, 3.0, T, sway, beadDens * 0.92, px, inkW, night, vec3(frontM * ptrP, ptrAmt), (frontM * ptrV).x, hit, au, col);
+  vines(frontM * p, 3.0, T, sway, beadDens * 0.92, px, inkW, night, vec3(frontM * ptrP, ptrAmt), (frontM * ptrV).x, vec4(frontM * riftP, rP, rShock), rTear, hit, au, col);
+  if (rP > 0.0) {
+    riftSpores(p, riftP, rP, rShock, rSeed, px, inkW, night, col);
+  }
 
   if (night < 0.5) {
     col *= (1.0 + 0.030 * grain) * (0.95 + 0.08 * uLight) * (1.0 - 0.10 * corner);

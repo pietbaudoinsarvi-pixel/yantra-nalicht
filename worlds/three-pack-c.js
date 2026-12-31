@@ -113,6 +113,8 @@ export const WORLDS = [
 
 const silence = [0, 0, 0, 0];
 const neutralB = [0, 0, 0.45, 0];
+const defaultRift = [0.5, 0.5, 9, 0];
+const defaultRiftMeta = [1, 0, 0, 0];
 // A pulse may arrive as high as 1.5. Straight up to .7, then a soft shoulder toward
 // 1, so loud hits still differ from each other and no amplitude leaves its bounds.
 const tame = x => x > .7 ? 1 - .3 * Math.exp((.7 - x) / .3) : max(0, x || 0);
@@ -142,6 +144,12 @@ function stage(T, editions, fov, distance) {
     uInstPhase: { value: new T.Vector4() },
     uPointer: { value: new T.Vector4(.5, .5, 0, 0) },
     uPointerVel: { value: new T.Vector4(0, 0, 4, 0) },
+    uRift: { value: new T.Vector4(.5, .5, 9, 0) },
+    uRiftMeta: { value: new T.Vector4(1, 0, 0, 0) },
+    uRiftWorld: { value: new T.Vector4(0, 0, 0, 1) },
+    uRiftRight: { value: new T.Vector3(1, 0, 0) },
+    uRiftUp: { value: new T.Vector3(0, 1, 0) },
+    uRiftFwd: { value: new T.Vector3(0, 0, 1) },
   };
   // The brain already shapes the sound, so only take off the zipper here (16 ms).
   // pulse holds kick, snare, air and drop, for light and color. swell is the kick
@@ -149,6 +157,7 @@ function stage(T, editions, fov, distance) {
   const felt = new Float32Array(4), pulse = new Float32Array(4);
   const instA = new Float32Array(4), instB = new Float32Array([0, 0, 0.45, 0]), instPhase = new Float32Array(4);
   const pointer = new Float32Array([.5, .5, 0, 0]), pointerVel = new Float32Array([0, 0, 4, 0]);
+  const rift = new Float32Array(defaultRift), riftMeta = new Float32Array(defaultRiftMeta);
   const p = new Float32Array(8);
   const now = { t: 0, idx: 0, paper: 0, light: .6, resonance: .5, swell: 0 };
   let pace = 0, primed = false;
@@ -210,6 +219,17 @@ function stage(T, editions, fov, distance) {
     }
     uniforms.uPointer.value.fromArray(pointer);
     uniforms.uPointerVel.value.fromArray(pointerVel);
+    const rf = s.rift || defaultRift, rm = s.riftMeta || defaultRiftMeta;
+    rift[0] = Number.isFinite(rf[0]) ? clamp(rf[0], 0, 1) : .5;
+    rift[1] = Number.isFinite(rf[1]) ? clamp(rf[1], 0, 1) : .5;
+    rift[2] = Number.isFinite(rf[2]) ? clamp(rf[2], 0, 12) : 9;
+    rift[3] = Number.isFinite(rf[3]) ? clamp(rf[3], 0, 1.5) : 0;
+    riftMeta[0] = Number.isFinite(rm[0]) ? clamp(rm[0], 0, 100) : 1;
+    riftMeta[1] = Number.isFinite(rm[1]) ? clamp(rm[1], 0, 1.2) : 0;
+    riftMeta[2] = Number.isFinite(rm[2]) ? clamp(rm[2], 0, 3) : 0;
+    riftMeta[3] = Number.isFinite(rm[3]) ? clamp(rm[3], 0, 1.3) : 0;
+    uniforms.uRift.value.fromArray(rift);
+    uniforms.uRiftMeta.value.fromArray(riftMeta);
     uniforms.uNeural.value.fromArray(s.neural || silence);
     uniforms.uControl.value.set(s.density ?? .5, now.resonance, now.light, s.cam[3] || 0);
     uniforms.uP.value.fromArray(p, 0);
@@ -228,13 +248,32 @@ function stage(T, editions, fov, distance) {
     camera.position.set(distance * sin(yaw) * cos(tilt), height + distance * sin(tilt),
       distance * cos(yaw) * cos(tilt));
     camera.lookAt(0, height, 0);
+    if (rift[3] > 0.001) {
+      camera.updateMatrixWorld();
+      const e = camera.matrixWorld.elements;
+      uniforms.uRiftRight.value.set(e[0], e[1], e[2]).normalize();
+      uniforms.uRiftUp.value.set(e[4], e[5], e[6]).normalize();
+      uniforms.uRiftFwd.value.set(e[8], e[9], e[10]).normalize();
+      const m = camera.projectionMatrix.elements;
+      const halfW = distance / max(0.05, m[0]), halfH = distance / max(0.05, m[5]);
+      const ndcX = rift[0] * 2 - 1, ndcY = rift[1] * 2 - 1;
+      const r = uniforms.uRiftRight.value, up = uniforms.uRiftUp.value;
+      uniforms.uRiftWorld.value.set(
+        r.x * ndcX * halfW + up.x * ndcY * halfH,
+        height + r.y * ndcX * halfW + up.y * ndcY * halfH,
+        r.z * ndcX * halfW + up.z * ndcY * halfH,
+        halfH
+      );
+    } else {
+      uniforms.uRiftWorld.value.set(0, height, 0, 1);
+    }
   }
   // Works with a front keep it: the endless yaw becomes a sway, a drag its own turn.
   function facing(s, sway) {
     const user = s.yawUser || 0;
     return sway * sin(s.cam[0] - user) + .42 * sin(user);
   }
-  return { scene, camera, background, primary, secondary, accent, uniforms, felt, pulse, instA, instB, instPhase, pointer, pointerVel, p, now,
+  return { scene, camera, background, primary, secondary, accent, uniforms, felt, pulse, instA, instB, instPhase, pointer, pointerVel, rift, riftMeta, p, now,
     step, orbit, facing };
 }
 
@@ -258,14 +297,18 @@ function gallery(T, set, shadowMapSize) {
     shader.uniforms.uVoid = uniforms.uVoid;
     shader.uniforms.uPaper = uniforms.uPaper;
     shader.uniforms.uPulse = uniforms.uPulse;
+    shader.uniforms.uRift = uniforms.uRift;
+    shader.uniforms.uRiftMeta = uniforms.uRiftMeta;
+    shader.uniforms.uRiftWorld = uniforms.uRiftWorld;
     shader.uniforms.uGround = look;
     shader.uniforms.uPool = pool;
-    shader.vertexShader = 'varying vec2 vGround;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\n vGround = position.xy;');
+    shader.vertexShader = 'varying vec2 vGround;\nvarying vec3 vWorldG;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n vGround = position.xy;\n vWorldG = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = `
       varying vec2 vGround;
+      varying vec3 vWorldG;
       uniform vec3 uVoid, uPool;
-      uniform vec4 uGround, uPulse;
+      uniform vec4 uGround, uPulse, uRift, uRiftMeta, uRiftWorld;
       uniform float uPaper;
     ` + shader.fragmentShader.replace(/gl_FragColor = vec4\([^;]*;/, `
       float lit = getShadowMask();
@@ -276,6 +319,18 @@ function gallery(T, set, shadowMapSize) {
       vec3 dayFloor = uVoid * mix(vec3(1.0), mix(dayShade, vec3(1.0), lit), min(1.0, 1.6 * near));
       vec3 nightFloor = uVoid + uPool * near * uGround.y * (.16 * (1.0 - .6 * uPulse.w) + .84 * lit)
         * (1.0 + .45 * uPulse.x + 1.20 * uPulse.w);
+      if (uRift.w > 0.001) {
+        float gd = length(vWorldG.xz - uRiftWorld.xz);
+        float sScale = max(1.2, uRiftWorld.w * 0.95);
+        float r0 = (gd - uRiftMeta.z * sScale * 1.15) / (0.36 * sScale);
+        float splash1 = exp(-(r0 * r0)) * uRift.w * exp(-0.42 * uRift.z);
+        float casc = smoothstep(1.55, 2.05, uRift.z) * (1.0 - smoothstep(3.1, 4.4, uRift.z)) * uRift.w;
+        float r1 = (gd - max(0.0, uRift.z - 1.55) * 2.1 * sScale) / (0.38 * sScale);
+        float splash2 = exp(-(r1 * r1)) * casc;
+        float ringSum = clamp(splash1 + 0.9 * splash2, 0.0, 1.4);
+        nightFloor += uPool * ringSum * 0.24 * (0.5 + 0.5 * near);
+        dayFloor *= 1.0 - 0.14 * min(1.0, ringSum) * near;
+      }
       // Break the eight bit steps of a very dark gradient.
       float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715)))) - .5;
       nightFloor = max(vec3(0.0), nightFloor + grain * .0006);
@@ -439,30 +494,51 @@ function rainMaterial(T, uniforms, look) {
     shader.uniforms.uInstA = uniforms.uInstA;
     shader.uniforms.uInstB = uniforms.uInstB;
     shader.uniforms.uInstPhase = uniforms.uInstPhase;
+    shader.uniforms.uRift = uniforms.uRift;
+    shader.uniforms.uRiftMeta = uniforms.uRiftMeta;
+    shader.uniforms.uRiftWorld = uniforms.uRiftWorld;
+    shader.vertexShader = 'varying vec3 vRainWorld;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      vec4 rainLocalPos = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        rainLocalPos = instanceMatrix * rainLocalPos;
+      #endif
+      vRainWorld = (modelMatrix * rainLocalPos).xyz;
+    `);
     shader.fragmentShader = `
-      uniform vec4 uRain, uPulse, uInstA, uInstB, uInstPhase;
+      varying vec3 vRainWorld;
+      uniform vec4 uRain, uPulse, uInstA, uInstB, uInstPhase, uRift, uRiftMeta, uRiftWorld;
       uniform vec3 uAcc;
       uniform float uPaper;
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       ${softboxes}
       float chordSheen = 1.0 + .32 * uInstB.y;
+      float riftGlow = 0.0;
+      if (uRift.w > 0.001) {
+        float rd = length(vRainWorld - uRiftWorld.xyz);
+        float rScale = max(1.2, uRiftWorld.w * 0.95);
+        float sd = (rd - uRiftMeta.z * rScale * 1.15) / (0.45 * rScale);
+        float wave = exp(-(sd * sd)) * uRift.w * exp(-0.40 * uRift.z);
+        float core = exp(-0.65 * rd * rd) * uRift.w * uRiftMeta.w;
+        riftGlow = clamp(1.35 * wave + 0.85 * core, 0.0, 2.0);
+      }
       if (uRain.x < .5) {
         // Polished metal lives off the room it hangs in; chords add atmospheric sheen.
         outgoingLight += room * chordSheen * diffuseColor.rgb * uRain.y
-          + graze * (.10 + .5 * strip) * uAcc * (1.0 + 1.6 * uPulse.y + 1.1 * uInstA.z + 1.2 * uPulse.z + .9 * uInstB.x);
+          + graze * (.10 + .5 * strip) * uAcc * (1.0 + 1.6 * uPulse.y + 1.1 * uInstA.z + 1.2 * uPulse.z + .9 * uInstB.x + 1.4 * riftGlow);
       } else if (uRain.x < 1.5) {
         // Solid glass: a dark heart, bent light from the far side, fire at the edges.
         vec3 bent = refract(-geometryViewDir, normal, .67);
         float through = smoothstep(-.35, .85, bent.y + .5 * bent.x);
         vec3 fire = .5 + .5 * cos(6.2831853 * (vec3(0.0,.33,.67) + 1.1 * bent.x + .6 * normal.y
-          + .22 * uPulse.z + .24 * uInstB.x));
+          + .22 * uPulse.z + .24 * uInstB.x + .25 * riftGlow));
         outgoingLight = .35 * outgoingLight + diffuseColor.rgb * (.05 + .40 * through * through) * chordSheen
           + fire * mix(diffuseColor.rgb, uAcc, .5) * (.05 + .26 * (1.0 - viewFace))
-            * (1.0 + 1.1 * uPulse.y + 1.0 * uInstA.z + 1.6 * uPulse.z + 1.1 * uInstB.x)
+            * (1.0 + 1.1 * uPulse.y + 1.0 * uInstA.z + 1.6 * uPulse.z + 1.1 * uInstB.x + 1.5 * riftGlow)
           + uAcc * room * chordSheen * (.13 + .75 * graze);
       } else {
         // Black lacquer on a white wall: the hit is a glint, the disc stays dark.
-        outgoingLight += vec3(.045) * panel + .06 * strip * (1.0 + 2.2 * uPulse.y + 1.3 * uInstA.z + 1.2 * uPulse.z + .9 * uInstB.x);
+        outgoingLight += vec3(.045) * panel + .06 * strip * (1.0 + 2.2 * uPulse.y + 1.3 * uInstA.z + 1.2 * uPulse.z + .9 * uInstB.x + 1.1 * riftGlow);
       }
       ${shoulder}
       #include <opaque_fragment>
@@ -483,7 +559,7 @@ const cableVertex = `
 `;
 const cableFragment = `
   uniform vec3 uPri, uSec, uAcc;
-  uniform vec4 uCable, uPulse, uInstA, uInstB, uInstPhase;
+  uniform vec4 uCable, uPulse, uInstA, uInstB, uInstPhase, uRift, uRiftMeta;
   uniform float uPhase, uPaper;
   in float vEnd;
   in float vHeight;
@@ -493,12 +569,15 @@ const cableFragment = `
     float gather = vEnd * vEnd * vEnd;
     float crest = .5 + .5 * cos(2.1 * vHeight - .8 * uPhase);
     float melCrest = uInstA.w * pow(.5 + .5 * cos(2.6 * vHeight - 1.1 * uInstPhase.y), 8.0);
-    float gleam = mix(pow(crest, 14.0), pow(crest, 6.0), min(1.0, .8 * uPulse.z + .6 * uInstB.x));
-    vec3 night = mix(mix(uSec, uPri, .5), uAcc, clamp(.35 + .5 * gleam + .45 * melCrest + .3 * uPulse.y + .3 * uInstA.z, 0.0, 1.0));
-    float alpha = uCable.x * (.13 + .55 * gather * (1.0 + 1.1 * uPulse.y + .75 * uInstA.z)
-      + .30 * gleam * (1.0 + 2.2 * uPulse.z + 1.3 * uInstB.x) + .45 * melCrest + .12 * uInstB.y + .10 * uPulse.w);
+    float riftSurge = uRift.w > 0.001
+      ? uRift.w * pow(max(0.0, .5 + .5 * cos(3.2 * vHeight - 6.5 * uRift.z + uRiftMeta.x)), 5.0)
+      : 0.0;
+    float gleam = mix(pow(crest, 14.0), pow(crest, 6.0), min(1.0, .8 * uPulse.z + .6 * uInstB.x + .5 * min(1.0, uRift.w)));
+    vec3 night = mix(mix(uSec, uPri, .5), uAcc, clamp(.35 + .5 * gleam + .45 * melCrest + .3 * uPulse.y + .3 * uInstA.z + .55 * riftSurge, 0.0, 1.0));
+    float alpha = uCable.x * (.13 + .55 * gather * (1.0 + 1.1 * uPulse.y + .75 * uInstA.z + .65 * riftSurge)
+      + .30 * gleam * (1.0 + 2.2 * uPulse.z + 1.3 * uInstB.x + 1.2 * riftSurge) + .45 * melCrest + .42 * riftSurge + .12 * uInstB.y + .10 * uPulse.w);
     vec3 tint = mix(night, uPri, uPaper);
-    float ink = .34 + .22 * uPulse.y + .16 * uPulse.z * gleam + .14 * melCrest;
+    float ink = .34 + .22 * uPulse.y + .16 * uPulse.z * gleam + .14 * melCrest + .18 * min(1.0, riftSurge);
     fragColor = linearToOutputTexel(vec4(tint, clamp(mix(alpha, ink, uPaper), 0.0, 1.0)));
   }
 `;
@@ -507,7 +586,7 @@ function suspendedRain(T, options) {
   const shadowMapSize = options?.shadowMapSize ?? 2048;
   const particleScale = clamp(options?.particleScale ?? 1, .25, 1.5);
   const set = stage(T, rains, 30, 9);
-  const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, instA, instB, instPhase, pointer, pointerVel, p, now, step, orbit, facing } = set;
+  const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, instA, instB, instPhase, pointer, pointerVel, rift, riftMeta, p, now, step, orbit, facing } = set;
   const room = gallery(T, set, shadowMapSize);
   const look = { value: new T.Vector4() };
   const solid = rainMaterial(T, uniforms, look);
@@ -599,6 +678,21 @@ function suspendedRain(T, options) {
     const pitchD = (instB[2] - .45) * min(1, mel * 2 + instB[3]);
     const bPh = instPhase[0], mPh = instPhase[1], cPh = instPhase[2], hPh = instPhase[3];
     const hasMusic = bass + snare + mel + hat + chord > 1e-4;
+    const rAge = rift[2], rPow = rift[3], rSeed = riftMeta[0], rShock = riftMeta[2], rTear = riftMeta[3];
+    const rw = uniforms.uRiftWorld.value;
+    const rcx = rw.x, rcy = rw.y, rcz = rw.z, rScale = max(1.2, rw.w * 0.95);
+    const rDir = (floor(rSeed) & 1) ? -1 : 1;
+    const rBlast = rPow > 0.001 ? rPow * ease(min(1, rAge / 0.11)) * Math.exp(-1.05 * max(0, rAge - 0.16)) : 0;
+    const rLev = rPow > 0.001
+      ? ease(clamp((rAge - 0.12) / 0.45, 0, 1)) * (1 - ease(clamp((rAge - 1.95) / 1.25, 0, 1)))
+        * clamp(rPow / 0.95, 0, 1.2) * (0.46 + 0.54 * clamp(rTear, 0, 1.2))
+      : 0;
+    const rCasc = rPow > 0.001
+      ? ease(clamp((rAge - 1.65) / 0.42, 0, 1)) * (1 - ease(clamp((rAge - 3.30) / 1.18, 0, 1))) * rPow
+      : 0;
+    const rShockR = rShock * rScale * 1.15;
+    const rShockFade = rPow > 0.001 ? rPow * Math.exp(-0.40 * rAge) : 0;
+    const rSplashR = max(0, rAge - 1.60) * 2.15 * rScale;
 
     for (let i = 0, h = 0, m = 0, c = 0, l = 0; i < n; ++i, h += 4, m += 16, c += 3, l += 6) {
       const h0 = home[h], h1 = home[h + 1], h2 = home[h + 2], h3 = home[h + 3];
@@ -746,6 +840,55 @@ function suspendedRain(T, options) {
         glow = min(1.5, glow + (.65 * env + .85 * ring) * (.45 + pEnergy));
       }
 
+      // Click-rift anti-gravity dimensional shockwave: drops levitate upward, orbit in concentric vertical spirals, and cascade down with splash-ring ripples.
+      if (rPow > 0.001) {
+        const dx = x - rcx, dy = y - rcy, dz = z - rcz;
+        const horiz = sqrt(dx * dx + dz * dz) + 1e-4;
+        const dist = sqrt(dx * dx + dy * dy + dz * dz) + 1e-4;
+        const sd = (dist - rShockR) / (0.62 * rScale);
+        const shock = Math.exp(-(sd * sd)) * rShockFade;
+        const near = Math.exp(-(dist * dist) / (2.1 * rScale * rScale));
+        const band = (i % 5) * 0.25;
+        let splash = 0;
+        if (score) {
+          // Wall-mounted score edition (paper): spiral cleanly in XY in front of the wall.
+          const dxy = sqrt(dx * dx + dy * dy) + 1e-4;
+          const ang = Math.atan2(dy, dx) + rDir * (2.6 * rAge + 1.4 * band);
+          const spR = (0.36 + 0.92 * band + 0.24 * rTear) * rScale * 0.62;
+          const txS = rcx + spR * cos(ang), tyS = rcy + spR * sin(ang) + 0.45 * rLev;
+          const spMix = min(0.84, rLev * (0.25 + 0.75 * near));
+          x += (txS - x) * spMix + (dx / dxy) * (0.48 * rBlast * near + 0.30 * shock);
+          y += (tyS - y) * spMix + (0.62 * rBlast * near + 0.40 * shock);
+          if (rCasc > 0.001) {
+            const sr = (dxy - rSplashR) / 0.55;
+            splash = rCasc * Math.exp(-(sr * sr)) * cos(6.2 * (dxy - rSplashR));
+            y += 0.28 * splash;
+          }
+          z = max(floorY + 0.14, z + 0.22 * shock + 0.18 * rLev * near);
+        } else {
+          // Vertical anti-gravity levitation + concentric vertical spiral orbits around the rift column.
+          const ang = Math.atan2(dz, dx) + rDir * (2.7 * rAge + 1.5 * band + 0.75 * (y - rcy));
+          const spR = (0.36 + 0.95 * band + 0.26 * rTear) * rScale * 0.64;
+          const txS = rcx + spR * cos(ang), tzS = rcz + spR * sin(ang);
+          const tyS = clamp(rcy + (y - rcy) * 0.52 + 0.90 * sin(ang * 0.5 + band * PI) + 0.85 * rLev,
+            floorY + 0.16, CEILING - 0.32);
+          const spMix = min(0.86, rLev * (0.24 + 0.76 * near));
+          const antiGrav = 0.68 * rBlast * near + 0.62 * shock;
+          x += (txS - x) * spMix + (dx / horiz) * (0.38 * rBlast * near + 0.26 * shock);
+          z += (tzS - z) * spMix + (dz / horiz) * (0.38 * rBlast * near + 0.26 * shock);
+          y = clamp(y + (tyS - y) * spMix + antiGrav, floorY + 0.14, CEILING - 0.28);
+          if (rCasc > 0.001) {
+            const sr = (horiz - rSplashR) / 0.58;
+            splash = rCasc * Math.exp(-(sr * sr)) * cos(6.4 * (horiz - rSplashR));
+            y = clamp(y + 0.34 * splash, floorY + 0.14, CEILING - 0.28);
+          }
+          nx += (dx / horiz) * 0.55 * (shock + abs(splash) + 0.4 * rLev * near);
+          nz += (dz / horiz) * 0.55 * (shock + abs(splash) + 0.4 * rLev * near);
+        }
+        spin += rDir * (2.6 * rLev * near + 3.2 * shock + 1.8 * rBlast);
+        glow = min(1.0, glow + 0.85 * shock + 0.65 * rLev * near + 0.78 * abs(splash));
+      }
+
       // A right-handed frame around the hanging axis.
       const inverse = 1 / sqrt(nx * nx + ny * ny + nz * nz);
       nx *= inverse; ny *= inverse; nz *= inverse;
@@ -804,23 +947,24 @@ function suspendedRain(T, options) {
 
   function update(s, width, height, dt) {
     const t = step(s, width, height, dt), idx = now.idx, view = rainViews[idx];
-    const score = choreograph(t, idx), glass = rains[idx].params[6] === 3;
-    look.value.set(score ? 2 : glass ? 1 : 0, .80 + .45 * now.light + .16 * felt[3], 0, 0);
-    solid.metalness = score ? .05 : glass ? 0 : .90;
-    solid.roughness = score ? .46 : glass ? .10 : .30 - .12 * now.resonance;
+    const params = rains[idx].params, score = params[0] === 0 && params[1] !== 1, glass = params[6] === 3;
     const drift = .22 * sin(.07 * t);
     if (score) {
+      orbit(s, facing(s, .26), view[3] + .45 * s.cam[1], view[0], view[1], view[4]);
       room.wallAt(view[5], view[6]);
       room.illuminate(-3.4 + drift, 5.4, 8.2, 2.7, .3);
       room.rim.position.set(5, 2, 5);
-      orbit(s, facing(s, .26), view[3] + .45 * s.cam[1], view[0], view[1], view[4]);
     } else {
+      orbit(s, s.cam[0] + view[2], view[3] + .62 * s.cam[1], view[0], view[1], view[4]);
       room.floorAt(view[5], view[6], .075 + .05 * now.light);
       room.illuminate(-4.2 + drift, 8.4, 4.4, glass ? 3.4 : 4.2, 1.5);
       const back = s.cam[0] + view[2] + 2.6;
       room.rim.position.set(6 * sin(back), 2.2, 6 * cos(back));
-      orbit(s, s.cam[0] + view[2], view[3] + .62 * s.cam[1], view[0], view[1], view[4]);
     }
+    choreograph(t, idx);
+    look.value.set(score ? 2 : glass ? 1 : 0, .80 + .45 * now.light + .16 * felt[3], 0, 0);
+    solid.metalness = score ? .05 : glass ? 0 : .90;
+    solid.roughness = score ? .46 : glass ? .10 : .30 - .12 * now.resonance;
   }
   function dispose() {
     for (const mesh of meshes) mesh.dispose();
@@ -866,20 +1010,26 @@ function origamiMaterial(T, uniforms, look) {
     shader.uniforms.uInstPhase = uniforms.uInstPhase;
     shader.uniforms.uPhase = uniforms.uPhase;
     shader.uniforms.uPointer = uniforms.uPointer;
+    shader.uniforms.uRift = uniforms.uRift;
+    shader.uniforms.uRiftMeta = uniforms.uRiftMeta;
+    shader.uniforms.uRiftWorld = uniforms.uRiftWorld;
     shader.vertexShader = `
       attribute vec3 aEdge;
       attribute vec2 aSheet;
       varying vec3 vEdge;
       varying vec2 vSheet;
+      varying vec3 vFoldWorld;
     ` + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vEdge = aEdge;
       vSheet = aSheet;
+      vFoldWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
     `);
     shader.fragmentShader = `
       varying vec3 vEdge;
       varying vec2 vSheet;
-      uniform vec4 uFold, uPulse, uInstA, uInstB, uInstPhase, uPointer;
+      varying vec3 vFoldWorld;
+      uniform vec4 uFold, uPulse, uInstA, uInstB, uInstPhase, uPointer, uRift, uRiftMeta, uRiftWorld;
       uniform vec3 uSec, uAcc;
       uniform float uPaper, uPhase;
       float speck(vec2 q) {
@@ -927,6 +1077,15 @@ function origamiMaterial(T, uniforms, look) {
       float filigree = foldWave * microPleat;
       float ptrGlow = uPointer.z * exp(-9.0 * dot(vSheet - uPointer.xy, vSheet - uPointer.xy)) * (.35 + .85 * uPointer.w);
       outgoingLight += uAcc * crease * ptrGlow * .42;
+      if (uRift.w > 0.001) {
+        float rd = length(vFoldWorld - uRiftWorld.xyz);
+        float rScale = max(1.3, uRiftWorld.w * 0.95);
+        float sd = (rd - uRiftMeta.z * rScale * 1.12) / (0.45 * rScale);
+        float crestGlow = exp(-(sd * sd)) * uRift.w * exp(-0.38 * uRift.z);
+        float coreGlow = exp(-0.75 * rd * rd) * uRift.w * uRiftMeta.w;
+        float rLight = clamp(1.30 * crestGlow + 0.70 * coreGlow, 0.0, 1.8);
+        outgoingLight += uAcc * (0.22 + 0.78 * crease) * rLight * mix(0.55, 0.16, uPaper);
+      }
       if (uFold.x < .5) {
         #if NUM_DIR_LIGHTS > 0
           // Light soaks through the sheet and warms its shaded side; chords open warm translucency.
@@ -1062,7 +1221,7 @@ function creasePattern(v) {
 function origamiVault(T, options) {
   const shadowMapSize = options?.shadowMapSize ?? 2048;
   const set = stage(T, foldings, 30, 9);
-  const { scene, camera, primary, uniforms, felt, pulse, instA, instB, instPhase, pointer, pointerVel, p, now, step, orbit, facing } = set;
+  const { scene, camera, primary, uniforms, felt, pulse, instA, instB, instPhase, pointer, pointerVel, rift, riftMeta, p, now, step, orbit, facing } = set;
   const room = gallery(T, set, shadowMapSize);
   const look = { value: new T.Vector4() };
   const paper = origamiMaterial(T, uniforms, look);
@@ -1269,15 +1428,81 @@ function origamiVault(T, options) {
   }
   function writeFacets(f) {
     const { nodes, index } = f;
-    for (let k = 0, o = 0; k < index.length; k += 3, o += 9) {
+    const rAge = rift[2], rPow = rift[3], rSeed = riftMeta[0], rShock = riftMeta[2], rTear = riftMeta[3];
+    const rw = uniforms.uRiftWorld.value;
+    const rcx = rw.x, rcy = rw.y, rcz = rw.z, rScale = max(1.35, rw.w * 0.95);
+    const rShockR = rShock * rScale * 1.12;
+    const rShockFade = rPow > 0.001 ? rPow * Math.exp(-0.38 * rAge) : 0;
+    const rUnfoldEnv = rPow > 0.001
+      ? ease(clamp((rAge - 0.04) / 0.22, 0, 1)) * (1 - ease(clamp((rAge - 1.78) / 1.32, 0, 1)))
+        * clamp(rPow / 0.95, 0, 1.25) * (0.48 + 0.52 * clamp(rTear, 0, 1.2))
+      : 0;
+    const rRefoldEnv = rPow > 0.001
+      ? ease(clamp((rAge - 1.25) / 0.45, 0, 1)) * (1 - ease(clamp((rAge - 2.85) / 1.45, 0, 1))) * rPow
+      : 0;
+    // Taut geometric refolding wave across shared nodes before per-facet explosive unfolding & flutter.
+    if (rPow > 0.001 && rRefoldEnv > 0.001) {
+      for (let i = 0; i < nodes.length; i += 3) {
+        const dx = nodes[i] - rcx, dy = nodes[i + 1] - rcy, dz = nodes[i + 2] - rcz;
+        const dist = sqrt(dx * dx + dy * dy + dz * dz) + 1e-4;
+        const wave = rRefoldEnv * 0.16 * sin(5.2 * dist - 6.4 * rAge) * Math.exp(-0.26 * dist);
+        nodes[i + 1] += wave;
+        nodes[i] += (dx / dist) * 0.35 * wave;
+        nodes[i + 2] += (dz / dist) * 0.35 * wave;
+      }
+    }
+    for (let k = 0, o = 0, tri = 0; k < index.length; k += 3, o += 9, ++tri) {
       const a = 3 * index[k], b = 3 * index[k + 1], c = 3 * index[k + 2];
-      const ax = nodes[a], ay = nodes[a + 1], az = nodes[a + 2];
-      const bx = nodes[b], by = nodes[b + 1], bz = nodes[b + 2];
-      const cx = nodes[c], cy = nodes[c + 1], cz = nodes[c + 2];
-      const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+      let ax = nodes[a], ay = nodes[a + 1], az = nodes[a + 2];
+      let bx = nodes[b], by = nodes[b + 1], bz = nodes[b + 2];
+      let cx = nodes[c], cy = nodes[c + 1], cz = nodes[c + 2];
+      let ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
       let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const size = sqrt(nx * nx + ny * ny + nz * nz);
+      let size = sqrt(nx * nx + ny * ny + nz * nz);
       if (size > 1e-12) { nx /= size; ny /= size; nz /= size; } else { nx = nz = 0; ny = 1; }
+      if (rPow > 0.001) {
+        const mx = (ax + bx + cx) * 0.33333333, my = (ay + by + cy) * 0.33333333, mz = (az + bz + cz) * 0.33333333;
+        const dx = mx - rcx, dy = my - rcy, dz = mz - rcz;
+        const dist = sqrt(dx * dx + dy * dy + dz * dz) + 1e-4;
+        const sd = (dist - rShockR) / (0.58 * rScale);
+        const crest = Math.exp(-(sd * sd)) * rShockFade;
+        const unfold = rUnfoldEnv * Math.exp(-0.52 * dist);
+        const flutterAmt = min(1.35, 1.15 * crest + 0.88 * unfold);
+        if (flutterAmt > 0.002) {
+          const signT = (tri & 1) ? 1 : -1;
+          const phaseT = tri * 1.618034 + rSeed;
+          const lift = (0.48 * crest + 0.36 * unfold) * (0.68 + 0.52 * sin(phaseT + 5.6 * rAge));
+          const push = 0.28 * crest + 0.18 * unfold;
+          const ox = nx * lift + (dx / dist) * push;
+          const oy = ny * lift + (dy / dist) * push;
+          const oz = nz * lift + (dz / dist) * push;
+          // Rodrigues rotation of the origami facet around its own crease hinge edge u = normalize(b - a).
+          const uLen = sqrt(ux * ux + uy * uy + uz * uz);
+          const hx = uLen > 1e-6 ? ux / uLen : 1, hy = uLen > 1e-6 ? uy / uLen : 0, hz = uLen > 1e-6 ? uz / uLen : 0;
+          const ang = flutterAmt * (0.88 * sin(6.4 * rAge + phaseT) + 0.68 * crest * signT);
+          const ca = cos(ang), sa = sin(ang), omc = 1 - ca;
+          // Rotate (a - m), (b - m), (c - m) and translate by (ox, oy, oz).
+          let rx = ax - mx, ry = ay - my, rz = az - mz;
+          let dot = hx * rx + hy * ry + hz * rz;
+          ax = mx + ox + rx * ca + (hy * rz - hz * ry) * sa + hx * dot * omc;
+          ay = my + oy + ry * ca + (hz * rx - hx * rz) * sa + hy * dot * omc;
+          az = mz + oz + rz * ca + (hx * ry - hy * rx) * sa + hz * dot * omc;
+          rx = bx - mx; ry = by - my; rz = bz - mz;
+          dot = hx * rx + hy * ry + hz * rz;
+          bx = mx + ox + rx * ca + (hy * rz - hz * ry) * sa + hx * dot * omc;
+          by = my + oy + ry * ca + (hz * rx - hx * rz) * sa + hy * dot * omc;
+          bz = mz + oz + rz * ca + (hx * ry - hy * rx) * sa + hz * dot * omc;
+          rx = cx - mx; ry = cy - my; rz = cz - mz;
+          dot = hx * rx + hy * ry + hz * rz;
+          cx = mx + ox + rx * ca + (hy * rz - hz * ry) * sa + hx * dot * omc;
+          cy = my + oy + ry * ca + (hz * rx - hx * rz) * sa + hy * dot * omc;
+          cz = mz + oz + rz * ca + (hx * ry - hy * rx) * sa + hz * dot * omc;
+          ux = bx - ax; uy = by - ay; uz = bz - az; vx = cx - ax; vy = cy - ay; vz = cz - az;
+          nx = uy * vz - uz * vy; ny = uz * vx - ux * vz; nz = ux * vy - uy * vx;
+          size = sqrt(nx * nx + ny * ny + nz * nz);
+          if (size > 1e-12) { nx /= size; ny /= size; nz /= size; } else { nx = nz = 0; ny = 1; }
+        }
+      }
       points[o] = ax; points[o + 1] = ay; points[o + 2] = az;
       points[o + 3] = bx; points[o + 4] = by; points[o + 5] = bz;
       points[o + 6] = cx; points[o + 7] = cy; points[o + 8] = cz;
@@ -1298,6 +1523,12 @@ function origamiVault(T, options) {
       sheets.set(f.sheet);
       aEdge.needsUpdate = aSheet.needsUpdate = true;
       geometry.setDrawRange(0, f.index.length);
+    }
+    // Update camera orbit first so uRiftWorld holds the exact projected 3D click point for facet unfolding.
+    if (f.kind === 1) {
+      orbit(s, facing(s, .24), clamp(view[3] + .30 * s.cam[1], -.1, .5), view[0], view[1], view[4]);
+    } else {
+      orbit(s, s.cam[0] + view[2], view[3] + .58 * s.cam[1], view[0], view[1], view[4]);
     }
     const sector = foldings[idx].params[3];
     if (f.kind === 0) foldSheet(f, t, sector);
@@ -1322,14 +1553,12 @@ function origamiVault(T, options) {
       const chapel = finish === 3;
       room.illuminate(-3.9 + drift, 3.3, 8.6, chapel ? 2.2 : 3.1, chapel ? 3.2 : .5);
       room.rim.position.set(2.2 - drift, 1.3, -9);
-      orbit(s, facing(s, .24), clamp(view[3] + .30 * s.cam[1], -.1, .5), view[0], view[1], view[4]);
     } else {
       // Low for a sheet, so a shallow fold still throws a shadow. Higher for a tower.
       const low = f.kind === 0;
       room.illuminate(-7.4 + drift, low ? 3.4 : 5.8, 3.2 + drift, finish === 0 ? 3.1 : 3.6, finish === 0 ? .5 : 1.4);
       const back = s.cam[0] + view[2] + 2.5;
       room.rim.position.set(6 * sin(back), 2.4, 6 * cos(back));
-      orbit(s, s.cam[0] + view[2], view[3] + .58 * s.cam[1], view[0], view[1], view[4]);
     }
   }
   function dispose() {
@@ -1357,6 +1586,8 @@ const seaCommon = `
   uniform vec2 uSize;
   uniform vec4 uPulse, uPointer, uPointerVel; // kick, snare, air, drop + cursor hover wake
   uniform vec4 uInstA, uInstB, uInstPhase; // 6-instrument polyphony
+  uniform vec4 uRift, uRiftMeta, uRiftWorld;
+  uniform vec3 uRiftRight, uRiftUp, uRiftFwd;
   uniform float uPhase, uSwell;
   const float TAU = 6.28318530718;
   const float GOLD = 2.39996323;
@@ -1446,6 +1677,11 @@ const seaVertex = seaCommon + `
     float wall = inner * (1.0 - pow(v, 6.0));
     r *= 1.0 - .15 * wall;
     y -= .11 * wall;
+    if (uRift.w > 0.001) {
+      float billow = uRift.w * (0.45 + 0.55 * uRiftMeta.w) * sin(3.0 * v - 4.2 * uRift.z + uRiftMeta.x + id);
+      r *= 1.0 + 0.30 * v * v * (0.45 * uRift.w + 0.35 * billow);
+      y += 0.14 * uRift.w * (1.0 - v * v) * cos(2.2 * uRift.z + th + uRiftMeta.x);
+    }
     return vec3(r * cos(th), y, r * sin(th));
   }
   // The girdle swims by sending one wave through its whole length.
@@ -1480,6 +1716,33 @@ const seaVertex = seaCommon + `
     clip.xy += across * side * drawn * 2.0 / uSize * clip.w;
     return clamp(px / drawn, .30, 1.0);
   }
+  // Click-rift swirling abyssal vortex & outward bioluminescent billow.
+  void riftMedusa(inout vec3 p, float seed, float swirlW, float billowW, out float rGlow) {
+    rGlow = 0.0;
+    if (uRift.w <= 0.001) return;
+    float rPow = uRift.w, rAge = uRift.z, rSeed = uRiftMeta.x, rShock = uRiftMeta.z, rTear = uRiftMeta.w;
+    vec3 rc = uRiftWorld.xyz;
+    float sScale = max(1.1, uRiftWorld.w * 0.90);
+    float rDir = mod(floor(rSeed), 2.0) < 0.5 ? 1.0 : -1.0;
+    vec3 d = p - rc;
+    float dist = length(d);
+    float blast = rPow * smoothstep(0.0, 0.08, rAge) * exp(-1.05 * max(0.0, rAge - 0.14));
+    float sd = (dist - rShock * sScale * 1.10) / (0.42 * sScale);
+    float shock = exp(-(sd * sd)) * rPow * exp(-0.40 * rAge);
+    float vortex = smoothstep(0.14, 0.58, rAge) * (1.0 - smoothstep(1.95, 3.55, rAge))
+      * clamp(rPow / 0.95, 0.0, 1.2) * (0.46 + 0.54 * clamp(rTear, 0.0, 1.2));
+    vec3 loc = vec3(dot(d, uRiftRight), dot(d, uRiftUp), dot(d, uRiftFwd));
+    float r2 = length(loc.xy) + 1e-4;
+    float ang = rDir * (1.75 * vortex + 1.20 * blast) * exp(-r2 / (1.85 * sScale)) * swirlW;
+    loc.xy = spin(ang) * loc.xy;
+    vec2 dir2 = loc.xy / r2;
+    float near = exp(-dist / (1.65 * sScale));
+    float radPush = (0.56 * blast * near + 0.44 * shock + 0.30 * vortex * sin(3.8 * dist - 3.6 * rAge + seed)) * billowW * sScale;
+    loc.xy += dir2 * radPush;
+    loc.z += (0.28 * shock + 0.24 * vortex * cos(3.2 * dist - 2.8 * rAge + seed)) * billowW * sScale;
+    p = rc + uRiftRight * loc.x + uRiftUp * loc.y + uRiftFwd * loc.z;
+    rGlow = clamp(1.30 * shock + 0.85 * vortex * near + 0.90 * blast * near, 0.0, 2.0);
+  }
 `;
 const seaFragment = seaCommon + `
   out vec4 fragColor;
@@ -1494,23 +1757,28 @@ const bellVertex = seaVertex + `
   out vec3 vView;
   out vec2 vPolar;
   out vec2 vGrid;
+  out float vRiftGlow;
   flat out vec2 vWho;
-  vec3 surface(float id, float u, float v, float inner) {
-    return uP.x == 4.0 ? girdle(u, v) : place(id, bell(id, u * TAU, v, inner, 0.0));
+  vec3 surface(float id, float u, float v, float inner, out float rGlow) {
+    vec3 world = uP.x == 4.0 ? girdle(u, v) : place(id, bell(id, u * TAU, v, inner, 0.0));
+    riftMedusa(world, id * 2.1 + v * 3.0, 0.65, 0.58, rGlow);
+    return world;
   }
   void main() {
     float id = floor((serial + .5) / 2.0), inner = serial - 2.0 * id;
     float u = position.x, v = position.y;
-    vec3 world = surface(id, u, v, inner);
+    float rGlow = 0.0, g0 = 0.0, g1 = 0.0, g2 = 0.0;
+    vec3 world = surface(id, u, v, inner, rGlow);
     // Finite differences keep the shading honest on flutes and scallops.
     float e = .004, vv = clamp(v, .02, .975), uu = uP.x == 4.0 ? clamp(u, .01, .985) : u;
-    vec3 o = surface(id, uu, vv, inner);
-    vec3 n = cross((surface(id, uu + e, vv, inner) - o) / e, (surface(id, uu, vv + e, inner) - o) / e);
+    vec3 o = surface(id, uu, vv, inner, g0);
+    vec3 n = cross((surface(id, uu + e, vv, inner, g1) - o) / e, (surface(id, uu, vv + e, inner, g2) - o) / e);
     vNormal = mat3(viewMatrix) * (n / max(length(n), 1e-5));
     vec4 mv = viewMatrix * vec4(world, 1.0);
     vView = mv.xyz;
     vPolar = v * vec2(cos(u * TAU), sin(u * TAU));
     vGrid = vec2(u, v);
+    vRiftGlow = rGlow;
     vWho = vec2(id, inner);
     gl_Position = projectionMatrix * mv;
   }
@@ -1520,6 +1788,7 @@ const bellFragment = seaFragment + `
   in vec3 vView;
   in vec2 vPolar;
   in vec2 vGrid;
+  in float vRiftGlow;
   flat in vec2 vWho;
   void main() {
     vec2 slopeP = fwidth(vPolar), slopeG = fwidth(vGrid);
@@ -1529,10 +1798,10 @@ const bellFragment = seaFragment + `
     float u = vGrid.x, v = vGrid.y, radius = length(vPolar);
     float angle = atan(vPolar.y, vPolar.x + (radius < 1e-4 ? 1e-4 : 0.0));
     float pair = uP.y > 1.5 && uP.y < 2.5 ? vWho.x : fract(vWho.x * .37);
-    vec3 film = rainbow(1.15 * face + .35 * v + .04 * uPhase + .22 * uPulse.z + .22 * melPitch());
-    vec3 glass = mix(mix(uPri, uSec, clamp(pair + .25 * v, 0.0, 1.0)), uAcc, .45 * rim);
-    glass = mix(glass, film, min(.92, .55 * uQ.z * (.35 + .65 * rim) + (.50 * uPulse.z + .45 * uInstB.x) * rim));
-    float body = (.022 + .50 * rim) * (1.0 + .30 * uInstB.y + (.70 * uPulse.y + .65 * uInstA.z + .50 * uPulse.z + .55 * uInstB.x) * rim), detail = 0.0;
+    vec3 film = rainbow(1.15 * face + .35 * v + .04 * uPhase + .22 * uPulse.z + .22 * melPitch() + .35 * vRiftGlow);
+    vec3 glass = mix(mix(uPri, uSec, clamp(pair + .25 * v, 0.0, 1.0)), uAcc, clamp(.45 * rim + .35 * vRiftGlow, 0.0, 1.0));
+    glass = mix(glass, film, min(.92, .55 * uQ.z * (.35 + .65 * rim) + (.50 * uPulse.z + .45 * uInstB.x + .42 * vRiftGlow) * rim));
+    float body = (.022 + .50 * rim) * (1.0 + .30 * uInstB.y + (.70 * uPulse.y + .65 * uInstA.z + .50 * uPulse.z + .55 * uInstB.x + .85 * vRiftGlow) * rim) + .18 * vRiftGlow, detail = 0.0;
     vec3 detailTint = uAcc;
     vec3 extra = vec3(0.0);
     float ciliaSpark = uInstB.x * pow(.5 + .5 * sin(24.0 * angle + 2.4 * uInstPhase.w), 5.0) + .85 * uInstA.z;
@@ -1659,6 +1928,8 @@ const threadVertex = seaVertex + `
     float melAmp = .22 * uInstA.w * s * (1.0 + .55 * mp);
     float melPh = 1.35 * uInstPhase.y - (4.2 + 2.0 * mp) * s + 2.3 * j;
     outP += vec3(melAmp * sin(melPh), .10 * uInstA.w * mp * s, melAmp * cos(.85 * melPh));
+    float rG = 0.0;
+    riftMedusa(outP, j * 1.7 + 4.0 * s, 0.55 + 0.95 * s, 0.45 + 0.92 * s, rG);
     return outP;
   }
   void main() {
@@ -1670,15 +1941,15 @@ const threadVertex = seaVertex + `
     float halfWidth = arm ? .050 * pow(1.0 - .92 * s, .8) * (1.0 + .30 * sin(23.0 * s - 1.1 * uPhase + 2.0 * j))
       : trunk ? .013 : .0062 * (1.0 - .65 * s);
     vec4 clip;
-    float cover = widen(path(id, j, s), path(id, j, s + .012), halfWidth * size, position.y, clip);
+    float cover = widen(path(id, j, s), path(id, j, s + .012), halfWidth * size * (1.0 + .35 * uRift.w), position.y, clip);
     gl_Position = clip;
     vRibbon = vec2(s, position.y);
     float seed = hash(serial + 31.0);
     float pair = uP.y > 1.5 && uP.y < 2.5 ? id : .55 * seed;
-    vTint = mix(mix(uPri, uSec, pair), uAcc, arm ? .30 : trunk ? .45 : .22 * (1.0 - s));
-    vTint = mix(vTint, rainbow(.9 * s + .5 * seed + .03 * uPhase), .30 * uQ.z);
+    vTint = mix(mix(uPri, uSec, pair), uAcc, clamp((arm ? .30 : trunk ? .45 : .22 * (1.0 - s)) + .32 * uRift.w, 0.0, 1.0));
+    vTint = mix(vTint, rainbow(.9 * s + .5 * seed + .03 * uPhase + .25 * uRift.w), min(.85, .30 * uQ.z + .35 * uRift.w));
     float crowd = 1.0 / sqrt(1.0 + (uCount.x - arms) / 60.0);
-    vThread = vec3(arm ? 1.0 : trunk ? 2.0 : 0.0, seed, cover * (arm ? .34 : trunk ? .75 : .62 * crowd));
+    vThread = vec3(arm ? 1.0 : trunk ? 2.0 : 0.0, seed, cover * (arm ? .34 : trunk ? .75 : .62 * crowd) * (1.0 + .55 * uRift.w));
   }
 `;
 const threadFragment = seaFragment + `
@@ -1727,10 +1998,12 @@ const zooidVertex = seaVertex + `
     vec3 ring = side * cos(th) + front * sin(th);
     vec3 q = ring * sin(psi) * squeeze + axis * cos(psi) * (swimmer ? 1.25 : 1.6);
     vec3 world = at + size * (q + axis * (lead ? .9 : .55));
+    float rG = 0.0;
+    riftMedusa(world, serial * 0.7, 0.75, 0.70, rG);
     vec4 mv = viewMatrix * vec4(world, 1.0);
     vNormal = mat3(viewMatrix) * (ring * sin(psi) + axis * cos(psi));
     vView = mv.xyz;
-    vTint = lead ? uAcc : swimmer ? mix(uSec, uAcc, .30) : mix(uPri, uAcc, .55 * seed);
+    vTint = mix(lead ? uAcc : swimmer ? mix(uSec, uAcc, .30) : mix(uPri, uAcc, .55 * seed), uAcc, clamp(0.45 * rG, 0.0, 0.65));
     vRise = position.y;
     gl_Position = projectionMatrix * mv;
   }
@@ -1772,6 +2045,9 @@ const strutVertex = seaVertex + `
     mat2 yaw = spin(.10 * way * uPhase), nod = spin(.35 + .12 * sin(.17 * uPhase) + .05 * uNeural.y);
     a.xz = yaw * a.xz; b.xz = yaw * b.xz;
     a.yz = nod * a.yz; b.yz = nod * b.yz;
+    float rGa = 0.0, rGb = 0.0;
+    riftMedusa(a, aStrut.z * 6.0, 0.65, 0.62, rGa);
+    riftMedusa(b, aStrut.z * 6.0, 0.65, 0.62, rGb);
     float taper = shell > 3.5 ? 1.0 - .90 * position.x : 1.0;
     vec4 clip;
     float cover = widen(a, b, aStrut.y * taper, position.y, clip);
@@ -1779,10 +2055,10 @@ const strutVertex = seaVertex + `
     vec3 tint = shell > 3.5 ? mix(uPri, uAcc, .35 + .5 * position.x)
       : mix(uPri, uSec, shell < .5 ? .85 : shell < 1.5 ? .60 : .22 + .20 * a.y);
     vTint = mix(mix(tint, uAcc, .35 * depth), rainbow(.5 * a.y + .3 * aStrut.z + .05 * uPhase
-      + .20 * uPulse.z + .22 * melPitch()), min(.85, .45 * uQ.z + .35 * uPulse.z + .35 * uInstB.x));
+      + .20 * uPulse.z + .22 * melPitch() + .25 * rGa), min(.85, .45 * uQ.z + .35 * uPulse.z + .35 * uInstB.x + .35 * rGa));
     float shimmer = .82 + .30 * sin(.8 * uPhase + 5.0 * a.y + 6.0 * aStrut.z) + .25 * uInstA.w * sin(uInstPhase.y + 4.0 * a.y);
     vPower = show * cover * mix(.20, .92, depth) * shimmer * (shell < 1.5 ? .85 : 1.0)
-      * (1.0 + .70 * uPulse.y + .65 * uInstA.z + .60 * uPulse.z + .65 * uInstB.x);
+      * (1.0 + .70 * uPulse.y + .65 * uInstA.z + .60 * uPulse.z + .65 * uInstB.x + .75 * rGa);
     vRibbon = position.xy;
     gl_Position = show < .5 ? vec4(2.0, 2.0, 2.0, 1.0) : clip;
   }
@@ -1807,17 +2083,39 @@ const snowVertex = seaVertex + `
     vec3 q = vec3(position.x - .5, fallen - .5, position.z - .5) * vec3(8.0, 5.6, 7.0);
     q.x += .16 * sin(.21 * uPhase + 40.0 * seed) + .14 * uInstB.x * cos(uInstPhase.w + 25.0 * seed);
     q.z += .16 * cos(.17 * uPhase + 23.0 * seed) + .14 * uInstB.x * sin(.9 * uInstPhase.w + 19.0 * seed);
+    float rHalo = 0.0;
+    if (uRift.w > 0.001) {
+      float rPow = uRift.w, rAge = uRift.z, rSeed = uRiftMeta.x, rShock = uRiftMeta.z, rTear = uRiftMeta.w;
+      vec3 rc = uRiftWorld.xyz;
+      float sScale = max(1.1, uRiftWorld.w * 0.90);
+      float rDir = mod(floor(rSeed), 2.0) < 0.5 ? 1.0 : -1.0;
+      vec3 d = q - rc;
+      float dist = length(d);
+      vec3 dir = dist > 1e-4 ? d / dist : uRiftRight;
+      float blast = rPow * smoothstep(0.0, 0.08, rAge) * exp(-1.05 * max(0.0, rAge - 0.14));
+      float sd = (dist - rShock * sScale * 1.15) / (0.45 * sScale);
+      float shock = exp(-(sd * sd)) * rPow * exp(-0.40 * rAge);
+      float haloMix = clamp(smoothstep(0.18, 0.68, rAge) * (1.0 - smoothstep(1.95, 3.55, rAge))
+        * clamp(rPow / 0.95, 0.0, 1.15) * (0.46 + 0.54 * clamp(rTear, 0.0, 1.2)), 0.0, 0.92);
+      vec3 scattered = q + dir * ((0.85 * blast + 0.55 * shock) * sScale);
+      float hAng = seed * TAU * 7.0 + rDir * (2.4 * rAge + 1.4 * position.x);
+      float hR = (0.48 + 0.36 * rTear + 0.45 * seed + 0.10 * sin(4.0 * hAng - 2.6 * rAge)) * sScale * 0.72;
+      float hZ = 0.28 * sScale * sin(3.0 * hAng + seed * TAU + rSeed);
+      vec3 haloPos = rc + uRiftRight * (hR * cos(hAng)) + uRiftUp * (hR * sin(hAng)) + uRiftFwd * hZ;
+      q = mix(scattered, haloPos, haloMix);
+      rHalo = clamp(1.30 * shock + 1.10 * haloMix + 0.85 * blast, 0.0, 2.2);
+    }
     vec4 mv = viewMatrix * vec4(q, 1.0);
     gl_Position = projectionMatrix * mv;
     float px = min(uSize.x, uSize.y) / 1080.0;
     float planktonSpark = uInstB.x * pow(.5 + .5 * sin(2.6 * uInstPhase.w + 45.0 * seed), 5.0)
       + .85 * uInstA.z * pow(.5 + .5 * cos(1.7 * uInstPhase.w + 31.0 * seed), 4.0);
-    gl_PointSize = clamp((1.3 + 4.2 * seed * seed * seed) * (1.0 + .55 * planktonSpark) * px * 9.0 / max(.5, -mv.z), 1.2, 8.5);
+    gl_PointSize = clamp((1.3 + 4.2 * seed * seed * seed) * (1.0 + .55 * planktonSpark + .65 * rHalo) * px * 9.0 / max(.5, -mv.z), 1.2, 9.5);
     // Fade in and out at both ends of the fall, so nothing pops.
-    float fade = smoothstep(0.0, .12, fallen) * (1.0 - smoothstep(.88, 1.0, fallen));
+    float fade = max(smoothstep(0.0, .12, fallen) * (1.0 - smoothstep(.88, 1.0, fallen)), 0.65 * min(1.0, rHalo));
     float twinkle = .7 + .3 * sin(.6 * uPhase + 60.0 * seed);
-    vFlake = vec4(mix(uPri, uAcc, clamp(seed + .5 * planktonSpark, 0.0, 1.0)), .30 * fade * twinkle * (.35 + .65 * uControl.x)
-      * (1.0 + 1.20 * uPulse.z + 1.65 * planktonSpark));
+    vFlake = vec4(mix(uPri, uAcc, clamp(seed + .5 * planktonSpark + .45 * rHalo, 0.0, 1.0)), .30 * fade * twinkle * (.35 + .65 * uControl.x)
+      * (1.0 + 1.20 * uPulse.z + 1.65 * planktonSpark + 1.45 * rHalo));
   }
 `;
 const snowFragment = seaFragment + `
@@ -1839,6 +2137,14 @@ const waterFragment = seaFragment + `
     float veil = exp(-.55 * q.x * q.x - 1.1 * max(0.0, 1.25 - q.y));
     float halo = exp(-1.7 * dot(q - vec2(0.0,.18), q - vec2(0.0,.18)));
     float light = .050 * veil + .042 * halo * (1.0 + .20 * uAudio.y + .30 * uPulse.x + .60 * uPulse.w);
+    if (uRift.w > 0.001) {
+      vec2 rq = (uRift.xy * 2.0 - 1.0) * uSize / min(uSize.x, uSize.y);
+      float rd = length(q - rq);
+      float dr = rd - 0.72 * uRiftMeta.z;
+      float rRing = exp(-12.0 * dr * dr) * uRift.w * exp(-0.45 * uRift.z);
+      float rCore = exp(-3.5 * rd * rd) * uRift.w * uRiftMeta.w;
+      light += 0.14 * rRing + 0.09 * rCore;
+    }
     float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715)))) - .5;
     vec3 c = encoded(mix(uSec, uPri, .5)) * light * (.6 + .5 * uControl.z);
     fragColor = vec4(max(vec3(0.0), c + grain / 255.0 * smoothstep(0.0, .012, light)), 1.0);

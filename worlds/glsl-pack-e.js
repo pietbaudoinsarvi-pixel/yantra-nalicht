@@ -22,7 +22,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uRift, uRiftMeta, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -98,6 +98,20 @@ vec2 card(vec2 p, float h){
   o.xz = Y * o.xz; r.xz = Y * r.xz;
   return (o + r * ((h - o.z) / min(r.z, -0.08))).xy;
 }
+// Dimensional click-rift coordinate warp. Strictly identity when power <= 0.001.
+vec2 riftWarp(vec2 p, vec2 riftP, float shockR, float tear, float power, float seed){
+  if (power <= 0.001) return p;
+  vec2 d = p - riftP;
+  float r = length(d);
+  vec2 dir = d / max(r, 1e-4);
+  float sgn = mod(floor(seed), 2.0) < 0.5 ? 1.0 : -1.0;
+  float ring = exp(-14.0 * (r - shockR) * (r - shockR));
+  float core = exp(-r * r / max(0.06 + 0.18 * tear, 0.04));
+  float swirl = sgn * power * (1.15 * tear * core + 0.52 * ring) * exp(-0.42 * r);
+  float ripple = power * sin(18.0 * (r - shockR)) * (0.085 * ring + 0.035 * tear * core);
+  float pull = -power * 0.16 * tear * core * (1.0 - smoothstep(0.0, 0.95, r));
+  return riftP + rot(swirl) * d + dir * (ripple + pull);
+}
 `;
 
 // =========================================================================
@@ -167,6 +181,27 @@ void main(){
     float ripEnv = exp(-14.0 * (dP - ripR) * (dP - ripR)) * ripFade * uPointer.z;
     q -= (dp / dP) * (0.045 * sin(24.0 * (dP - ripR)) * ripEnv * (0.4 + uPointer.w));
     jScale *= 1.0 + 1.35 * fall * (0.4 + 0.5 * uPointer.w) + 0.6 * ripEnv;
+  }
+
+  // 1c. Click-rift ink-marbling cyclone & expanding comb-pulled ripple vortex right at click.
+  float rPowS = clamp(uRift.w, 0.0, 1.5);
+  float rShockS = max(uRiftMeta.z, 0.0) * fit;
+  float rTearS = clamp(uRiftMeta.w, 0.0, 1.25);
+  float rSignS = mod(floor(uRiftMeta.x), 2.0) < 0.5 ? 1.0 : -1.0;
+  float rRingSumi = 0.0;
+  if (rPowS > 0.001) {
+    vec2 rQSumi = card((uRift.xy - 0.5) * vec2(asp, 1.0) * 2.0 * fit, 0.0);
+    vec2 dRS = q - rQSumi;
+    float rRS2 = dot(dRS, dRS);
+    float rRS = sqrt(rRS2 + 1e-5);
+    float shockE = exp(-10.0 * (rRS - rShockS) * (rRS - rShockS));
+    float coreE = exp(-rRS2 * 2.1 / max(0.35 + rTearS, 0.35));
+    rRingSumi = shockE;
+    float cycAng = rSignS * rPowS * (2.65 * coreE + 1.35 * shockE);
+    q = rQSumi + rot(-cycAng) * dRS;
+    float combF = sin(ang(dRS) * (10.0 + 4.0 * mod(floor(uRiftMeta.x), 3.0)) + rSignS * 4.5 * rRS);
+    q -= (dRS / rRS) * (rPowS * (0.24 * shockE * combF + 0.14 * sin(24.0 * (rRS - rShockS)) * shockE));
+    jScale = min(jScale * (1.0 + 2.2 * rPowS * (coreE + shockE)), 48.0);
   }
 
   // 2. Inverse analytical vortex twist (melody & melodyPitch curl the marbled ink plumes smoothly!)
@@ -358,6 +393,7 @@ void main(){
     // Night Water: luminous silver/cyan ink floating on deep black mirror water
     float sheen = 0.06 * pow(max(0.0, 1.0 - 0.55 * length(p)), 2.0) * (0.5 + 0.5 * uLight);
     vec3 outCol = finalCol * (0.85 + 0.55 * uLight) + cA * edgeGlow * (0.18 + 0.28 * uResonance) + cS * sheen;
+    if (rPowS > 0.001) outCol += mix(cS, cA, 0.55) * rRingSumi * 0.72 * rPowS;
     outCol += 0.008 * fineGrain;
     color = vec4(clamp(outCol, vec3(0.0), vec3(2.2)), 1.0);
   }
@@ -471,6 +507,29 @@ void main(){
          + 0.55 * iMel * sin(uInstPhase.y * 0.65) + 0.32 * iChord * cos(uInstPhase.z * 0.40) + 0.26 * iBass * sin(uInstPhase.x * 0.35);
 
   vec2 q = card(p, 0.0);
+  float rPowCh = clamp(uRift.w, 0.0, 1.5);
+  float rShockCh = max(uRiftMeta.z, 0.0) * fit;
+  float rTearCh = clamp(uRiftMeta.w, 0.0, 1.25);
+  float rSignCh = mod(floor(uRiftMeta.x), 2.0) < 0.5 ? 1.0 : -1.0;
+  vec2 rQCh = vec2(0.0);
+  float rRingCh = 0.0;
+  if (rPowCh > 0.001) {
+    rQCh = card((uRift.xy - 0.5) * vec2(asp, 1.0) * 2.0 * fit, 0.0);
+    float dCh = length(q - rQCh);
+    rRingCh = exp(-16.0 * (dCh - rShockCh) * (dCh - rShockCh));
+    float modeShift = (1.0 + mod(floor(uRiftMeta.x), 3.0)) * rSignCh * rPowCh * (0.65 * rTearCh + 0.35);
+    if (gPlate == 1) {
+      // Preserve integer azimuthal orders on the circular Bessel plate to prevent angle seams.
+      gA2 += 2.8 * rSignCh * rPowCh * (0.65 * rTearCh + 0.35);
+      gB2 -= 2.4 * rSignCh * rPowCh * (0.65 * rTearCh + 0.35);
+    } else {
+      gA1 += 0.85 * modeShift;
+      gA2 -= 0.72 * modeShift;
+      gB1 -= 0.65 * modeShift;
+      gB2 += 0.88 * modeShift;
+    }
+    gTheta += rSignCh * rPowCh * 1.35 * (0.5 + 0.5 * rTearCh);
+  }
   float px = max(0.5 * (length(dFdx(q)) + length(dFdy(q))), 1e-5);
   float isPaper = smoothstep(0.14, 0.34, lum(uVarVoid));
 
@@ -533,10 +592,22 @@ void main(){
         cWorld += buzz * vec2(sin(T * 5.0 + h.z * TAU), cos(T * 4.3 + h2.x * TAU));
         float fineScatter = (0.44 * iSnare + 0.30 * iHat) * (0.42 + 0.58 * (1.0 - settle)) * pitch;
         cWorld += fineScatter * vec2(sin(uInstPhase.w * 2.2 + h.z * TAU), cos(uInstPhase.w * 1.9 + h2.x * TAU));
+        // Explosive acoustic shockwave grain scatter clamped safely inside the 3x3 cell window.
+        float gShockGlow = 0.0;
+        if (rPowCh > 0.001) {
+          vec2 dgR = cWorld - rQCh;
+          float dGR = length(dgR);
+          float gRingR = exp(-16.0 * (dGR - rShockCh) * (dGR - rShockCh));
+          vec2 blastDir = dGR > 1e-4 ? (dgR / dGR) : vec2(cos(h.z * TAU), sin(h.z * TAU));
+          float blastAmt = min(gRingR * rPowCh * 0.40, 0.42) * pitch;
+          cWorld += blastDir * blastAmt;
+          gShockGlow = gRingR * rPowCh;
+        }
+        cWorld = clamp(cWorld, (vec2(cid) + 0.05) * pitch, (vec2(cid) + 0.95) * pitch);
 
-        float presence = smoothstep(1.0 - sandLoad * 0.92, 1.02 - sandLoad * 0.92, settle * 0.86 + 0.26 * h.z);
+        float presence = smoothstep(1.0 - sandLoad * 0.92, 1.02 - sandLoad * 0.92, settle * 0.86 + 0.26 * h.z + 0.45 * gShockGlow);
         if (presence < 0.02) continue;
-        float rad = pitch * (0.16 + 0.27 * h2.y) * (0.55 + 0.55 * settle) * (0.82 + 0.35 * uResonance + 0.16 * uPulse.x + 0.14 * iMel);
+        float rad = min(pitch * (0.16 + 0.27 * h2.y) * (0.55 + 0.55 * settle + 0.22 * gShockGlow) * (0.82 + 0.35 * uResonance + 0.16 * uPulse.x + 0.14 * iMel), 0.88 * pitch);
         vec2 dg = q - cWorld;
         float d = length(dg) - rad;
         float cov = fillAA(d, px * 0.95) * presence;
@@ -545,7 +616,7 @@ void main(){
           vec3 gn = normalize(vec3(dg / max(rad, 1e-4), 0.72));
           vec3 ld = normalize(vec3(-0.45, 0.55, 0.70));
           float glintWave = 0.5 + 0.5 * sin(uInstPhase.w * 3.0 + h2.z * TAU * 3.0 + h.x * 5.0);
-          float sparkle = 1.0 + (0.95 * iHat + 0.72 * iSnare) * (0.35 + 0.65 * glintWave);
+          float sparkle = 1.0 + (0.95 * iHat + 0.72 * iSnare) * (0.35 + 0.65 * glintWave) + 1.15 * gShockGlow;
           float glint = pow(max(dot(gn, ld), 0.0), 10.0) * (0.4 + 0.6 * h2.z) * sparkle;
           vec3 colG = mix(cP, cA, 0.22 + 0.55 * h2.z + 0.22 * settle + 0.20 * uPulse.z + 0.24 * iMel + 0.18 * iHat * glintWave);
           grainTint += colG * cov;
@@ -565,6 +636,10 @@ void main(){
   // Ground vignette outside plate
   vec3 bg = cV * (0.72 + 0.28 * exp(-0.55 * dot(p, p)));
   vec3 outCol = mix(bg, plateCol, max(onPlate, rim * 0.8));
+  if (rPowCh > 0.001) {
+    if (isPaper > 0.5) outCol = mix(outCol, cP * 0.65, sat(rRingCh * 0.42 * rPowCh * onPlate));
+    else outCol += mix(cP, cA, 0.65) * rRingCh * 0.58 * rPowCh * onPlate;
+  }
 
   if (isPaper > 0.5) {
     ivec2 g = ivec2(floor(uv * uSize));
@@ -681,6 +756,49 @@ void main(){
     float rC2 = rC * rC;
     vec2 C = vec2(dC, 0.0);
     vec2 nB = vec2(-sp, cp); // second straight mirror normal at angle PI/p
+
+    // Hyperbolic Mobius portal inversion anchored directly at the click coordinate across all 4 models.
+    float rPowP = clamp(uRift.w, 0.0, 1.5);
+    float rRingP = 0.0;
+    if (rPowP > 0.001) {
+      float rShockP = max(uRiftMeta.z, 0.0) * 0.72;
+      float rTearP = clamp(uRiftMeta.w, 0.0, 1.25);
+      float rSignP = mod(floor(uRiftMeta.x), 2.0) < 0.5 ? 1.0 : -1.0;
+      vec2 pR = (uRift.xy - 0.5) * vec2(asp, 1.0) * 2.0 * fit;
+      vec2 aR;
+      if (model == 0) {
+        aR = pR / 0.92;
+      } else if (model == 1) {
+        vec2 wR = vec2(pR.x * 1.15, max(pR.y * 1.15 + 0.92, 0.05));
+        aR = cdiv(vec2(wR.x, wR.y - 1.0), vec2(wR.x, wR.y + 1.0));
+      } else if (model == 2) {
+        vec2 wR = vec2(clamp(pR.x * 1.18, -2.0, 2.0), clamp(pR.y * (PI * 0.48), -1.35, 1.35));
+        aR = ctanh(wR * 0.5);
+      } else {
+        vec2 kR = pR / 0.92;
+        float k2R = min(dot(kR, kR), 0.92);
+        if (dot(kR, kR) > 0.92) kR *= sqrt(0.92 / dot(kR, kR));
+        aR = kR / (1.0 + sqrt(max(1.0 - k2R, 1e-4)));
+      }
+      float aLen = length(aR);
+      if (aLen > 0.85) aR *= 0.85 / aLen;
+      vec2 dTo = vec2(1.0 - aR.x * z.x - aR.y * z.y, -aR.x * z.y + aR.y * z.x);
+      jScale *= (1.0 - dot(aR, aR)) / max(dot(dTo, dTo), 1e-4);
+      vec2 zC = mobius(z, -aR);
+      float rzC = length(zC);
+      rRingP = exp(-14.0 * (rzC - rShockP) * (rzC - rShockP));
+      float invMask = sat(0.72 * rPowP * (0.45 + 0.55 * rTearP)) * (1.0 - smoothstep(0.55, 0.92, rzC));
+      float kInv = clamp(0.14 / max(rzC * rzC + 0.065, 0.065), 0.35, 2.25);
+      float scaleR = mix(1.0, kInv, invMask);
+      float twR = rSignP * rPowP * (1.75 * rTearP * exp(-1.8 * rzC) + 1.05 * rRingP);
+      zC = rot(twR) * (zC * scaleR);
+      jScale *= scaleR;
+      vec2 dBack = vec2(1.0 + aR.x * zC.x + aR.y * zC.y, aR.x * zC.y - aR.y * zC.x);
+      jScale *= (1.0 - dot(aR, aR)) / max(dot(dBack, dBack), 1e-4);
+      z = mobius(zC, aR);
+      float zLen = length(z);
+      if (zLen > 0.998) z *= 0.998 / zLen;
+    }
 
     if (model == 2) {
       // Exact periodic lattice translation along the real axis: endless seamless band glide forever!
@@ -826,6 +944,9 @@ void main(){
     if (isPaper < 0.5) {
       surf *= 0.72 + 0.62 * uLight;
       surf += cA * glowAmt * (0.18 + 0.48 * uResonance + 0.22 * uAudio.w + 0.44 * iMel + 0.30 * iChord) * (1.0 - nyquist);
+      if (rPowP > 0.001) surf += mix(cP, cA, 0.58) * rRingP * 0.92 * rPowP;
+    } else if (rPowP > 0.001) {
+      surf = mix(surf, mix(cP, cS, 0.45) * 0.72, sat(rRingP * 0.48 * rPowP));
     }
     col = mix(cV, surf, mask);
   }

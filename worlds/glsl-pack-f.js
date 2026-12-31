@@ -23,7 +23,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uRift, uRiftMeta, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -100,6 +100,10 @@ float hoverAmt(){
   return uPointer.z > 0.0
     ? uPointer.z * smoothstep(0.0, 0.08, uPointer.z) * (0.45 + 0.80 * clamp(uPointer.w, 0.0, 1.0)) : 0.0;
 }
+// Dimensional click-rift energy. Strictly 0.0 while idle (uRift.w <= 0.001).
+float riftAmt(){
+  return uRift.w > 0.001 ? clamp(uRift.w, 0.0, 1.5) * smoothstep(0.001, 0.015, uRift.w) : 0.0;
+}
 // Half extent of the picture: the short side always spans -1..1.
 vec2 extent(){
   return vec2(uSize.x / max(uSize.y, 1.0), 1.0) * max(1.0, uSize.y / max(uSize.x, 1.0));
@@ -138,6 +142,9 @@ float gCy, gWin, gEave, gRing;
 float gScale, gOff, gBevel, gHeart, gPtrAmt;
 mat2 gKr, gTw, gRa, gRb;
 vec3 gPtrDir;
+float gRiftAmt, gRiftShock, gRiftTear, gRiftSeed, gRiftPart;
+vec3 gRiftPos, gRiftAxis;
+mat2 gRiftZx;
 float gSolid, gKochD, gTierD, gHeartD, gRingD;   // material probes of the latest map() call
 
 void setArch(int a){
@@ -181,7 +188,7 @@ float slab(vec2 e){ return length(max(e, vec2(0.0))) + min(max(e.x, e.y), 0.0); 
 
 // Union of five nested boxes: narrower ones reach higher and lower, which makes the terraces.
 float tiers(vec3 p, vec2 s){
-  float W = gW.x, U = gU.x, L = gL.x, du = gU.y, dl = gL.y, d = 1e3;
+  float W = gW.x, U = gU.x, L = gL.x, du = gU.y * (1.0 + 0.22 * gRiftPart), dl = gL.y * (1.0 + 0.18 * gRiftPart), d = 1e3;
   float round2 = length(p.xz);
   for (int i = 0; i < 5; i++) {
     float pd = gShape == 0 ? min(max(s.x - W, s.y - gPl.x * W), s.x - gPl.y * W)
@@ -206,6 +213,16 @@ float map(vec3 pos){
     al *= al; al *= al;
     p *= 1.0 - 0.06 * al * gPtrAmt;
   }
+  float rAnom = 1e3, shockBand = 0.0;
+  if (gRiftAmt > 0.0) {
+    vec3 dv = pos - gRiftPos;
+    vec3 perp = dv - gRiftAxis * dot(dv, gRiftAxis);
+    rAnom = sqrt(dot(perp, perp) + 1e-4);
+    float drS = rAnom - gRiftShock;
+    shockBand = exp(-6.5 * drS * drS) * sat(gRiftAmt);
+    // Cantilevered masonry terraces part radially along the shockwave ring (Lipschitz-safe)
+    p -= (perp / rAnom) * (0.068 * shockBand);
+  }
   vec3 a = abs(p);
   vec2 s = a.x > a.z ? a.xz : a.zx;
 
@@ -225,6 +242,7 @@ float map(vec3 pos){
     z *= gScale;
     sc *= gScale;
     z.yz = gTw * z.yz;
+    if (gRiftAmt > 0.0) z.xz = gRiftZx * z.xz;
   }
   gKochD = kd;
   gSolid = min(gTierD, kd) - 0.007 * gBevel;
@@ -248,6 +266,17 @@ float map(vec3 pos){
   hole = min(hole, max(pm - gPo.x - 3.0 * gPo.y, gPo.z + 3.0 * gPo.w - s.x));
   hole = min(hole, length(vec3(p.x, pv.y, p.z)) - gCh);
   d = max(d, -hole);
+
+  if (gRiftAmt > 0.0) {
+    // Horizontal terrace strata split open along the shockwave ring
+    float seam = abs(fract((p.y + 0.11 * gRiftSeed) / 0.21) - 0.5) * 0.21;
+    d = max(d, -(shockBand * 0.026 - seam));
+    // 4D gravitational anomaly breach torn through the masonry along the click axis
+    if (gRiftTear > 0.01) {
+      float stepFlute = 0.024 * cos(12.0 * (p.x + p.y + p.z) + gRiftSeed);
+      d = max(d, -((0.23 * gRiftTear + stepFlute) - rAnom));
+    }
+  }
 
   gHeartD = (a.x + abs(pv.y) + a.z - gHeart) * 0.57735;
   d = min(d, gHeartD);
@@ -341,22 +370,41 @@ void main(){
   vec2 sp = (uv - 0.5) * 2.0 * ext;
 
   setArch(clamp(int(floor(uVar0.x + 0.5)), 0, 9));
+  gRiftAmt = riftAmt();
+  gRiftSeed = uRiftMeta.x;
+  gRiftShock = 0.0;
+  gRiftTear = 0.0;
+  gRiftPart = 0.0;
+  gRiftPos = vec3(0.0);
+  gRiftAxis = vec3(0.0, 0.0, 1.0);
+  gRiftZx = mat2(1.0, 0.0, 0.0, 1.0);
+  float rs1 = sin(gRiftSeed * 1.731), rs2 = cos(gRiftSeed * 2.399), rs3 = sin(gRiftSeed * 3.137);
+  if (gRiftAmt > 0.0) {
+    gRiftPart = sat(gRiftAmt) * smoothstep(0.0, 0.12, uRift.z);
+    gKr = rot(gRiftPart * (0.785398 * (1.0 + floor(2.99 * abs(rs1))) * (rs1 >= 0.0 ? 1.0 : -1.0) + 0.30 * rs2)) * gKr;
+    gRiftZx = rot(gRiftPart * (0.52 * rs3 + 0.14 * sin(1.8 * uRift.z)));
+  }
   // Temple levitation breathes gently on bassline
   gCy += 0.045 * iBass * sin(uInstPhase.x * 0.72) + 0.016 * iKick * sin(uInstPhase.x * 1.40);
-  gScale = clamp(uVar0.y, 1.85, 2.45);
-  float fold = clamp(uVar0.z + 0.05 * sin(0.24 * T) + 0.025 * uAudio.x + 0.032 * iChord * cos(uInstPhase.z * 0.45), 0.70, 1.25);
+  gScale = clamp(uVar0.y + 0.18 * gRiftPart * rs2, 1.82, 2.46);
+  float fold = clamp(uVar0.z + 0.05 * sin(0.24 * T) + 0.025 * uAudio.x + 0.032 * iChord * cos(uInstPhase.z * 0.45) + 0.16 * gRiftPart * rs3, 0.68, 1.26);
   gOff = gKo.x * (1.0 + 1.0 / gScale) * min(0.66 + 0.33 * fold, 0.995);
   float swing = 0.16 * sin(0.22 * T + 0.35 * uNeural.x) + 0.05 * sin(0.31 * T)
               + 0.075 * iMel * sin(uInstPhase.y * 0.55) + 0.045 * iChord * cos(uInstPhase.z * 0.42);
-  gTw = rot(clamp(uVar0.w, 0.0, 1.3) * swing * (0.75 + 0.45 * uFlow));
-  gRa = rot(0.40 + 0.10 * sin(0.20 * T) + 0.28 * iMel * sin(uInstPhase.y * 0.50) + 0.16 * iChord * cos(uInstPhase.z * 0.40));
-  gRb = rot(1.15 + 0.14 * sin(0.17 * T) + 0.24 * iBass * sin(uInstPhase.x * 0.45) + 0.18 * iPitch);
+  float riftTwist = gRiftAmt > 0.0 ? gRiftPart * (0.58 * rs1 + 0.18 * cos(2.1 * uRift.z)) : 0.0;
+  gTw = rot(clamp(uVar0.w, 0.0, 1.3) * swing * (0.75 + 0.45 * uFlow) + riftTwist);
+  gRa = rot(0.40 + 0.10 * sin(0.20 * T) + 0.28 * iMel * sin(uInstPhase.y * 0.50) + 0.16 * iChord * cos(uInstPhase.z * 0.40) + 1.6 * gRiftPart * rs1);
+  gRb = rot(1.15 + 0.14 * sin(0.17 * T) + 0.24 * iBass * sin(uInstPhase.x * 0.45) + 0.18 * iPitch - 1.9 * gRiftPart * rs2);
   float glow = sat(uVar1.x), satAmt = sat(uVar1.y), day = sat(uVar1.z);
   gBevel = sat(uVar1.w);
-  gHeart = min(0.15 + 0.02 * sin(0.8 * T) + 0.015 * uAudio.x + 0.015 * hit.x + 0.030 * iChord + 0.024 * iMel + 0.014 * iKick, gCh - 0.03);
+  gHeart = min(0.15 + 0.02 * sin(0.8 * T) + 0.015 * uAudio.x + 0.015 * hit.x + 0.030 * iChord + 0.024 * iMel + 0.014 * iKick + 0.055 * sat(gRiftAmt), gCh - 0.025);
   vec3 heartTint = mix(cA, mix(vec3(0.18, 0.92, 0.86), vec3(1.0, 0.78, 0.32), sat(0.5 + 0.8 * iPitch)), sat(0.42 * (iChord + iMel)));
+  if (gRiftAmt > 0.0) {
+    vec3 riftCyanGold = mix(vec3(0.08, 0.94, 1.0), vec3(1.0, 0.78, 0.24), 0.5 + 0.5 * sin(2.6 * uRift.z + gRiftSeed));
+    heartTint = mix(heartTint, riftCyanGold, sat(gRiftAmt * 0.92));
+  }
 
-  // The whole citadel stays inside radius 1.62, the lens never comes closer than 2.55.
+  // The whole citadel stays inside radius 1.62 (1.76 during rift parting), the lens never comes closer than 2.55.
   float camDist = clamp(3.45 + 0.95 * (uCam.z - 2.65), 2.55, 5.4);
   float yaw = 0.22 * sin(0.19 * T) + uCam.x;
   float pitch = clamp(0.15 + 0.12 * cos(0.15 * T) + (uCam.y - 0.12) * 0.85, -1.15, 1.15);
@@ -366,6 +414,17 @@ void main(){
   ro.yz = mP * ro.yz; rd.yz = mP * rd.yz;
   ro.xz = mY * ro.xz; rd.xz = mY * rd.xz;
   float px = 1.04 * ext.y / max(uSize.y, 1.0);
+
+  vec2 riftSp = (uRift.xy - 0.5) * 2.0 * ext;
+  if (gRiftAmt > 0.0) {
+    vec3 rrv = unit(vec3(riftSp * 0.52, -1.0));
+    rrv.yz = mP * rrv.yz;
+    rrv.xz = mY * rrv.xz;
+    gRiftAxis = rrv;
+    gRiftPos = ro + rrv * clamp(-dot(ro, rrv), 1.2, 5.4);
+    gRiftShock = uRiftMeta.z * 0.50 * camDist;
+    gRiftTear = clamp(uRiftMeta.w, 0.0, 1.25) * sat(gRiftAmt);
+  }
 
   gPtrAmt = hoverAmt();
   gPtrDir = vec3(0.0, 0.0, 1.0);
@@ -379,11 +438,20 @@ void main(){
   key.xz = mY * key.xz;
   vec3 sun = day > 0.5 ? vec3(0.84, 0.76, 0.62) : mix(cA, vec3(1.0, 0.86, 0.70), 0.55) * 1.35;
   vec3 sky = skyColor(sp, day, satAmt, T, hit, iA, iB);
+  if (gRiftAmt > 0.0) {
+    vec2 dSky = sp - riftSp;
+    float rSky = sqrt(dot(dSky, dSky) + 1e-5);
+    float sWave = exp(-22.0 * (rSky - uRiftMeta.z) * (rSky - uRiftMeta.z)) * sat(gRiftAmt);
+    float pHalo = exp(-14.0 * max(rSky - 0.11 * gRiftTear, 0.0)) * gRiftTear;
+    vec3 skyRift = mix(vec3(0.08, 0.92, 1.0), vec3(1.0, 0.78, 0.24), 0.5 + 0.5 * sin(7.0 * rSky - 4.0 * uRift.z));
+    sky += skyRift * (0.55 * pHalo + 0.45 * sWave) * (day > 0.5 ? 0.26 : 0.72);
+  }
   vec3 fill = day > 0.5 ? mix(cV, vec3(0.62, 0.70, 0.78), 0.45) * 0.42 : cV * 2.0 + cS * 0.10 + vec3(0.025, 0.030, 0.045);
   vec3 col = sky;
   float tHit = 1e5;
 
-  float b = dot(ro, rd), disc = b * b - dot(ro, ro) + 1.62 * 1.62;
+  float boundR = gRiftAmt > 0.0 ? 1.76 : 1.62;
+  float b = dot(ro, rd), disc = b * b - dot(ro, ro) + boundR * boundR;
   if (disc > 0.0) {
     float root = sqrt(disc);
     float t = max(0.05, -b - root), tMax = -b + root, m = 1.0;
@@ -467,7 +535,7 @@ void main(){
     lit += (day > 0.5 ? 0.05 : 0.22) * mix(fill, heartTint, 0.35) * fres * ao * (1.0 + 0.42 * iChord);
 
     // The sanctuary heart lights only what can face it: portal walls, chamber and nearby niches.
-    float beat = (0.70 + 0.45 * uResonance + 0.35 * hit.x + 0.24 * hit.w + 0.16 * uAudio.x + 0.95 * iChord + 0.82 * iMel + 0.28 * iPoly + 0.18 * iKick) * glow;
+    float beat = (0.70 + 0.45 * uResonance + 0.35 * hit.x + 0.24 * hit.w + 0.16 * uAudio.x + 0.95 * iChord + 0.82 * iMel + 0.28 * iPoly + 0.18 * iKick + (day > 0.5 ? 0.50 : 1.45) * gRiftAmt) * max(glow, 0.65 * sat(gRiftAmt));
     float facing = sat(0.42 + 0.62 * dot(n, toHeart / max(rh, 1e-3)));
     float spill = facing * exp(-2.9 * rh) * inside;
     lit += heartTint * mix(vec3(1.0), stone, 0.45) * spill * beat * (day > 0.5 ? 1.7 : 2.6);
@@ -475,6 +543,15 @@ void main(){
     if (heartD < 0.003) {
       float facet = 0.70 + 0.30 * ndv + 0.14 * sin(5.0 * n.x + 3.0 * n.y + T);
       lit = mix(heartTint, vec3(0.92, 0.97, 0.94), 0.28) * facet * (day > 0.5 ? 0.86 : 1.05 + 0.45 * beat);
+    }
+    if (gRiftAmt > 0.0) {
+      vec3 dvH = pos - gRiftPos;
+      vec3 perpH = dvH - gRiftAxis * dot(dvH, gRiftAxis);
+      float rH = sqrt(dot(perpH, perpH) + 1e-4);
+      float rimGlow = exp(-16.0 * max(rH - 0.23 * gRiftTear, 0.0)) * gRiftTear;
+      float waveGlow = exp(-14.0 * (rH - gRiftShock) * (rH - gRiftShock)) * sat(gRiftAmt);
+      vec3 cyanGold = mix(vec3(0.08, 0.94, 1.0), vec3(1.0, 0.78, 0.22), 0.5 + 0.5 * sin(9.0 * rH - 5.0 * uRift.z));
+      lit += cyanGold * (rimGlow * (0.65 + 0.55 * joint) + waveGlow * (0.45 + 0.80 * joint)) * (day > 0.5 ? 0.42 : 1.45);
     }
     if (gPtrAmt > 0.0) {
       float al = sat(dot(unit(p), gPtrDir));
@@ -494,13 +571,24 @@ void main(){
       float satOrb = 0.044 * iMel * sin(uInstPhase.y * 0.75 + 1.3 * k) + 0.036 * iChord * cos(uInstPhase.z * 0.55 + 0.9 * k);
       float satBob = 0.055 * iPitch + 0.040 * iMel * cos(uInstPhase.y * 0.90 + 1.7 * k) + 0.024 * iBass * sin(uInstPhase.x * 0.65 + k);
       at += vec2(-0.022 * S.z * sin(yaw) + satOrb, 0.022 * sin(0.45 * T + 1.7 * k) + satBob);
+      if (gRiftAmt > 0.0) {
+        vec2 dSat = at - riftSp;
+        float rSat = sqrt(dot(dSat, dSat) + 0.025);
+        float orbDir = (mod(k, 2.0) < 0.5 ? 1.0 : -1.0) * (rs1 >= 0.0 ? 1.0 : -1.0);
+        float orbSweep = sat(gRiftAmt) * (0.55 + 0.85 * min(uRift.z, 3.2)) / (0.42 + 0.48 * rSat);
+        float satShock = exp(-7.0 * (rSat - uRiftMeta.z) * (rSat - uRiftMeta.z)) * sat(gRiftAmt);
+        dSat = rot(orbDir * orbSweep * (0.85 + 0.40 * fract(0.37 * k + 0.11 * gRiftSeed))) * dSat;
+        dSat *= 1.0 + 0.24 * satShock - 0.10 * gRiftTear / (0.5 + rSat);
+        at = riftSp + dSat;
+      }
       vec3 o = vec3(-at * 0.52 * S.z, S.z);
       float q = dot(o, rv), dq = q * q - dot(o, o) + S.w * S.w;
       if (dq > 0.0 && S.z < best) { best = S.z; root = sqrt(dq); along = q; sr = S.w; oc = o; fi = k; }
     }
     if (best < 1e3) {
       float k = 1.50 / sr;
-      mat2 mS = rot(0.9 * fi + 0.10 * T * (mod(fi, 2.0) < 0.5 ? 1.0 : -1.0) + 0.30 * iMel * sin(uInstPhase.y * 0.42 + fi));
+      float satSpin = (mod(fi, 2.0) < 0.5 ? 1.0 : -1.0);
+      mat2 mS = rot(0.9 * fi + 0.10 * T * satSpin + 0.30 * iMel * sin(uInstPhase.y * 0.42 + fi) + 2.4 * gRiftAmt * satSpin * min(uRift.z, 3.5));
       vec3 lo = oc * k, ld = rv;
       lo.yz = mP * lo.yz; ld.yz = mP * ld.yz;
       lo.xz = mS * (mY * lo.xz); ld.xz = mS * (mY * ld.xz);
@@ -526,7 +614,7 @@ void main(){
         float strata = 0.90 + 0.10 * step(0.5, fract(p.y / 0.11));
         vec3 stone = mix(cP, cS, 0.18 + 0.30 * fract(0.618 * fi)) * strata;
         vec3 lit = stone * (sun * sat(dot(n, lk)) * (0.35 + 0.65 * m) + fill * (0.55 + 0.45 * n.y) * (0.25 + 0.75 * m));
-        lit += heartTint * exp(-7.0 * dot(q, q)) * glow * (day > 0.5 ? 0.9 : 1.6) * (0.8 + 0.42 * hit.y + 0.62 * iChord + 0.52 * iMel);
+        lit += heartTint * exp(-7.0 * dot(q, q)) * max(glow, 0.65 * sat(gRiftAmt)) * (day > 0.5 ? 0.9 : 1.6) * (0.8 + 0.42 * hit.y + 0.62 * iChord + 0.52 * iMel + 1.15 * gRiftAmt);
         col = mix(lit, sky, 1.0 - satAmt * exp(-0.062 * max(best - 3.0, 0.0)));
       }
     }
@@ -537,7 +625,7 @@ void main(){
   float th = dot(hc, rd);
   if (tHit > th - 0.16) {
     float d2 = max(dot(hc, hc) - th * th, 0.0);
-    col += heartTint * exp(-34.0 * d2) * glow * (0.16 + 0.10 * uResonance + 0.12 * hit.x + 0.34 * iChord + 0.28 * iMel) * (day > 0.5 ? 0.55 : 1.2);
+    col += heartTint * exp(-34.0 * d2) * max(glow, 0.65 * sat(gRiftAmt)) * (0.16 + 0.10 * uResonance + 0.12 * hit.x + 0.34 * iChord + 0.28 * iMel + 0.45 * gRiftAmt) * (day > 0.5 ? 0.55 : 1.2);
   }
 
   if (day > 0.5) {
@@ -564,6 +652,8 @@ void main(){
 const DRAFT = `${PRELUDE}
 float gInk, gFill, gDot;   // ruled line, woven diamond and pearl coverage
 vec4 gPig;                 // premultiplied pigment wash
+float gRiftP, gRiftShock, gRiftTear, gRiftSeed, gRiftDist;
+vec2 gRiftQ;
 
 vec2 sdSeg(vec2 p, vec2 a, vec2 b){
   vec2 pa = p - a, ba = b - a;
@@ -616,11 +706,21 @@ void fan(vec2 p, vec2 A, vec2 B, vec2 C, float rays, float rows, float px, float
   float u = rc + cc, v = rc - cc;
   float chk = 0.5 + 0.5 * square(u, gu) * square(v, gv);
   chk = mix(chk, 0.5, smoothstep(0.45, 0.95, max(gu, gv)));
+  float invWave = 0.0;
+  if (gRiftP > 0.0) {
+    float sDel = gRiftDist - gRiftShock;
+    float band = smoothstep(-0.62, -0.06, sDel) * (1.0 - smoothstep(-0.02, 0.07, sDel));
+    float rip = 0.5 + 0.5 * cos(18.0 * sDel);
+    float coreInv = exp(-7.0 * gRiftDist * gRiftDist) * sat(gRiftTear);
+    invWave = sat((band * (0.45 + 0.55 * rip) + coreInv) * sat(gRiftP * 1.15));
+    chk = mix(chk, 1.0 - chk, invWave);
+  }
   float rg = max(length(gR) * px, 1e-5);
   float zone = cov * sat((rad - 0.20) / rg + 0.5) * sat((0.93 - rad) / rg + 0.5);
 
   vec3 h = h3(ivec3(int(floor(u)), int(floor(v)), seed));
-  vec3 tint = h.x < 0.30 ? cA : h.x < 0.56 ? cS : mix(cA, cS, 0.5) * 0.86;
+  float hp = fract(h.x + invWave * fract(0.37 * gRiftSeed));
+  vec3 tint = hp < 0.30 ? cA : hp < 0.56 ? cS : mix(cA, cS, 0.5) * 0.86;
   float hatShim = 0.55 * instB().x + 0.45 * instA().z;
   float cad = 0.5 + 0.5 * sin(uInstPhase.w * 2.4 + h.z * TAU * 2.0 + h.x * 4.0);
   float wash = zone * (1.0 - chk) * step(h.x, 0.78) * (0.80 + 0.18 * h.z) * (1.0 + hatShim * 0.38 * (cad - 0.30));
@@ -888,10 +988,33 @@ void main(){
     q -= dp * (0.10 * ptr * exp(-9.0 * dot(dp, dp)));
   }
 
+  gRiftP = riftAmt();
+  gRiftQ = vec2(0.0);
+  gRiftShock = 0.0;
+  gRiftTear = 0.0;
+  gRiftSeed = uRiftMeta.x;
+  gRiftDist = 1e3;
+  if (gRiftP > 0.0) {
+    gRiftQ = card((uRift.xy - 0.5) * 2.0 * extent(), 0.0);
+    gRiftShock = uRiftMeta.z;
+    gRiftTear = clamp(uRiftMeta.w, 0.0, 1.25);
+    vec2 rq0 = q - gRiftQ;
+    gRiftDist = sqrt(dot(rq0, rq0) + 1e-6);
+    float sDel = gRiftDist - gRiftShock;
+    float crest = exp(-26.0 * sDel * sDel) * sat(gRiftP);
+    float portal = exp(-6.5 * gRiftDist * gRiftDist) * sat(gRiftTear);
+    float sec8 = cos(8.0 * ang(rq0) + gRiftSeed) * smoothstep(0.0, 0.08, gRiftDist);
+    float rSign = mod(floor(gRiftSeed), 2.0) < 0.5 ? 1.0 : -1.0;
+    q += (rq0 / gRiftDist) * (0.045 * crest * (0.6 + 0.4 * sec8) - 0.065 * portal * gRiftDist);
+    q = gRiftQ + rot(rSign * (0.18 * portal + 0.07 * crest * sec8)) * (q - gRiftQ);
+  }
+
   float b = 0.045 * sin(0.52 * T) + 0.022 * hit.x + 0.016 * uAudio.x
-          + 0.036 * iBass * sin(uInstPhase.x * 0.72) + 0.022 * iChord * cos(uInstPhase.z * 0.48);
+          + 0.036 * iBass * sin(uInstPhase.x * 0.72) + 0.022 * iChord * cos(uInstPhase.z * 0.48)
+          + 0.11 * sat(gRiftP) * sin(2.2 * uRift.z + 0.4);
   float w = 0.035 * sin(0.37 * T + 0.5 * uNeural.x)
-          + 0.032 * iChord * sin(uInstPhase.z * 0.55) + 0.022 * iMel * sin(uInstPhase.y * 0.65);
+          + 0.032 * iChord * sin(uInstPhase.z * 0.55) + 0.022 * iMel * sin(uInstPhase.y * 0.65)
+          + 0.09 * sat(gRiftP) * cos(1.9 * uRift.z + gRiftSeed);
 
   // Unmeasurable wobble of a hand on a ruler.
   vec2 hand = q + 0.0032 * (vec2(vnoise(q * 4.3, 331), vnoise(q * 4.3 + 17.0, 337)) - 0.5);
@@ -900,7 +1023,7 @@ void main(){
   p.x = abs(p.x);
   if (plan == 7) {
     float sec = TAU / 6.0;
-    float la = abs(mod(ang(hand) + 0.05 * T + 0.06 * iChord * sin(uInstPhase.z * 0.35), sec) - 0.5 * sec);
+    float la = abs(mod(ang(hand) + 0.05 * T + 0.06 * iChord * sin(uInstPhase.z * 0.35) + 0.42 * sat(gRiftP) * sin(1.5 * uRift.z), sec) - 0.5 * sec);
     p = length(hand) * vec2(sin(la), cos(la));
   }
 
@@ -974,6 +1097,9 @@ void main(){
     fanDef(plan, i, b, w, A, B, C);
     float fDir = mod(float(i), 2.0) < 0.5 ? 1.0 : -1.0;
     float fanPh = 0.10 * T * fDir + 0.22 * iChord * sin(uInstPhase.z * 0.50 + float(i)) + 0.16 * iBass * sin(uInstPhase.x * 0.42);
+    if (gRiftP > 0.0) {
+      fanPh += 0.90 * sat(gRiftP) * sin(4.5 * gRiftDist - 3.8 * gRiftShock + float(i)) * exp(-2.2 * abs(gRiftDist - gRiftShock));
+    }
     fan(p, A, B, C, rays * (i > 2 ? 0.78 : 1.0), rows * (i > 2 ? 0.85 : 1.0), px, fanPh, 401 + i);
   }
 
@@ -990,29 +1116,80 @@ void main(){
     for (int i = 0; i < 4; i++) {
       vec2 A, B, W;
       beadDef(plan, i, b, w, A, B, W);
-      chain(p, A, B, W.x, W.y * (0.50 + 0.50 * beads) * (1.0 + 0.10 * hit.y + 0.14 * iMel + 0.06 * iKick), px, T);
+      chain(p, A, B, W.x, W.y * (0.50 + 0.50 * beads) * (1.0 + 0.10 * hit.y + 0.14 * iMel + 0.06 * iKick + 0.16 * sat(gRiftP)), px, T);
     }
   }
 
   // Fountains and filigree are true arcs, so they stay smooth at every size.
+  float rFlare = sat(gRiftP * 1.15);
   if (plan == 3 || plan == 9 || plan == 2) {
     for (int i = 0; i < 7; i++) {
       float k = float(i), sway = 0.030 * sin(0.65 * T + 0.7 * k) + 0.025 * iMel * sin(uInstPhase.y * 0.65 + 0.8 * k);
       float plumeLift = 0.105 * iPitch + 0.030 * iMel * sin(uInstPhase.y * 0.80 + 0.7 * k);
       vec2 base = vec2(0.012 * k, -0.32);
-      float tilt = 0.03 + 0.11 * k + sway, H = 0.93 - 0.118 * k + 0.5 * b + plumeLift, R = 0.06 + 0.054 * k + 0.018 * iPitch, phi = 2.45 + 0.06 * k;
-      float berry = 0.017 + 0.002 * k;
+      float tilt = 0.03 + 0.11 * k + sway + 0.14 * rFlare * sin(1.8 * uRift.z + 0.6 * k);
+      float H = 0.93 - 0.118 * k + 0.5 * b + plumeLift + 0.22 * rFlare;
+      float R = 0.06 + 0.054 * k + 0.018 * iPitch + 0.048 * rFlare, phi = 2.45 + 0.06 * k + 0.32 * rFlare;
+      float berry = (0.017 + 0.002 * k) * (1.0 + 0.22 * rFlare);
       if (plan == 9) {
         if (i > 4) break;
         base = vec2(0.22 + 0.15 * k, 0.46 - 0.255 * k + 0.4 * b * (1.0 - 0.2 * k));
-        tilt = 0.95 + sway; H = 0.030 + 0.25 * plumeLift; R = 0.034 + 0.005 * k; phi = 2.9; berry = 0.010;
+        tilt = 0.95 + sway - 0.16 * rFlare; H = 0.030 + 0.25 * plumeLift + 0.085 * rFlare; R = 0.034 + 0.005 * k + 0.024 * rFlare; phi = 2.9 + 0.20 * rFlare; berry = 0.010 * (1.0 + 0.28 * rFlare);
       } else if (plan == 2) {
         if (i > 2) break;
         base = vec2(0.17, -0.40);
-        tilt = 1.20 + 0.22 * k + sway; H = 0.46 + 0.13 * k + 0.8 * plumeLift; R = 0.10 + 0.02 * k; phi = 2.6; berry = 0.014;
+        tilt = 1.20 + 0.22 * k + sway + 0.12 * rFlare; H = 0.46 + 0.13 * k + 0.8 * plumeLift + 0.18 * rFlare; R = 0.10 + 0.02 * k + 0.040 * rFlare; phi = 2.6 + 0.26 * rFlare; berry = 0.014 * (1.0 + 0.25 * rFlare);
       }
-      plume(p, base, tilt, H, R, phi, plumes * (1.0 + 0.22 * iHat), px, berry);
+      plume(p, base, tilt, H, R, phi, max(plumes, 0.88 * rFlare) * (1.0 + 0.22 * iHat + 0.25 * rFlare), px, berry);
     }
+  }
+  // Click-rift dimensional fracture: concentric planetary bead rings, compass astrolabe & flaring fountain plumes!
+  if (gRiftP > 0.0) {
+    vec2 rq = hand - gRiftQ;
+    float rr = sqrt(dot(rq, rq) + 1e-6);
+    float ra = ang(rq);
+    float shockEnv = sat(gRiftP * 1.15) * smoothstep(0.03, 0.12, gRiftShock) * (1.0 - smoothstep(2.10, 2.75, gRiftShock));
+    if (shockEnv > 0.01) {
+      gInk = max(gInk, lineAA(rr - gRiftShock, 0.85 * pen, px) * shockEnv);
+      gInk = max(gInk, lineAA(rr - gRiftShock + 0.022, 0.60 * pen, px) * shockEnv * 0.75);
+      float ticks = abs(fract(ra / TAU * 96.0) - 0.5) * TAU * rr / 96.0;
+      gInk = max(gInk, lineAA(ticks, 0.60 * pen, px) * fillAA(abs(rr - gRiftShock + 0.011) - 0.011, px) * shockEnv);
+      float nSpokes = 12.0 + 4.0 * floor(mod(gRiftSeed, 4.0));
+      float spkD = abs(fract((ra + 0.12 * uRift.z) / TAU * nSpokes) - 0.5) * TAU * rr / nSpokes;
+      float spkZone = smoothstep(0.05, 0.14, rr) * (1.0 - smoothstep(gRiftShock - 0.04, gRiftShock + 0.02, rr));
+      gInk = max(gInk, lineAA(spkD, 0.55 * pen, px) * spkZone * sat(gRiftP) * 0.65);
+    }
+    // Three concentric planetary pearl-bead rings bursting outward along uRiftMeta.z (riftShockR)
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float Rb = gRiftShock - 0.135 * fi;
+      float bFade = sat(gRiftP * 1.2) * smoothstep(0.04, 0.13, Rb) * (1.0 - smoothstep(2.05, 2.70, Rb));
+      if (bFade > 0.01) {
+        gInk = max(gInk, lineAA(rr - Rb, 0.65 * pen, px) * bFade * 0.80);
+        float nb = 14.0 + 6.0 * fi + 2.0 * floor(mod(gRiftSeed, 3.0));
+        float dirB = mod(fi, 2.0) < 0.5 ? 1.0 : -1.0;
+        float spinB = dirB * 0.42 * uRift.z + gRiftSeed * (0.61 + 0.17 * fi);
+        float da = TAU / nb;
+        float j = floor((ra - spinB) / da + 0.5);
+        float ab = j * da + spinB;
+        vec2 bp = Rb * vec2(cos(ab), sin(ab));
+        float bRad = (0.025 - 0.004 * fi) * (0.65 + 0.35 * beads) * (mod(j, 2.0) < 0.5 ? 1.0 : 0.62) * bFade;
+        gDot = max(gDot, pearl(length(rq - bp), bRad, px) * bFade);
+      }
+    }
+    // Calligraphic fountain plumes flaring symmetrically from the dimensional compass fracture
+    float inkBefore = gInk, dotBefore = gDot;
+    vec2 plM = vec2(abs(rq.x), rq.y);
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float pTilt = 0.28 + 0.34 * fi + 0.08 * sin(1.9 * uRift.z + fi);
+      float pH = (0.14 + 0.075 * fi) * rFlare;
+      float pR = (0.062 + 0.030 * fi) * (0.55 + 0.55 * sat(gRiftTear + 0.35 * gRiftP)) * rFlare;
+      plume(plM, vec2(0.015 * fi, -0.02), pTilt, pH, pR, 2.50 + 0.28 * rFlare, 0.92 * rFlare, px, (0.013 + 0.002 * fi) * rFlare);
+    }
+    float pFade = smoothstep(0.0, 0.16, rFlare);
+    gInk = mix(inkBefore, gInk, pFade);
+    gDot = mix(dotBefore, gDot, pFade);
   }
   if (plan == 9) {
     // Scalloped valance under every roof.
@@ -1054,6 +1231,27 @@ void main(){
     rose = fillAA(d, px) * strength * (side > 0.0 ? 1.0 : 0.0);
     roseLine = max(lineAA(d, pen, px) * step(r, tipR + px), lineAA(r - 1.10 * R, pen, px)) * strength;
     roseLine = max(roseLine, lineAA(r - 1.22 * R, 0.7 * pen, px) * strength);
+  }
+  if (gRiftP > 0.0) {
+    float rSpin = (mod(floor(gRiftSeed), 2.0) < 0.5 ? 1.0 : -1.0) * 0.48 * uRift.z + gRiftSeed;
+    vec2 v = rot(rSpin) * (hand - gRiftQ);
+    float r = length(v), R = (0.16 + 0.22 * gRiftTear) * sat(gRiftP * 1.2);
+    float sec = TAU / 16.0, a = ang(v);
+    float cell = floor(a / sec + 0.5), side = a - cell * sec;
+    float tipR = R * (mod(cell, 2.0) < 0.5 ? 1.0 : 0.60);
+    vec2 f = r * vec2(cos(side), abs(sin(side)));
+    vec2 notch = 0.22 * R * vec2(cos(0.5 * sec), sin(0.5 * sec));
+    vec2 e = vec2(tipR, 0.0) - notch;
+    float d = dot(f - notch, vec2(-e.y, e.x)) / max(length(e), 1e-4);
+    float strength = sat(gRiftP * 1.3) * inSheet;
+    float rFill = fillAA(d, px) * strength;
+    rose = max(rose, rFill * (side > 0.0 ? 1.0 : 0.0));
+    float rWash = rFill * (side <= 0.0 ? 0.82 : 0.0);
+    vec3 rTint = mod(cell, 2.0) < 0.5 ? cA : cS;
+    gPig = gPig * (1.0 - rWash) + vec4(rTint * rWash, rWash);
+    roseLine = max(roseLine, max(lineAA(d, pen, px) * step(r, tipR + px), lineAA(r - 1.08 * R, pen, px)) * strength);
+    roseLine = max(roseLine, lineAA(r - 1.22 * R, 0.75 * pen, px) * strength);
+    gDot = max(gDot, pearl(r, 0.14 * R, px) * strength);
   }
 
   float fibre = vnoise(q * vec2(19.0, 96.0), 301) + vnoise(q * vec2(86.0, 17.0), 307) - 1.0;
@@ -1252,20 +1450,47 @@ void main(){
   float iHat = iB.x, iChord = iB.y, iPoly = iB.w;
   float iPitch = (clamp(uInstB.z, 0.0, 1.0) - 0.45) * sat((iMel + iChord + iPoly) * 1.35);
   vec2 ext = extent();
-  vec2 p = card((uv - 0.5) * 2.0 * ext, 0.0);
+  vec2 p0 = card((uv - 0.5) * 2.0 * ext, 0.0);
+  vec2 p = p0;
+  float px0 = max(0.5 * (length(dFdx(p0)) + length(dFdy(p0))), 1e-4);
 
   int kindOf = clamp(int(floor(uVar0.x + 0.5)), 0, 9);
   float grid = clamp(uVar0.y * (0.78 + 0.44 * uDensity), 3.0, 24.0);
   float cmyk = sat(uVar0.w), night = sat(uVar1.z);
   float ptr = hoverAmt();
+  float rP = riftAmt();
+  vec2 riftP = card((uRift.xy - 0.5) * 2.0 * ext, 0.0);
+  float rShock = uRiftMeta.z;
+  float rTear = clamp(uRiftMeta.w, 0.0, 1.25);
+  float rSeed = uRiftMeta.x;
 
   // Jeweler's loupe: a smooth lens under the cursor. Its strength is exactly zero while idle.
   vec2 dp = p - card((uPointer.xy - 0.5) * 2.0 * ext, 0.0);
   float loupe = ptr * exp(-8.0 * dot(dp, dp));
   p -= dp * (0.42 * min(loupe, 1.2));
 
+  // Click-rift swirling kaleidoscopic halftone vortex & multi-scale log-zoom shockwave ripples
+  float rVortex = 0.0, rCrest = 0.0;
+  if (rP > 0.0) {
+    vec2 rp = p - riftP;
+    float rDist = sqrt(dot(rp, rp) + 1e-5);
+    float sDel = rDist - rShock;
+    rVortex = sat(rP) * exp(-2.4 * rDist * rDist);
+    rCrest = sat(rP) * exp(-16.0 * sDel * sDel);
+    float kSym = 6.0 + 2.0 * floor(mod(rSeed, 3.0));
+    float kPetal = cos(kSym * ang(rp) + rSeed + 1.5 * uRift.z) * smoothstep(0.0, 0.10, rDist);
+    float swirlDir = mod(floor(rSeed), 2.0) < 0.5 ? 1.0 : -1.0;
+    float swirlAng = swirlDir * (1.75 * rTear + 0.55 * sat(rP)) * exp(-2.2 * rDist * rDist)
+                   + 0.30 * rCrest * kPetal;
+    float logRip = 0.62 * sat(rTear) * exp(-3.6 * rDist * rDist)
+                 + 0.42 * rCrest * (0.55 * cos(11.0 * sDel) + 0.45 * kPetal);
+    p = riftP + (rot(swirlAng) * rp) * exp2(clamp(logRip, -0.75, 1.15));
+    p.y += 0.20 * rVortex * (0.55 + 0.45 * sin(6.5 * rp.x + rSeed)) * smoothstep(0.02, 0.20, rDist);
+  }
+
   // Viscous drips: columns of the picture slide down and stretch on bassline + uInstPhase.x.
-  float melt = clamp(sat(uVar0.z) * (0.70 + 0.35 * uResonance) + 0.06 * hit.x + 0.05 * uAudio.x + 0.16 * iBass + 0.08 * iKick + 0.22 * loupe, 0.0, 1.08);
+  float meltCap = rP > 0.0 ? 1.24 : 1.08;
+  float melt = clamp(sat(uVar0.z) * (0.70 + 0.35 * uResonance) + 0.06 * hit.x + 0.05 * uAudio.x + 0.16 * iBass + 0.08 * iKick + 0.22 * loupe + 0.46 * rVortex + 0.32 * rCrest, 0.0, meltCap);
   float colWave = 0.38 * iBass * sin(uInstPhase.x * 0.55);
   float column = vnoise(vec2(2.3 * p.x + 7.0, 0.11 * T + colWave), 601);
   float thread = vnoise(vec2(5.1 * p.x - 3.0, 0.07 * T + 5.0 - 0.28 * colWave), 607);
@@ -1275,7 +1500,7 @@ void main(){
 
   // Edge width: mostly area preserving, so stretched drips keep their bite.
   vec2 gx = dFdx(p), gy = dFdy(p);
-  float px = max(0.35 * 0.5 * (length(gx) + length(gy)) + 0.65 * sqrt(max(abs(gx.x * gy.y - gx.y * gy.x), 1e-10)), 1e-4);
+  float px = max(0.35 * 0.5 * (length(gx) + length(gy)) + 0.65 * sqrt(max(abs(gx.x * gy.y - gx.y * gy.x), 1e-10)), rP > 0.0 ? 0.42 * px0 : 1e-4);
 
   // Macro silhouette sways smoothly on melody + melodyPitch
   float emScl = 1.0 / (1.0 + 0.045 * iMel * sin(uInstPhase.y * 0.72) + 0.036 * iPitch);
@@ -1322,6 +1547,17 @@ void main(){
     vec2 q = p * s, id = floor(q), f = q - id - 0.5;
     vec3 h = h3(ivec3(int(id.x), int(id.y), int(octave) + layer + 13));
 
+    float cellWake = 0.0, cellCrest = 0.0, cellPortal = 0.0;
+    vec2 cellDir = vec2(1.0, 0.0);
+    if (rP > 0.0) {
+      vec2 cellRp = (id + 0.5) / s - riftP;
+      float cellD = sqrt(dot(cellRp, cellRp) + 1e-5);
+      cellDir = cellRp / cellD;
+      cellWake = sat(rP * 1.2) * (1.0 - smoothstep(rShock - 0.18, rShock + 0.12, cellD));
+      cellCrest = sat(rP) * exp(-14.0 * (cellD - rShock) * (cellD - rShock));
+      cellPortal = sat(rP) * exp(-2.4 * cellD * cellD);
+    }
+
     // Halftone response at the cell centre: stamps swell toward the emblem and calm down inside the eye.
     vec4 e = emblem(kindOf, emRot * ((id + 0.5) / s * emScl), T, lid, iPitch, iChord, iMel);
     float stampWave = 0.5 + 0.5 * sin(uInstPhase.w * 2.4 + TAU * h.x + h.z * 5.0);
@@ -1329,20 +1565,30 @@ void main(){
     float inColour = 1.0 - smoothstep(-0.03, 0.01, min(e.y, e.z));
     size = mix(size, 0.88, inColour);
     size *= 1.0 - 0.42 * (1.0 - smoothstep(-0.05, 0.03, e.w)) * (1.0 - inColour);
-    size = clamp(size + 0.035 * sin(1.1 * T + TAU * h.z) + 0.04 * hit.x + 0.08 * iSnare * stampWave + 0.05 * iMel + 0.10 * loupe, 0.22, 0.97) * grow;
+    size = clamp(size + 0.035 * sin(1.1 * T + TAU * h.z) + 0.04 * hit.x + 0.08 * iSnare * stampWave + 0.05 * iMel + 0.10 * loupe + 0.12 * cellCrest, 0.22, 0.97) * grow;
 
-    mat2 spin = rot((h.y - 0.5) * 0.55 * T + 0.16 * hit.z + 0.28 * iSnare * sin(uInstPhase.w * 1.8 + h.z * TAU) + 0.18 * iHat * cos(uInstPhase.w * 2.7 + h.x * TAU));
+    float riftSpin = rP * (2.5 * cellPortal + 1.7 * cellCrest) * (h.y > 0.5 ? 1.0 : -1.0) * (0.7 + 0.3 * sin(2.5 * uRift.z + h.x * TAU));
+    mat2 spin = rot((h.y - 0.5) * 0.55 * T + 0.16 * hit.z + 0.28 * iSnare * sin(uInstPhase.w * 1.8 + h.z * TAU) + 0.18 * iHat * cos(uInstPhase.w * 2.7 + h.x * TAU) + riftSpin);
     vec2 g = f / size;
     g.y += 0.05 * melt * sin(5.0 * g.x + T + TAU * h.z);
     g = spin * g;
     int kind = int(floor(h.x * 8.0)) & 7;
-    vec2 slip = spin * vec2(0.060, -0.044) * cmyk * (1.0 + 0.35 * hit.z + 0.62 * iSnare + 0.26 * iHat);
+    vec2 slip = spin * (vec2(0.060, -0.044) * cmyk * (1.0 + 0.35 * hit.z + 0.62 * iSnare + 0.26 * iHat)
+              + cellDir * (0.095 * cellCrest + 0.065 * cellPortal) * (0.35 + 0.65 * cmyk));
     float k = size / s;
-    vec3 D = stamp(g, kind) * k;
-    vec3 G = stamp(g + slip, kind) * k;
+    vec3 D = stamp(g, kind);
+    vec3 G = stamp(g + slip, kind);
+    if (cellWake > 0.01) {
+      int rKind = (kind + 1 + (int(floor(rSeed)) & 6)) & 7;
+      float mK = smoothstep(0.12, 0.78, cellWake);
+      D = mix(D, stamp(g, rKind), mK);
+      G = mix(G, stamp(g + slip, rKind), mK);
+    }
+    D *= k;
+    G *= k;
     float outer = fillAA(D.x, px), inlay = fillAA(D.y, px), core = fillAA(D.z, px);
-    float pick = h.z;
-    float stampSpark = 1.0 + (0.45 * iHat + 0.36 * iSnare) * (0.4 + 0.6 * stampWave);
+    float pick = fract(h.z + 0.37 * cellWake * fract(0.29 * rSeed));
+    float stampSpark = 1.0 + (0.45 * iHat + 0.36 * iSnare) * (0.4 + 0.6 * stampWave) + 0.55 * cellCrest + 0.40 * cellPortal;
 
     if (night < 0.5) {
       // Paper inks by default, reversed inks inside every emblem area.
@@ -1375,13 +1621,24 @@ void main(){
 
   // A clean contour keeps the emblem legible while the stamps cross it.
   float contour = lineAA(E.x, max(0.0045, 0.8 * px), px);
+  float riftRing = 0.0;
+  if (rP > 0.0) {
+    vec2 dpR = p0 - riftP;
+    float rRaw = sqrt(dot(dpR, dpR) + 1e-5);
+    float scalR = 0.18 * rTear + 0.022 * cos(12.0 * ang(dpR) - 2.6 * uRift.z) * smoothstep(0.0, 0.08, rRaw);
+    float pRing = lineAA(rRaw - scalR, max(0.0055, px0), px0) * sat(rTear * 1.4);
+    float sRing = lineAA(rRaw - rShock, max(0.0045, 0.85 * px0), px0) * sat(rP) * (1.0 - smoothstep(2.1, 2.75, rShock));
+    riftRing = sat(max(pRing, sRing));
+  }
   if (night < 0.5) {
     col = mix(col, K, contour);
+    if (riftRing > 0.0) col = mix(col, mix(K, cA, 0.55), riftRing * 0.90);
     if (ptr > 0.0) col = mix(col, K, lineAA(length(dp) - 0.34, max(0.006, px), px) * sat(1.5 * ptr));
     col *= 0.94 + 0.10 * uLight;
     color = vec4(press(col), 1.0);
   } else {
     col = mix(col, cA * (lamp + 0.18 * iSnare + 0.14 * iHat), contour * 0.92);
+    if (riftRing > 0.0) col = mix(col, mix(cA, cP, 0.35) * (lamp * 1.30), riftRing * 0.92);
     if (ptr > 0.0) col = mix(col, cA * lamp, lineAA(length(dp) - 0.34, max(0.005, px), px) * sat(1.5 * ptr));
     color = vec4(clamp(col, vec3(0.0), vec3(1.9)), 1.0);
   }

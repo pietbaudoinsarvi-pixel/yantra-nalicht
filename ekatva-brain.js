@@ -453,6 +453,8 @@ export function createEkatvaBrain(options = {}) {
     dominantPitch: 0,
     pointer: new Float32Array([0.5, 0.5, 0, 0]),
     pointerVel: new Float32Array([0, 0, 4, 0]),
+    rift: new Float32Array([0.5, 0.5, 9, 0]),
+    riftMeta: new Float32Array([1, 0, 0, 0]),
     neural: new Float32Array(4),
     neuralExtra: new Float32Array(4),
     panini: new Float32Array([8, 0.7, 0, 0.3]),
@@ -1415,9 +1417,19 @@ export function createEkatvaBrain(options = {}) {
       state.pointerVel[1] = clamp(num(g.pvy, 0), -5, 5);
       state.pointerVel[2] = clamp(num(g.pRipple, 4), 0, 8);
       state.pointerVel[3] = clamp(num(g.pPress, 0), 0, 1);
+      state.rift[0] = clamp(num(g.rx, 0.5), 0, 1);
+      state.rift[1] = clamp(num(g.ry, 0.5), 0, 1);
+      state.rift[2] = clamp(num(g.rAge, 9), 0, 12);
+      state.rift[3] = clamp(num(g.rPower, 0), 0, 1.5);
+      state.riftMeta[0] = clamp(num(g.rSeed, 1), 0, 100);
+      state.riftMeta[1] = clamp(num(g.rCharge, 0), 0, 1.2);
+      state.riftMeta[2] = clamp(num(g.rShockR, 0), 0, 3);
+      state.riftMeta[3] = clamp(num(g.rTear, 0), 0, 1.3);
     } else {
       state.pointer[2] = 0; state.pointer[3] = 0;
       state.pointerVel[0] = 0; state.pointerVel[1] = 0; state.pointerVel[3] = 0;
+      state.rift[2] = 9; state.rift[3] = 0;
+      state.riftMeta[1] = 0; state.riftMeta[2] = 0; state.riftMeta[3] = 0;
     }
 
     for (let i = 0; i < 4; i++) {
@@ -2031,8 +2043,26 @@ export function createEkatvaBrain(options = {}) {
     writeState(0, null);
   })();
 
+  function impulseRift(nx = 0.5, ny = 0.5, seed = 1, power = 1) {
+    // Re-orient the neural latent manifold & 4D hyper-planes smoothly when a dimensional rift tears open!
+    const p = clamp(num(power, 1), 0.2, 1.5);
+    const sx = (clamp(num(nx, 0.5), 0, 1) - 0.5) * 2;
+    const sy = (clamp(num(ny, 0.5), 0, 1) - 0.5) * 2;
+    for (let i = 0; i < 8; i++) {
+      const ang = seed * 1.618 + i * 2.39996;
+      const kick = (0.45 * Math.sin(ang) + 0.28 * (i & 1 ? sy : sx)) * p;
+      biasTarget[i] = clamp(biasTarget[i] * 0.45 + kick, -0.95, 0.95);
+      z[i] = clamp(z[i] + kick * 0.42, -1, 1);
+    }
+    xwAuto += 0.34 * p * Math.cos(seed * 1.3);
+    ywAuto += 0.30 * p * Math.sin(seed * 1.7);
+    zwAuto += 0.24 * p * Math.sin(seed * 2.1 + sx);
+    sutraPhase += 0.45 * p;
+  }
+
   return {
     step,
+    impulseRift,
     getState: () => state,
     getInfo: () => info,
     getLatent: () => z,

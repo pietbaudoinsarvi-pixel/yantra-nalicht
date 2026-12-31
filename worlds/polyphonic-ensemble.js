@@ -15,6 +15,10 @@
 //   6. Kick     : 9 restrained anchor shapes (no cheap flashing)
 // WORLD_PROFILES[0..39] holds the score per world; the 10 editions retune tilt, phase, scale,
 // curvature and symmetry. Morph and Fuse hand strands over one by one, so both languages coexist.
+//
+// A click tears a dimensional rift, also when the music is off: fractures and a shockwave, 160
+// shards that rearrange themselves into one of 5 constellations, four native figure-sets bursting
+// out of the tear, and a vortex that bends every musical line around it.
 
 const TAU = Math.PI * 2;
 const PI = Math.PI;
@@ -76,12 +80,37 @@ void main() {
 }
 `;
 
-// Max anti-aliased calligraphic quads per frame (4,800 quads = 28,800 vertices)
-const MAX_QUADS = 4800;
+// Max anti-aliased calligraphic quads per frame (6,400 quads = 38,400 vertices)
+const MAX_QUADS = 6400;
 const FLOATS_PER_VERT = 9; // x, y, u, v, coreFrac, alpha, r, g, b
 const VERTS_PER_QUAD = 6;
 const MAX_VERTS = MAX_QUADS * VERTS_PER_QUAD;
 const BUF_FLOATS = MAX_VERTS * FLOATS_PER_VERT;
+
+// Dimensional rift: every pool is fixed, so its worst case is known up front.
+// Fractures 552 + shockwave 212 + shards 500 + streaks 160 + links 380 = 1,804 quads.
+const RIFT_LIFE = 4.65;     // seconds, same clock as the click envelope in the app
+const RIFT_SHARDS = 160;
+const RIFT_RAYS = 24;       // main fractures
+const RIFT_NODES = 8;       // nodes per main fracture
+const RIFT_TWIGS = 2;       // side branches per main fracture
+const RIFT_TWIG_NODES = 4;
+const RIFT_WEBS = 3;        // spiderweb rings between neighbouring fractures
+const RIFT_LINKS = 300;     // woven struts of the constellation
+const RIFT_PARTNERS = 80;   // extra threads between shards that happen to pass each other
+const RIFT_RINGS = 8;       // independently turning parts of a constellation
+const RIFT_HUES = 12;
+const RIFT_FIGS = 4;        // native figure-sets erupting per click
+const RIFT_RESERVE = 1900 * VERTS_PER_QUAD; // kept free of musical voices while a rift is open
+const RING_SPIN = Float32Array.of(0.42, -0.54, 0.38, -0.33, 0.28, -0.24, 0.20, -0.46);
+// Formation 0 (star-mandala): shards per ring, ring radius and star-polygon step
+const MANDALA_N = Uint8Array.of(4, 12, 24, 24, 24, 36, 36);
+const MANDALA_R = Float32Array.of(0.28, 0.40, 0.52, 0.64, 0.76, 0.88, 1.0);
+const MANDALA_STAR = Uint8Array.of(0, 5, 0, 8, 0, 12, 0);
+// Cube corners of the two interlocking tetrahedra that make a Merkaba
+const TETRA = Uint8Array.of(0, 3, 5, 6, 1, 2, 4, 7);
+const INK_OBSIDIAN = Float32Array.of(0.030, 0.022, 0.105);
+const INK_GOLD = Float32Array.of(0.250, 0.128, 0.016);
 
 const luma = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
@@ -278,6 +307,36 @@ const ICO_E = new Uint8Array(60);
     }
   }
 }
+// Dodecahedron as the dual of that icosahedron: one vertex per face, one edge per shared side
+const DOD_V = new Float32Array(60);
+const DOD_E = new Uint8Array(60);
+{
+  const near = (i, j) => Math.hypot(ICO_V[i * 3] - ICO_V[j * 3], ICO_V[i * 3 + 1] - ICO_V[j * 3 + 1], ICO_V[i * 3 + 2] - ICO_V[j * 3 + 2]) < 1.2;
+  const face = new Uint8Array(60);
+  let n = 0;
+  for (let i = 0; i < 12; i++) {
+    for (let j = i + 1; j < 12; j++) {
+      for (let k = j + 1; k < 12; k++) {
+        if (n >= 20 || !near(i, j) || !near(j, k) || !near(i, k)) continue;
+        face[n * 3] = i; face[n * 3 + 1] = j; face[n * 3 + 2] = k;
+        const x = ICO_V[i * 3] + ICO_V[j * 3] + ICO_V[k * 3];
+        const y = ICO_V[i * 3 + 1] + ICO_V[j * 3 + 1] + ICO_V[k * 3 + 1];
+        const z = ICO_V[i * 3 + 2] + ICO_V[j * 3 + 2] + ICO_V[k * 3 + 2];
+        const l = 1 / Math.hypot(x, y, z);
+        DOD_V[n * 3] = x * l; DOD_V[n * 3 + 1] = y * l; DOD_V[n * 3 + 2] = z * l;
+        n++;
+      }
+    }
+  }
+  let o = 0;
+  for (let a = 0; a < 20; a++) {
+    for (let b = a + 1; b < 20; b++) {
+      let shared = 0;
+      for (let p = 0; p < 3; p++) for (let q = 0; q < 3; q++) if (face[a * 3 + p] === face[b * 3 + q]) shared++;
+      if (shared === 2 && o < 60) { DOD_E[o++] = a; DOD_E[o++] = b; }
+    }
+  }
+}
 
 function compileShader(gl, type, src) {
   const s = gl.createShader(type);
@@ -370,13 +429,14 @@ export function createPolyphonicEnsemble(gl) {
   const rungX = new Float32Array(MEL_N + 1);
   const rungY = new Float32Array(MEL_N + 1);
 
-  // Passing figure-sets
+  // Passing figure-sets: 12 for the music, plus two bursts reserved for the dimensional rift
   const FIG_COUNT = 12;
+  const FIG_TOTAL = FIG_COUNT + RIFT_FIGS * 2;
   const TRAIL = 12;
   const figures = [];
-  for (let i = 0; i < FIG_COUNT; i++) {
+  for (let i = 0; i < FIG_TOTAL; i++) {
     figures.push({
-      active: false, type: 0, world: 0, sub: 0, sym: 6, path: 0, seed: 0,
+      active: false, rift: false, type: 0, world: 0, sub: 0, sym: 6, path: 0, seed: 0,
       x: 0, y: 0, vx: 0, vy: 0, ang: 0, rad: 0, angVel: 0, grow: 1,
       curveFreq: 1, curveAmp: 0.1, age: 0, life: 8, scale: 0.15,
       rot: 0, rotVel: 0.2, tilt: 0, colorSlot: 0, strength: 0.85,
@@ -480,28 +540,57 @@ export function createPolyphonicEnsemble(gl) {
   let ptrVy = 0;
   let defX = 0, defY = 0;
 
+  // Dimensional rift, in the same space (every amplitude strictly 0 when idle!)
+  let riftVisual = 0;        // smoothed riftPower: what is really visible
+  let riftAge = 9;
+  let riftStep = 0;          // rift time that passed this frame (slower while the click is held)
+  let riftSeed = -1, riftSeedInt = 0;
+  let riftBorn = false;      // this frame still owes the native figure burst
+  let riftLit = false;       // something of a rift is left to clean up
+  let riftSerial = 0;
+  let rfX = 0, rfY = 0, rfCharge = 0, rfShock = 0, rfTear = 0, rfSign = 1;
+  let bendOn = false, bendTwist = 0, bendCrest = 0, bendPart = 0;
+  let vertCap = MAX_VERTS;
+
   function deflectPoint(x, y) {
-    const dx = x - ptrX;
-    const dy = y - ptrY;
-    const d2 = dx * dx + dy * dy;
-    const env = Math.exp(-d2 * 5.2) * ptrActive;
-    const dist = Math.sqrt(d2 + 1e-4);
-    // Swirl + gentle magnetic parting around pointer
-    const push = 0.095 * (0.45 + 0.65 * ptrEnergy) * env;
-    const swirl = 0.075 * ptrEnergy * env;
-    const nx = dx / dist;
-    const ny = dy / dist;
-    defX = x + nx * push - ny * swirl + ptrVx * 0.022 * env;
-    defY = y + ny * push + nx * swirl + ptrVy * 0.022 * env;
+    defX = x; defY = y;
+    if (ptrActive > 0.001) {
+      const dx = x - ptrX;
+      const dy = y - ptrY;
+      const d2 = dx * dx + dy * dy;
+      const env = Math.exp(-d2 * 5.2) * ptrActive;
+      const dist = Math.sqrt(d2 + 1e-4);
+      // Swirl + gentle magnetic parting around pointer
+      const push = 0.095 * (0.45 + 0.65 * ptrEnergy) * env;
+      const swirl = 0.075 * ptrEnergy * env;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      defX = x + nx * push - ny * swirl + ptrVx * 0.022 * env;
+      defY = y + ny * push + nx * swirl + ptrVy * 0.022 * env;
+    }
+    if (bendOn) {
+      // Reality shockwave: lines wind around the portal, and bow and ripple where the crest passes
+      const dx = defX - rfX;
+      const dy = defY - rfY;
+      const d2 = dx * dx + dy * dy;
+      const dist = Math.sqrt(d2 + 1e-4);
+      const k = (dist - rfShock) * 5.5;
+      const crest = bendCrest * Math.exp(-k * k);
+      const turn = rfSign * (bendTwist * Math.exp(-d2 * 1.7) + 0.34 * crest * Math.cos(k * 2.6));
+      const push = bendPart * Math.exp(-d2 * 7) + crest * (0.14 + 0.045 * Math.sin(dist * 26 - riftAge * 9));
+      const c = Math.cos(turn), s = Math.sin(turn), g = 1 + push / dist;
+      defX = rfX + (dx * c - dy * s) * g;
+      defY = rfY + (dx * s + dy * c) * g;
+    }
   }
 
   // Push one screen-space anti-aliased calligraphic quad into the dynamic vertex buffer.
   // u0/u1 = 0.5 marks a joined end (no taper), so polylines read as one unbroken stroke.
   function pushQuad(x0, y0, x1, y1, widthPx, alpha0, alpha1, col, u0, u1, extMul) {
-    if (vertCount + VERTS_PER_QUAD > MAX_VERTS || (alpha0 < 0.004 && alpha1 < 0.004)) return;
+    if (vertCount + VERTS_PER_QUAD > vertCap || (alpha0 < 0.004 && alpha1 < 0.004)) return;
     const limX = asp + 0.12;
     if ((x0 > limX && x1 > limX) || (x0 < -limX && x1 < -limX) || (y0 > 1.12 && y1 > 1.12) || (y0 < -1.12 && y1 < -1.12)) return;
-    if (ptrActive > 0.001) {
+    if (ptrActive > 0.001 || bendOn) {
       deflectPoint(x0, y0); x0 = defX; y0 = defY;
       deflectPoint(x1, y1); x1 = defX; y1 = defY;
     }
@@ -1729,19 +1818,24 @@ export function createPolyphonicEnsemble(gl) {
   // VOICE 2: CHORDS. Travelling figure-sets; every figure keeps the language of the world it was
   // born in, so during morph and Fuse both vocabularies share the stage.
   // ===========================================================================
-  function spawnFigure(worldId, edition, dominantPitch, strength, usePrimary) {
+  // A rift burst passes its own reserved slot and walks the signature by hand: first, second, first, third
+  function spawnFigure(worldId, edition, dominantPitch, strength, usePrimary, slot = null, burst = -1) {
     const p = WORLD_PROFILES[worldId];
-    let f = null;
-    for (let i = 0; i < FIG_COUNT; i++) if (!figures[i].active) { f = figures[i]; break; }
+    let f = slot;
+    if (!f) for (let i = 0; i < FIG_COUNT; i++) if (!figures[i].active) { f = figures[i]; break; }
     if (!f) return;
     const serial = figSerial++;
     const pc = (((dominantPitch | 0) % 12) + 12) % 12; // pitch class, safe for negative input
     let type = p.f0;
-    if (!usePrimary) {
+    if (burst >= 0) {
+      if (burst === 1) type = p.f1;
+      else if (burst === 3 && p.f2 >= 0) type = p.f2;
+    } else if (!usePrimary) {
       const r = rng();
       if (r > 0.52) type = p.f2 >= 0 && r > 0.78 ? p.f2 : p.f1;
     }
     f.active = true;
+    f.rift = burst >= 0;
     f.type = type;
     f.world = worldId;
     // Sub-variants only mean something for polytopes, ripples and rose discs
@@ -1829,6 +1923,15 @@ export function createPolyphonicEnsemble(gl) {
       f.grow = 0.25 + f.rad * 1.15;
       f.x = Math.cos(f.ang) * f.rad * asp * 0.80;
       f.y = Math.sin(f.ang) * f.rad;
+    } else if (f.path === 9) {
+      // Erupts from the rift, spirals to a halt, then is carried outward with the constellation
+      const drag = Math.exp(-dts * 1.7), turn = rfSign * 0.55 * dts;
+      const vx = (f.vx - f.vy * turn) * drag, vy = (f.vy + f.vx * turn) * drag;
+      const drift = 0.10 * dts * smoothstep(1.2, 3.0, f.age);
+      f.vx = vx; f.vy = vy;
+      f.x += vx * dts + (f.x - rfX) * drift;
+      f.y += vy * dts + (f.y - rfY) * drift;
+      f.grow = 0.30 + 0.80 * smoothstep(0, 0.7, f.age) + 0.18 * smoothstep(2.4, 4.4, f.age);
     } else {
       const sway = Math.cos(f.age * f.curveFreq + harmU) * f.curveAmp * drive;
       const vl = Math.sqrt(f.vx * f.vx + f.vy * f.vy) + 1e-4;
@@ -1836,7 +1939,7 @@ export function createPolyphonicEnsemble(gl) {
       f.y += (f.vy * drive + (f.vx / vl) * sway) * dts;
     }
     f.rot += f.rotVel * (0.75 + 0.85 * vChord) * dts;
-    if (f.path === 0 || f.path === 5) {
+    if (f.path === 0 || f.path === 5 || f.path === 9) {
       f.trailAcc += dts;
       if (f.trailAcc >= 0.10) {
         f.trailAcc = 0;
@@ -1874,7 +1977,7 @@ export function createPolyphonicEnsemble(gl) {
 
   function drawFigure(f, alphaMul) {
     const u = f.age / f.life;
-    const fade = smoothstep(0, 0.14, u) * (1 - smoothstep(0.74, 1, u));
+    const fade = smoothstep(0, f.rift ? 0.035 : 0.14, u) * (1 - smoothstep(0.74, 1, u));
     const a = alphaMul * fade * f.strength * (0.42 + 0.58 * vChord);
     if (a < 0.012) return;
     const c1 = f.colorSlot === 0 ? palChord : f.colorSlot === 1 ? palMel : palHat;
@@ -2844,27 +2947,561 @@ export function createPolyphonicEnsemble(gl) {
     return paperWeight;
   }
 
+  const num = (v, d) => (Number.isFinite(v) ? v : d);
+
+  // ===========================================================================
+  // THE DIMENSIONAL RIFT. A click forges all geometry once from its seed; every frame after that
+  // only evaluates it at the rift's own age, so holding the click slows everything down together.
+  // ===========================================================================
+  const rayC = new Float32Array(RIFT_RAYS), rayS = new Float32Array(RIFT_RAYS);
+  const crackX = new Float32Array(RIFT_RAYS * RIFT_NODES), crackY = new Float32Array(RIFT_RAYS * RIFT_NODES);
+  const twigX = new Float32Array(RIFT_RAYS * RIFT_TWIGS * RIFT_TWIG_NODES);
+  const twigY = new Float32Array(RIFT_RAYS * RIFT_TWIGS * RIFT_TWIG_NODES);
+  const twigFrom = new Uint8Array(RIFT_RAYS * RIFT_TWIGS);
+  const webOn = new Uint8Array(RIFT_RAYS * RIFT_WEBS);
+  // Portal rim: even corners sit on a fracture, odd corners halfway to the next one
+  const RIM_N = RIFT_RAYS * 2;
+  const rimC = new Float32Array(RIM_N), rimS = new Float32Array(RIM_N);
+  const rimJag = new Float32Array(RIM_N), rimTooth = new Float32Array(RIM_N), rimR = new Float32Array(RIM_N);
+
+  const shSX = new Float32Array(RIFT_SHARDS), shSY = new Float32Array(RIFT_SHARDS); // on screen now
+  const shPX = new Float32Array(RIFT_SHARDS), shPY = new Float32Array(RIFT_SHARDS); // a moment ago
+  const shVX = new Float32Array(RIFT_SHARDS), shVY = new Float32Array(RIFT_SHARDS); // launch vector
+  const shCX = new Float32Array(RIFT_SHARDS), shCY = new Float32Array(RIFT_SHARDS); // inherited offset
+  const shTX = new Float32Array(RIFT_SHARDS), shTY = new Float32Array(RIFT_SHARDS), shTZ = new Float32Array(RIFT_SHARDS); // place in the formation
+  const shRot = new Float32Array(RIFT_SHARDS), shRotV = new Float32Array(RIFT_SHARDS);
+  const shSize = new Float32Array(RIFT_SHARDS), shPhase = new Float32Array(RIFT_SHARDS);
+  const shLock = new Float32Array(RIFT_SHARDS), shVis = new Float32Array(RIFT_SHARDS), shVis0 = new Float32Array(RIFT_SHARDS);
+  const shKind = new Uint8Array(RIFT_SHARDS), shRing = new Uint8Array(RIFT_SHARDS);
+  const linkA = new Uint8Array(RIFT_LINKS), linkB = new Uint8Array(RIFT_LINKS);
+  let linkN = 0;
+  let riftForm = 0;
+
+  const riftInk = [];
+  for (let h = 0; h < RIFT_HUES; h++) riftInk.push(new Float32Array(3));
+
+  const riftRnd = (n) => hash(riftSeedInt + n * 7919);
+
+  function forgeCracks(seed) {
+    for (let k = 0; k < RIFT_RAYS; k++) {
+      const th = ((k + 0.5 + (riftRnd(k) - 0.5) * 0.62) / RIFT_RAYS) * TAU;
+      const c = Math.cos(th), s = Math.sin(th);
+      const reach = (k % 3 === 0 ? 1.35 : 0.70) + 0.75 * riftRnd(40 + k);
+      rayC[k] = c; rayS[k] = s;
+      let side = riftRnd(80 + k) < 0.5 ? -1 : 1, lat = 0;
+      for (let j = 0; j < RIFT_NODES; j++) {
+        const i = k * RIFT_NODES + j;
+        if (j > 0) {
+          lat += side * (0.018 + 0.060 * riftRnd(200 + i)) * reach;
+          if (riftRnd(500 + i) > 0.22) side = -side;
+        }
+        const r = reach * Math.pow(j / (RIFT_NODES - 1), 1.12);
+        crackX[i] = c * r - s * lat;
+        crackY[i] = s * r + c * lat;
+      }
+      for (let b = 0; b < RIFT_TWIGS; b++) {
+        const t = k * RIFT_TWIGS + b, from = b === 0 ? 1 + ((riftRnd(800 + t) * 2) | 0) : 3 + ((riftRnd(800 + t) * 2) | 0);
+        const root = k * RIFT_NODES + from, o = t * RIFT_TWIG_NODES;
+        const bias = ((k + b) & 1 ? 1 : -1) * (0.42 + 0.50 * riftRnd(900 + t));
+        twigFrom[t] = from;
+        twigX[o] = crackX[root]; twigY[o] = crackY[root];
+        for (let m = 1; m < RIFT_TWIG_NODES; m++) {
+          const an = th + bias + (riftRnd(1000 + o + m) - 0.5) * 0.9;
+          const l = reach * (0.06 + 0.08 * riftRnd(1300 + o + m));
+          twigX[o + m] = twigX[o + m - 1] + Math.cos(an) * l;
+          twigY[o + m] = twigY[o + m - 1] + Math.sin(an) * l;
+        }
+      }
+      for (let w = 0; w < RIFT_WEBS; w++) webOn[k * RIFT_WEBS + w] = riftRnd(1600 + k * RIFT_WEBS + w) > 0.22 ? 1 : 0;
+    }
+    // Same teeth as the torn aperture in the composite shader, so the engraved rim hugs the opening
+    const tooth = 6 + ((Math.floor(seed) % 4) + 4) % 4;
+    for (let i = 0; i < RIM_N; i++) {
+      const k = i >> 1, n = (k + 1) % RIFT_RAYS;
+      let th = Math.atan2(rayS[k], rayC[k]);
+      if (i & 1) th = Math.atan2(rayS[k] + rayS[n], rayC[k] + rayC[n]);
+      rimC[i] = Math.cos(th); rimS[i] = Math.sin(th);
+      rimJag[i] = 0.064 * Math.sin(th * tooth + seed) + 0.036 * Math.sin(th * 13 - seed * 2.4);
+      rimTooth[i] = (i & 1 ? 0.010 : 0.030) + 0.040 * riftRnd(1800 + i);
+    }
+  }
+
+  function put(i, x, y, z, ring) { shTX[i] = x; shTY[i] = y; shTZ[i] = z; shRing[i] = ring; }
+  function link(a, b) { if (linkN < RIFT_LINKS) { linkA[linkN] = a; linkB[linkN] = b; linkN++; } }
+  // Closed loop of n shards starting at index i
+  function linkLoop(i, n, step) { for (let k = 0; k < n; k++) link(i + k, i + (k + step) % n); }
+  // Shards on every vertex plus `mid` evenly spread along every edge, strutted edge by edge
+  function forgeCage(i, V, nv, E, ne, R, mid, ring) {
+    const base = i;
+    for (let k = 0; k < nv; k++) put(i++, V[k * 3] * R, V[k * 3 + 1] * R, V[k * 3 + 2] * R, ring);
+    for (let e = 0; e < ne; e++) {
+      const a = base + E[e * 2], b = base + E[e * 2 + 1];
+      let prev = a;
+      for (let m = 1; m <= mid; m++) {
+        const t = m / (mid + 1);
+        put(i, lerp(shTX[a], shTX[b], t), lerp(shTY[a], shTY[b], t), lerp(shTZ[a], shTZ[b], t), ring);
+        link(prev, i);
+        prev = i++;
+      }
+      link(prev, b);
+    }
+    return i;
+  }
+
+  // Five sacred architectures of exactly 160 shards (unit radius, 3D) and the struts that hold them
+  function forgeFormation(form) {
+    linkN = 0;
+    let i = 0;
+    switch (form) {
+      case 0: // star-mandala: seven counter-turning rings, three of them carrying star polygons
+        for (let g = 0; g < 7; g++) {
+          const n = MANDALA_N[g], R = MANDALA_R[g];
+          linkLoop(i, n, 1);
+          if (MANDALA_STAR[g]) linkLoop(i, n, MANDALA_STAR[g]);
+          for (let k = 0; k < n; k++) {
+            const a = ((k + (g & 1) * 0.5) / n) * TAU;
+            put(i++, Math.cos(a) * R, Math.sin(a) * R, g & 1 ? -0.07 : 0.07, g);
+          }
+        }
+        break;
+      case 1: { // Keplerian cages: dodecahedron turning inside an icosahedron, a cube at the heart
+        i = forgeCage(i, ICO_V, 12, ICO_E, 30, 1.0, 2, 0);
+        i = forgeCage(i, DOD_V, 20, DOD_E, 30, 0.74, 2, 1);
+        const h = 0.44 * 0.57735;
+        for (let e = 0; e < 12; e++) link(i + CUBE_EDGES[e * 2], i + CUBE_EDGES[e * 2 + 1]);
+        for (let c = 0; c < 8; c++) put(i++, c & 1 ? h : -h, c & 2 ? h : -h, c & 4 ? h : -h, 2);
+        break;
+      }
+      case 2: // golden-ratio phyllotaxis, strutted along its 13 and 21 armed Fibonacci spirals
+        for (; i < RIFT_SHARDS; i++) {
+          const r = Math.sqrt((i + 2) / (RIFT_SHARDS + 2)), a = i * GOLDEN_ANGLE;
+          put(i, Math.cos(a) * r, Math.sin(a) * r, 0.30 * (1 - r) * (1 - r), 0);
+          if (i >= 10 && i + 13 < RIFT_SHARDS) link(i, i + 13);
+          if (i >= 10 && i + 21 < RIFT_SHARDS) link(i, i + 21);
+        }
+        break;
+      case 3: { // honeycomb vault with a Merkaba of two counter-turning tetrahedra inside
+        const d = 1 / 7;
+        for (let q = -7; q <= 7; q++) {
+          for (let r = Math.max(-7, -q - 7); r <= Math.min(7, 7 - q); r++) {
+            if ((q - r) % 3 === 0 || i >= 114) continue; // open cell centres
+            const x = (q + r * 0.5) * d, y = r * 0.8660254 * d;
+            put(i++, x, y, 0.24 - 0.34 * (x * x + y * y), 0);
+          }
+        }
+        const comb = i, max2 = d * d * 1.2;
+        for (let a = 0; a < comb; a++) {
+          for (let b = a + 1; b < comb; b++) {
+            const dx = shTX[a] - shTX[b], dy = shTY[a] - shTY[b];
+            if (dx * dx + dy * dy < max2) link(a, b);
+          }
+        }
+        for (let t = 0; t < 2; t++) {
+          const base = i, h = 0.80 * 0.57735;
+          for (let v = 0; v < 4; v++) {
+            const c = TETRA[t * 4 + v];
+            put(i++, c & 1 ? h : -h, c & 2 ? h : -h, c & 4 ? h : -h, 1 + t);
+          }
+          for (let a = 0; a < 4; a++) {
+            for (let b = a + 1; b < 4; b++) {
+              let prev = base + a;
+              for (let m = 1; m <= 3; m++) {
+                const u = m / 4, p = base + a, w = base + b;
+                put(i, lerp(shTX[p], shTX[w], u), lerp(shTY[p], shTY[w], u), lerp(shTZ[p], shTZ[w], u), 1 + t);
+                link(prev, i);
+                prev = i++;
+              }
+              link(prev, base + b);
+            }
+          }
+        }
+        break;
+      }
+      default: { // astrolabe: six meridians, three parallels, a tilted ecliptic and satellite triads
+        const R = 0.92;
+        for (let g = 0; g < 6; g++) {
+          const ca = Math.cos((g / 6) * PI), sa = Math.sin((g / 6) * PI);
+          linkLoop(i, 16, 1);
+          for (let k = 0; k < 16; k++) {
+            const a = ((k + 0.5) / 16) * TAU;
+            put(i++, ca * Math.cos(a) * R, Math.sin(a) * R, sa * Math.cos(a) * R, 0);
+          }
+        }
+        for (let g = -1; g <= 1; g++) {
+          const y = Math.sin(g * 0.45) * R, r = Math.cos(g * 0.45) * R;
+          linkLoop(i, 12, 1);
+          for (let k = 0; k < 12; k++) {
+            const a = ((k + 0.5) / 12) * TAU;
+            put(i++, Math.cos(a) * r, y, Math.sin(a) * r, 0);
+          }
+        }
+        linkLoop(i, 16, 1);
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * TAU;
+          put(i++, Math.cos(a) * 1.04, Math.sin(a) * 0.40, Math.sin(a) * 0.96, 1);
+        }
+        for (let g = 0; g < 4; g++) {
+          const a = (g / 4) * TAU, ca = Math.cos(a), sa = Math.sin(a), y = g & 1 ? 0.18 : -0.18;
+          linkLoop(i, 3, 1);
+          for (let k = 0; k < 3; k++) {
+            const t = Math.cos((k / 3) * TAU) * 0.10, u = Math.sin((k / 3) * TAU) * 0.10;
+            put(i++, ca * 1.16 - sa * t, y + u, sa * 1.16 + ca * t, 2);
+          }
+        }
+      }
+    }
+    // Whatever a formation leaves over becomes a jewel on the axis (the Merkaba keeps two of them)
+    for (let k = 0; i < RIFT_SHARDS; i++, k++) put(i, 0, k & 1 ? -0.50 : 0.50, 0, 3);
+  }
+
+  function forgeShards(inherit) {
+    for (let i = 0; i < RIFT_SHARDS; i++) {
+      const th = i * GOLDEN_ANGLE + (riftRnd(2000 + i) - 0.5) * 0.5;
+      const reach = 0.42 + 1.05 * riftRnd(2200 + i);
+      shVX[i] = Math.cos(th) * reach;
+      shVY[i] = Math.sin(th) * reach;
+      // Shards still on stage from the previous click are caught in mid-air instead of vanishing
+      shCX[i] = inherit ? shSX[i] - (rfX + shVX[i] * 0.06) : 0;
+      shCY[i] = inherit ? shSY[i] - (rfY + shVY[i] * 0.06) : 0;
+      shVis0[i] = inherit ? shVis[i] : 0;
+      shPhase[i] = riftRnd(2400 + i);
+      const pick = frac(i * GOLD);
+      const kind = pick < 0.25 ? 0 : pick < 0.44 ? 1 : pick < 0.75 ? 2 : pick < 0.83 ? 3 : 4;
+      shKind[i] = kind;
+      shSize[i] = 0.010 + 0.013 * riftRnd(2600 + i);
+      shRotV[i] = (riftRnd(2800 + i) - 0.5) * 14;
+      // Once at rest every shard points along its own radius, needles stand across it
+      shRot[i] = Math.atan2(shTY[i], shTX[i]) + (kind === 2 ? PI * 0.5 : 0);
+    }
+  }
+
+  // Read the click state; returns true while anything of the rift is visible
+  function trackRift(state, dts) {
+    const rf = state.rift, rm = state.riftMeta;
+    const power = rf ? clamp(num(rf[3], 0), 0, 1.5) : 0;
+    riftStep = dts;
+    riftBorn = false;
+    if (power > 0.001) {
+      const seed = rm ? num(rm[0], 1) : 1;
+      const age = clamp(num(rf[2], 0), 0, 12);
+      const fresh = seed !== riftSeed;
+      rfX = (clamp(num(rf[0], 0.5)) * 2 - 1) * asp;
+      rfY = clamp(num(rf[1], 0.5)) * 2 - 1;
+      rfCharge = rm ? clamp(num(rm[1], 0)) : 0;
+      rfShock = rm ? clamp(num(rm[2], 0), 0, 3) : 0;
+      rfTear = rm ? clamp(num(rm[3], 0), 0, 1.3) : 0;
+      if (fresh) {
+        riftSeed = seed;
+        riftSeedInt = (Math.floor(seed * 1000) * 31) | 0;
+        rfSign = Math.floor(seed) & 1 ? -1 : 1;
+        riftForm = ((Math.floor(seed) % 5) + 5) % 5;
+        forgeCracks(seed);
+        forgeFormation(riftForm);
+        forgeShards(riftVisual > 0.05);
+        riftBorn = age < 0.9;
+      } else riftStep = clamp(age - riftAge, 0, dts);
+      riftAge = age;
+    } else {
+      if (riftVisual < 0.002) { riftVisual = 0; return false; }
+      riftAge += dts;
+      rfCharge = 0;
+    }
+    // Quick attack, soft release; a still frame (dt = 0) shows the requested power at once
+    if (dts > 0) riftVisual += (power - riftVisual) * (1 - Math.exp(-dts * (power > riftVisual ? 26 : 9)));
+    else riftVisual = Math.max(riftVisual, power);
+    if (power <= 0.001 && riftVisual < 0.002) { riftVisual = 0; return false; }
+
+    const v = Math.min(1.25, riftVisual);
+    bendTwist = 1.15 * v * smoothstep(0.02, 0.55, riftAge) * (1 - smoothstep(1.7, 4.1, riftAge));
+    bendCrest = v * Math.exp(-rfShock * 0.42) * (1 - smoothstep(2.0, 2.75, rfShock));
+    bendPart = 0.16 * v * Math.min(1, rfTear);
+    return true;
+  }
+
+  // Alternate-dimension plasma on dark worlds; obsidian indigo and molten gold on paper
+  function mixRiftInk(paperWeight) {
+    const ink = smoothstep(0.02, 0.35, paperWeight);
+    const cap = lerp(2.0, 0.255, ink); // 0.255 * 1.24 core gain stays below 0.32 on paper
+    for (let h = 0; h < RIFT_HUES; h++) {
+      const out = riftInk[h], own = PALS[h % 6], archival = h & 1 ? INK_GOLD : INK_OBSIDIAN;
+      const t = h / RIFT_HUES + riftAge * 0.07 + riftSeed * 0.137;
+      for (let i = 0; i < 3; i++) {
+        const w = 0.5 + 0.5 * Math.cos(TAU * (t - i / 3));
+        const plasma = lerp(0.22 + 1.40 * w * w, own[i], 0.26);
+        out[i] = Math.min(lerp(plasma, archival[i], ink), cap);
+      }
+    }
+  }
+
+  // Four figure-sets of the active world(s) break out of the tear, two of them toward open space
+  function burstFigures(state, morph, singing) {
+    const base = Math.atan2(-rfY, -rfX) + PI * 0.25 + (riftRnd(3000) - 0.5) * 0.5;
+    const bank = FIG_COUNT + (riftSerial++ & 1) * RIFT_FIGS;
+    for (let k = 0; k < RIFT_FIGS; k++) {
+      const f = figures[bank + k];
+      pickNative(state, morph, singing, k);
+      spawnFigure(pickWorld, pickEdition, num(state.dominantPitch, 0) + k, 1, true, f, k);
+      const th = base + (k / RIFT_FIGS) * TAU, c = Math.cos(th), s = Math.sin(th);
+      f.path = 9;
+      f.life = RIFT_LIFE * 0.96;
+      f.x = rfX + c * 0.10; f.y = rfY + s * 0.10;
+      f.vx = c * 1.18; f.vy = s * 1.18;
+      f.grow = 0.30;
+      f.scale *= 1.15;
+      if (FIG_UPRIGHT[f.type] !== 1) f.rotVel = (k & 1 ? -1 : 1) * 0.55;
+    }
+  }
+
+  let cnX = 0, cnY = 0;
+  function crackNode(k, j) {
+    const i = k * RIFT_NODES + j, r = rimR[k * 2];
+    const vib = rfCharge > 0 ? rfCharge * 0.0055 * Math.sin(tClock * 43 + i * 2.1) : 0;
+    cnX = rfX + rayC[k] * r + crackX[i] - rayS[k] * vib;
+    cnY = rfY + rayS[k] * r + crackY[i] + rayC[k] * vib;
+  }
+
+  // Layer A: fractures shoot out ahead of the shockwave and heal from their tips inward
+  function drawFractures(A, lw) {
+    const open = rfTear * (0.40 + 0.28 * rfCharge); // aperture radius of the composite shader
+    const jag = clamp(open * 1.4), teeth = clamp(open * 4);
+    for (let i = 0; i < RIM_N; i++) rimR[i] = Math.max(0, open + jag * rimJag[i]);
+
+    const left = 1 - clamp(riftAge / 0.34);
+    const tip = (RIFT_NODES - 1) * (1 - left * left * left) * (1 - smoothstep(2.2, 4.5, riftAge));
+    const calm = 1 - 0.50 * smoothstep(0.5, 2.2, riftAge);
+    if (tip > 0.01) {
+      for (let k = 0; k < RIFT_RAYS; k++) {
+        const col = riftInk[(k * 5) % RIFT_HUES], col2 = riftInk[(k * 5 + 3) % RIFT_HUES];
+        crackNode(k, 0);
+        let px = cnX, py = cnY;
+        for (let j = 0; j < RIFT_NODES - 1 && tip > j; j++) {
+          const f = Math.min(1, tip - j);
+          crackNode(k, j + 1);
+          const x = lerp(px, cnX, f), y = lerp(py, cnY, f);
+          const t0 = 1 - j / 7.6, t1 = 1 - (j + f) / 7.6;
+          const a = A * calm * (0.82 + 0.18 * Math.sin(tClock * 6.5 - j * 1.25 + k * 2.1));
+          const a0 = a * (0.28 + 0.66 * t0), a1 = a * (0.28 + 0.66 * t1);
+          if (j < 3) pushQuad(px, py, x, y, lw * (5 + 3 * t0), a0 * 0.15, a1 * 0.15, col2, 0.5, 0.5, 0.2);
+          pushQuad(px, py, x, y, lw * (0.8 + 1.9 * t0), a0, a1, col, 0.5, f < 1 || j === RIFT_NODES - 2 ? 1 : 0.5, 0.2);
+          px = x; py = y;
+        }
+        const bx = rfX + rayC[k] * rimR[k * 2], by = rfY + rayS[k] * rimR[k * 2];
+        for (let b = 0; b < RIFT_TWIGS; b++) {
+          const t = k * RIFT_TWIGS + b, o = t * RIFT_TWIG_NODES, run = tip - twigFrom[t];
+          for (let m = 0; m < RIFT_TWIG_NODES - 1 && run > m; m++) {
+            const f = Math.min(1, run - m), i = o + m, ta = A * calm * (0.62 - 0.15 * m);
+            pushQuad(
+              bx + twigX[i], by + twigY[i], bx + lerp(twigX[i], twigX[i + 1], f), by + lerp(twigY[i], twigY[i + 1], f),
+              lw * (1.25 - 0.22 * m), ta, ta * 0.85, col2, 0.5, f < 1 || m === RIFT_TWIG_NODES - 2 ? 1 : 0.5, 0.2
+            );
+          }
+        }
+        for (let w = 0; w < RIFT_WEBS; w++) {
+          const j = w + 1, gate = clamp(tip - j);
+          if (!webOn[k * RIFT_WEBS + w] || gate <= 0) continue;
+          crackNode(k, j);
+          const x = cnX, y = cnY;
+          crackNode((k + 1) % RIFT_RAYS, j);
+          const wa = A * calm * gate * (0.50 - 0.09 * w);
+          pushQuad(x, y, cnX, cnY, lw * 0.9, wa, wa, col, 0, 1, 1);
+        }
+      }
+    }
+    // Jagged portal rim: a broken outer lip and a fine gilded line right on the opening
+    const ra = A * smoothstep(0, 0.08, rfTear);
+    if (ra < 0.01) return;
+    for (let i = 0; i < RIM_N; i++) {
+      const n = (i + 1) % RIM_N;
+      const o0 = rimR[i] + teeth * rimTooth[i], o1 = rimR[n] + teeth * rimTooth[n];
+      const s0 = rimR[i] + 0.006, s1 = rimR[n] + 0.006;
+      pushQuad(rfX + rimC[i] * o0, rfY + rimS[i] * o0, rfX + rimC[n] * o1, rfY + rimS[n] * o1, lw * 1.9, ra * 0.88, ra * 0.88, riftInk[(i >> 2) % RIFT_HUES], 0.5, 0.5, 0.2);
+      pushQuad(rfX + rimC[i] * s0, rfY + rimS[i] * s0, rfX + rimC[n] * s1, rfY + rimS[n] * s1, lw * 1.0, ra * 0.70, ra * 0.70, riftInk[1], 0.5, 0.5, 0.2);
+    }
+  }
+
+  // Layer A: razor-sharp double shockwave with compass ticks and trailing diffraction arcs
+  function drawShockwave(A, lw) {
+    const R = rfShock;
+    const a = A * smoothstep(0.01, 0.10, R) * (1 - smoothstep(1.9, 2.75, R)) * Math.exp(-R * 0.45);
+    if (a < 0.01) return;
+    frame(rfX, rfY, 1, 0);
+    circ(0, 0, R, 64, lw * 2.0, a, riftInk[4]);
+    circ(0, 0, R * 0.965, 64, lw * 0.95, a * 0.70, riftInk[7]);
+    for (let i = 0; i < 36; i++) {
+      const th = (i / 36) * TAU + rfSign * riftAge * 0.12, c = Math.cos(th), s = Math.sin(th);
+      const r0 = R + 0.012, r1 = r0 + (i % 3 === 0 ? 0.060 : 0.028);
+      seg(c * r0, s * r0, c * r1, s * r1, 0.95, a * 0.80, riftInk[i % 3 === 0 ? 1 : 4]);
+    }
+    for (let h = 0; h < 2; h++) {
+      const spin = rfSign * riftAge * (h ? -0.9 : 0.5);
+      for (let k = 0; k < 6; k++) circ(0, 0, R * (0.80 - 0.15 * h), 4, 0.9, (a * 0.50) / (h + 1), riftInk[(h * 6 + k * 2) % RIFT_HUES], spin + (k / 6) * TAU, 0.62);
+    }
+  }
+
+  // Every part of a constellation turns at its own pace: planar parts spin in the picture plane,
+  // solids turn around their vertical axis, both under a slowly nodding tilt
+  const ringM = new Float32Array(RIFT_RINGS * 9);
+  const ringAng = new Float32Array(RIFT_RINGS);
+  function turnRings() {
+    for (let g = 0; g < RIFT_RINGS; g++) {
+      const planar = riftForm === 0 || riftForm === 2 || (riftForm === 3 && g === 0);
+      const tilt = planar ? 0.18 + 0.30 * Math.sin(riftAge * 0.8 + riftSeed) : 0.44 + 0.16 * Math.sin(riftAge * 0.6 + riftSeed);
+      const ang = rfSign * RING_SPIN[g] * riftAge * (planar ? 1 : 1.5);
+      const c = Math.cos(ang), s = Math.sin(ang), ct = Math.cos(tilt), st = Math.sin(tilt);
+      const o = g * 9;
+      ringAng[g] = planar ? ang : 0;
+      ringM[o] = c;
+      if (planar) {
+        ringM[o + 1] = -s; ringM[o + 2] = 0;
+        ringM[o + 3] = s * ct; ringM[o + 4] = c * ct; ringM[o + 5] = -st;
+        ringM[o + 6] = s * st; ringM[o + 7] = c * st; ringM[o + 8] = ct;
+      } else {
+        ringM[o + 1] = 0; ringM[o + 2] = s;
+        ringM[o + 3] = s * st; ringM[o + 4] = ct; ringM[o + 5] = -c * st;
+        ringM[o + 6] = -s * ct; ringM[o + 7] = st; ringM[o + 8] = c * ct;
+      }
+    }
+  }
+
+  let flOut = 0, flC = 1, flS = 0, flCarry = 0, flLock = 0, flScale = 1, flAge = 0;
+  function setFlight(age) {
+    flAge = age;
+    flOut = 1 - Math.exp(-age * 3.6);
+    const swirl = rfSign * (1.25 * flOut + 0.12 * age);
+    flC = Math.cos(swirl); flS = Math.sin(swirl);
+    flCarry = Math.exp(-age * 8);
+    flLock = clamp((age - 0.48) / 0.87);
+    flScale = 0.86 * (1 + 0.06 * rfCharge + 0.028 * Math.sin(age * 2.1) + 0.05 * vBass) * (1 + 0.80 * smoothstep(2.4, RIFT_LIFE, age));
+  }
+  // Where shard i is at the age given to setFlight: a 4D spiral out of the tear that bends along
+  // an arc into its place in the formation
+  let outX = 0, outY = 0, outZ = 0, outM = 0;
+  function shardAt(i) {
+    const go = 0.06 + flOut * (1 + 0.16 * Math.sin(shPhase[i] * TAU + flAge * 3.1));
+    const ex = rfX + (shVX[i] * flC - shVY[i] * flS) * go;
+    const ey = rfY + (shVX[i] * flS + shVY[i] * flC) * go;
+    const m = smoothstep(0, 1, clamp(flLock * 1.4 - 0.4 * shPhase[i]));
+    outX = ex; outY = ey; outZ = 0; outM = m;
+    if (m > 0) {
+      const o = shRing[i] * 9, x = shTX[i], y = shTY[i], z = shTZ[i];
+      const rz = ringM[o + 6] * x + ringM[o + 7] * y + ringM[o + 8] * z;
+      const p = flScale / (1 - 0.24 * rz);
+      const dx = rfX + (ringM[o] * x + ringM[o + 1] * y + ringM[o + 2] * z) * p - ex;
+      const dy = rfY + (ringM[o + 3] * x + ringM[o + 4] * y + ringM[o + 5] * z) * p - ey;
+      const bow = m < 1 ? rfSign * (i & 1 ? 0.36 : 0.20) * Math.sin(PI * m) : 0;
+      outX += dx * m - dy * bow;
+      outY += dy * m + dx * bow;
+      outZ = rz * m;
+    }
+    outX += shCX[i] * flCarry;
+    outY += shCY[i] * flCarry;
+  }
+
+  // Layer B: eruption, self-rearrangement and dissolve of the 160 shards and their web
+  function drawConstellation(A, lw) {
+    turnRings();
+    const flying = 1 - smoothstep(1.15, 1.55, riftAge);
+    if (flying > 0) {
+      setFlight(Math.max(0, riftAge - 0.055));
+      for (let i = 0; i < RIFT_SHARDS; i++) { shardAt(i); shPX[i] = outX; shPY[i] = outY; }
+    }
+    setFlight(riftAge);
+    const born = smoothstep(0, 0.07, riftAge);
+    for (let i = 0; i < RIFT_SHARDS; i++) {
+      shardAt(i);
+      shSX[i] = outX; shSY[i] = outY; shLock[i] = outM;
+      const gone = smoothstep(0, 1, clamp((riftAge - 2.85 - 0.65 * shPhase[i]) / 1.05));
+      shVis[i] = lerp(shVis0[i], 1, born) * (1 - gone) * (0.78 + 0.22 * clamp(outZ, -1, 1));
+    }
+
+    // Spider-silk struts grow from shard to shard as soon as both ends come to rest
+    if (flLock > 0.02) {
+      for (let l = 0; l < linkN; l++) {
+        const a = linkA[l], b = linkB[l];
+        const grow = smoothstep(0, 1, clamp(flLock * 1.7 - 0.7 * frac(l * GOLD)));
+        const lock = Math.min(shLock[a], shLock[b]);
+        let la = A * lock * lock * Math.min(shVis[a], shVis[b]) * 0.50;
+        if (grow < 0.02 || la < 0.006) continue;
+        const dx = shSX[b] - shSX[a], dy = shSY[b] - shSY[a];
+        if (dx * dx + dy * dy > 0.25) la *= 0.62; // the long star chords stay in the background
+        const run = riftAge * 4.2 - l * 0.35;
+        pushQuad(
+          shSX[a], shSY[a], shSX[a] + dx * grow, shSY[a] + dy * grow, lw * 0.85,
+          la * (0.66 + 0.34 * Math.sin(run)), la * (0.66 + 0.34 * Math.sin(run - 0.9)), riftInk[(l + riftForm) % RIFT_HUES], 0, 1, 1
+        );
+      }
+      // Harmonic partners: threads flicker on between shards that glide past each other
+      const gate = A * 0.42 * smoothstep(0.45, 1, flLock);
+      const reach = 0.105;
+      let n = 0;
+      for (let i = 0; i < RIFT_SHARDS && n < RIFT_PARTNERS && gate > 0.01; i++) {
+        for (let j = i + 1; j < RIFT_SHARDS && n < RIFT_PARTNERS; j++) {
+          const dx = shSX[i] - shSX[j], dy = shSY[i] - shSY[j], d2 = dx * dx + dy * dy;
+          if (d2 >= reach * reach || d2 < 0.0004) continue;
+          const prox = 1 - Math.sqrt(d2) / reach;
+          const pa = gate * prox * prox * Math.min(shVis[i], shVis[j]);
+          if (pa > 0.01) { pushQuad(shSX[i], shSY[i], shSX[j], shSY[j], 0.76, pa, pa, riftInk[(i + j) % RIFT_HUES], 0, 1, 1); n++; }
+        }
+      }
+    }
+
+    const tumble = Math.exp(-riftAge * 2.4);
+    for (let i = 0; i < RIFT_SHARDS; i++) {
+      const a = A * shVis[i];
+      if (a < 0.01) continue;
+      const x = shSX[i], y = shSY[i], g = shRing[i];
+      const col = riftInk[(i * 7 + g * 3) % RIFT_HUES];
+      if (flying > 0) {
+        const dx = x - shPX[i], dy = y - shPY[i], len = Math.sqrt(dx * dx + dy * dy);
+        if (len > 0.006) pushQuad(shPX[i], shPY[i], x, y, lw * 0.9, 0, a * flying * clamp(len * 9) * 0.75, col, 0.5, 0.5, 0.2);
+      }
+      frame(x, y, shSize[i] * (1.9 - 0.8 * shLock[i]), shRot[i] + ringAng[g] + shRotV[i] * tumble);
+      switch (shKind[i]) {
+        case 0: // crisp triangle
+          mv(1.1, 0); ln(-0.55, 0.95, lw * 1.05, a, col); ln(-0.55, -0.95, lw * 1.05, a, col); ln(1.1, 0, lw * 1.05, a, col);
+          break;
+        case 1: // diamond
+          mv(1.3, 0); ln(0, 0.65, lw * 1.05, a, col); ln(-1.3, 0, lw * 1.05, a, col); ln(0, -0.65, lw * 1.05, a, col); ln(1.3, 0, lw * 1.05, a, col);
+          break;
+        case 2: // filigree needle with a cross-guard
+          seg(-1.9, 0, 1.9, 0, lw * 1.15, a, col);
+          seg(-0.2, -0.45, -0.2, 0.45, lw * 0.85, a * 0.8, col);
+          break;
+        case 3: // micro-hexagon
+          poly(0, 0, 0.9, 6, 0, lw, a, col);
+          break;
+        default: // calligraphic dash
+          mv(-1.5, -0.25); ln(-0.45, 0.28, lw * 0.9, a * 0.8, col); ln(0.45, -0.10, lw * 1.5, a, col); ln(1.5, 0.30, lw * 0.8, a * 0.8, col);
+      }
+    }
+  }
+
   // ===========================================================================
   // Frame
   // ===========================================================================
-  const num = (v, d) => (Number.isFinite(v) ? v : d);
 
   function render(state, target, dt = 0.016) {
     if (destroyed || !program || !target) return false;
     const goalIntensity = clamp(num(state.musicMix, 0)) * clamp(num(state.ensembleGain, 1), 0, 1.6);
     const dts = clamp(num(dt, 0.016), 0, 0.05);
-    if (intensitySmooth < 0.004 && goalIntensity < 0.004) return false;
-    intensitySmooth += (goalIntensity - intensitySmooth) * (1 - Math.exp(-dts * 4.5));
-    if (intensitySmooth < 0.004 && goalIntensity < 0.004) {
-      reset();
-      return false;
-    }
-
     const width = Math.max(1, target.width);
     curH = Math.max(1, target.height);
     asp = width / curH;
     invAspect = 1 / asp;
     pxToNdcY = 2 / curH;
+
+    // The music and the rift each decide for themselves whether they are on stage
+    const riftLive = trackRift(state, dts);
+    let musical = intensitySmooth >= 0.004 || goalIntensity >= 0.004;
+    if (musical) {
+      intensitySmooth += (goalIntensity - intensitySmooth) * (1 - Math.exp(-dts * 4.5));
+      if (intensitySmooth < 0.004 && goalIntensity < 0.004) { quietMusic(); musical = false; }
+    }
+    if (!musical && !riftLive) {
+      if (riftLit) reset(); // the rift has healed in silence: leave nothing behind
+      return false;
+    }
+    riftLit = riftLive;
 
     // Continuous dark-HDR <-> archival-ink palette resolution across A, B, morph & Chorus
     const paperWeight = computePaperAndPalettes(state);
@@ -2923,50 +3560,81 @@ export function createPolyphonicEnsemble(gl) {
     const singing = trackWorlds(state, morph, dts);
 
     // Spawn triggers from distinct musical instruments
-    if (kick > 0.42 && prevKick <= 0.42 && kickWaveAge > 0.45) kickWaveAge = 0;
-    kickWaveAge = Math.min(8, kickWaveAge + dts * (0.85 + 0.45 * kick));
-    prevKick = kick;
+    if (musical) {
+      if (kick > 0.42 && prevKick <= 0.42 && kickWaveAge > 0.45) kickWaveAge = 0;
+      kickWaveAge = Math.min(8, kickWaveAge + dts * (0.85 + 0.45 * kick));
+      prevKick = kick;
 
-    if ((snare > 0.36 && snare - prevSnare > 0.07) || (snare > 0.62 && rng() < dts * 3.5)) {
-      const tS = voiceSnare;
-      const useB = tS.m > 0.15 && tS.m < 0.85 ? rng() < tS.m : tS.m >= 0.5;
-      spawnDarts(useB ? tS.b : tS.a, useB ? tS.vb : tS.va, snare);
+      if ((snare > 0.36 && snare - prevSnare > 0.07) || (snare > 0.62 && rng() < dts * 3.5)) {
+        const tS = voiceSnare;
+        const useB = tS.m > 0.15 && tS.m < 0.85 ? rng() < tS.m : tS.m >= 0.5;
+        spawnDarts(useB ? tS.b : tS.a, useB ? tS.vb : tS.va, snare);
+      }
+      prevSnare = snare;
+
+      figSpawnCd -= dts;
+      let liveFigs = 0;
+      for (let i = 0; i < FIG_COUNT; i++) if (figures[i].active) liveFigs++;
+      pickNative(state, morph, singing, figSerial);
+      const targetFigs = Math.max(2, Math.min(FIG_COUNT, Math.round((2.5 + 6.5 * clamp(vChord * 0.60 + vPoly * 0.55)) * WORLD_PROFILES[pickWorld].fDen)));
+      if (figSpawnCd <= 0 && ((chordPulse > 0.42 && prevChord <= 0.42)
+        || ((liveFigs < targetFigs || figFresh > 0) && (vChord > 0.10 || vPoly > 0.14)))) {
+        spawnFigure(pickWorld, pickEdition, num(state.dominantPitch, 0), Math.max(vChord, clamp(chordPulse)), figFresh > 0);
+        if (figFresh > 0) figFresh--;
+        figSpawnCd = lerp(1.15, 0.36, vPoly);
+      }
+      prevChord = chordPulse;
     }
-    prevSnare = snare;
+    if (riftLive && riftBorn) burstFigures(state, morph, singing);
 
-    figSpawnCd -= dts;
-    let liveFigs = 0;
-    for (let i = 0; i < FIG_COUNT; i++) if (figures[i].active) liveFigs++;
-    pickNative(state, morph, singing, figSerial);
-    const targetFigs = Math.max(2, Math.min(FIG_COUNT, Math.round((2.5 + 6.5 * clamp(vChord * 0.60 + vPoly * 0.55)) * WORLD_PROFILES[pickWorld].fDen)));
-    if (figSpawnCd <= 0 && ((chordPulse > 0.42 && prevChord <= 0.42)
-      || ((liveFigs < targetFigs || figFresh > 0) && (vChord > 0.10 || vPoly > 0.14)))) {
-      spawnFigure(pickWorld, pickEdition, num(state.dominantPitch, 0), Math.max(vChord, clamp(chordPulse)), figFresh > 0);
-      if (figFresh > 0) figFresh--;
-      figSpawnCd = lerp(1.15, 0.36, vPoly);
-    }
-    prevChord = chordPulse;
-
-    const masterAlpha = intensitySmooth * lerp(0.90, 0.84, paperWeight);
+    const masterAlpha = musical ? intensitySmooth * lerp(0.90, 0.84, paperWeight) : 0;
     const chaosHarm = 0.52 + 0.78 * vPoly;
+    const riftAlpha = riftLive ? Math.min(1, riftVisual) * lerp(0.92, 0.86, paperWeight) : 0;
     vertCount = 0;
 
+    // While a rift is open its fixed share of the buffer stays free, and it bends every line below
+    vertCap = riftLive ? MAX_VERTS - RIFT_RESERVE : MAX_VERTS;
+    bendOn = riftLive && riftVisual > 0.001;
+
     // Back to front: kick anchor, bass architecture, chord figures, melody, snare, air
-    drawKick(voiceBass, kick, masterAlpha);
-    drawBass(voiceBass, masterAlpha * (0.16 + 0.66 * vBass) * (0.78 + 0.22 * chaosHarm));
-    for (let i = 0; i < FIG_COUNT; i++) {
+    if (musical) {
+      drawKick(voiceBass, kick, masterAlpha);
+      drawBass(voiceBass, masterAlpha * (0.16 + 0.66 * vBass) * (0.78 + 0.22 * chaosHarm));
+    }
+    for (let i = 0; i < FIG_TOTAL; i++) {
       const f = figures[i];
       if (!f.active) continue;
+      if (f.rift) {
+        // Lives on rift time and rift light, so it also erupts at full strength in silence
+        f.age += riftStep;
+        if (!riftLive || f.age >= f.life) { f.active = false; continue; }
+        moveFigure(f, riftStep);
+        drawFigure(f, riftAlpha / (0.42 + 0.58 * vChord));
+        continue;
+      }
       // Figures from a world that has left the stage bow out quickly but never vanish at once
       f.age += dts * (isNative(state, morph, singing, f.world) ? 1 : 2.6);
       if (f.age >= f.life) { f.active = false; continue; }
       moveFigure(f, dts);
       drawFigure(f, masterAlpha * (0.68 + 0.42 * chaosHarm));
     }
-    drawMelody(voiceMel, masterAlpha * (0.24 + 0.76 * vMel));
-    drawDarts(dts, masterAlpha);
-    const hatVis = clamp(hihat * 0.85 + hihatPulse * 0.55);
-    drawAir(voiceHat, dts, masterAlpha * (0.10 + 0.72 * hatVis), hatVis, hihatPulse);
+    if (musical) {
+      drawMelody(voiceMel, masterAlpha * (0.24 + 0.76 * vMel));
+      drawDarts(dts, masterAlpha);
+      const hatVis = clamp(hihat * 0.85 + hihatPulse * 0.55);
+      drawAir(voiceHat, dts, masterAlpha * (0.10 + 0.72 * hatVis), hatVis, hihatPulse);
+    }
+
+    // The rift itself lies on top and is never bent by its own vortex
+    bendOn = false;
+    vertCap = MAX_VERTS;
+    if (riftLive) {
+      const lw = 1 + 0.5 * clamp(riftVisual - 1, 0, 0.5);
+      mixRiftInk(paperWeight);
+      drawFractures(riftAlpha, lw);
+      drawShockwave(riftAlpha, lw);
+      drawConstellation(riftAlpha, lw);
+    }
 
     if (vertCount === 0) return false;
 
@@ -3005,7 +3673,8 @@ export function createPolyphonicEnsemble(gl) {
     return true;
   }
 
-  function reset() {
+  // Settle the musical voices only; an open rift plays on undisturbed
+  function quietMusic() {
     for (let i = 0; i < FIG_COUNT; i++) figures[i].active = false;
     for (let i = 0; i < DART_COUNT; i++) darts[i].active = false;
     for (let i = 0; i < voices.length; i++) { voices[i].lastA = -1; voices[i].jump = 1; voices[i].prevM = 0; }
@@ -3020,6 +3689,15 @@ export function createPolyphonicEnsemble(gl) {
     prevKick = prevSnare = prevChord = 0;
     kickWaveAge = 4.0;
     intensitySmooth = 0;
+  }
+
+  function reset() {
+    quietMusic();
+    for (let i = FIG_COUNT; i < FIG_TOTAL; i++) figures[i].active = false;
+    riftVisual = 0;
+    riftAge = 9;
+    riftLit = false;
+    bendOn = false;
   }
 
   function destroy() {

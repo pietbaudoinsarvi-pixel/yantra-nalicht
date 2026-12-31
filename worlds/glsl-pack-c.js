@@ -27,7 +27,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uRift, uRiftMeta, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -87,6 +87,20 @@ float lineAA(float d,float w,float px){
   return sat(.5+(d+w)/q)-sat(.5+(d-w)/q);
 }
 float foot(vec2 q){return max(.5*(length(dFdx(q))+length(dFdy(q))),1e-6);}
+// Dimensional click-rift coordinate warp. Strictly identity when power <= 0.001.
+vec2 riftWarp(vec2 p,vec2 riftP,float shockR,float tear,float power,float seed){
+  if(power<=.001)return p;
+  vec2 d=p-riftP;
+  float r=length(d);
+  vec2 dir=d/max(r,1e-4);
+  float sgn=mod(floor(seed),2.)<.5?1.:-1.;
+  float ring=exp(-14.*(r-shockR)*(r-shockR));
+  float core=exp(-r*r/max(.06+.18*tear,.04));
+  float swirl=sgn*power*(1.25*tear*core+.58*ring)*exp(-.40*r);
+  float ripple=power*sin(18.*(r-shockR))*(.09*ring+.035*tear*core);
+  float pull=-power*.15*tear*core*(1.-smoothstep(0.,.95,r));
+  return riftP+rot(swirl)*d+dir*(ripple+pull);
+}
 
 // Exact inverse of the ACES curve in the composite. Input is display-linear.
 vec3 ink(vec3 y){
@@ -437,6 +451,24 @@ void main(){
   float h1=.12+.055*gIB.y*(.72+.28*sin(uInstPhase.z));
   float h2=.27+.115*gIB.y*(.72+.28*cos(uInstPhase.z));
   vec2 q0=card(p,0.,1.),q1=card(p,h1,1.),q2=card(p,h2,1.);
+  float rPowO=clamp(uRift.w,0.,1.5);
+  float rShockO=max(uRiftMeta.z,0.);
+  float rTearO=clamp(uRiftMeta.w,0.,1.25);
+  float rSignO=mod(floor(uRiftMeta.x),2.)<.5?1.:-1.;
+  vec2 rQO=vec2(0.);
+  float rRingO=0.,rCoreO=0.;
+  if(rPowO>.001){
+    vec2 rScrO=(uRift.xy-.5)*vec2(asp,1.)*2.*max(1.,.72/max(asp,.1));
+    rQO=card(rScrO,0.,1.);
+    vec2 rQ1O=card(rScrO,h1,1.),rQ2O=card(rScrO,h2,1.);
+    float rDO=length(q0-rQO);
+    rRingO=exp(-15.*(rDO-rShockO)*(rDO-rShockO));
+    rCoreO=exp(-rDO*rDO/max(.06+.18*rTearO,.04));
+    gTear+=.55*rPowO*rSignO*vec2(cos(max(uRift.z,0.)),sin(max(uRift.z,0.)));
+    q0=riftWarp(q0,rQO,rShockO,rTearO,rPowO*.95,uRiftMeta.x);
+    q1=riftWarp(q1,rQ1O,rShockO,rTearO,rPowO*.82,uRiftMeta.x+1.);
+    q2=riftWarp(q2,rQ2O,rShockO,rTearO,rPowO*.70,uRiftMeta.x+2.);
+  }
   if(mode==2){
     // A Vasarely swelling: the wall leans in before you arrive.
     vec2 c=vec2(.34*sin(.09*T),.16*cos(.07*T)),d=q0-c;
@@ -595,6 +627,9 @@ void main(){
       vec2 ptrQ=card((uPointer.xy-.5)*vec2(asp,1.)*2.*max(1.,.72/max(asp,.1)),first?h1:h2,1.);
       c=mix(c,ptrQ,(first?.38:.24)*uPointer.z*(.5+.5*uPointer.w));
     }
+    if(rPowO>.001){
+      c=mix(c,rQO,(first?.48:.34)*sat(rPowO*(.45+.55*rTearO)));
+    }
     dots(col,first?q1:q2,c,first?px1:px2,spacing,speed,T,seed,threshold,swell,first?.020:.036,first?1.:0.);
   }
 
@@ -612,6 +647,11 @@ void main(){
   col=max(mix(vec3(lum(gMean)),col,1.+.20*gHit.x+.14*gHit.w),vec3(0.));
   col=max(mix(vec3(lum(col)),col,1.+.24*gHit.z+.20*gHit.w),vec3(0.));
   col*=.90+.17*uLight+.10*gHit.y;
+  if(rPowO>.001){
+    float invO=sat((rRingO*1.1+.55*rCoreO*rTearO)*rPowO);
+    vec3 invColO=max(vec3(.02),K[1]-col*.86);
+    col=mix(col,mix(invColO,K[4],.35*rRingO),invO*.72);
+  }
   col*=1.+paperGrain();
   color=vec4(press(col),1.);
 }
@@ -1098,6 +1138,21 @@ void main(){
 
   vec2 z=p*max(uCam.z,.5)/2.65;
   z-=vec2(.32*sin(uCam.x),-.24*clamp(uCam.y-.12,-1.,1.))+.05*uNeural.xy;
+  float rPowSV=clamp(uRift.w,0.,1.5);
+  float rShockSV=max(uRiftMeta.z,0.);
+  float rTearSV=clamp(uRiftMeta.w,0.,1.25);
+  float rSignSV=mod(floor(uRiftMeta.x),2.)<.5?1.:-1.;
+  vec2 rPSV=vec2(0.);
+  float rRingSV=0.,rCoreSV=0.;
+  if(rPowSV>.001){
+    rPSV=(uRift.xy-.5)*vec2(asp,1.)*2.*max(1.,.9/max(asp,.1));
+    vec2 rZSV=rPSV*max(uCam.z,.5)/2.65-vec2(.32*sin(uCam.x),-.24*clamp(uCam.y-.12,-1.,1.))-.05*uNeural.xy;
+    float rDSV=length(p-rPSV);
+    rRingSV=exp(-16.*(rDSV-rShockSV)*(rDSV-rShockSV));
+    rCoreSV=exp(-rDSV*rDSV/max(.05+.16*rTearSV,.04));
+    gRain=max(gRain,sat(.88*rPowSV));
+    z=riftWarp(z,rZSV,rShockSV*max(uCam.z,.5)/2.65,rTearSV,rPowSV*.95,uRiftMeta.x);
+  }
   float px=foot(z);
   float s=uVar0.z,rr,ft;
   vec2 lz;
@@ -1116,6 +1171,7 @@ void main(){
   }
   ft=max(ft,1e-7);
   lz+=vec2(-.022*T,.005*T+.04*uCam.x);
+  if(rPowSV>.001) lz.y+=rSignSV*rPowSV*.24*rTearSV;
 
   float depth=mix(.26,1.,smoothstep(.015,.55,rr));
   vec3 fog=mix(gP,gS,.5+.5*sin(TAU*(lz.y+lz.x)+.2*T));
@@ -1129,7 +1185,7 @@ void main(){
   float shock=.5+.5*cos(TAU*(2.4*lz.x-.25*T));
   shock*=shock;shock*=shock;
   float power=(.62+.75*uLight+.15*uAudio.x)
-    *(1.+gHit.x*(.22+1.10*shock)+.28*gHit.y+.55*gHit.w);
+    *(1.+gHit.x*(.22+1.10*shock)+.28*gHit.y+.55*gHit.w+1.45*rRingSV*rPowSV+.55*rCoreSV*rTearSV*rPowSV);
   // The echo is drawn first. The salvo then cuts a skirt through it, so the silhouette stays one shape.
   vec3 echo=cells(lz+vec2(.021*T*.3,0.),vec2(2.*ab.x+1.,2.*ab.y),ft,T,kind,57,0.);
   vec3 lead=cells(lz,ab,ft,T,kind,19,1.);
@@ -1156,6 +1212,12 @@ void main(){
   col+=art*depth*power;
 
   if(uVar1.w>.03)telemetry(col,uVar1.w,T,ab);
+  if(rPowSV>.001){
+    float salvoA=ang(p-rPSV);
+    float rays=.55+.45*cos(12.*salvoA-rSignSV*8.*max(uRift.z,0.));
+    vec3 burstTint=spectrum(salvoA/TAU+length(p-rPSV)*.75-.35*max(uRift.z,0.));
+    col+=mix(burstTint,gA,.35)*(rRingSV*1.12+rCoreSV*.65*rTearSV*rays)*rPowSV;
+  }
   // Cap on the brightest channel, so a burning line keeps its hue.
   col=max(col,vec3(0.));
   color=vec4(col*min(1.,2.2/max(maxc(col),1e-4)),1.);
@@ -1596,6 +1658,21 @@ void main(){
   if(comp==3){gPup=.19*(1.+.08*gIA.y*(.65+.35*sin(uInstPhase.x)));gC*=.35;}
 
   vec2 pz=card(p,0.,.42)*fit;
+  float rPowI=clamp(uRift.w,0.,1.5);
+  float rShockI=max(uRiftMeta.z,0.)*fit;
+  float rTearI=clamp(uRiftMeta.w,0.,1.25);
+  float rSignI=mod(floor(uRiftMeta.x),2.)<.5?1.:-1.;
+  vec2 rPz=vec2(0.);
+  float rRingI=0.,rCoreI=0.;
+  if(rPowI>.001){
+    rPz=card((uRift.xy-.5)*vec2(asp,1.)*2.,0.,.42)*fit;
+    float rDI=length(pz-rPz);
+    rRingI=exp(-14.*(rDI-rShockI)*(rDI-rShockI));
+    rCoreI=exp(-rDI*rDI/max(.06+.18*rTearI,.04));
+    gC=mix(gC,clamp(rPz*.65,vec2(-.85),vec2(.85)),sat(.45*rPowI*(.45+.55*rTearI)));
+    gPup=clamp(gPup*(1.+.28*rRingI*rPowI),.08,.34);
+    pz=riftWarp(pz,rPz,rShockI,rTearI,rPowI*.92,uRiftMeta.x);
+  }
   float px0=foot(pz);
   float cam=max(uCam.z,.5)/2.65;
   vec3 paperC=Vd;
@@ -1628,7 +1705,7 @@ void main(){
     float rim=length(c-eye)-(.36+.02*uAudio.y+.055*gHit.x+.06*gIA.y*(.65+.35*sin(uInstPhase.x)));
     ringW=.5+.5*cos(TAU*(2.6*length(x-eye)-.30*T));
     float grow=(.88+.10*uDensity+.06*gHit.x)*mix(.14,1.,smoothstep(0.,.085,abs(rim)));
-    gSwirl=.11*T-1.5*length(c-eye)+.30*gIA.w*sin(uInstPhase.y+2.2*(gIB.z-.45)-1.8*length(c-eye));
+    gSwirl=.11*T-1.5*length(c-eye)+.30*gIA.w*sin(uInstPhase.y+2.2*(gIB.z-.45)-1.8*length(c-eye))+rSignI*rPowI*(1.8*rRingI+.90*rTearI);
     useSigil=true;
     sigUV=(x-c)/(cs*grow);
     sPg=px/(cs*grow);
@@ -1694,7 +1771,7 @@ void main(){
       float grow=(.90+.10*uDensity+.055*gHit.x)*mix(black?.72:(lv==1?.62:.42),1.,bloom);
       float flip=mix(.35,1.,smoothstep(0.,.035,abs(rim)));
       grow*=mix(1.,flip,smoothstep(.04,.20,gMelt));
-      gSwirl=.11*T-2.2*length(c-gC)+.32*gIA.w*sin(uInstPhase.y+2.2*(gIB.z-.45));
+      gSwirl=.11*T-2.2*length(c-gC)+.32*gIA.w*sin(uInstPhase.y+2.2*(gIB.z-.45))+rSignI*rPowI*(1.8*rRingI+.90*rTearI);
       useSigil=true;
       sigUV=(x-c)/(cs*grow);
       sPg=px/(cs*grow);
@@ -1712,7 +1789,7 @@ void main(){
       ivec2 dId=ivec2(floor(x/g));
       vec3 dh=h3(dId.x,dId.y,193);
       float hatTwinkle=sq(.5+.5*sin(TAU*dh.x+2.6*uInstPhase.w+4.*dh.y))*step(.58,dh.z)*gIB.x;
-      dotSpark=(hatTwinkle+.70*ringW*ringW*gIA.z)*(1.-smoothstep(.35,.75,pg));
+      dotSpark=(hatTwinkle+.70*ringW*ringW*gIA.z)*(1.-smoothstep(.35,.75,pg))+sat((rRingI*1.15+.55*rCoreI)*rPowI);
       // On dark paper light is what gets printed, so the tone turns over.
       float solar=sat(.72*t+.42*(1.-abs(2.*t-1.)));
       vec2 tones=mix(vec2(t,1.-t),vec2(solar),sat(uVar1.w))*(.80+.40*uDensity+.20*gHit.x+.18*dotSpark);
@@ -1790,6 +1867,7 @@ void main(){
   sootD=mix(sootD,1.10*jP,.62*gIris);
   // Snare, hihat and drop sparkle and ring outward through the halftone dots.
   float ringHit=ringW*ringW*sat(.62*gHit.y+.40*gHit.w+.55*gIA.z);
+  if(rPowI>.001) ringHit=max(ringHit,sat((rRingI*1.2+.45*rCoreI)*rPowI));
   vec3 ringInk=mix(jP,jA,sat(.35+.45*gHit.z+.35*gIA.w*(gIB.z-.45)));
   if(!red){
     sootL=mix(sootL,.72*ringInk,.80*ringHit);
@@ -1813,6 +1891,10 @@ void main(){
   vec3 col=mix(darkC,lightC,pol);
 
   col*=mix(.88+.24*uLight,.92+.13*uLight,pol);
+  if(rPowI>.001){
+    float irBand=sat((rRingI*.9+.4*rCoreI*rTearI)*rPowI);
+    col=mix(col,mix(jP,jA,.55)*mix(1.15,.92,pol),irBand*.52);
+  }
   col*=1.+paperGrain()*mix(.7,1.,pol);
   col=ink(gamut(col));
   color=vec4(col*min(1.,.8398/max(maxc(col),1.e-4)),1.);

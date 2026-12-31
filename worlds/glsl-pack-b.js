@@ -26,7 +26,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uRift, uRiftMeta, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -55,6 +55,21 @@ vec4 pulse(){ return clamp(uPulse, 0.0, 1.5); }
 vec4 instA(){ return clamp(uInstA, 0.0, 1.2); }
 vec4 instB(){ return vec4(clamp(uInstB.xy, 0.0, 1.2), clamp(uInstB.z, 0.0, 1.0), clamp(uInstB.w, 0.0, 1.2)); }
 float instPitch(vec4 ia, vec4 ib){ return (ib.z - 0.45) * smoothstep(0.0, 0.08, ia.w + ib.w); }
+
+// Dimensional click-rift coordinate warp. Strictly identity when power <= 0.001.
+vec2 riftWarp(vec2 p, vec2 riftP, float shockR, float tear, float power, float seed){
+  if (power <= 0.001) return p;
+  vec2 d = p - riftP;
+  float r = length(d);
+  vec2 dir = d / max(r, 1e-4);
+  float sgn = mod(floor(seed), 2.0) < 0.5 ? 1.0 : -1.0;
+  float ring = exp(-14.0 * (r - shockR) * (r - shockR));
+  float core = exp(-r * r / max(0.06 + 0.18 * tear, 0.04));
+  float swirl = sgn * power * (1.15 * tear * core + 0.52 * ring) * exp(-0.42 * r);
+  float ripple = power * sin(18.0 * (r - shockR)) * (0.085 * ring + 0.035 * tear * core);
+  float pull = -power * 0.16 * tear * core * (1.0 - smoothstep(0.0, 0.95, r));
+  return riftP + rot(swirl) * d + dir * (ripple + pull);
+}
 
 uvec3 pcg(uvec3 v){
   v = v * 1664525u + 1013904223u;
@@ -120,7 +135,9 @@ struct Strand { float d; float s; vec2 g; ivec2 a; ivec2 b; int ia; int ib; };
 int gMode, gSeed, gCross;
 ivec2 gN;
 vec2 gFrame;
-float gFlip, gLanes, gDuty, gTube, gHead, gTail, gBreak, gPaper, gPitch;
+float gFlip, gLanes, gDuty, gTube, gHead, gTail, gBreak, gPaper, gPitch, gS;
+float gRiftPow, gRiftShock, gRiftTear;
+vec2 gRiftG;
 vec3 cL, gSun, gHalf;
 vec4 gHit, gIA, gIB;
 
@@ -158,6 +175,21 @@ int spinAt(ivec2 v, out float sweep){
     float e = gFlip + r.z * 8.0, turns = floor(e);
     sweep = min((e - turns) / 0.020, 1.0);
     s = s ^ (int(turns) & 1);
+  }
+  // Click-rift Truchet circuit reroute: traveling band flips sparse living vertices smoothly with zero corner pop.
+  if (living && gRiftPow > 0.001) {
+    vec2 gv = gMode == 1 ? vec2(v) * vec2(0.8660254, 0.5) : vec2(v);
+    float rv = length(gv - gRiftG);
+    float shockG = gRiftShock * gS;
+    float bandR = 2.6 + 1.8 * gRiftTear;
+    float dFront = shockG - rv;
+    if (dFront > 0.0 && dFront < bandR) {
+      s = s ^ 1;
+      float lead = sat(dFront / 0.55);
+      float trail = sat((bandR - dFront) / 0.65);
+      float env = min(lead, trail) * sat(gRiftPow * 2.0);
+      if (env < 1.0) sweep = min(sweep, env);
+    }
   }
   return s;
 }
@@ -575,8 +607,22 @@ void main(){
   cL = mix(0.5 * cA + 0.42 * cV / max(maxc(cV), 0.02) + 0.12, 0.55 * mix(cP, cA, 0.5), pol);
 
   float S = gMode == 1 ? 0.75 * uVar1.x : (gMode == 2 ? 0.25 * uVar1.x : 0.5 * uVar1.x);
+  gS = S;
   float raised = 0.05 * gTube;
   vec2 P = card(p, raised);
+  gRiftPow = clamp(uRift.w, 0.0, 1.5);
+  gRiftShock = max(uRiftMeta.z, 0.0);
+  gRiftTear = clamp(uRiftMeta.w, 0.0, 1.25);
+  float rBusRing = 0.0, rBusCore = 0.0;
+  vec2 rPC = vec2(0.0);
+  if (gRiftPow > 0.001) {
+    rPC = card((uRift.xy - 0.5) * vec2(asp, 1.0) * 2.0, raised);
+    gRiftG = rPC * S;
+    float rDC = length(P - rPC);
+    rBusRing = exp(-16.0 * (rDC - gRiftShock) * (rDC - gRiftShock));
+    rBusCore = exp(-rDC * rDC / max(0.05 + 0.16 * gRiftTear, 0.04));
+    P = riftWarp(P, rPC, gRiftShock, gRiftTear, gRiftPow * 0.42, uRiftMeta.x);
+  }
   float bendAmt = gMode == 1 ? 0.11 * gTube * (0.5 + uFlow) : 0.0;
   P += bendAmt * vec2(sin(2.1 * P.y + 0.23 * T), sin(1.7 * P.x - 0.19 * T + 1.3));
   vec2 g = P * S;
@@ -604,6 +650,12 @@ void main(){
   vec3 col = cV, fire = vec3(0.0);
   if (gMode == 1) drawHex(g, px, gate, col, fire);
   else drawSquare(g, px, gate, col, fire);
+
+  if (gRiftPow > 0.001) {
+    vec3 busPulse = mix(cA, cL, 0.55) * (rBusRing * 1.45 + rBusCore * 0.48 * gRiftTear) * gRiftPow;
+    col = mix(col, mix(col * 1.32 + 0.18 * cA, 1.0 - col, rBusRing * 0.22 * (1.0 - pol)), sat(rBusRing * 0.75 * gRiftPow));
+    fire += busPulse;
+  }
 
   vec3 outc = capLum(ink(col * mix(0.88, 1.06, uLight)));
   outc = min(outc + fire * (0.35 + 1.5 * uResonance) * (1.0 + 0.8 * kick + 0.8 * gHit.x + 1.0 * gHit.y)
@@ -851,8 +903,29 @@ void main(){
 
   // Keep the twelve lobes in view on portrait screens. The looms stay full bleed.
   bool rose = plan == 3;
-  if (rose) p *= max(1.0, uSize.y / max(uSize.x, 1.0));
+  float portT = max(1.0, uSize.y / max(uSize.x, 1.0));
+  float aspT = uSize.x / max(uSize.y, 1.0);
+  if (rose) p *= portT;
   vec2 P = card(p, 0.0);
+  float rPowT = clamp(uRift.w, 0.0, 1.5);
+  float rShockT = max(uRiftMeta.z, 0.0) * (rose ? portT : 1.0);
+  float rTearT = clamp(uRiftMeta.w, 0.0, 1.25);
+  float rAgeT = max(uRift.z, 0.0);
+  vec2 rPT = vec2(0.0);
+  float rRingT = 0.0, rCoreT = 0.0;
+  if (rPowT > 0.001) {
+    vec2 rSp = (uRift.xy - 0.5) * vec2(aspT, 1.0) * 2.0 * (rose ? portT : 1.0);
+    rPT = card(rSp, 0.0);
+    vec2 dT = P - rPT;
+    float rDT = length(dT);
+    rRingT = exp(-14.0 * (rDT - rShockT) * (rDT - rShockT));
+    rCoreT = exp(-rDT * rDT / max(0.06 + 0.16 * rTearT, 0.04));
+    // Woven loom warp and weft shift into displaced chevron waves along the click shockwave.
+    float chevX = abs(fract((dT.x + dT.y * 0.55) * 3.1 + rAgeT * 0.65) - 0.5) * 4.0 - 1.0;
+    float chevY = abs(fract((dT.x * 2.8 - dT.y * 0.35) - rAgeT * 0.55) - 0.5) * 4.0 - 1.0;
+    P += vec2(chevX * 0.15 * rRingT, chevY * 0.22 * rRingT) * rPowT;
+    P = riftWarp(P, rPT, rShockT, rTearT, rPowT * 0.45, uRiftMeta.x);
+  }
   float px = max(max(length(dFdx(P)), length(dFdy(P))), 1e-5);
   float X = P.x, Y = P.y;
   vec2 m = vec2(px);
@@ -893,6 +966,10 @@ void main(){
 
   // Diagonal, level or zigzag band. Melody pitch lifts the chevron shuttle band smoothly.
   float y0 = 0.10 + 0.12 * sin(uCam.w) + 0.02 * sin(0.3 * T) + 0.03 * uNeural.x + 0.075 * melPitch;
+  float rX = rose ? length(rPT) : rPT.x;
+  if (rPowT > 0.001) {
+    y0 += 0.20 * rPowT * rRingT * sin(6.0 * (X - rX));
+  }
   float cx = slope * X, cm = slope * (X - (u - 0.5) * wc), grad = slope;
   if (plan == 0) {
     cx = 1.9 * slope * gable(X);
@@ -916,6 +993,9 @@ void main(){
   float slide = glide * (0.08 + 0.11 * uFlow) * (1.0 + 1.6 * glide * glide) * sin(0.5 * T + cr.x * TAU);
   slide += 0.024 * side * sin(0.29 * T + cr.y * TAU) + 0.032 * hit.x * side * (0.5 + 0.5 * cr.z)
          + 0.040 * ia.y * side * sin(1.5 * uInstPhase.x + cr.z * TAU);
+  if (rPowT > 0.001) {
+    slide += side * rPowT * (0.48 * rRingT + 0.26 * rTearT * exp(-1.6 * abs(X - rX))) * sin(rAgeT * 3.8 + cr.x * TAU * 0.5);
+  }
 
   float H = mix(0.46, 0.15, uVar1.y);
   float sh = shear * side;
@@ -1036,6 +1116,9 @@ void main(){
   }
 
   c *= mix(0.86, 1.06, uLight);
+  if (rPowT > 0.001) {
+    c = mix(c, mix(cO, cC, 0.55) * 1.18, sat((rRingT * 0.52 + rCoreT * 0.26 * rTearT) * rPowT));
+  }
   color = vec4(paperCap(ink(c)), 1.0);
 }
 `;
@@ -1261,6 +1344,35 @@ void main(){
     sharp += 0.014 * exp(-0.5 * min((dp.x * dp.x * 1.1 + dp.y * dp.y * 0.75) / vp, 50.0)) / (TAU * vp) * ptrWake;
   }
 
+  // Monumental concentric tsunami caustic crater & glittering splash waves from click-rift.
+  float rPowW = clamp(uRift.w, 0.0, 1.5);
+  float rTsunamiCrest = 0.0, rTsunamiEcho = 0.0, rTsunamiCrater = 0.0;
+  vec2 rSplashDir = vec2(1.0, 0.0);
+  float rDistW = 9.0;
+  if (rPowW > 0.001) {
+    float rShockW = max(uRiftMeta.z, 0.0);
+    float rTearW = clamp(uRiftMeta.w, 0.0, 1.25);
+    vec2 rUvW = (uRift.xy - 0.5) * 2.0 * vec2(asp, 1.0);
+    vec2 dW = qg - rUvW;
+    rDistW = length(dW) + 1e-4;
+    rSplashDir = dW / rDistW;
+    float rEchoR = max(rShockW - 0.28, 0.0);
+    rTsunamiCrest = exp(-18.0 * (rDistW - rShockW) * (rDistW - rShockW));
+    rTsunamiEcho = exp(-22.0 * (rDistW - rEchoR) * (rDistW - rEchoR));
+    rTsunamiCrater = exp(-rDistW * rDistW / max(0.06 + 0.20 * rTearW, 0.04));
+    float tsunami = (sin(32.0 * (rDistW - rShockW)) * rTsunamiCrest * 1.18
+                   + 0.68 * sin(26.0 * (rDistW - rEchoR)) * rTsunamiEcho
+                   - 0.58 * rTsunamiCrater) * rPowW;
+    S += rSplashDir * tsunami * 0.72;
+    crest = clamp(crest + (0.95 * rTsunamiCrest + 0.58 * rTsunamiEcho) * rPowW, 0.0, 1.8);
+    lace += (1.15 * rTsunamiCrest + 0.72 * rTsunamiEcho) * rPowW;
+    vec3 hW = normalize(gSun - rd);
+    vec2 dSW = S + hW.xz / max(hW.y, 0.08);
+    float vSW = 0.00055;
+    sharp += 0.022 * exp(-0.5 * min((dSW.x * dSW.x + dSW.y * dSW.y) / vSW, 50.0)) / (TAU * vSW)
+           * (rTsunamiCrest + 0.65 * rTsunamiEcho) * rPowW;
+  }
+
   // Colour of this hour: deep velvety ocean body + luminous jewel highlights.
   vec3 body = cV + A.w * (A.x * cP + A.y * cS + A.z * cA);
   vec3 white = vec3(1.0, 0.975, 0.94);
@@ -1463,6 +1575,12 @@ void main(){
   float glassRim = own * (1.0 - smoothstep(1.4, 3.2, minRim)) * smoothstep(0.5, 1.4, minRim);
   c += mix(gc, white, 0.35) * glassRim * (0.09 + 0.08 * macroBand) * mix(0.45, 1.0, night);
   c *= mix(1.0, smoothstep(0.4, 1.5, minRim), own);
+  if (rPowW > 0.001) {
+    float splashA = atan(rSplashDir.y, abs(rSplashDir.x) < 1e-5 ? 1e-5 : rSplashDir.x);
+    float spray = 0.55 + 0.45 * sin(24.0 * splashA + 16.0 * rDistW - max(uRift.z, 0.0) * 8.0);
+    vec3 rPrism = 0.5 + 0.5 * cos(TAU * (vec3(0.0, 0.33, 0.67) + 1.2 * rDistW - 0.55 * max(uRift.z, 0.0)));
+    c += mix(white, rPrism, 0.68) * (rTsunamiCrest * 0.78 + rTsunamiEcho * 0.45 + rTsunamiCrater * 0.28) * spray * rPowW;
+  }
   color = vec4(clamp(c, vec3(0.0), vec3(2.2)), 1.0);
 }
 `;
@@ -1494,6 +1612,20 @@ void main(){
   float fit = max(1.0, uSize.y / max(uSize.x, 1.0)) * uCam.z / 2.65;
   vec2 q = (uv - 0.5) * vec2(asp, 1.0) * 2.0 * fit;
   float px = 2.0 * fit / max(uSize.y, 1.0);
+  float rPowSB = clamp(uRift.w, 0.0, 1.5);
+  float rShockSB = max(uRiftMeta.z, 0.0) * fit;
+  float rTearSB = clamp(uRiftMeta.w, 0.0, 1.25);
+  float rSignSB = mod(floor(uRiftMeta.x), 2.0) < 0.5 ? 1.0 : -1.0;
+  vec2 rPSB = vec2(0.0);
+  float rRingSB = 0.0, rCoreSB = 0.0;
+  if (rPowSB > 0.001) {
+    split = min(split + 0.065 * rPowSB, 0.14);
+    rPSB = (uRift.xy - 0.5) * vec2(asp, 1.0) * 2.0 * fit;
+    float rDSB = length(q - rPSB);
+    rRingSB = exp(-16.0 * (rDSB - rShockSB) * (rDSB - rShockSB));
+    rCoreSB = exp(-rDSB * rDSB / max(0.05 + 0.18 * rTearSB, 0.04));
+    q = riftWarp(q, rPSB, rShockSB, rTearSB, rPowSB * 0.96, uRiftMeta.x);
+  }
 
   float N = max(floor(uVar0.x + 0.5), 3.0), slant = uVar0.y, dens = uVar0.z;
   float lotus = sat(uVar1.x * mix(0.70, 1.25, uResonance) + 0.22 * ib.y);
@@ -1508,6 +1640,9 @@ void main(){
   float whites = 0.50 - 0.34 * smoothstep(0.55, 0.78, uVar1.y);
   vec3 pearl = mix(vec3(1.0, 1.0, 0.97), cA, 0.28);
   vec2 van = vec2(0.34 * sin(uCam.x), 0.26 * clamp(uCam.y - 0.12, -1.0, 1.0)) + 0.03 * uNeural.xy;
+  if (rPowSB > 0.001) {
+    van = mix(van, rPSB, sat(0.85 * rPowSB * (0.45 + 0.55 * rTearSB)));
+  }
   float rim = 0.56 + 0.10 * sin(0.70 * T) + 0.02 * sin(0.29 * T);
   float ringAt = mod(0.55 * T + 0.42 * uInstPhase.z, 3.4) - 2.5;
 
@@ -1525,7 +1660,7 @@ void main(){
     if (clear <= 0.0) continue;
     float lr = log(r) + 0.038 * sin(0.41 * T) * exp(-3.0 * r);
     float th = atan(z.y, abs(z.x) < 1e-6 ? 1e-6 : z.x) - 0.5 * PI;
-    float turned = th + spiralDyn * lr + 0.35 * sin(uCam.w) + 0.10 * odd * counter * T + 0.14 * odd * uInstPhase.y + 0.06 * uInstPhase.z;
+    float turned = th + spiralDyn * lr + 0.35 * sin(uCam.w) + 0.10 * odd * counter * T + 0.14 * odd * uInstPhase.y + 0.06 * uInstPhase.z + rSignSB * rPowSB * (1.20 * rTearSB + 0.72 * rRingSB);
     float un = mod(turned + 0.5 * sector, sector) - 0.5 * sector;
     float sgn = un < 0.0 ? -1.0 : 1.0;
     float a = abs(un);
@@ -1614,7 +1749,7 @@ void main(){
     amp *= 1.0 + exp(-dr * dr) * (0.30 * uResonance + 1.0 * kick + 1.0 * hit.y + 0.45 * ib.y) + ringBreath + petalFlare;
     // The whole stream shimmers with air, hihat and drop; the eye responds subtly to bass.
     float hatOuter = 0.28 * ib.x * (0.5 + 0.5 * sin(2.8 * uInstPhase.w + 14.0 * lr + 1.5 * fi));
-    amp *= 1.0 + 0.38 * hit.z + 0.65 * hit.w + hatOuter + 0.45 * hit.x * inner;
+    amp *= 1.0 + 0.38 * hit.z + 0.65 * hit.w + hatOuter + 0.45 * hit.x * inner + 1.85 * rRingSB * rPowSB + 0.62 * rTearSB * rPowSB * crystal;
     sum += c * val * amp;
   }
 
@@ -1683,6 +1818,10 @@ void main(){
       * (1.0 + 0.25 * kick + 0.60 * hit.x + 0.75 * hit.y + 0.60 * hit.w + 0.72 * ia.z + 0.48 * ib.x), stone);
   }
 
+  if (rPowSB > 0.001) {
+    vec3 portalTint = mix(ramp3(length(q - rPSB) * 1.1 - max(uRift.z, 0.0) * 0.6), pearl, 0.42);
+    sum += portalTint * (rRingSB * 1.18 + rCoreSB * 0.48 * rTearSB) * rPowSB;
+  }
   color = vec4(clamp(cV + sum, vec3(0.0), vec3(2.2)), 1.0);
 }
 `;

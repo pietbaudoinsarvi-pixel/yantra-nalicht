@@ -85,10 +85,13 @@ export function createEkatvaEngine(canvas) {
   let threeUploads = [];
   let lastActiveKey = null;
   let lastLight = null;
+  let lastTime = 0;
   const lastAudio = new Float32Array(4);
   const lastPulse = new Float32Array(4);
   const lastPointer = new Float32Array([0.5, 0.5, 0, 0]);
   const lastPointerVel = new Float32Array([0, 0, 4, 0]);
+  const lastRift = new Float32Array([0.5, 0.5, 9, 0]);
+  const lastRiftMeta = new Float32Array([1, 0, 0, 0]);
   // Bumping frameGen invalidates a held picture. presentedGen is the picture still on the GPU.
   let frameGen = 0, presentedGen = -1;
   let previous = 0, frameMs = 0, renderW = 0, renderH = 0;
@@ -103,7 +106,7 @@ export function createEkatvaEngine(canvas) {
     viewportHeight: null,
     cam: defaults.cam, yawUser: 0, cam4DExtra: defaults.cam4DExtra,
     k0: zero, k1: zero, audio: zero, pulse: zero, instA: zero, instB: zero, instPhase: zero,
-    pointer: lastPointer, pointerVel: lastPointerVel, neural: zero, neuralExtra: zero, panini: defaults.panini,
+    pointer: lastPointer, pointerVel: lastPointerVel, rift: lastRift, riftMeta: lastRiftMeta, neural: zero, neuralExtra: zero, panini: defaults.panini,
     varIndex: 0, var0: defaultVar0, var1: defaultVar1,
     colVoid: defaults.colVoid, colPrimary: defaults.colPrimary,
     colSecondary: defaults.colSecondary, colAccent: defaults.colAccent,
@@ -462,6 +465,8 @@ export function createEkatvaEngine(canvas) {
     if (u.uInstPhase) gl.uniform4fv(u.uInstPhase, state.instPhase ?? zero);
     if (u.uPointer) gl.uniform4fv(u.uPointer, state.pointer ?? lastPointer);
     if (u.uPointerVel) gl.uniform4fv(u.uPointerVel, state.pointerVel ?? lastPointerVel);
+    if (u.uRift) gl.uniform4fv(u.uRift, state.rift ?? lastRift);
+    if (u.uRiftMeta) gl.uniform4fv(u.uRiftMeta, state.riftMeta ?? lastRiftMeta);
     if (u.uNeural) gl.uniform4fv(u.uNeural, state.neural ?? zero);
     if (u.uPanini) gl.uniform4fv(u.uPanini, state.panini ?? defaults.panini);
     if (u.uColVoid) gl.uniform3fv(u.uColVoid, state.colVoid ?? defaults.colVoid);
@@ -561,6 +566,8 @@ export function createEkatvaEngine(canvas) {
       threeState.instPhase = state.instPhase ?? zero;
       threeState.pointer = state.pointer ?? lastPointer;
       threeState.pointerVel = state.pointerVel ?? lastPointerVel;
+      threeState.rift = state.rift ?? lastRift;
+      threeState.riftMeta = state.riftMeta ?? lastRiftMeta;
       threeState.neural = state.neural ?? zero;
       threeState.neuralExtra = state.neuralExtra ?? zero;
       threeState.panini = state.panini ?? defaults.panini;
@@ -773,7 +780,7 @@ export function createEkatvaEngine(canvas) {
     return ok;
   }
 
-  function runPostAndPresent(light, audio = zero, pulse = zero, pointer = lastPointer, pointerVel = lastPointerVel) {
+  function runPostAndPresent(light, audio = zero, pulse = zero, pointer = lastPointer, pointerVel = lastPointerVel, rift = lastRift, riftMeta = lastRiftMeta, time = 0) {
     gl.bindVertexArray(vao);
     gl.activeTexture(gl.TEXTURE0);
     // Horizontal bloom: targets[2] (compositeHDR) -> targets[3] (bloomH)
@@ -786,10 +793,10 @@ export function createEkatvaEngine(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, targets[3].texture);
     gl.uniform1i(b.uSource, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    present(light, audio, pulse, pointer, pointerVel);
+    present(light, audio, pulse, pointer, pointerVel, rift, riftMeta, time);
   }
 
-  function present(light, audio = lastAudio, pulse = lastPulse, pointer = lastPointer, pointerVel = lastPointerVel) {
+  function present(light, audio = lastAudio, pulse = lastPulse, pointer = lastPointer, pointerVel = lastPointerVel, rift = lastRift, riftMeta = lastRiftMeta, time = lastTime) {
     gl.bindVertexArray(vao);
     gl.activeTexture(gl.TEXTURE0);
     // ACES Filmic composite: targets[2] + targets[4] -> screen
@@ -800,10 +807,13 @@ export function createEkatvaEngine(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, targets[4].texture);
     gl.uniform1i(c.uBloom, 1);
     gl.uniform1f(c.uLight, light);
+    if (c.uTime) gl.uniform1f(c.uTime, time);
     if (c.uAudio) gl.uniform4fv(c.uAudio, audio ?? zero);
     if (c.uPulse) gl.uniform4fv(c.uPulse, pulse ?? zero);
     if (c.uPointer) gl.uniform4fv(c.uPointer, pointer ?? lastPointer);
     if (c.uPointerVel) gl.uniform4fv(c.uPointerVel, pointerVel ?? lastPointerVel);
+    if (c.uRift) gl.uniform4fv(c.uRift, rift ?? lastRift);
+    if (c.uRiftMeta) gl.uniform4fv(c.uRiftMeta, riftMeta ?? lastRiftMeta);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(null);
@@ -965,11 +975,16 @@ export function createEkatvaEngine(canvas) {
     const pulseNow = state.pulse ?? zero;
     const pointerNow = state.pointer ?? lastPointer;
     const pointerVelNow = state.pointerVel ?? lastPointerVel;
+    const riftNow = state.rift ?? lastRift;
+    const riftMetaNow = state.riftMeta ?? lastRiftMeta;
     lastAudio.set(audioNow);
     lastPulse.set(pulseNow);
     lastPointer.set(pointerNow);
     lastPointerVel.set(pointerVelNow);
-    runPostAndPresent(light, audioNow, pulseNow, pointerNow, pointerVelNow);
+    lastRift.set(riftNow);
+    lastRiftMeta.set(riftMetaNow);
+    lastTime = state.time ?? 0;
+    runPostAndPresent(light, audioNow, pulseNow, pointerNow, pointerVelNow, riftNow, riftMetaNow, lastTime);
     presentedGen = frameGen;
     lastLight = light;
     return !gl.isContextLost();
