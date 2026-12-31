@@ -27,7 +27,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -39,7 +39,9 @@ float sq(float x){return x*x;}
 // Musical envelopes: x bass, y snare, z air, w drop. They scale bounded amplitudes only,
 // never a clock, a phase that grows with time, a hash or a count. main fills gHit once.
 vec4 pulse(){return clamp(uPulse,0.,1.5);}
-vec4 gHit;
+vec4 instA(){return clamp(uInstA,0.,1.2);}
+vec4 instB(){return vec4(clamp(uInstB.xy,0.,1.2),clamp(uInstB.z,0.,1.),clamp(uInstB.w,0.,1.2));}
+vec4 gHit,gIA,gIB;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
 float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float maxc(vec3 c){return max(c.r,max(c.g,c.b));}
@@ -103,7 +105,7 @@ vec3 swatch(vec3 a,vec3 b){return mix(gamut(a),gamut(b),sat(uPaletteMix));}
 // Last step of a graphic world. The paper cap comes after grain and light.
 vec3 press(vec3 y){
   vec3 c=ink(gamut(y));
-  return c*min(1.,.8398/max(lum(c),1e-4));
+  return c*min(1.,.8398/max(maxc(c),1e-4));
 }
 float paperGrain(){
   ivec2 g=ivec2(floor(uv*uSize));
@@ -158,16 +160,25 @@ vec3 stripes(float v,float w,int io,int per,int s){
   if(v<b0){i-=1;b1=b0;b0=bound(i,io,per,s);}
   else if(v>=b1){i+=1;b0=b1;b1=bound(i+1,io,per,s);}
   float lo=v-b0,hi=b1-v,wd=max(b1-b0,.05);
-  vec3 c=stripeInk(i+io,per,s);
-  vec3 h=h3(wrapi(i+io,per),s,5);
+  int idx=i+io;
+  bool oddRow=(idx&1)!=0;
+  vec3 c=stripeInk(idx,per,s);
+  vec3 h=h3(wrapi(idx,per),s,5);
   if(h.x<.46){
     float n=h.y<.55?1.:3.;
-    float f=abs(fract(lo/wd*n)-.5)/n;
-    vec3 thin=h.z<.45?K[0]:stripeInk(i+io+7,per,s);
-    c=mix(c,thin,lineAA(f,.17/n,w/wd));
+    float subShift=oddRow?.36*gIA.w*sin(uInstPhase.y+2.4*(gIB.z-.45)+h.y*TAU):.24*gIA.y*sin(uInstPhase.x+h.z*TAU);
+    float subW=(.17+(oddRow?.045*gIA.w:.065*gIA.y*(.5+.5*cos(uInstPhase.x))))/n;
+    float f=abs(fract(lo/wd*n+subShift)-.5)/n;
+    vec3 thin=h.z<.45?K[0]:stripeInk(idx+7,per,s);
+    if(oddRow)thin=mix(thin,gIB.z>.5?K[4]:K[3],.38*sat(gIA.w));
+    c=mix(c,thin,lineAA(f,subW,w/wd));
   }
-  vec3 nb=stripeInk(lo<hi?i-1+io:i+1+io,per,s);
-  c=mix(nb,c,sat(.5+min(lo,hi)/w));
+  float edgeD=min(lo,hi);
+  vec3 nb=stripeInk(lo<hi?idx-1:idx+1,per,s);
+  c=mix(nb,c,sat(.5+edgeD/w));
+  float edgeVis=1.-smoothstep(.28,.85,w);
+  float edgeShim=(.5+.5*sin(18.*v+2.3*uInstPhase.w))*gIB.x+.85*gIA.z;
+  c=mix(c,mix(K[1],K[4],.42),sat(.52*edgeShim)*lineAA(edgeD,.032*wd+.45*w,w)*edgeVis);
   c=mix(gMean,c,gRes);
   return mix(c,gMean,haze);
 }
@@ -206,7 +217,7 @@ float chipD(vec2 l,vec3 h,float R){
 // Dots on a log-polar lattice. The map is conformal, so dots stay round, grow toward
 // the viewer and travel outward for ever without an octave reset.
 // lift is the height of the curtain above the sheet it shades.
-void dots(inout vec3 col,vec2 q,vec2 ctr,float px,float sp,float speed,float T,int s,float th,float swell,float lift){
+void dots(inout vec3 col,vec2 q,vec2 ctr,float px,float sp,float speed,float T,int s,float th,float swell,float lift,float voice){
   vec2 z=q-ctr;
   float r=max(length(z),.01);
   float n=floor(TAU/clamp(sp,.02,.60)+.5),k=n/TAU;
@@ -217,7 +228,7 @@ void dots(inout vec3 col,vec2 q,vec2 ctr,float px,float sp,float speed,float T,i
   float here=curtain(q,T)-th;
   if(here<-(.30+3.5*r/k))return;
   if(gMono<.5){
-    vec2 off=lift*CAST;
+    vec2 off=lift*(1.+.65*gIB.y)*CAST;
     float thrown=smoothstep(-.06,.10,curtain(q-off,T)-th)*smoothstep(shut,wide,length(z-off));
     col*=1.-.32*thrown*smoothstep(-.30,-.12,here);
   }
@@ -225,8 +236,8 @@ void dots(inout vec3 col,vec2 q,vec2 ctr,float px,float sp,float speed,float T,i
   int per=int(n);
   float sh=speed*T*k/.866,ish=floor(sh),fsh=sh-ish;
   int ii=int(ish);
-  // Subtle depth-tunnel helical flow: dots stream cleanly toward & through the Z vanishing point!
-  float zSpin=.16*sin(.19*T+float(s))*log(r);
+  // Subtle depth-tunnel helical flow: front layer rides melody, deep layer rides bassline.
+  float zSpin=(.16*sin(.19*T+float(s))+(voice>.5?.20*gIA.w*sin(uInstPhase.y+2.2*(gIB.z-.45)):-.16*gIA.y*sin(uInstPhase.x)))*log(r);
   vec2 g=vec2(log(r)*k/.866-fsh,(ang(z)+zSpin)*k);
   float pg=px*k/r,far=smoothstep(.28,.70,pg);
   vec3 under=col,dc=vec3(0.);
@@ -258,7 +269,9 @@ void dots(inout vec3 col,vec2 q,vec2 ctr,float px,float sp,float speed,float T,i
           float len=sqrt(l2);
           rim=min(rim,len-.76*grow);
           back=max(back,fillAA(len-.76*grow,pg));
-          float R=(.385+.085*h.z)*grow*swell;
+          float vSwell=voice>.5?1.+.13*gIA.w*sin(3.*th0-uInstPhase.y+2.2*(gIB.z-.45)):1.+.15*gIA.y*sin(2.4*log(max(rr,1e-3))-uInstPhase.x);
+          vSwell=mix(1.,vSwell,1.-.75*gChip);
+          float R=(.385+.085*h.z)*grow*min(swell*vSwell,1.25);
           // Bound the hand wobble and the furthest pentagon corner before chipD.
           float outer=R*(1.+.114*gHand);
           float edge=gChip>.5?1.43*outer*(.55+.75*h.z)+.70*pg:1.04*outer+.5*pg;
@@ -272,8 +285,11 @@ void dots(inout vec3 col,vec2 q,vec2 ctr,float px,float sp,float speed,float T,i
           if(gChip>.5)d=chipD(l,e,R*(.55+.75*h.z));
           float cov=fillAA(d,pg);
           vec3 c1=dotInk(e.z)*(1.+(h.z-.5)*.16);
-          c1=max(mix(vec3(lum(c1)),c1,1.+.38*gHit.z+.20*gHit.w),vec3(0.))*(1.+.42*gHit.y+.30*gHit.w);
+          if(voice>.5)c1=mix(c1,gIB.z>.5?K[4]:K[3],.24*sat(gIA.w));
+          c1=max(mix(vec3(lum(c1)),c1,1.+.38*gHit.z+.20*gHit.w+.25*gIB.y),vec3(0.))*(1.+.42*gHit.y+.30*gHit.w);
           c1=mix(c1,K[0],.62*(1.-gMono)*lineAA(d+.02,.014+.016*gHand,pg));
+          float dotShim=(.55*gIA.z+.65*gIB.x*(.5+.5*sin(12.*th0+2.4*uInstPhase.w)))*(1.-smoothstep(.16,.42,pg));
+          c1=mix(c1,mix(K[1],K[4],.38),sat(.58*dotShim)*lineAA(d-.012,.012,pg));
           dc=mix(dc,c1,cov);
           da=da+cov*(1.-da);
         }
@@ -313,6 +329,7 @@ vec3 cubes(vec2 q,float px,float T,float n,int s){
   float v,vw;
   if(f.x<.42){v=2.*max(abs(al-.5),abs(be-.5))*n-.22*T;vw=4.*w*n;}
   else {v=(f.x<.71?al:be)*n*2.;vw=4.*w*n;}
+  v+=face==0?.34*gIA.w*sin(3.1*(al-be)-uInstPhase.y+2.2*(gIB.z-.45)):.28*gIA.y*sin(2.4*(al+be)-uInstPhase.x);
   float k=.5+.5*sqw(v,vw);
   vec3 lit=face==0?K[4]:(face==1?K[2]:K[3]);
   vec3 dim=face==2?K[0]:(f.y<.30?K[3]:K[0]);
@@ -320,12 +337,14 @@ vec3 cubes(vec2 q,float px,float T,float n,int s){
   c0=mix(c0,K[4],gKick*step(.86,h.z)*.7);
   c0*=face==0?1.:(face==1?.94:.84);
   float edge=.5*min(min(al,1.-al),min(be,1.-be));
-  return mix(c0,K[0],lineAA(edge,.007,w));
+  float cubeShim=(.55*gIA.z+.55*gIB.x*(.5+.5*sin(16.*(al+be)+2.3*uInstPhase.w)))*(1.-smoothstep(.03,.10,w));
+  vec3 edgeInk=mix(K[0],K[1],sat(.65*cubeShim));
+  return mix(c0,edgeInk,lineAA(edge,.007+.004*sat(cubeShim),w));
 }
 
 // Wet paint dragged over dry: one striped ground, three films with skips.
 vec3 squeegee(vec2 q,float px,float T,float freq,int s){
-  q.x+=.07*sin(q.x*2.6+q.y*.7+.16*T)+.03*sin(q.y*1.9-.11*T);
+  q.x+=.07*sin(q.x*2.6+q.y*.7+.16*T)+.03*sin(q.y*1.9-.11*T)+.034*gIA.y*sin(q.y*1.6-uInstPhase.x);
   float drag=.9*gHand*(vnoise(vec2(q.x*2.4,q.y*.8-.05*T),s)-.5);
   float k=freq*.34;
   vec3 c=stripes(q.x*k+drag,k*px*1.25,0,1000003,s);
@@ -335,9 +354,10 @@ vec3 squeegee(vec2 q,float px,float T,float freq,int s){
     float hair=vnoise(vec2(q.x*(34.+19.*f),q.y*(.8+.5*f)-(.08+.03*f)*T),s+20+j);
     float body=vnoise(vec2(q.x*1.7+f*9.1,q.y*1.1-.06*T+f*5.3),s+30+j);
     float m=.50*hair+.86*body;
-    float on=smoothstep(.70,.78,m+.10*(uDensity-.5)+.05*f);
+    float on=smoothstep(.70,.78,m+.10*(uDensity-.5)+.05*f+.06*gIB.y);
     float k2=k*(.30+.22*f);
-    c=mix(c,stripes(q.x*k2+f*31.+.4*drag,k2*px*1.25,0,1000003,s+40+j),.94*on);
+    float melWave=((j&1)==0)?.30*gIA.w*sin(q.y*(2.8+1.6*(gIB.z-.45))-uInstPhase.y+2.2*(gIB.z-.45)+f*2.1):.24*gIA.y*sin(q.y*1.8-uInstPhase.x+f);
+    c=mix(c,stripes(q.x*k2+f*31.+.4*drag+melWave,k2*px*1.25,0,1000003,s+40+j),.94*on);
     relief+=(hair-.5)*on;
   }
   return c*(1.+.14*relief);
@@ -352,6 +372,7 @@ vec2 puddle(vec2 q,float T){
   float y0=shore(q.x),dep=y0-q.y;
   if(dep<=0.)return q;
   float rip=(vnoise(vec2(q.x*2.6,dep*20.-.8*T),51)-.5)*(.03+.11*dep)*smoothstep(0.,.16,dep)*(1.+1.1*gHit.x);
+  rip+=.022*gIA.y*sin(q.x*2.1+dep*12.-1.25*uInstPhase.x)*smoothstep(0.,.14,dep);
   return vec2(q.x+rip,y0+dep+.6*rip);
 }
 // Three low patches of asphalt that the water never covered. Positive on dry ground.
@@ -371,7 +392,9 @@ void main(){
   p*=max(1.,.72/max(asp,.1));
   float T=.47*uTime+uPanini.z;
   gHit=pulse();
-  gKick=sat(.45*smoothstep(.12,.9,uAudio.w)+.85*gHit.y);
+  gIA=instA();
+  gIB=instB();
+  gKick=sat(.45*smoothstep(.12,.9,uAudio.w)+.85*gHit.y+.55*gIA.z);
 
   int count=clamp(int(floor(uVar0.x+.5)),1,4);
   int mode=int(floor(uVar1.w+.5));
@@ -411,15 +434,18 @@ void main(){
   gTear=vec2(float(wrapi(s,17))*.61,float(wrapi(s,11))*.83)+.30*uNeural.xy;
   gSway=.72+.55*uFlow;
 
-  vec2 q0=card(p,0.,1.),q1=card(p,.12,1.),q2=card(p,.27,1.);
+  float h1=.12+.055*gIB.y*(.72+.28*sin(uInstPhase.z));
+  float h2=.27+.115*gIB.y*(.72+.28*cos(uInstPhase.z));
+  vec2 q0=card(p,0.,1.),q1=card(p,h1,1.),q2=card(p,h2,1.);
   if(mode==2){
     // A Vasarely swelling: the wall leans in before you arrive.
     vec2 c=vec2(.34*sin(.09*T),.16*cos(.07*T)),d=q0-c;
     q0=c+d*(1.-.44*exp(-2.4*dot(d,d)));
   }
-  // Bass sends a ring wave through the wall. Only its height follows the music.
+  // Bassline sends a wide slow swell across the wall; kick anchors a ring wave.
+  q0+=.022*gIA.y*vec2(sin(2.0*q0.y-uInstPhase.x),.65*cos(1.7*q0.x-.8*uInstPhase.x));
   float wr=length(q0);
-  q0*=1.+.020*gHit.x*sin(7.5*wr-1.3*T)*smoothstep(0.,.25,wr);
+  q0*=1.+(.020*gHit.x+.014*gIA.x)*sin(7.5*wr-1.3*T)*smoothstep(0.,.25,wr);
   float px0=foot(q0),px1=foot(q1),px2=foot(q2);
   vec2 street=q0;
   if(mode==4){
@@ -463,7 +489,8 @@ void main(){
     if(mode==2){
       float n=max(3.,floor(freq*.36+.5)+fb);
       float along=(side?ba.y*sign(bz.y):ba.x*sign(bz.x))*wt/best;
-      float cv=lm*n-.32*dir*T,w=n*px0*wt/best;
+      float vWave=(bk&1)==0?.30*gIA.y*sin(1.8*lm-uInstPhase.x):.34*gIA.w*sin((2.6+1.8*(gIB.z-.45))*along-uInstPhase.y+2.2*(gIB.z-.45));
+      float cv=lm*n-.32*dir*T+vWave,w=n*px0*wt/best;
       vec3 hr=h3(int(floor(cv)),bk,s);
       vec3 lit=hr.x<.13?K[4]:(hr.x<.32?K[3]:K[2]);
       lit=mix(lit,K[4],gKick*step(.75,hr.y));
@@ -474,13 +501,17 @@ void main(){
       float sh=dir*.085*T*fk,ish=floor(sh);
       float along=(side?bz.y:bz.x)/best;
       float wob=.34*gHand*(vnoise(vec2(along*2.6+fb*9.,lm*4.),s)-.5);
+      wob+=(bk&1)==0?.26*gIA.y*sin(2.0*lm-uInstPhase.x):.36*gIA.w*sin((3.0+2.0*(gIB.z-.45))*along-uInstPhase.y+2.2*(gIB.z-.45));
       col=stripes(lm*fk-(sh-ish)+wob,fk*px0*wt/best,-int(ish),1000003,s+bk*7);
     }
     // Four walls, four quiet values, so the frame reads as depth.
     float wall=side?(bz.x>0.?.90:.97):(bz.y>0.?1.:.84);
     col*=mix(wall,1.,round_);
     col*=mix(.45+.55*smoothstep(.01,.17,best),1.,pol);
-    if(count>1)col=mix(col,K[0],lineAA(second-best,.007,px0*1.6));
+    if(count>1){
+      float seamShim=(.60*gIA.z+.55*gIB.x*(.5+.5*sin(18.*lm+2.4*uInstPhase.w)));
+      col=mix(col,mix(K[0],K[1],sat(.62*seamShim)),lineAA(second-best,.007+.004*sat(seamShim),px0*1.6));
+    }
   }
 
   // ---- plane 2: pasted posters, radial wedges and stencilled rings ----
@@ -503,8 +534,8 @@ void main(){
       if(min(hs.x,hs.y)>.006){
         vec2 z=q1-c,e=abs(z)-hs;
         float d=max(e.x,e.y);
-        // A soft offset shadow plus a tight contact line. A closing poster takes both along.
-        float thrown=.36*exp(-58.*length(max(abs(z-.024*CAST)-hs,0.)));
+        // A soft offset shadow plus a tight contact line. Chords open the gallery lift.
+        float thrown=.36*exp(-58.*length(max(abs(z-.024*(1.+.60*gIB.y)*CAST)-hs,0.)));
         thrown=max(thrown,.24*exp(-150.*length(max(e,0.))))*smoothstep(.006,.05,min(hs.x,hs.y));
         if(d<px1){pj=j;pz=z;ph=hs;pd=d;low=max(shade,thrown);shade=0.;}
         else shade=max(shade,thrown);
@@ -561,10 +592,10 @@ void main(){
       threshold=first?th+.34:th;seed=s+(first?101:103);
     }
     if(uPointer.z>.001){
-      vec2 ptrQ=card((uPointer.xy-.5)*vec2(asp,1.)*2.*max(1.,.72/max(asp,.1)),first?.12:.27,1.);
+      vec2 ptrQ=card((uPointer.xy-.5)*vec2(asp,1.)*2.*max(1.,.72/max(asp,.1)),first?h1:h2,1.);
       c=mix(c,ptrQ,(first?.38:.24)*uPointer.z*(.5+.5*uPointer.w));
     }
-    dots(col,first?q1:q2,c,first?px1:px2,spacing,speed,T,seed,threshold,swell,first?.020:.036);
+    dots(col,first?q1:q2,c,first?px1:px2,spacing,speed,T,seed,threshold,swell,first?.020:.036,first?1.:0.);
   }
 
   if(mode==4){
@@ -883,8 +914,13 @@ vec3 cells(vec2 lz,vec2 ab,float ft,float T,int kind,int s,float front){
   float turn=type==3?0.:.30*T*(h.y-.5)+uCam.w*(k.x-.5);
   vec2 d=figure(type,rot(turn)*f0,vec3(h.x,k.y,k.z),T+h.y*20.);
 
-  // Air and drop pull the three channels apart, bass thickens the stroke.
-  float hw=uVar1.x*(1.+.30*gHit.x),ca=uVar1.y*(.70+.60*uAudio.z)*(1.+.95*gHit.z+.75*gHit.w);
+  // Air, melody and drop pull the three channels apart; bassline swells low sweeping plumes.
+  float lowSweep=(1.-smoothstep(-.38,.68,lz.x))*(.5+.5*sin(TAU*(1.4*lz.x+lz.y)-1.25*uInstPhase.x));
+  float apogee=-.12+.52*(gIB.z-.45);
+  float highArc=exp(-sq((lz.x-apogee)/.32));
+  float melSalvo=sq(.5+.5*cos(TAU*(.16*float(id.x)+.09*float(id.y))-uInstPhase.y+2.2*(gIB.z-.45)))*highArc;
+  float hw=uVar1.x*(1.+.30*gHit.x+.34*gIA.y*lowSweep);
+  float ca=uVar1.y*(.70+.60*uAudio.z)*(1.+.95*gHit.z+.75*gHit.w+.45*gIA.w*highArc);
   float w=clamp(.5*hw,.40*pc,max(60.*hw*gPix,.45)*pc);
   float dl=min(min(.5*ca,90.*ca*gPix*pc),.080);
   vec3 e=vec3(d.x-dl,d.x,d.x+dl);
@@ -897,23 +933,28 @@ vec3 cells(vec2 lz,vec2 ab,float ft,float T,int kind,int s,float front){
   float env=smoothstep(0.,.05,fr)*(1.-smoothstep(.32,.62,fr));
   float fire=env*step(dice,.72*sat(uVar1.z*(.5+uDensity)));
   fire=max(fire,gKick*step(.74,k.z));
+  fire=max(fire,.88*sat(gIA.w)*melSalvo*front);
   float rest=.055+.13*k.y*k.y;
 
-  float hue=d.y+h.y+.15*uAudio.z+.14*gHit.z;
+  float hue=d.y+h.y+.15*uAudio.z+.14*gHit.z+.26*gIA.w*(gIB.z-.45)*front;
   vec3 tint=(type==6||type==7)?gA:spectrum(hue);
   // Rank follows geometry. The figure an edition is named for leads (roses and knots
   // in a mixed set), its company follows, the echo layer only murmurs.
   float lead=front*((kind==0?type<2:type==kind)?1.:0.);
   float hot=lead*fire;
   vec3 body=b*(rest*mix(mix(.42,.80,front),1.12,lead)+fire*mix(mix(.24,.88,front),1.55,lead));
-  vec3 air=halo*(mix(.005,.012,front)+fire*mix(mix(.020,.075,front),.17,lead));
+  vec3 air=halo*(mix(.005,.012,front)+fire*mix(mix(.020,.075,front),.17,lead)
+    +.048*gIA.y*lowSweep+.032*gIB.y*(.6+.4*sin(uInstPhase.z+h.y*TAU))*mix(1.25,.75,front));
   vec3 rim=tint,pale=vec3(0.);
-  if(hot>0.){
+  // Snare ignites sharp starburst crackle glints along stroke cores and spoke tips.
+  float crackle=sq(.5+.5*cos(14.*ang(f0)+9.*h.x))*step(.52,k.x)*gIA.z*front;
+  if(hot>0.||crackle>0.){
     // Fluorescence: the heart of the stroke runs pale, the air answers one hue further on.
     vec3 core=vec3(lineAA(e.x,.45*w,pc),lineAA(e.y,.45*w,pc),lineAA(e.z,.45*w,pc));
-    body+=.60*hot*core;
-    pale=.40*hot*core;
-    rim=mix(tint,spectrum(hue+.13),sat(hot));
+    float starGain=(type==8||type==4)?1.35:.85;
+    body+=(.60*hot+.95*crackle*starGain)*core;
+    pale=(.40*hot+.75*crackle*starGain)*core;
+    rim=mix(tint,spectrum(hue+.13),sat(hot+.6*crackle));
   }
   vec3 one=body*(tint+.05*gA)+air*(rim+.05*gA)+pale*gA;
   vec3 ray=body+air+.5*pale;
@@ -932,13 +973,21 @@ vec3 orbits(vec2 lz,float ft,float T){
   const float ROWS=24.,BEADS=168.;
   float y=lz.x*ROWS+lz.y*2.,x=lz.y*BEADS+.7*T;
   vec2 f=vec2((fract(x)-.5)/BEADS,(fract(y)-.5)/ROWS);
-  float rad=.115/BEADS;
+  float apogee=-.14+.54*(gIB.z-.45);
+  float soarBand=exp(-sq((lz.x-apogee-.10*sin(TAU*lz.y-uInstPhase.y))/.22));
+  float melArc=sq(.5+.5*sin(TAU*(lz.y+1.8*lz.x)-1.45*uInstPhase.y+2.0*(gIB.z-.45)))*soarBand*gIA.w;
+  ivec2 bid=ivec2(int(floor(x)),int(floor(y)));
+  vec3 bh=h3(bid.x,bid.y,313);
+  float ember=sq(.5+.5*sin(TAU*bh.x+2.8*uInstPhase.w+5.*bh.y))*step(.36,bh.z)*gIB.x;
+  float rad=(.115+.042*sat(melArc)+.022*sat(ember))/BEADS;
   float d=length(f)-rad;
   float cov=fillAA(d,ft)*min(1.,3.*sq(rad/max(ft,1e-7)));
   float trail=sin(TAU*(lz.y+2.3*lz.x)+.31*T)+.5*sin(TAU*(3.*lz.y-1.1*lz.x)-.23*T);
   float on=smoothstep(.55-1.3*uFlow,1.15-1.0*uFlow,trail);
   float vis=1.-smoothstep(.0012,.0032,ft);
-  return spectrum(lz.y+.7*lz.x)*cov*vis*(.06+.42*on);
+  vec3 orbCol=spectrum(lz.y+.7*lz.x+.32*gIA.w*(gIB.z-.45));
+  orbCol=mix(orbCol,mix(orbCol,gA,.55),sat(.75*ember));
+  return orbCol*cov*vis*(.06+.42*on+.95*melArc+.62*ember*(.35+.65*on));
 }
 
 // Captions that ride the circles, set in the same bitmap font.
@@ -1029,6 +1078,8 @@ void main(){
   p*=max(1.,.9/max(asp,.1));
   float T=.47*uTime+uPanini.z;
   gHit=pulse();
+  gIA=instA();
+  gIB=instB();
   gKick=sat(.45*smoothstep(.12,.9,uAudio.w)+.90*gHit.y);
   gPix=max(uSize.y,1.)/1080.;
   float mixP=sat(uPaletteMix);
@@ -1068,7 +1119,11 @@ void main(){
 
   float depth=mix(.26,1.,smoothstep(.015,.55,rr));
   vec3 fog=mix(gP,gS,.5+.5*sin(TAU*(lz.y+lz.x)+.2*T));
-  vec3 col=cVoid+fog*(.010+.012*exp(-5.*rr));
+  vec3 chordGlow=spectrum(lz.y+.45*lz.x+.16*sin(uInstPhase.z));
+  float bassSweep=(1.-smoothstep(-.35,.55,lz.x))*(.5+.5*sin(TAU*(lz.y+1.3*lz.x)-1.2*uInstPhase.x));
+  vec3 col=cVoid+fog*(.010+.012*exp(-5.*rr))
+    +mix(fog,chordGlow,.62)*(.020+.034*exp(-2.6*rr))*gIB.y
+    +mix(gP,gS,.40)*(.026*gIA.y*bassSweep*exp(-2.2*rr));
 
   // Shock rings run outward on the clock at all times. The bass only decides how bright they are.
   float shock=.5+.5*cos(TAU*(2.4*lz.x-.25*T));
@@ -1090,7 +1145,8 @@ void main(){
   vec2 g=.5-abs(fract(cmul(ab,lz))-.5);
   float pc=length(ab)*ft;
   vec2 wire=vec2(lineAA(g.x,.0018,pc),lineAA(g.y,.0018,pc)),mist=exp(-g/(4.*pc+.006));
-  vec3 web=gP*(.115*wire.x+.022*mist.x)+gS*(.070*wire.y+.012*mist.y);
+  float kickLaunch=sq(sq(.5+.5*cos(TAU*2.4*lz.x-uInstPhase.x)))*gIA.x;
+  vec3 web=(gP*(.115*wire.x+.022*mist.x)+gS*(.070*wire.y+.012*mist.y))*(1.+1.15*kickLaunch+.42*gIB.y);
   art+=gCool*web*(1.-smoothstep(.05,.2,pc))*mix(1.,.40,smoothstep(.02,.45,leadW));
   if(kind==5){
     float sweep=fract(lz.y-.055*T);
@@ -1148,7 +1204,10 @@ float eyeTone(vec2 x){
     // Collarette: a scalloped ring that turns slowly around the pupil. Outside
     // it lie fourteen crypts. Whole harmonics of th leave no seam at the back.
     float tw=th+.035*gT,band=sat((r-gPup)/max(Ri-gPup,.05));
-    float rc=.25+.050*sin(7.*tw)+.028*sin(12.*th-.09*gT);
+    float rc=.25+.050*sin(7.*tw)+.028*sin(12.*th-.09*gT)+.055*gIA.w*(gIB.z-.45);
+    float melSpiral=.5+.5*sin(10.*th-(5.5+4.5*(gIB.z-.45))*band-1.35*uInstPhase.y);
+    float melEnv=smoothstep(0.,.14,band)*(1.-smoothstep(.82,1.,band));
+    it+=.26*sat(gIA.w)*melSpiral*melEnv;
     it+=.34*exp(-sq((band-rc)/.070));
     float crypt=smoothstep(.20,.85,cos(14.*tw+1.3*sin(3.*tw)));
     it+=.32*crypt*smoothstep(rc,rc+.12,band)*(1.-smoothstep(.50,.62,band));
@@ -1224,7 +1283,8 @@ float dotShape(vec2 f,float t,float k,float pg){
 // shape twice, once for the key and once for the ghost drum.
 vec2 screenTone(vec2 f,float t,float shape,float pg,float wob,float bite){
   float key=0.,ghost=0.;
-  float duo=smoothstep(.45,.95,uVar1.z);
+  float duo=sat(smoothstep(.45,.95,uVar1.z)+.52*gIB.y);
+  vec2 drumOff=uVar1.z*vec2(.34,-.22)+.22*gIB.y*vec2(cos(uInstPhase.z),sin(uInstPhase.z));
   bool engraved=shape>1.2;
   int n=1+(duo>0.?1:0);
   for(int i=0;i<n;i++){
@@ -1236,7 +1296,7 @@ vec2 screenTone(vec2 f,float t,float shape,float pg,float wob,float bite){
     vec2 ff=f;
     float tt=t,kk=shape;
     if(i>0){
-      ff=fract(f+.5+uVar1.z*vec2(.34,-.22))-.5;
+      ff=fract(f+.5+drumOff)-.5;
       tt=.62*sat(1.6*t)*(1.-smoothstep(.62,.92,t));
       kk=min(shape,1.)*.5;
     }
@@ -1405,7 +1465,8 @@ vec3 drum(int k){
 }
 vec2 slip(int k){
   float m=.060*uVar1.z;
-  return m*(k==1?vec2(-.7,.8):(k==2?vec2(.1,-1.):vec2(1.,.4)));
+  float ca=uInstPhase.z+float(k)*2.0943951;
+  return m*(k==1?vec2(-.7,.8):(k==2?vec2(.1,-1.):vec2(1.,.4)))+.024*gIB.y*vec2(cos(ca),sin(ca));
 }
 
 // One sign: three plates and a black key. xyz are ink coverages, w is the key.
@@ -1500,8 +1561,10 @@ void main(){
   gT=T;
   gKick=smoothstep(.12,.9,uAudio.w);
   gHit=pulse();
-  // Concentric rings around the gaze, drifting on the clock. The snare lights them.
-  float ringW=0.;
+  gIA=instA();
+  gIB=instB();
+  // Concentric rings around the gaze, drifting on the clock. Snare and hihat sparkle the screen.
+  float ringW=0.,dotSpark=0.;
   gSwirl=0.;gFine=0.;gIris=0.;
   int comp=int(floor(uVar0.x+.5));
   // Keep both pupils in view on square panels and short portrait screens.
@@ -1529,8 +1592,8 @@ void main(){
   // sines per axis never repeat within a visit and never jump.
   vec2 roam=vec2(.31*sin(.21*T+.4)+.17*sin(.37*T+2.1),.29*sin(.17*T+1.7)+.19*sin(.31*T));
   gC=vec2(.20*sin(uCam.x),.03-.13*clamp(uCam.y-.12,-1.,1.))+vec2(.085,.035)*roam+.030*uNeural.xy;
-  gPup=.160*(1.+.05*uAudio.y+.06*sin(.37*T));
-  if(comp==3){gPup=.19;gC*=.35;}
+  gPup=.160*(1.+.05*uAudio.y+.06*sin(.37*T)+.14*gIA.y*(.65+.35*sin(uInstPhase.x))-.045*gIA.x);
+  if(comp==3){gPup=.19*(1.+.08*gIA.y*(.65+.35*sin(uInstPhase.x)));gC*=.35;}
 
   vec2 pz=card(p,0.,.42)*fit;
   float px0=foot(pz);
@@ -1562,10 +1625,10 @@ void main(){
     ivec2 id=big?id2:ivec2(floor(x/cs));
     vec2 c=(vec2(id)+.5)*cs;
     // A sign closes, changes ink and opens again as the dark pupil passes over it.
-    float rim=length(c-eye)-(.36+.02*uAudio.y+.055*gHit.x);
+    float rim=length(c-eye)-(.36+.02*uAudio.y+.055*gHit.x+.06*gIA.y*(.65+.35*sin(uInstPhase.x)));
     ringW=.5+.5*cos(TAU*(2.6*length(x-eye)-.30*T));
     float grow=(.88+.10*uDensity+.06*gHit.x)*mix(.14,1.,smoothstep(0.,.085,abs(rim)));
-    gSwirl=.11*T-1.5*length(c-eye);
+    gSwirl=.11*T-1.5*length(c-eye)+.30*gIA.w*sin(uInstPhase.y+2.2*(gIB.z-.45)-1.8*length(c-eye));
     useSigil=true;
     sigUV=(x-c)/(cs*grow);
     sPg=px/(cs*grow);
@@ -1598,7 +1661,8 @@ void main(){
     // The limbus at .385 stays put, and the stretch is monotone up to the full 1.5.
     vec2 gd=x-gC;
     float gr=length(gd);
-    float pull=1./(1.+.28*gHit.x*(1.-.75*dive)*(1.-smoothstep(.16,.40,gr)));
+    float bassPull=.28*gHit.x+.22*gIA.y*(.6+.4*sin(3.2*gr-uInstPhase.x))+.10*gIA.x;
+    float pull=1./(1.+bassPull*(1.-.75*dive)*(1.-smoothstep(.16,.42,gr)));
     x=gC+gd*pull;
     px*=pull;
     ringW=.5+.5*cos(TAU*(5.2*gr-.30*T));
@@ -1630,7 +1694,7 @@ void main(){
       float grow=(.90+.10*uDensity+.055*gHit.x)*mix(black?.72:(lv==1?.62:.42),1.,bloom);
       float flip=mix(.35,1.,smoothstep(0.,.035,abs(rim)));
       grow*=mix(1.,flip,smoothstep(.04,.20,gMelt));
-      gSwirl=.11*T-2.2*length(c-gC);
+      gSwirl=.11*T-2.2*length(c-gC)+.32*gIA.w*sin(uInstPhase.y+2.2*(gIB.z-.45));
       useSigil=true;
       sigUV=(x-c)/(cs*grow);
       sPg=px/(cs*grow);
@@ -1644,10 +1708,14 @@ void main(){
       vec2 f=(x-c1)/g;
       vec2 at=engraved?vec2(x.x,c1.y):c1;
       float t=comp==3?lessonTone(at):eyeTone(at);
+      float pg=px/g,wob=0.,bite=1.;
+      ivec2 dId=ivec2(floor(x/g));
+      vec3 dh=h3(dId.x,dId.y,193);
+      float hatTwinkle=sq(.5+.5*sin(TAU*dh.x+2.6*uInstPhase.w+4.*dh.y))*step(.58,dh.z)*gIB.x;
+      dotSpark=(hatTwinkle+.70*ringW*ringW*gIA.z)*(1.-smoothstep(.35,.75,pg));
       // On dark paper light is what gets printed, so the tone turns over.
       float solar=sat(.72*t+.42*(1.-abs(2.*t-1.)));
-      vec2 tones=mix(vec2(t,1.-t),vec2(solar),sat(uVar1.w))*(.80+.40*uDensity+.20*gHit.x);
-      float pg=px/g,wob=0.,bite=1.;
+      vec2 tones=mix(vec2(t,1.-t),vec2(solar),sat(uVar1.w))*(.80+.40*uDensity+.20*gHit.x+.18*dotSpark);
       if(engraved){
         wob=.10*(vnoise(vec2(x.x*7.,c1.y*31.),12)-.5);
         bite=.90+.20*vnoise(x*vec2(21.,60.),13);
@@ -1690,7 +1758,7 @@ void main(){
           sBlack=inlay&&wrapi(slot,3)==0;
           sSeal=true;
           useSigil=true;
-          gSwirl=.45*sin(.23*T+2.*turn);
+          gSwirl=.45*sin(.23*T+2.*turn)+.30*gIA.w*sin(uInstPhase.y+2.2*(gIB.z-.45)+turn);
           sGate=sMask;
           lightPrint*=1.-sMask;
           darkPrint*=1.-sMask;
@@ -1720,14 +1788,16 @@ void main(){
   // The iris itself takes a jewel ink, so the eye has a colour before it melts.
   sootL=mix(sootL,.58*jP,.62*gIris);
   sootD=mix(sootD,1.10*jP,.62*gIris);
-  // Snare and drop ring outward through the halftone: the soot takes colour, the silver burns.
-  float ringHit=ringW*ringW*sat(.62*gHit.y+.40*gHit.w);
-  vec3 ringInk=mix(jP,jA,sat(.35+.45*gHit.z));
+  // Snare, hihat and drop sparkle and ring outward through the halftone dots.
+  float ringHit=ringW*ringW*sat(.62*gHit.y+.40*gHit.w+.55*gIA.z);
+  vec3 ringInk=mix(jP,jA,sat(.35+.45*gHit.z+.35*gIA.w*(gIB.z-.45)));
   if(!red){
     sootL=mix(sootL,.72*ringInk,.80*ringHit);
     sootD=mix(sootD,1.25*ringInk+.18*keyD,.70*ringHit);
+    sootL=mix(sootL,.76*jA,sat(.72*dotSpark));
+    sootD=mix(sootD,1.28*jA+.16*keyD,sat(.72*dotSpark));
   }
-  sootD*=1.+.35*gHit.y*ringW+.25*gHit.w;
+  sootD*=1.+.35*(gHit.y+.55*gIA.z)*ringW+.25*gHit.w+.28*dotSpark;
   // The square lesson has one red point and no other colour inside it.
   if(red){keyL=mix(keyL,A,smoothstep(0.,.02,maxc(A)));keyD=A;cov=vec4(0.,0.,0.,sBlack?cov.w:0.);}
   lightC*=mix(vec3(1.),tP,cov.x);

@@ -106,6 +106,7 @@ export const WORLDS = [
 ];
 
 const zero = [0, 0, 0, 0];
+const neutralB = [0, 0, 0.45, 0];
 // A pulse may arrive as high as 1.5. Straight up to .7, then a soft shoulder toward
 // 1, so loud hits still differ from each other and no amplitude leaves its bounds.
 const tame = x => x > .7 ? 1 - .3 * Math.exp((.7 - x) / .3) : Math.max(0, x || 0);
@@ -113,6 +114,9 @@ const defaultCam = [0, .14, 4.2, 0];
 const common = `
 uniform vec4 a, b, cam, sound, brain;
 uniform vec4 uPulse; // kick, snare, air, drop: for light and color
+uniform vec4 uInstA; // kick, bassline, snare, melody
+uniform vec4 uInstB; // hihat, chords, melodyPitch, polyphony
+uniform vec4 uInstPhase; // bassPhase, melPhase, chordPhase, hatPhase
 uniform vec3 ink, hot, cold, glow;
 uniform vec2 viewport;
 uniform float phase, density, resonance, light;
@@ -120,6 +124,7 @@ uniform float uSwell; // the kick eased over a few frames: for anything that mov
 const float tau = 6.28318530718;
 const float golden = 2.39996323;
 int mode() { return int(a.x + .5); }
+float melPitch() { return (uInstB.z - .45) * clamp(uInstA.w * 2.0 + uInstB.w, 0.0, 1.0); }
 float hash(float n) {
   vec3 q = fract(vec3(n) * vec3(.1031,.11369,.13787));
   q += dot(q, q.yzx + 19.19);
@@ -165,7 +170,8 @@ function studio(T, index, fov) {
   const camera = new T.PerspectiveCamera(fov, 1, .05, 100);
   const background = scene.background = new T.Color();
   const u = {};
-  for (const key of ['a','b','cam','sound','brain','uPulse']) u[key] = { value: new T.Vector4() };
+  for (const key of ['a','b','cam','sound','brain','uPulse','uInstA','uInstB','uInstPhase']) u[key] = { value: new T.Vector4() };
+  u.uInstB.value.set(0, 0, 0.45, 0);
   for (const key of ['ink','hot','cold','glow']) u[key] = { value: new T.Vector3() };
   for (const key of ['phase','density','resonance','light','uSwell']) u[key] = { value: 0 };
   u.viewport = { value: new T.Vector2() };
@@ -207,12 +213,20 @@ function studio(T, index, fov) {
     u.cam.value.z = threeFrame(state);
     // The brain already shapes the sound. Only take off the zipper here (16 ms).
     const heard = state.audio ?? zero, hit = state.pulse ?? zero;
-    const gap = Math.min(.1, Math.max(0, dt ?? 0));
+    const iA = state.instA ?? zero, iB = state.instB ?? neutralB, iP = state.instPhase ?? zero;
+    const gap = Math.min(.1, Math.max(0, Number.isFinite(dt) ? dt : 0));
     const quick = started ? 1 - Math.exp(-gap / .016) : 1;
     for (let i = 0; i < 4; ++i) {
       const now = u.sound.value.getComponent(i), aim = Math.min(1.5, Math.max(0, heard[i] || 0));
       u.sound.value.setComponent(i, now + (aim - now) * quick);
       u.uPulse.value.setComponent(i, tame(hit[i]));
+      const curA = u.uInstA.value.getComponent(i), aimA = Math.min(1.2, Math.max(0, iA[i] || 0));
+      u.uInstA.value.setComponent(i, curA + (aimA - curA) * quick);
+      const curB = u.uInstB.value.getComponent(i);
+      const rawB = i === 2 ? (Number.isFinite(iB[2]) ? iB[2] : 0.45) : (iB[i] || 0);
+      const aimB = i === 2 ? Math.min(1, Math.max(0, rawB)) : Math.min(1.2, Math.max(0, rawB));
+      u.uInstB.value.setComponent(i, curB + (aimB - curB) * quick);
+      u.uInstPhase.value.setComponent(i, iP[i] || 0);
     }
     // A kick rises within one frame. Light may do that, matter needs a few.
     u.uSwell.value += (u.uPulse.value.x - u.uSwell.value) * (1 - Math.exp(-gap / .032));
@@ -358,18 +372,23 @@ vec3 field(float i, float s) {
   frame(t,polarity(id),C,R,U);
   float theta = .16 + 2.821593*s;
   float si = sin(theta);
-  float shell = a.w*(.28+.40*hash(id)+.025*lane)*(1.0+.07*sound.y+.20*uSwell);
+  float mp = melPitch();
+  float shell = a.w*(.28+.40*hash(id)+.025*lane)
+    *(1.0+.07*sound.y+.20*uSwell+.18*uInstB.y+.15*uInstA.w*(1.0+.80*mp));
   float r = shell * si * si;
   float phi = t*b.x+.41*phase+.035*lane+.33*brain.y+(.18+.55*hash(i+91.0))*(s-.5);
+  phi += .30*uInstA.y*sin(2.0*t+uInstPhase.x+.18*lane)
+       + .24*uInstA.w*sin(3.0*s+uInstPhase.y+id*.7);
   if (mode()==8) phi = 1.32+.25*sin(phi);
   vec3 direction = R*cos(phi) + U*sin(phi);
   vec3 axis = cross(R,U);
-  vec3 p = C + (a.z*.73+r*si)*direction + axis*r*cos(theta)*(1.55+.18*brain.x);
+  vec3 p = C + (a.z*(.73+.06*uInstB.y)+r*si)*direction + axis*r*cos(theta)*(1.55+.18*brain.x);
+  p += U * (.22*uInstA.w*(.45+mp)*si);
   if (mode()==2) p.y *= .29;
   return p;
 }
 vec3 current(float i) {
-  return mix(mix(hot,cold,step(.57,hash(split(i,lanes).x+7.0))),glow,.18+.30*uPulse.z);
+  return mix(mix(hot,cold,step(.57,hash(split(i,lanes).x+7.0))),glow,.18+.30*uPulse.z+.22*uInstA.w*(.5+melPitch()));
 }
 // Depth cue for the arcades: 0 in front of the ring, 1 well behind it.
 float beyond(vec4 v) {
@@ -395,9 +414,11 @@ function plasma(T, { particleScale = 1 } = {}) {
       float t = position.x*tau, v = position.y*tau;
       vec3 C,R,U;
       frame(t,polarity(serial),C,R,U);
-      // A kick lifts the veins: the tube fills a little and its ripples double.
-      float r = a.z * (1.0+.03*uSwell+(1.0+1.3*uSwell)
-        *(.035*sin(7.0*t+3.0*v+phase)+.018*cos(13.0*t-5.0*v-1.3*phase)));
+      // A kick lifts the veins; chords widen torus fullness; bass/melody twist surface currents.
+      float bassWave = .028*uInstA.y*sin(5.0*t+2.0*v+uInstPhase.x);
+      float melWave = .022*uInstA.w*cos(9.0*t-3.0*v-uInstPhase.y);
+      float r = a.z * (1.0+.03*uSwell+.065*uInstB.y+(1.0+1.3*uSwell)
+        *(.035*sin(7.0*t+3.0*v+phase)+.018*cos(13.0*t-5.0*v-1.3*phase))+bassWave+melWave);
       N = cos(v)*R+sin(v)*U;
       vec3 p = C + N*r;
       if (mode()==2) p.y *= .29;
@@ -445,14 +466,16 @@ function plasma(T, { particleScale = 1 } = {}) {
       // Dark marble: the grooves stay deep, a slow breath circles the ring.
       vec3 skin = ink*.36+cold*(.004+.024*broad*broad);
       skin += vein*(.16*silk+.09*thread)*(.10+.90*broad*broad)*(.55+.45*light)
-        *(1.0+.09*sin(x-.55*phase)+1.15*uPulse.x+.60*uPulse.w);
+        *(1.0+.09*sin(x-.55*phase)+1.15*uPulse.x+.60*uPulse.w+.45*uInstB.y+.35*uInstA.y);
       skin *= .36+.64*smoothstep(0.0,1.0,facing);
       float sheen = pow(max(0.0,dot(n,normalize(view+vec3(-.35,.9,.25)))),38.0);
       skin += cold*sheen*(.035+.10*silk);
       // The singularity lights the inner wall. Grazing edges catch the arches.
       float inner = max(0.0,-cos(y));
-      skin += glow*inner*inner*(.018+.10*silk)*light;
-      skin += mix(cold,hot,.5+.5*sin(x))*rim*rim*rim*rim*(.22+.55*uPulse.y);
+      skin += glow*inner*inner*(.018+.10*silk)*light*(1.0+.45*uInstB.y);
+      float snareArc = uInstA.z*pow(.5+.5*cos(6.0*x-2.0*y+uInstPhase.w),8.0);
+      skin += mix(cold,hot,.5+.5*sin(x))*rim*rim*rim*rim*(.22+.55*uPulse.y+.75*uInstA.z)
+        + glow*snareArc*(.28+.65*silk)*light;
 
       float angle = atan(q.y,q.x+.00001);
       float arms = pow(.5+.5*cos(2.0*angle+spin*(7.0*log(d+.07)-1.4*z)),3.0);
@@ -482,10 +505,12 @@ function plasma(T, { particleScale = 1 } = {}) {
       float pulse = pow(.5+.5*sin(tau*(1.5*q-.16*phase*side)+serial*golden),6.0);
       // A finer packet runs the other way, so neighboring lines interfere.
       float counter = ripple(tau*(2.5*q+.27*phase*side)+serial*1.7,9.0);
-      float arch = (.07+.17*weight*weight+.10*pulse+.11*counter)*hush(serial,q)
+      float coilArc = uInstA.z*ripple(tau*(2.0*q-.34*uInstPhase.y*side)+serial*1.3,14.0);
+      float melGlow = uInstA.w*sin(3.141593*q)*(.65+.60*melPitch());
+      float arch = (.07+.17*weight*weight+.10*pulse+.11*counter+.16*melGlow+.24*coilArc)*hush(serial,q)
         *smoothstep(0.0,.05,min(q,1.0-q));
-      tint = vec4(recede(mix(current(serial),pearl(),.85*ember),beyond(v)),
-        1.2*(arch*(1.0+1.10*uPulse.x+.50*uPulse.w)+ember*(.20+.10*pulse+.30*uPulse.y))*light);
+      tint = vec4(recede(mix(current(serial),pearl(),clamp(.85*ember+.70*coilArc,0.0,1.0)),beyond(v)),
+        1.2*(arch*(1.0+1.10*uPulse.x+.50*uPulse.w+.38*uInstB.y)+ember*(.20+.10*pulse+.30*uPulse.y+.35*uInstA.z))*light);
     }
   `, colorFragment, additive);
 
@@ -499,15 +524,17 @@ function plasma(T, { particleScale = 1 } = {}) {
       float q = fract(position.y + phase*(.084+.093*position.z)*polarity(split(i,lanes).x));
       vec3 p = field(i,q);
       float rare = position.z*position.z*position.z;
-      p += (.005+.055*rare)*(1.0+1.3*uSwell)*sin(vec3(13,71,35)*position.y+phase+vec3(i));
+      float outerIon = sin(3.141593*q);
+      float hatSpark = uInstB.x*pow(.5+.5*sin(29.0*position.x+17.0*position.y+2.2*uInstPhase.w),6.0);
+      p += (.005+.055*rare)*(1.0+1.3*uSwell+.35*uInstB.y)*sin(vec3(13,71,35)*position.y+phase+vec3(i));
       vec4 v = viewMatrix*vec4(p,1.0);
       gl_Position = projectionMatrix*v;
-      gl_PointSize = clamp((.009+.021*rare)*(1.0+.35*uPulse.z)
+      gl_PointSize = clamp((.009+.021*rare)*(1.0+.35*uPulse.z+.55*hatSpark*outerIon)
         *min(viewport.x,viewport.y)/max(1.0,-v.z),1.25,8.5);
       float ember = ignite(q);
-      tint = vec4(recede(mix(mix(current(i),glow,.20*rare),pearl(),.8*ember),beyond(v)),
-        1.3*light*(1.0+.90*uPulse.z+.60*uPulse.w)
-          *((.15+.44*rare)*sin(3.141593*q)*hush(i,q)+.12*ember));
+      tint = vec4(recede(mix(mix(current(i),glow,clamp(.20*rare+.60*hatSpark,0.0,1.0)),pearl(),.8*ember),beyond(v)),
+        1.3*light*(1.0+.90*uPulse.z+.60*uPulse.w+1.35*hatSpark)
+          *((.15+.44*rare)*outerIon*hush(i,q)+.12*ember));
     }
   `, spark, additive, T.Points);
 
@@ -527,7 +554,8 @@ function plasma(T, { particleScale = 1 } = {}) {
       vec2 rank = split(i,max(1.0,floor(b.y*.5)));
       bool major = rank.y<.5, upright = mode()==8;
       float t = tau*i/b.y+.19*phase, side = polarity(i);
-      float roll = i*golden+.25*phase, breath = 1.0+.07*sin(phase*2.1+i)+.09*sound.y+.22*uSwell;
+      float roll = i*golden+.25*phase+.24*uInstA.y*sin(uInstPhase.x+i);
+      float breath = 1.0+.07*sin(phase*2.1+i)+.09*sound.y+.22*uSwell+.15*uInstB.y+.16*uInstA.w*(1.0+.70*melPitch());
       vec3 C,R,U;
       if (major) {
         vec2 nest = split(layer,3.0);
@@ -587,7 +615,7 @@ function plasma(T, { particleScale = 1 } = {}) {
       float id = floor(jet.z+.5);
       bool cool = id<.5 || (jet.w<.5 && split(id,2.0).y<.5);
       vec3 tone = cool ? cold : hot;
-      float flare = 1.0+.40*uPulse.x+.45*uPulse.y+.30*uPulse.w;
+      float flare = 1.0+.40*uPulse.x+.45*uPulse.y+.30*uPulse.w+.65*uInstA.z+.35*uInstA.w+.30*uInstB.y;
       if (jet.w>.5) {
         // Matter siphons from foot to foot. When the loop dies it runs off the
         // apex first, and the last light goes out in the footpoints.
@@ -650,14 +678,15 @@ function plasma(T, { particleScale = 1 } = {}) {
     out vec4 tint;
     void main() {
       float t = position.x*tau/.48+phase*(.25+position.z);
-      float r = .17+position.y*position.y*1.06;
-      vec3 p = vec3(r*cos(t),.05*sin(3.0*t)+.14*(position.z-.5),r*sin(t));
+      float r = (.17+position.y*position.y*1.06)*(1.0+.12*uInstB.y);
+      float hatTw = uInstB.x*pow(.5+.5*sin(19.0*position.x+31.0*position.y+2.5*uInstPhase.w),5.0);
+      vec3 p = vec3(r*cos(t),.05*sin(3.0*t)+.14*(position.z-.5)+.08*uInstA.w*melPitch(),r*sin(t));
       if (position.x>.48) p = (position-.5)*vec3(19,13,9)-vec3(4.5,0,4);
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
-      gl_PointSize = 1.0+2.8*position.z;
+      gl_PointSize = (1.0+2.8*position.z)*(1.0+.50*hatTw);
       // Distant dust stays a whisper behind the orbiting sparks.
-      tint = vec4(mix(cold,glow,position.z),
-        (.28+.26*sin(t*4.0))*light*(1.0+.90*uPulse.z+.50*uPulse.w)*(position.x>.48 ? .5 : 1.0));
+      tint = vec4(mix(cold,glow,clamp(position.z+.45*hatTw,0.0,1.0)),
+        (.28+.26*sin(t*4.0))*light*(1.0+.90*uPulse.z+.50*uPulse.w+1.40*hatTw)*(position.x>.48 ? .5 : 1.0));
     }
   `, spark, additive, T.Points);
 
@@ -668,7 +697,7 @@ function plasma(T, { particleScale = 1 } = {}) {
     jets.instanceCount = u.b.value.y * 12;
     // Fewer, slightly brighter grains and lines carry the same light. Arcades
     // hold twelve lanes, so they come and go whole.
-    particles.setDrawRange(0, Math.floor((12288 + 8192*u.density.value)*particleScale));
+    particles.setDrawRange(0, Math.min(20480, Math.floor((12288 + 8192*u.density.value)*particleScale)));
     strands.instanceCount = 12 * (12 + Math.floor(8*u.density.value));
     const yaw = cam.x*.65 + .19*Math.sin(.071*t);
     const pitch = (m === 8 ? .94 : .57) + cam.y*.44 + .025*u.brain.value.y;
@@ -714,6 +743,12 @@ float storey(vec4 tower, float id, float level) {
 float wind(float id, float level) {
   return .75*level*level*sin(.52*phase-.7*id);
 }
+// Height-register voice per tower (i % 5): 0 bass, 1 chords, 2 melody, 3 snare, 4 hihat.
+float towerReg(float id) { return mod(floor(id+.5),5.0); }
+float towerVoice(float id) {
+  float r = towerReg(id);
+  return r<.5 ? uInstA.y : r<1.5 ? uInstB.y : r<2.5 ? uInstA.w : r<3.5 ? uInstA.z : uInstB.x;
+}
 // The whole skyline breathes in one wave that passes from tower to tower. The
 // foundations stand still, everything from the crown up moves as one piece, and
 // masonry, steel, receivers and cable anchors all go through this function.
@@ -722,9 +757,11 @@ vec3 sway(vec3 p, float id) {
   float h = clamp((p.y+2.0)/(t.y+2.0),0.0,1.0), hh = h*h;
   float lead = .92*phase-.62*id;
   vec2 drift = vec2(sin(lead)+.34*sin(2.3*phase+1.1*id),.55*cos(.8*lead+.5*id));
-  p.xz = t.xz+turn(.13*hh*sin(.74*phase-.5*id))*(p.xz-t.xz);
+  drift += vec2(.18*uInstA.y*sin(uInstPhase.x-.6*id)+.16*uInstB.y*cos(uInstPhase.z+.8*id),
+                .14*uInstA.w*sin(uInstPhase.y+.9*id));
+  p.xz = t.xz+turn(.13*hh*sin(.74*phase-.5*id)+.08*hh*uInstB.y*sin(uInstPhase.z-.4*id))*(p.xz-t.xz);
   p.xz += drift*hh*(.17+.08*uSwell);
-  p.y += .045*hh*sin(1.3*phase-.62*id);
+  p.y += .045*hh*sin(1.3*phase-.62*id)+.08*hh*uInstA.w*(.5+melPitch())*sin(uInstPhase.y+.7*id);
   if (mode()==5) p.y += .13*sin(.9*phase+1.7*id); // citadels ride the cloud
   return p;
 }
@@ -735,7 +772,8 @@ vec3 spoke(vec4 tower, float id) {
   float ang = golden*id+phase*.36*(split(id,2.0).y*2.0-1.0);
   vec3 axis = vec3(cos(ang)*r,y,sin(ang)*r);
   if (mode()==9) axis.y = .8*(1.0-y*y)-.42;
-  float scale = (.29+.44*hash(id+2.0))*(.91+.2*resonance+.1*brain.y);
+  axis.y += .22*uInstA.w*melPitch();
+  float scale = (.29+.44*hash(id+2.0))*(.91+.2*resonance+.1*brain.y+.18*uInstA.w+.12*uInstB.y);
   return tower.xyz+axis*scale*sqrt(tower.w);
 }
 // Haze gathers with distance and pools around the foundations. Foreground ink
@@ -947,22 +985,24 @@ function spires(T) {
         float counter = ripple(tau*(.95*rise+.40*phase-.31*ribs.y),11.0);
         // Rows take turns: one answers the kick, one the snare, one the air.
         float hit = ignition(split(row+50.0,3.0).y);
+        float reg = mod(floor(ribs.y+.5),5.0);
+        float voice = reg<.5 ? uInstA.y : reg<1.5 ? uInstB.y : reg<2.5 ? uInstA.w : reg<3.5 ? uInstA.z : uInstB.x;
         // Every slat is lit over a length that breathes. Adjacent rows follow the
         // same two waves, which draws travelling hourglass figures on the wall.
         float reach = .34+.34*sin(.47*row-1.5*phase+ribs.y)+.24*sin(.19*row+.9*phase+2.1*ribs.y);
-        reach = reach*(.62+.85*density)+.22*hit+.05*sound.z+.04*brain.x;
+        reach = reach*(.62+.85*density)+.22*hit+.20*voice+.05*sound.z+.04*brain.x;
         float away = 2.0*abs(facade.x-.5-.15*sin(.31*row+.7*phase+ribs.y));
         float awake = 1.0-smoothstep(reach-.12,reach+.06,away);
         float slat = 1.0-smoothstep(.17-louvrePx,.17+louvrePx,abs(fract(louvre)-.5));
         slat = mix(slat,.34,smoothstep(.45,1.0,louvrePx));
         col = mix(col,lamp*light*(.42+.80*surge+.45*counter
-          +(.75*hit+.80*uPulse.w)*(1.0-.6*day())),awake*slat*(.30+.62*surge+.20*counter));
+          +(.75*hit+.55*voice+.35*uInstB.y+.80*uPulse.w)*(1.0-.6*day())),awake*slat*(.30+.62*surge+.20*counter));
         // Filigree: hairline fins, each with its own light packet on the way up.
         float seed = hash(fin*3.1+block*1.7);
         float hair = (1.0-smoothstep(.040,.040+1.3*bayPx,abs(fract(bay+.5)-.5)))
           *(1.0-smoothstep(.35,.85,bayPx));
-        float packet = ripple(tau*(.55*rise-(.38+.34*seed)*phase+seed),mix(20.0,9.0,uPulse.z));
-        col = mix(col,mix(lamp*.55,glow*(1.0+.70*uPulse.z),packet)*light,hair*(.16+.80*packet));
+        float packet = ripple(tau*(.55*rise-(.38+.34*seed)*phase+seed),mix(20.0,9.0,min(1.0,max(uPulse.z,uInstB.x))));
+        col = mix(col,mix(lamp*.55,glow*(1.0+.70*uPulse.z+.65*uInstB.x),packet)*light,hair*(.16+.80*packet));
       } else if (details.y>1.5) {
         // Two opposing strands and their rungs scroll up every board.
         float swing = .31*sin(tau*(1.5*facade.y-.46*phase)+block);
@@ -975,7 +1015,7 @@ function spires(T) {
         float frame = max(1.0-step(.07,edge.x),1.0-step(.016,edge.y));
         // Ink boards with burning strands alternate with burning boards.
         float solid = step(.5,hash(block+3.0));
-        vec3 fire = glow*light*(1.0+.80*uPulse.y+.50*uPulse.w);
+        vec3 fire = glow*light*(1.0+.80*uPulse.y+.70*uInstA.z+.40*uInstA.w+.50*uPulse.w);
         col =mix(mix(body*.6,fire*.9,solid),mix(fire,cream*light,solid),max(marks,frame));
       }
       paint(sheet(sunlit(veil(col,details.z),details.z)),1.0);
@@ -1023,15 +1063,17 @@ function spires(T) {
       vec3 p = rod(start,end,w);
       // The waves of the wall below run on into the steel: one broad crest going
       // up, one narrow crest coming down, spread over the four sides of the mast.
+      float tv = towerVoice(part.x);
       float shimmer = ripple(tau*(.36*p.y-.62*phase+.17*part.x),5.0)
-        +.7*ripple(tau*(.80*p.y+.47*phase+.25*j),14.0);
+        +.7*ripple(tau*(.80*p.y+.47*phase+.25*j),14.0)
+        +.55*uInstB.x*ripple(tau*(1.4*p.y-.60*uInstPhase.w+.25*j),10.0);
       p = sway(p,part.x);
       fog = haze(p);
       // Night masts need a trace of reflected light to separate from the sky.
       // On a drop the whole skeleton glows, by night only.
       color = pigment(part.x) + cold*mix(.17,.036,day())
-        + mix(cold,glow,.5)*(1.0-day())*(.12*uPulse.x+.42*uPulse.w);
-      color = mix(color,glow*light*(.72+.50*uPulse.y),min(.85,shimmer*mix(.46,.34,day())*(1.0+.8*uPulse.y)));
+        + mix(cold,glow,.5)*(1.0-day())*(.12*uPulse.x+.24*uInstB.y+.22*tv+.42*uPulse.w);
+      color = mix(color,glow*light*(.72+.50*uPulse.y+.55*tv),min(.85,shimmer*mix(.46,.34,day())*(1.0+.8*uPulse.y+.65*uInstA.z)));
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
   `,cityFragment);
@@ -1057,12 +1099,13 @@ function spires(T) {
       float tall = (.17+.38*hash(serial+5.0))*sqrt(t.w)*(1.25-.45*level);
       // Each ring has its own voice. A hit thickens the rod and runs light down to
       // its foot, which also reads by day, where brightness itself is capped.
-      float hit = ignition(ring.x);
+      float hit = max(ignition(ring.x), rooftop ? uInstA.z : ring.x<1.5 ? uInstA.w : uInstB.x);
+      tall *= 1.0 + (rooftop ? .18*uInstA.z : .22*uInstA.w*(.6+melPitch()));
       vec3 bend = tall*.16*vec3(sin(2.1*phase+ang),0.0,cos(1.7*phase+ang));
       vec3 p = sway(rod(start,start+vec3(0,tall,0)+bend,.0095*(1.0+.9*hit)),part.x);
       float tip = max(smoothstep(-.35,.5,position.y),.80*hit);
       color = mix(pigment(part.x)+cold*.05,
-        glow*light*(.80+.34*breath(ring.x*1.6+part.x)+.90*hit+.60*uPulse.w),tip*mix(1.0,.82,day()));
+        glow*light*(.80+.34*breath(ring.x*1.6+part.x)+.90*hit+.65*uInstA.z*(rooftop ? 1.0 : .35)+.60*uPulse.w),tip*mix(1.0,.82,day()));
       fog = pow(haze(p),mix(1.0,.55,tip));
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
@@ -1077,8 +1120,9 @@ function spires(T) {
       vec4 t = towers[int(part.x)];
       vec3 p = sway(rod(t.xyz,spoke(t,part.y),.0075),part.x);
       // Light sweeps around the crown like the beam of a lighthouse.
+      float hatBeam = uInstB.x*ripple(golden*part.y-2.2*uInstPhase.w+part.x*1.3,6.0)*(position.y+.5);
       float beam = ripple(golden*part.y-1.6*phase+part.x,4.0)*(position.y+.5);
-      color = mix(receiver(part.x),glow*light*(1.0+.60*uPulse.z),.75*beam);
+      color = mix(receiver(part.x),glow*light*(1.0+.60*uPulse.z+.85*uInstB.x+.45*uInstA.w),min(1.0,.75*beam+.85*hatBeam));
       fog = haze(t.xyz);
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
@@ -1096,12 +1140,12 @@ function spires(T) {
       if (k<3.5) {
         float sides = k<.5 ? 3.0 : k<1.5 ? 4.0 : k<2.5 ? 6.0 : 12.0;
         float wedge = tau/sides;
-        float open = 1.0+.10*sin(1.1*phase+1.3*k+id)+.14*uSwell;
+        float open = 1.0+.10*sin(1.1*phase+1.3*k+id)+.14*uSwell+.14*uInstB.y+.10*uInstA.y;
         float r = (.80-.16*k)*size*open*cos(.5*wedge)/cos(mod(ang,wedge)-.5*wedge);
         ang += way*phase*(.42+.11*k);
         p = vec3(cos(ang)*r,(-.42+.36*k)*size*open,sin(ang)*r);
       } else {
-        float r = (.52+.095*(k-4.0))*size*(1.0+.06*sin(.9*phase+k)+.10*uSwell);
+        float r = (.52+.095*(k-4.0))*size*(1.0+.06*sin(.9*phase+k)+.10*uSwell+.12*uInstA.w);
         p = vec3(cos(ang),0.0,sin(ang))*r;
         p.xy = turn(.62*k+way*phase*(.24+.045*k))*p.xy;
         p.xz = turn(id-way*phase*.27)*p.xz;
@@ -1172,14 +1216,15 @@ function spires(T) {
       vec3 p = hub ? t.xyz : spoke(t,i);
       float beat = .5+.5*sin(length(t.xyz-p)*12.0-phase*3.0);
       float swell = breath(part.x);
+      float beacon = hub ? uInstA.z*(towerReg(part.x)>2.5 && towerReg(part.x)<3.5 ? 1.2 : .65) : uInstB.x;
       p = sway(p,part.x);
-      p += position*(hub ? .070+.010*swell+.030*uSwell : (.012+.024*hash(i+1.0))*(1.0+.45*uPulse.z));
+      p += position*(hub ? .070+.010*swell+.030*uSwell+.028*beacon : (.012+.024*hash(i+1.0))*(1.0+.45*uPulse.z+.50*uInstB.x));
       fog = sqrt(haze(t.xyz));
       // A pulse leaves the hub and reaches every fifth tip as an ember.
       color = receiver(part.x);
-      if (!hub && split(i,5.0).y<.5) color = mix(color,glow*light*(1.15+.70*uPulse.y),min(1.0,.35+.65*beat+.25*sound.w+.50*uPulse.y));
-      else color = mix(color,glow*light,hub ? .60*uPulse.x : .55*uPulse.z);
-      color *= (.90+.12*normal.y)*(hub ? .88+.24*swell+.50*uPulse.x+.50*uPulse.w : 1.0);
+      if (!hub && split(i,5.0).y<.5) color = mix(color,glow*light*(1.15+.70*uPulse.y+.85*uInstA.z),min(1.0,.35+.65*beat+.25*sound.w+.50*uPulse.y+.60*uInstA.z));
+      else color = mix(color,glow*light,min(1.0,hub ? .60*uPulse.x+.75*beacon : .55*uPulse.z+.65*uInstB.x));
+      color *= (.90+.12*normal.y)*(hub ? .88+.24*swell+.50*uPulse.x+.65*beacon+.50*uPulse.w : 1.0);
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.0);
     }
   `,cityFragment);
@@ -1234,11 +1279,12 @@ function spires(T) {
       // Fine packets race both ways. Where they meet, both light up.
       float go = ripple(tau*(2.0*q-phase*(.30+.14*wire.w)-wire.z),mix(70.0,22.0,hit));
       float back = ripple(tau*(3.0*q+phase*(.25+.12*wire.z)+wire.w),mix(110.0,34.0,hit));
+      float hatSig = uInstB.x*ripple(tau*(4.0*q-.55*uInstPhase.w+wire.z),18.0);
       float beads = (.5+.5*cos(tau*24.0*q)*cos(2.4*phase+tau*wire.z))*(1.0-smoothstep(.25,.6,blur));
-      float pulse = min(1.0,go+.85*back+.5*beads*(go+back));
+      float pulse = min(1.0,go+.85*back+.75*hatSig+.5*beads*(go+back));
       vec3 color = mix(mix(hot,mix(cold,glow,.3),.38),hot,day());
       color = mix(color,mix(cold,glow,.45)*light,.30*beads*(1.0-.7*day()));
-      color = mix(color,glow*light*(1.05+.80*hit+.50*uPulse.w),pulse*mix(.95,.85,day()));
+      color = mix(color,glow*light*(1.05+.80*hit+.65*uInstB.x+.50*uPulse.w),pulse*mix(.95,.85,day()));
       float fog = mix(wire.y,sqrt(wire.y),pulse);
       paint(sheet(sunlit(veil(color,fog),fog)),1.0);
     }
@@ -1325,6 +1371,9 @@ function spires(T) {
   function update(state,w,h,dt) {
     const time = s.update(state,w,h,dt);
     const a = u.a.value, b = u.b.value, cam = u.cam.value;
+    const iA = u.uInstA.value, iB = u.uInstB.value, iP = u.uInstPhase.value;
+    const bass = iA.y, snare = iA.z, mel = iA.w, hat = iB.x, chord = iB.y;
+    const pitchD = (iB.z - .45) * Math.min(1, mel * 2 + iB.w);
     const m = a.x, n = a.y;
     for (let i=0; i<n; i++) {
       const q = i/(n-1), edge = Math.abs(q*2-1);
@@ -1347,6 +1396,22 @@ function spires(T) {
       if (m===7) { z=-3*noise; width*=1.33; y+=1.33; }
       if (m===8) { y=8.4-4.47*q+noise; z=-11*q; x*=.74; }
       if (m===9) { y=5.87+1.76*noise; z=-2.4-3.1*(i%2); width*=1.59; }
+      // Register-separated architectural response (i % 5):
+      // 0 bass foundation, 1 chords mid, 2 melody+pitch central spire, 3 snare beacon, 4 hihat signal.
+      const reg = i % 5;
+      if (reg === 0) {
+        y *= 1 + .085 * bass * (.65 + .35 * Math.sin(iP.x + i));
+        width *= 1 + .055 * bass;
+      } else if (reg === 1) {
+        y *= 1 + .09 * chord * (.65 + .35 * Math.sin(iP.z + i * 1.1));
+        width *= 1 + .04 * chord;
+      } else if (reg === 2) {
+        y *= 1 + .13 * mel * (.72 + .65 * pitchD) * (.70 + .30 * Math.sin(iP.y + i));
+      } else if (reg === 3) {
+        y *= 1 + .065 * snare;
+      } else {
+        y *= 1 + .07 * hat * (.60 + .40 * Math.sin(iP.w + i * 1.7));
+      }
       towers[i].set(x,y*a.z,z,width*a.w);
       seats[i].set((grit(i*5.3+m*1.7+2)-.5)*1.15, roofs[m] ?? .44+.17*grit(i*3.7+m));
     }
@@ -1432,11 +1497,18 @@ function flock(T) {
       float radius = b.x*exp(logR)*(6.4-z)*.35412;
       // Each crest swells into a slim lens, each trough draws the stream in.
       // Color reads the resting spread, so no bird changes plumage on a beat.
+      float streamGrp = mod(arm,3.0);
+      float mp = melPitch();
       float spread = ((wing.y+.5)/files-.5)*(.70+.24*density)*mix(.92,1.07,crest);
-      float scatter = spread*(1.0+uSwell*mix(-.16,.15,crest));
+      // Chords tighten flock cohesion into sweeping harmonic ribbons.
+      float scatter = spread*(1.0+uSwell*mix(-.16,.15,crest)-.20*uInstB.y*(1.0-crest));
       float theta = tau*(arm+scatter)/a.z + a.w*logR
                   + direction*phase*.12 + .003*sin(id*golden) + .08*brain.x;
       theta += (.028+.038*resonance)*sin(logR*6.0+arm+phase*.51);
+      // Harmonic sub-streams: bassline low thermal flow, chords wide sweep, melody soaring turns.
+      float bassThermal = (streamGrp<.5 ? 1.0 : .45)*uInstA.y*sin(2.0*theta+uInstPhase.x);
+      theta += .14*bassThermal + .15*uInstB.y*sin(uInstPhase.z+.55*arm)
+             + .16*uInstA.w*sin(logR*3.0+uInstPhase.y+1.3*arm);
       float wave = sin(2.0*theta+3.0*q+phase*.37);
       if (mode()==1) theta += .33*sin(4.0*logR+arm*2.0+phase*.6);
       if (mode()==2) z += 1.1*wave;
@@ -1455,25 +1527,29 @@ function flock(T) {
       if (mode()==7) radius /= max(abs(cos(theta)),abs(sin(theta)));
       if (mode()==8) theta += q*q*.41*sin(id*24.0+phase*.6);
       vec3 radial = vec3(cos(theta),sin(theta),0);
-      float drift = .17*wave+.10*(speed-.5);
+      float drift = .17*wave+.10*(speed-.5)+.12*bassThermal;
       vec3 center = radius*radial*(1.0-drift/(6.4-z));
       center.z = z+drift;
+      // Melody + melodyPitch lift sub-streams in graceful vertical altitude swoops.
+      float melLift = (streamGrp>1.5 ? 1.0 : .55)*uInstA.w;
+      center.y += (.24*melLift*(.35+1.15*mp)+.13*melLift*sin(3.0*q-uInstPhase.y+arm))*(1.0-.35*q);
       if (mode()==5) center.y += .14*sin(center.x*3.1+phase);
       if (mode()==9) center.y *= .73;
       vec3 forward = direction*normalize(vec3(radial.x-a.w*radial.y,radial.y+a.w*radial.x,.38));
       vec3 span = normalize(cross(forward,vec3(0,0,1)));
       vec3 normal = cross(span,forward);
-      // Whole bands roll together. A small personal tremor keeps them alive.
-      float bank = .52*wave+.66*surge+.22*sin(id*golden+phase)+.13*cam.w;
+      // Whole bands roll together; snare snaps synchronized banking maneuvers.
+      float bank = .52*wave+.66*surge+.22*sin(id*golden+phase)+.13*cam.w
+                 + .72*uInstA.z*cos(3.0*q-.5*uInstPhase.w+1.7*arm);
       span = cos(bank)*span+sin(bank)*normal;
-      float flap = sin(id*golden+phase*(4.1+2.3*speed)*b.w+.30*sound.y*sin(13.0*q-phase));
+      float flap = sin(id*golden+phase*(4.1+2.3*speed)*b.w+.30*sound.y*sin(13.0*q-phase))*(1.0+.26*uInstA.z);
       float tip = abs(position.x);
       vec3 local = span*position.x + forward*(position.y+.22*flap*tip)
                  + normal*(.43*flap*tip);
       // Sized in the image plane, so deep birds remain legible silhouettes.
       float size = (.0095+.0165*q)*(1.0-z/6.4)*(.82+.36*hash(id+37.0))*(.81+.38*density);
       size *= smoothstep(0.0,.03,q)*(1.0-smoothstep(.97,1.0,q));
-      size *= 1.0+uSwell*(.04+.16*crest);
+      size *= 1.0+uSwell*(.04+.16*crest)+.08*uInstB.y;
       if (mode()==6) size *= 1.0+.20*surge;
       gl_Position = projectionMatrix*viewMatrix*vec4(center+size*local,1.0);
       // Whole currents turn color. Only their borders dissolve bird by bird.
@@ -1491,10 +1567,11 @@ function flock(T) {
       float turned = smoothstep(-.80,.85,sin(1.35*bank));
       float lit = (.70+.34*seed)*mix(.34,1.22,turned)*(.92+.10*cos(bank+flap*.33));
       lit *= (1.0+.40*collar+.16*outer*(1.0-amber))*mix(1.0,.24,dusk);
-      // Waves of shimmer run outward over the wings when the air opens up.
+      // Waves of shimmer run outward over the wings; hihat sparkles wingtips.
       float shimmer = pow(.5+.5*sin(11.0*q-1.7*phase+2.1*arm),4.0);
-      lit *= 1.0+.95*uPulse.z*shimmer+.45*uPulse.x*crest+.30*uPulse.w;
-      tint = vec4(mix(feather,glow,.07*speed*speed+.18*exp(-20.0*q)+.50*uPulse.z*shimmer)*lit*light,1.0);
+      float tipGlint = uInstB.x*tip*pow(.5+.5*sin(17.0*q-2.4*uInstPhase.w+3.1*arm+id*.13),5.0);
+      lit *= 1.0+.95*uPulse.z*shimmer+.45*uPulse.x*crest+.30*uPulse.w+.32*uInstB.y+1.45*tipGlint+.45*uInstA.z*turned;
+      tint = vec4(mix(feather,glow,clamp(.07*speed*speed+.18*exp(-20.0*q)+.50*uPulse.z*shimmer+.75*tipGlint,0.0,1.0))*lit*light,1.0);
     }
   `,colorFragment);
 
@@ -1550,7 +1627,7 @@ function flock(T) {
       float whirl = .5+.5*sin(angle+.23*phase+.7);
       float comb = .5+.5*sin(3.0*angle+.41*phase+1.3*sin(angle+.17*phase));
       float flow = .10+.66*whirl*whirl+.24*comb*comb*comb;
-      vec3 gleam = mix(cold,glow,.35+.40*comb)*flow*light*(1.0+1.30*uPulse.y+.80*uPulse.w);
+      vec3 gleam = mix(cold,glow,.35+.40*comb)*flow*light*(1.0+1.30*uPulse.y+.70*uInstA.z+.45*uInstA.w+.35*uInstB.y+.80*uPulse.w);
       float crease = (e+.030)/.020;
       view += gleam*(.50*exp(-crease*crease)+.07*exp(9.0*min(e,0.0)));
 
@@ -1580,7 +1657,7 @@ function flock(T) {
       vec3 contour = mix(glow,hot,smoothstep(0.0,.16,z));
       float index = split(serial,5.0).y<.5 ? 1.0 : 0.0;
       float focus = exp(-3.2*x*x);
-      tint = vec4(mix(contour,glow,.14*index)*light*(1.05-.58*z)*(.74+.36*focus+.12*index)*(1.0+.55*uPulse.x),
+      tint = vec4(mix(contour,glow,.14*index)*light*(1.05-.58*z)*(.74+.36*focus+.12*index)*(1.0+.55*uPulse.x+.35*uInstA.y+.25*uInstB.y),
         serial<.5 ? 1.0 : .88-.42*z);
     }
   `,portal+clipPortal,overlay).renderOrder = 2;
@@ -1661,10 +1738,10 @@ function flock(T) {
       float s = fract((group+.62*seed)/3.0+.031*phase);
       float x = 3.4*s-1.7;
       float sway = 2.2*x-.50*phase+4.0*lane;
-      float y = b.x*(.35+.95*lane+.16*sin(sway))-.16*x*x;
+      float y = b.x*(.35+.95*lane+.16*sin(sway)+.18*uInstA.w*(.4+melPitch()))-.16*x*x;
       float slope = b.x*.35*cos(sway)-.32*x;
       // The crossing leans slowly, always in the sense of the vortex.
-      float lean = .34*sin(.07*phase)+.08*brain.x;
+      float lean = .34*sin(.07*phase)+.08*brain.x+.12*uInstB.y*sin(uInstPhase.z);
       vec2 along = vec2(cos(lean),sin(lean)), up = vec2(-along.y,along.x);
       vec2 place = along*direction*x+up*y, course = along*direction+up*slope;
       float z = .8+1.4*speed+.22*sin(1.7*x+.30*phase);
@@ -1673,17 +1750,19 @@ function flock(T) {
       vec3 forward = -normalize(vec3(course,.22));
       vec3 span = normalize(cross(forward,vec3(0,0,1)));
       vec3 normal = cross(span,forward);
-      float bank = .70*sin(1.9*x-.35*phase+2.0*group)+.20*sin(id*golden+phase)+.13*cam.w;
+      float bank = .70*sin(1.9*x-.35*phase+2.0*group)+.20*sin(id*golden+phase)+.13*cam.w
+                 + .65*uInstA.z*cos(2.5*x-uInstPhase.w*.4+group);
       span = cos(bank)*span+sin(bank)*normal;
-      float flap = sin(id*golden+phase*(3.6+1.7*speed)*b.w);
+      float flap = sin(id*golden+phase*(3.6+1.7*speed)*b.w)*(1.0+.25*uInstA.z);
       float tip = abs(position.x);
       vec3 local = span*position.x+forward*(position.y+.22*flap*tip)+normal*(.43*flap*tip);
       float size = (.022+.013*speed)*(.81+.38*density);
       size *= smoothstep(0.0,.08,s)*(1.0-smoothstep(.92,1.0,s));
       gl_Position = projectionMatrix*viewMatrix*vec4(center+size*local,1.0);
       float turned = smoothstep(-.80,.85,sin(1.35*bank));
-      vec3 feather = mix(group<.5 ? cold : hot,glow,.22);
-      tint = vec4(feather*(.70+.34*seed)*mix(.30,1.15,turned)*light*(1.0+.20*uPulse.x+.50*uPulse.z),1.0);
+      float tipGlint = uInstB.x*tip*pow(.5+.5*sin(12.0*s-2.2*uInstPhase.w+id*.2),4.0);
+      vec3 feather = mix(group<.5 ? cold : hot,glow,clamp(.22+.65*tipGlint,0.0,1.0));
+      tint = vec4(feather*(.70+.34*seed)*mix(.30,1.15,turned)*light*(1.0+.20*uPulse.x+.50*uPulse.z+1.25*tipGlint),1.0);
     }
   `,colorFragment,{ transparent:true }).renderOrder = 4;
 

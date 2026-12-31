@@ -1278,11 +1278,11 @@ export function createEkatvaBrain(options = {}) {
       chordPulseLive *= pd;
       hihatPulseLive *= pd;
     }
-    // 4 strictly monotone integrated instrument phases (each voice moves at its own living tempo!)
-    instPhase[0] += dt * (0.42 + 1.55 * instLiveA[1] * musicMix + 0.35 * instLiveA[0] * musicMix);
-    instPhase[1] += dt * (0.62 + 2.15 * instLiveA[3] * musicMix + 0.65 * Math.abs(melVelLive) * musicMix);
-    instPhase[2] += dt * (0.28 + 1.05 * instLiveB[1] * musicMix + 0.55 * chordPulseLive * musicMix);
-    instPhase[3] += dt * (0.90 + 3.10 * instLiveB[0] * musicMix + 0.85 * instLiveA[2] * musicMix);
+    // 4 strictly monotone integrated instrument phases (zero drift when silent; each voice moves at its own living tempo when music plays!)
+    instPhase[0] += dt * musicMix * (0.42 + 1.55 * instLiveA[1] + 0.35 * instLiveA[0]);
+    instPhase[1] += dt * musicMix * (0.62 + 2.15 * instLiveA[3] + 0.65 * Math.abs(melVelLive));
+    instPhase[2] += dt * musicMix * (0.28 + 1.05 * instLiveB[1] + 0.55 * chordPulseLive);
+    instPhase[3] += dt * musicMix * (0.90 + 3.10 * instLiveB[0] + 0.85 * instLiveA[2]);
   }
 
   function updateLatent(dt) {

@@ -50,8 +50,8 @@ void main(){
     angles=vec4(rot(.56*sin(uCam.w+.045*uAudio.x))[0],rot(.51*sin(uCam4DExtra.x+.04*uAudio.z))[0]);
     section=vec4(rot(.54*sin(uCam4DExtra.y+.035*uAudio.y))[0],.095*sin(phase*.47)+.14*uNeural.x+.07*uCam4DExtra.w,.018+.042*density+.018*pressure);
     optics=vec4(.65+.54*uK0.y+.45*uPulse.z,.04*phase+.28*uAudio.z+.35*uPulse.y,.42*uK1.x+.28*uPulse.x,.51*uLight*uLight+.30*uPulse.w);
-    emission=vec4((.33+.86*resonance+.40*uAudio.w+.48*uPulse.y+.44*uPulse.w)*max(.06,1.+.88*uK0.w),.0028+.005*resonance+.0020*uPulse.y,
-                  .37+1.02*uLight+.26*uPulse.x,.29+1.16*uLight+.36*uPulse.y+.32*uPulse.w);
+    emission=vec4((.33+.86*resonance+.12*uAudio.w+.44*uPulse.y+.46*uPulse.z+.42*uPulse.w)*max(.06,1.+.88*uK0.w),.0028+.005*resonance+.0020*uPulse.y,
+                  .37+1.02*uLight+.18*uPulse.z,.29+1.16*uLight+.34*uPulse.y+.34*uPulse.w);
     // Generous framing distance so 4D worlds float as museum sculptures and never jam into the lens.
     float dolly=max(uCam.z+.24,1.95)+.96*smoothstep(2.,4.2,uCam.z)-.32*(1.-smoothstep(1.3,3.6,uCam.z));
     eye=vec3(0.,0.,dolly/scale);
@@ -81,12 +81,32 @@ out vec4 color;
 const common = `
 ${uniforms}
 ${varying('in')}
+uniform vec4 uInstA, uInstB, uInstPhase;
 const float TAU = 6.28318530718;
 #define phase shape.x
 #define density shape.y
 #define flow shape.z
 #define resonance shape.w
 #define order operators.w
+#define iKick clamp(uInstA.x,0.,1.2)
+#define iBass clamp(uInstA.y,0.,1.2)
+#define iSnare clamp(uInstA.z,0.,1.2)
+#define iMel clamp(uInstA.w,0.,1.2)
+#define iHat clamp(uInstB.x,0.,1.2)
+#define iChord clamp(uInstB.y,0.,1.2)
+#define iPoly clamp(uInstB.w,0.,1.2)
+float instGate(){
+    return sat((dot(max(uInstA,0.),vec4(1.))+dot(max(uInstB.xyw,0.),vec3(1.)))*2.4);
+}
+float instPitchSigned(){
+    return (clamp(uInstB.z,0.,1.)-.45)*instGate();
+}
+float instPitch(){
+    return clamp(uInstB.z,0.,1.)*instGate();
+}
+vec4 instExcess(){
+    return max(vec4(0.),uInstPhase);
+}
 vec3 unit(vec3 v){ return v*inversesqrt(max(dot(v,v),1.e-12)); }
 float az(vec2 v){ return atan(v.y, abs(v.x)<1.e-7 ? 1.e-7 : v.x); }
 // Blend periodic distances, not signed sawtooth angles. Both sides
@@ -176,7 +196,12 @@ vec4 chamber(vec4 a){
 }
 vec4 cathedral(vec4 q,float w){
     float d=1.e3, seam=1., tone=0., kind=0.;
-    float R=length(q);
+    vec4 mPh=instExcess();
+    float pitchS=instPitchSigned(), pitchP=instPitch();
+    // Bassline vertical gravity resonance + nave buttress breathing (no cheap kick-pumping).
+    vec4 qn=q;
+    qn.y/=1.+.062*iBass*(.55+.45*sin(uInstPhase.x));
+    float R=length(qn);
     // Local cursor aperture opening ("klepjes opengaan"): moving the mouse opens nearby rose-window shutters!
     float ptrOpen=ptrW.w*exp(-1.1*dot(q.xyz-ptrW.xyz,q.xyz-ptrW.xyz));
     // Three nested sculpted gothic-sacred lace vaults cleanly bounded well inside the camera orbit:
@@ -184,36 +209,42 @@ vec4 cathedral(vec4 q,float w){
     for(int i=0;i<3;i++){
         float k=float(i), way=i==1?-1.:1.;
         float size=i==0?.50:(i==1?.96:1.42);
-        size*=1.+.045*sin(.68*phase-1.4*k)+.028*lean.z+.06*ptrOpen;
-        vec4 z=q/size;
-        z.xz=rot(way*(.22+.04*k)*phase+.6*k)*z.xz;
-        z.xy=rot(way*.32*sin(.27*phase+k)+.5*k)*z.xy;
+        size*=1.+.045*sin(.68*phase-1.4*k)+.036*iBass*sin(uInstPhase.x-1.15*k)+.028*lean.z+.06*ptrOpen;
+        vec4 z=qn/size;
+        float spireTw=(1.-.34*k)*iMel*(.30+.44*pitchP)*z.y;
+        z.xz=rot(way*((.22+.04*k)*phase+.16*mPh.x)+spireTw+.6*k)*z.xz;
+        z.xy=rot(way*.32*sin(.27*phase+.22*mPh.z+k)+.5*k)*z.xy;
+        z.zw=rot(way*.24*mPh.z)*z.zw;
         vec3 t=abs(z.xyz);
         t.xy=vec2(max(t.x,t.y),min(t.x,t.y));
         t.xz=vec2(max(t.x,t.z),min(t.x,t.z));
         t.yz=vec2(max(t.y,t.z),min(t.y,t.z));
         float groin=.70710678*min(t.x-t.y,t.y-t.z);
         float rib=min(groin,t.z);
-        float vault=R/size-1.-.26*groin;
-        // F4 rose windows & filigree mullions whose shutters breathe open on hover
-        vec4 b=chamber((vec4(t,z.w)-vec4(.60+.05*sin(.53*phase+k),.30,.11+.05*cos(.41*phase-k),0.))*2.5);
-        float aperture=.64+.09*sin(.58*phase-k)+.14*ptrOpen;
+        float vault=(R/size)-1.-(.26+.072*iChord*(.6+.4*sin(uInstPhase.z-.8*k)))*groin;
+        // F4 rose windows & filigree mullions open harmoniously on chords + hover
+        vec4 b=chamber((vec4(t,z.w)-vec4(.60+.05*sin(.53*phase+k)+.04*iChord*sin(uInstPhase.z+k),.30,.11+.05*cos(.41*phase-k),0.))*2.5);
+        float aperture=.64+.09*sin(.58*phase-k)+.11*iChord*(.65+.35*sin(uInstPhase.z+k))+.14*ptrOpen;
         float rose=min(abs(length(b.xyz)-aperture),.70710678*abs(b.y-b.z))/2.5;
-        float beam=bevel(abs(vault)-.038,rib-.0095-.07*w,.008);
-        float lace=bevel(abs(vault+.012)-.010,rose-.0065-.035*w,.005);
+        float buttress=.0095+.07*w+.0032*iBass*(.5+.5*cos(uInstPhase.x-k));
+        float beam=bevel(abs(vault)-.038,rib-buttress,.008);
+        float lace=bevel(abs(vault+.012)-.010,rose-.0065-.035*w-.0018*iHat,.005);
         float each=.78*size*min(beam,lace);
         if(each<d){
             d=each;
             bool stone=beam<lace;
-            seam=size*(stone?min(abs(rib-.005),abs(fract(vault*28.-.18*phase)-.5)/28.):rose);
+            float leadFil=min(rose,.75*abs(fract((b.x+b.y)*5.5-.45*mPh.w)-.5)/13.75);
+            seam=size*(stone?min(abs(rib-.005),abs(fract(vault*28.-.18*phase-.24*mPh.x)-.5)/28.):mix(rose,leadFil,sat(iHat*1.1)));
             tone=sat(.5+.42*z.y);
             kind=stone?0.:1.;
         }
     }
-    // Central 4D crystal sanctuary jewel spinning in polychoron symmetry.
+    // Central 4D crystal sanctuary spire jewel twisting & ascending on melody + melodyPitch.
     vec4 g=q*3.6;
-    g.xw=rot(.27*phase+.35*ptrOpen)*g.xw;
-    g.yz=rot(-.31*phase)*g.yz;
+    g.y/=1.+.24*iMel+.18*max(pitchS,0.);
+    g.xz=rot(iMel*(.34+.46*pitchP)*q.y*1.6+.34*mPh.y)*g.xz;
+    g.xw=rot(.27*phase+.34*mPh.y+.35*ptrOpen)*g.xw;
+    g.yz=rot(-.31*phase-.32*pitchS)*g.yz;
     vec4 a=chamber(g);
     float cut=a.x-.94, slant=.5*(a.x+a.y+a.z+a.w-1.55);
     float jewel=.24*bevel(cut,slant,.05);
@@ -221,77 +252,97 @@ vec4 cathedral(vec4 q,float w){
     return vec4(d,seam,tone,kind);
 }`,
 `
+// True 7-Chakra Instrument Mapping along Sushumna (-3=Muladhara .. +3=Sahasrara):
+// Muladhara=kick, Svadhisthana=bassline, Manipura=snare, Anahata=chords,
+// Vishuddha=melody, Ajna=melodyPitch, Sahasrara crown lotus halo=hihat.
+float chakraVoice(float ci){
+    return ci<-2.5 ? iKick :
+          (ci<-1.5 ? iBass :
+          (ci<-.5  ? iSnare :
+          (ci<.5   ? iChord :
+          (ci<1.5  ? iMel :
+          (ci<2.5  ? instGate()*clamp(1.32*clamp(uInstB.z,0.,1.)-.14,0.,1.2) : iHat)))));
+}
+float chakraSpan(float y){
+    float u=y/.492, i0=floor(u), f=u-i0;
+    return mix(chakraVoice(clamp(i0,-3.,3.)),chakraVoice(clamp(i0+1.,-3.,3.)),f*f*(3.-2.*f));
+}
 vec4 energybody(vec4 q,float w){
+    vec4 mPh=instExcess();
     // Frame the full Sacred Energybody cleanly inside 16:9 (crown halo to root chakra with dark space above & below).
     vec3 qe=q.xyz*1.15;
     float y=qe.y, ay=abs(y), r=length(qe.xz), a=az(qe.xz);
     // Cursor proximity awakens the nearest chakra tier & surrounding sacred geometry rings.
     float ptrTier=ptrW.w*exp(-2.2*(y-ptrW.y*1.15)*(y-ptrW.y*1.15));
     float ptrNear=ptrW.w*exp(-1.1*dot(q.xyz-ptrW.xyz,q.xyz-ptrW.xyz));
-    // Seven yantras seated on the same axial crystal, turned to the eye.
+    // Seven yantras seated on the same axial crystal, each driven by its own sacred instrument stem.
     float i=clamp(floor(y/.492+.5),-3.,3.);
+    float cAct=chakraVoice(i);
+    float cPh=i<-1.5?.42*mPh.x:(i<-.5?.38*mPh.w:(i<.5?.40*mPh.z:(i<2.5?.46*mPh.y:.52*mPh.w)));
     float v=y-.492*i, hue=(i+3.)/6., way=mod(i+4.,2.)*2.-1.;
     vec3 f=vec3(dot(qe.xz,vec2(-lean.y,lean.x)),v,dot(qe.xz,lean.xy));
-    float rho=length(f.xy), th=az(f.xy), spin=way*(.31*phase+.45*ptrTier);
+    float rho=length(f.xy), th=az(f.xy), spin=way*(.31*phase+cPh+.45*ptrTier);
     // Traditional petal counts, root to crown (24 stands for the thousand).
     float petals=i<-2.5?4.:(i<-1.5?6.:(i<-.5?10.:(i<.5?12.:(i<1.5?16.:(i<2.5?2.:24.)))));
     float calm=min(1.,10./petals)*smoothstep(.02,.1,rho);
-    float rimA=rho-.205-.020*calm*cos(petals*(th+spin))-.018*ptrTier;
-    float rimB=rho-.146-.014*calm*cos(petals*(th-1.4*spin))-.014*ptrTier;
+    float rimA=rho-.205-.020*calm*cos(petals*(th+spin))-.018*ptrTier-.030*cAct;
+    float rimB=rho-.146-.014*calm*cos(petals*(th-1.4*spin))-.014*ptrTier-.021*cAct;
     // Nested Sri-Yantra interlocking Shatkona (six-pointed star) + sacred circumcircle per chakra
     vec2 star=rot(.7*spin)*f.xy;
     vec2 star2=rot(-.5*spin+.5236)*f.xy;
-    float yantra=min(abs(tri(star)-.056),abs(tri(-star)-.056));
-    float outerHex=min(abs(tri(star2)-.108),abs(tri(-star2)-.108));
+    float yantra=min(abs(tri(star)-.056-.010*cAct),abs(tri(-star)-.056-.010*cAct));
+    float outerHex=min(abs(tri(star2)-.108-.016*cAct),abs(tri(-star2)-.108-.016*cAct));
     float spoke=rho*abs(sector(th+spin,2.*petals));
-    float wheel=min(length(vec2(.72*rimA,f.z))-.0062,length(vec2(.72*rimB,f.z-.010))-.0046);
-    wheel=min(wheel,length(vec2(min(yantra,outerHex),f.z+.008))-.0038);
-    wheel=min(wheel,max(length(vec2(spoke,f.z))-.0026,abs(rho-.174)-.024));
-    float gem=length(f)-.028-.005*uPulse.y-.006*ptrTier;
+    float wheel=min(length(vec2(.72*rimA,f.z))-.0062-.0012*cAct,length(vec2(.72*rimB,f.z-.010))-.0046);
+    wheel=min(wheel,length(vec2(min(yantra,outerHex),f.z+.008))-.0038-.0008*cAct);
+    wheel=min(wheel,max(length(vec2(spoke,f.z))-.0026,abs(rho-.174-.014*cAct)-.024));
+    float gem=length(f)-.028-.005*uPulse.y-.006*ptrTier-.013*cAct;
     float spine=length(vec2(r,max(0.,ay-1.74)))-.0080;
     // Gossamer Sushumna inner triad micro-filaments hugging the central spine
-    vec2 su=rot(10.*y-.9*phase)*qe.xz;
+    vec2 su=rot(10.*y-.9*phase-.75*mPh.y)*qe.xz;
     float sushumna=max(.58*length(vec2(abs(su.x)-.038,su.y))-.0026,ay-1.70);
     float core=min(min(spine,sushumna),min(wheel,gem));
 
     // Ida and Pingala: fine silk-braided twin nadis ascending along the 7 centres.
     float belly=max(0.,1.-.29*y*y);
-    vec2 h=rot(6.386*y-.42*phase)*qe.xz;
-    vec2 c=vec2(abs(h.x)-(.285+.04*ptrTier)*belly,h.y);
-    vec2 m=rot(36.*y+1.4*phase)*c;
+    vec2 h=rot(6.386*y-.42*phase-.48*mPh.x)*qe.xz;
+    vec2 c=vec2(abs(h.x)-(.285+.04*ptrTier+.024*iBass)*belly,h.y);
+    vec2 m=rot(36.*y+1.4*phase+.95*mPh.y)*c;
     float cord=min(length(vec2(abs(m.x)-.0155,m.y))-.0045,length(c)-.0052);
     cord=max(.52*cord,ay-1.78);
 
     // Sacred Energetic Aura: 36 ultra-fine pranic meridian nadis + rising harmonic wave rings
     // + outer counter-rotating razor-crisp sacred geometry star-polyhedra & circumcircles!
-    float egg=(1.00+.04*sin(2.1*y-.85*phase)+.03*lean.z+.06*ptrNear)*(1.-.26*y*y);
+    float egg=(1.00+.04*sin(2.1*y-.85*phase)+.032*iChord*sin(2.3*y-uInstPhase.z)+.024*iBass*sin(1.7*y-uInstPhase.x)+.03*lean.z+.06*ptrNear)*(1.-.26*y*y);
     float bow=.76*(r-egg);
-    float rib=r*abs(sector(a+.09*phase,36.));
-    float fineRib=r*abs(sector(a-.14*phase+.55*y,24.));
-    float tide=.492*abs(fract(y/.492-.16*phase)-.5);
+    float rib=r*abs(sector(a+.09*phase+.15*mPh.x,36.));
+    float fineRib=r*abs(sector(a-.14*phase-.20*mPh.w+.55*y,24.));
+    float tide=.492*abs(fract(y/.492-.16*phase-.22*mPh.z)-.5);
     float veil=min(length(vec2(bow,rib))-.0042-.032*w,length(vec2(bow,tide))-.0034);
     float outerR=egg+.32*belly+.05*ptrNear;
     float halo=length(vec2(.76*(r-outerR),fineRib))-.0036;
     // Crisp Shatkona (six-pointed star inscribed cleanly inside circ1!) + Ashtalakshmi octagram circumcircles!
-    vec3 sg1=qe; sg1.xz=rot(.16*phase+.4*ptrNear)*sg1.xz; sg1.xy=rot(.58+.10*sin(.28*phase))*sg1.xy;
-    float shat1=min(abs(tri(sg1.xz)-.67-.02*ptrNear),abs(tri(-sg1.xz)-.67-.02*ptrNear));
-    float circ1=abs(length(sg1.xz)-1.34-.04*ptrNear);
+    vec3 sg1=qe; sg1.xz=rot(.16*phase+.32*mPh.z+.4*ptrNear)*sg1.xz; sg1.xy=rot(.58+.10*sin(.28*phase+.30*mPh.y))*sg1.xy;
+    float shatR=.67+.02*ptrNear+.024*iChord;
+    float shat1=min(abs(tri(sg1.xz)-shatR),abs(tri(-sg1.xz)-shatR));
+    float circ1=abs(length(sg1.xz)-2.*shatR);
     float ring1=length(vec2(min(shat1,circ1),sg1.y))-.0040;
-    vec3 sg2=qe; sg2.xz=rot(-.19*phase)*sg2.xz; sg2.yz=rot(-.58-.10*cos(.26*phase))*sg2.yz;
+    vec3 sg2=qe; sg2.xz=rot(-.19*phase-.34*mPh.x-.15*mPh.w)*sg2.xz; sg2.yz=rot(-.58-.10*cos(.26*phase+.28*mPh.z))*sg2.yz;
     vec2 sqA=abs(sg2.xz), sqB=abs(rot(.785398)*sg2.xz);
-    float oct2=min(abs(max(sqA.x,sqA.y)-.95-.03*ptrNear),abs(max(sqB.x,sqB.y)-.95-.03*ptrNear));
-    float circ2=abs(length(sg2.xz)-1.34-.04*ptrNear);
+    float octR=.95+.03*ptrNear+.024*iMel;
+    float oct2=min(abs(max(sqA.x,sqA.y)-octR),abs(max(sqB.x,sqB.y)-octR));
+    float circ2=abs(length(sg2.xz)-1.34-.04*ptrNear-.034*iMel);
     float ring2=length(vec2(min(oct2,circ2),sg2.y))-.0040;
-    // Radiant lotus-petal aureole cleanly centered behind the Sahasrara crown (global y, unit gradient!)
+    // Radiant Sahasrara crown lotus-petal aureole driven by hi-hat + uInstPhase.w (global y, unit gradient!)
     vec2 haloP=vec2(f.x,y-1.48);
     float crownHaloR=length(haloP), cAng=az(haloP);
-    float haloRing=abs(crownHaloR-.42-.030*cos(16.*(cAng+.12*phase)));
-    float lotusHalo=length(vec2(haloRing,f.z+.12))-.0038;
+    float haloRing=abs(crownHaloR-.42-.034*iHat-(.030+.015*iHat)*cos(16.*(cAng+.12*phase+.30*mPh.w)));
+    float lotusHalo=length(vec2(haloRing,f.z+.12))-.0038-.0014*iHat;
     float sacGeom=min(min(ring1,ring2),lotusHalo);
     float shell=min(max(min(veil,halo),ay-1.88),sacGeom);
 
     float peak=tri(vec2(f.x,1.80-y));
-    float crown=length(vec2(min(abs(peak-.090),abs(peak-.056)),f.z))-.0042;
+    float crown=length(vec2(min(abs(peak-.090-.010*iHat),abs(peak-.056)),f.z))-.0042-.0010*iHat;
     float d=min(min(core,cord),min(shell,crown));
     float seam=min(min(rib,min(tide,fineRib)),sacGeom), channel=0.;
     if(d==core){
@@ -310,16 +361,18 @@ vec4 energybody(vec4 q,float w){
 // One strand in the metric of the base sphere: a fluted prism that turns
 // twice per fibre with two threads winding three times the other way.
 // The last bound stops a step from skipping over the neighbouring cell.
-vec3 braid(vec2 c,float psi,float size,float cell){
-    vec2 a=rot(2.*psi+.55*phase)*c/size;
+vec3 braid(vec2 c,float psi,float size,float cell,float spinOff){
+    vec2 a=rot(2.*psi+.55*phase+spinOff)*c/size;
     float ribbon=slab(a,vec2(.200+.07*density,.032))-.018-.010*cos(52.*a.x);
-    vec2 b=rot(-3.*psi-.9*phase)*c/size;
+    vec2 b=rot(-3.*psi-.9*phase-1.35*spinOff)*c/size;
     float thread=length(vec2(abs(b.x)-.335,b.y))-.021;
     float d=min(ribbon,thread)*size;
     float seam=size*(thread<ribbon?abs(b.y):min(abs(fract(a.x*8.2761)-.5)/8.2761,.7*abs(abs(a.x)-.21)));
     return vec3(min(d,max(cell-abs(c.x),0.)+.05*size),seam,thread<ribbon?2.:1.);
 }
 vec4 glass(vec4 q,float w){
+    vec4 mPh=instExcess();
+    float pitchS=instPitchSigned();
     vec3 p=q.xyz*.82;
     // Liquid glass mouse-hover ripple wave directly across Hopf fibres!
     if(ptrW.w>.001){
@@ -329,24 +382,27 @@ vec4 glass(vec4 q,float w){
         p+=unit(dp)*(.085*pEnv*sin(7.5*pd-4.2*phase));
     }
     p.yz=rot(.61+.23*resonance)*p.yz;
-    p.xy=rot(.13*phase)*p.xy;
+    p.xy=rot(.13*phase+.08*mPh.z)*p.xy;
     // Lift to the 3-sphere and rock it there: rings swell toward the eye
     // and shrink on the far side while every fibre stays a closed circle.
     float P=length(p), k=2./(1.+P*P);
     vec4 z=vec4(k*p,k-1.);
-    z.xz=rot(.17*sin(.43*phase)+.05*lean.z)*z.xz;
-    z.yw=rot(.14*sin(.37*phase+1.3))*z.yw;
+    z.xz=rot(.17*sin(.43*phase)+.05*lean.z+.055*iBass*sin(uInstPhase.x))*z.xz;
+    z.yw=rot(.14*sin(.37*phase+1.3)+.055*iChord*sin(uInstPhase.z))*z.yw;
     vec3 h=vec3(2.*vec2(dot(z.xy,z.zw),z.y*z.z-z.x*z.w),
                 2.*dot(z.xy,z.xy)-1.);
     float s=length(h.xy), a=az(h.xy)+.2*q.w, psi=az(z.xy);
     float colat=atan(s,h.z);
     float tide=.075*sin(2.*psi-.8*phase);
-    vec3 best=braid(vec2(s*sector(a+.11*phase,9.),colat-.988-tide),psi,.76,s*.34906585);
-    vec3 inner=braid(vec2(s*sector(a-.17*phase,6.),colat-.516+.4*tide),1.-psi,.62,s*.52359878);
+    // Separate Hopf torus rings driven independently by chords (z), melody (y), and bassline (x).
+    float colChd=.988+tide+.052*iChord*sin(2.*psi-uInstPhase.z);
+    vec3 best=braid(vec2(s*sector(a+.11*phase+.26*mPh.z,9.),colat-colChd),psi,.76*(1.+.045*iChord),s*.34906585,.52*mPh.z);
+    float colMel=.516-.4*tide+.062*iMel*sin(3.*psi-uInstPhase.y)+.048*pitchS;
+    vec3 inner=braid(vec2(s*sector(a-.17*phase-.34*mPh.y,6.),colat-colMel),1.-psi,.62*(1.+.055*iMel),s*.52359878,.68*mPh.y);
     if(inner.x<best.x) best=inner;
-    // Wide outer fibres sweep behind the eye and return through the hub.
-    vec2 far=vec2(s*sector(a+.06*phase,18.),colat-1.90-.07*sin(3.*psi+phase));
-    float veil=length(far)-.013-.08*w;
+    // Wide outer Hopf fibres sweep behind the eye on bassline + uInstPhase.x.
+    vec2 far=vec2(s*sector(a+.06*phase+.22*mPh.x,18.),colat-1.90-(.07+.058*iBass)*sin(3.*psi+phase+1.2*mPh.x));
+    float veil=length(far)-.013-.08*w-.0048*iBass;
     if(veil<best.x) best=vec3(veil,abs(far.y),0.);
     // Half a base radian is one radian upstairs. The denominator accounts
     // for the conformal factor growing along a step toward the hub.
@@ -356,6 +412,8 @@ vec4 glass(vec4 q,float w){
 }`,
 `
 vec4 lotus(vec4 q,float w){
+    vec4 mPh=instExcess();
+    float gate=instGate(), pitchP=instPitch();
     vec3 p=face(q.xyz,vec2(.7109,.7033));
     p.y+=.14+.10*q.w;
     float r=length(p.xz), a=az(p.xz);
@@ -365,80 +423,112 @@ vec4 lotus(vec4 q,float w){
     float pFlutter=pSpot*sin(5.5*r-4.2*phase);
     float d=1.e3, rim=1.;
     vec4 leaf=vec4(0.,0.,1.,0.);
-    // Five whorls, each a golden angle further round and turning against its
-    // neighbour. The bloom wave leaves the heart and reaches the rim last.
+    // Five whorls: inner crown petals dance on melody + uInstPhase.y, mid-lotus tiers
+    // unfurl gracefully on chords, outer lotus calyx breathes on bassline.
     for(int i=0;i<5;i++){
         float k=float(i), way=(i&1)==0?1.:-1.;
-        float b=sector(a+way*(.15+.02*k)*phase+2.3999632*k+.14*pSpot*way,8.);
+        float wInner=i==0?1.:(i==1?.75:0.);
+        float wMid=i==2?1.:(i==1?.32:(i==3?.72:0.));
+        float wOuter=i==4?1.:(i==3?.42:0.);
+        float turnPh=wInner*.30*mPh.y+wMid*.18*mPh.z+wOuter*.12*mPh.x;
+        float b=sector(a+way*((.15+.02*k)*phase+turnPh)+2.3999632*k+.14*pSpot*way,8.);
         vec2 u=r*vec2(cos(b),sin(b));
-        float span=.40+.27*k, beat=.86*phase-.95*k;
-        float tilt=1.24-.30*k+.16*sin(beat)-.08*lean.z+.40*(.5-resonance)-.36*pSpot+.12*pFlutter;
+        float span=(.40+.27*k)*(1.+.055*wOuter*iBass*(.55+.45*sin(uInstPhase.x-.6)));
+        float beat=.86*phase-.95*k;
+        float musTilt=-.15*wInner*iMel*(.55+.45*sin(1.35*uInstPhase.y-.8*k))
+                      -.21*wMid*iChord*(.65+.35*sin(uInstPhase.z-.6*k))
+                      -.15*wOuter*iBass*(.55+.45*sin(uInstPhase.x));
+        float tilt=1.24-.30*k+.16*sin(beat)-.08*lean.z+.40*(.5-resonance)-.36*pSpot+.12*pFlutter+musTilt;
         vec2 o=vec2(cos(tilt),sin(tilt));
         vec2 m=vec2(u.x-.28-.03*k,p.y+.03*k);
         float s=dot(m,o)/span, sc=sat(s);
         // A cupped sheet over the chord: bow, side lift and a running ripple.
         float side=min(abs(u.y),.3*span);
-        float curl=.17+.055*sin(beat-1.1)+.10*pSpot;
-        float sheet=span*sc*(-4.*curl*(1.-sc)+(.018+.028*pSpot)*sin(11.*sc-1.7*phase+2.*k))+.95*side*side/span;
+        float curl=.17+.055*sin(beat-1.1)+.10*pSpot+.048*wMid*iChord+.035*wInner*iMel;
+        float ripAmp=.018+.028*pSpot+.020*wInner*iMel;
+        float sheet=span*sc*(-4.*curl*(1.-sc)+ripAmp*sin(11.*sc-1.7*phase-1.8*wInner*mPh.y+2.*k))+.95*side*side/span;
         float h=o.x*m.y-o.y*m.x-sheet;
         float breadth=min(1.08*span*sc*(1.-sc)*(.72+.5*sc),.37*max(u.x,0.));
         float edge=max(.62*(abs(u.y)-breadth),span*(abs(s-.5)-.5));
         float blade=smax(.62*abs(h)-.007-.010*(1.-sc)-.06*w,edge,.022);
         if(blade<d){ d=blade; rim=edge; leaf=vec4(sc,u.y,span,k); }
     }
-    // Engrave the limit set of the group into the nearest petal. It streams
-    // from base to tip while its generator slowly changes.
+    // Engrave the limit set of the group into the nearest petal.
     vec2 g=vec2(leaf.x*leaf.z,leaf.y);
     float knot=1.;
     if(d<.06){
-        knot=lace2(g*4.6+vec2(-.21*phase,0.),1.15+.10*sin(.47*phase+leaf.w)+.12*pSpot)/4.6;
+        knot=lace2(g*4.6+vec2(-.21*phase-.24*mPh.w,0.),1.15+.10*sin(.47*phase+leaf.w)+.12*pSpot+.06*iHat)/4.6;
         d+=.0055*(1.-smoothstep(0.,.014,knot));
     }
-    // The heart is open: an eightfold Kleinian lattice cut by a lobed dome.
-    float b=sector(a-.27*phase,8.);
+    // The heart is open: an eightfold Kleinian lattice cut by a lobed dome,
+    // crowned by a central sacred bindu spire rising & shimmering on melodyPitch.
+    float b=sector(a-.27*phase-.22*mPh.y,8.);
     vec3 f=vec3(r*cos(b),p.y-.24,r*sin(b));
     float depth=length(f);
     float dome=depth-.285-.022*cos(8.*b)*min(1.,5.*r)-.018*lean.z-.025*pSpot;
     float heart=.82*dome;
-    if(dome<.16) heart=max(heart,lace3(f*3.1+vec3(0.,.16*phase,0.),1.13+.09*sin(.39*phase))/3.1-.0022);
-    if(heart<d) return vec4(heart,abs(fract(depth*14.-.30*phase)-.5)/14.,sat(3.2*depth),2.);
-    float vein=min(abs(g.y),abs(fract((g.x-.8*abs(g.y))*14.)-.5)/17.9)+.0015;
+    if(dome<.16) heart=max(heart,lace3(f*3.1+vec3(0.,.16*phase+.20*mPh.y,0.),1.13+.09*sin(.39*phase))/3.1-.0022);
+    float heartSeam=abs(fract(depth*14.-.30*phase-.28*mPh.y)-.5)/14.;
+    if(gate>.001){
+        float spireTop=(.19+.40*pitchP)*gate;
+        float fy=p.y-.24, sy=clamp(fy,0.,spireTop);
+        float taper=1.-sy/max(spireTop,.05);
+        float radSp=(.010+.054*taper*taper+.005*cos(8.*b)*taper)*gate;
+        float binduSpire=length(vec2(r,fy-sy))-radSp;
+        float binduPearl=length(vec3(p.xz,fy-spireTop-.052*gate))-(.017+.015*pitchP)*gate;
+        float spire=min(binduSpire,binduPearl);
+        if(spire<heart+.03) heartSeam=min(heartSeam,abs(fract(fy*22.-1.5*uInstPhase.y)-.5)/22.);
+        heart=smin(heart,spire,max(.001,.042*gate));
+    }
+    if(heart<d) return vec4(heart,heartSeam,sat(3.2*depth),2.);
+    float vein=min(abs(g.y),abs(fract((g.x-.8*abs(g.y))*14.)-.5)/17.9)+.0015-.0005*sat(iHat+iSnare);
     return vec4(d,min(min(vein,knot),abs(rim+.011)),leaf.x,.25*leaf.w);
 }`,
 `
-// A loaded brush: c is the cross-section, x runs along the gesture. Bristle
-// ridges are carved; two fault lines wander across the breadth.
+// A loaded brush: c is the cross-section, x runs along the gesture. Impasto
+// ridges flex on snare + melody; Pollock drip-webs shimmer on hihat + uInstPhase.w.
 vec3 stroke(vec2 c,float x,float breadth,float turn,float seed){
+    vec4 mPh=instExcess();
     c=rot(turn)*c;
-    float hair=.6*cos(44.*c.x+2.2*sin(2.*x-1.1*phase+seed))+.4*cos(97.*c.x-1.5*sin(3.*x+.8*phase)+seed);
-    float body=slab(c,vec2(breadth,.013))-.014-.0055*hair;
+    float hair=.6*cos(44.*c.x+2.2*sin(2.*x-1.1*phase-.45*mPh.y+seed))+.4*cos(97.*c.x-1.5*sin(3.*x+.8*phase+.35*mPh.w)+seed);
+    float impasto=.0055+.0042*iSnare+.0028*iMel;
+    float body=slab(c,vec2(breadth,.013+.0035*iSnare))-.014-impasto*hair;
     float fault=min(abs(c.x-.55*breadth*sin(3.*x-1.2*phase+seed)),
                     abs(c.x+.62*breadth*cos(2.*x+.9*phase-seed)));
     float strata=abs(fract(18.*c.x+.35*sin(2.*x-phase+seed))-.5)/18.;
-    return vec3(body,.8*min(fault,strata+.0025),hair);
+    float seam=.8*min(fault,strata+.0025);
+    if(iHat>.001){
+        float d1=abs(c.x-.44*breadth*sin(5.7*x+1.6*sin(2.3*x+.45*uInstPhase.w)+seed));
+        float d2=abs(c.x-.38*breadth*cos(8.1*x-1.3*cos(3.1*x-.52*uInstPhase.w)-1.4*seed));
+        seam=min(seam,mix(1.,.62*min(d1,d2),sat(iHat*1.35)));
+    }
+    return vec3(body,seam,hair);
 }
 vec4 expressionism(vec4 q,float w){
+    vec4 mPh=instExcess();
     vec3 p=q.xyz;
     float pSpot=ptrW.w*exp(-1.1*dot(p-ptrW.xyz,p-ptrW.xyz));
-    // One closed obsidian gesture; its pressure point travels the circle.
+    // Monumental obsidian color-field ring; strata breathe on chords + bassline.
     float th=az(p.xy), rad=length(p.xy);
-    float press=.5+.5*cos(th-.27*phase);
-    vec2 ring=vec2(rad-1.00-.09*sin(2.*th+.6*phase)-.04*lean.z-.08*pSpot,p.z-.22*sin(th-.5*phase)+.3*q.w);
-    vec3 e=stroke(ring,th,.035+(.13+.20*density)*press,th+.35*phase+.45*pSpot,0.);
+    float press=.5+.5*cos(th-.27*phase-.18*mPh.x);
+    float strataSw=.052*iBass*sin(2.*th-uInstPhase.x)+.044*iChord*(.6+.4*sin(th+uInstPhase.z));
+    vec2 ring=vec2(rad-1.00-.09*sin(2.*th+.6*phase)-strataSw-.04*lean.z-.08*pSpot,
+                   p.z-.22*sin(th-.5*phase-.20*mPh.z)+.3*q.w);
+    vec3 e=stroke(ring,th,.035+(.13+.20*density+.055*iChord+.045*iBass)*press,th+.35*phase+.18*mPh.z+.45*pSpot,0.);
     float d=.64*e.x, seam=e.y, tone=.5+.5*e.z, kind=4.;
-    // Four strokes arch through it. Breadth goes negative beyond the tips,
-    // so a stroke ends in a point instead of a cut.
+    // Four bold diagonal knife strokes slash & flex through space on snare + melody.
     for(int i=0;i<4;i++){
         float k=float(i), way=(i&1)==0?1.:-1.;
         vec3 s=p;
-        s.xy=rot(.42+.83*k+.16*sin(.31*phase+1.7*k))*s.xy;
+        s.xy=rot(.42+.83*k+.16*sin(.31*phase+1.7*k)+way*(.10*iSnare+.085*iMel*sin(uInstPhase.y+1.4*k)))*s.xy;
         s.yz=rot(1.9*k)*s.yz;
         float x=s.x;
-        vec2 c=s.yz-vec2(.46*sin(1.25*x+way*.66*phase+2.1*k)+.09*sin(3.1*x-.9*phase),
-                         .40*cos(1.05*x-way*.52*phase+1.3*k)-.25+.17*k);
+        vec2 c=s.yz-vec2(.46*sin(1.25*x+way*(.66*phase+.40*mPh.y)+2.1*k)+(.09+.06*iSnare)*sin(3.1*x-.9*phase-.5*mPh.w),
+                         .40*cos(1.05*x-way*(.52*phase+.32*mPh.y)+1.3*k)-.25+.17*k);
         float taper=max(1.-.155*x*x,-.5);
-        float breadth=(.13+.20*density+.05*sin(1.9*x-.8*phase+k)+.5*w)*taper-.05;
-        e=stroke(c,x,breadth,way*(.9*x+.30*phase)+k+.35*pSpot,1.7*k);
+        float breadth=(.13+.20*density+.045*iChord+.035*iBass+.05*sin(1.9*x-.8*phase+k)+.5*w)*taper-.05;
+        float knifeTurn=way*(.9*x+.30*phase+.26*mPh.y)+k+.35*pSpot+way*(.36*iSnare+.24*iMel)*sin(1.7*x+k);
+        e=stroke(c,x,breadth,knifeTurn,1.7*k);
         if(.64*e.x<d){
             d=.64*e.x; seam=e.y; tone=.5+.5*e.z;
             kind=i==0?2.:(i==1?1.:(i==2?0.:4.));
@@ -448,29 +538,34 @@ vec4 expressionism(vec4 q,float w){
 }`,
 `
 vec4 flora(vec4 q,float w){
+    vec4 mPh=instExcess();
+    float pitchS=instPitchSigned(), pitchP=instPitch();
     vec3 p=q.xyz;
     float pSpot=ptrW.w*exp(-1.1*dot(p-ptrW.xyz,p-ptrW.xyz));
     float R=length(p), r=length(p.xz), a=az(p.xz)+.06*phase;
-    // Large octave: a gyroid that drifts through the body, so chambers open
-    // and close. Small octave: Schwarz-P pores streaming the other way.
-    float freq=2.7+1.5*density;
-    vec3 v=freq*p+vec3(.23,.36,-.19)*phase+vec3(q.w,0.,-q.w);
+    // Organic gyroid coral chambers expand gently on chords + bassline.
+    float chExpand=.12*iChord*(.6+.4*sin(uInstPhase.z))+.09*iBass*(.6+.4*sin(uInstPhase.x));
+    float freq=(2.7+1.5*density)/(1.+.16*chExpand);
+    vec3 v=freq*p+vec3(.23,.36,-.19)*phase+vec3(.18*mPh.z,.20*mPh.x,-.15*mPh.z)+vec3(q.w,0.,-q.w);
     vec3 s=sin(v), c=cos(v);
     float gyroid=dot(s,c.yzx), schwarz=c.x+c.y+c.z;
     float web=mix(gyroid,.72*schwarz,.10+.58*resonance);
     float sheet=(abs(web)-.15-1.5*w)/(1.62*freq);
-    vec3 n=22.*p-vec3(.50,-.72,.41)*phase;
+    vec3 n=22.*p-vec3(.50,-.72,.41)*phase-vec3(.30,-.42,.24)*mPh.w;
     vec3 sn=sin(n), cn=cos(n);
-    float pore=(cn.x+cn.y+cn.z-.55-.32*pSpot)/38.;
+    float pore=(cn.x+cn.y+cn.z-.55-.20*iChord-.12*iBass-.32*pSpot)/38.;
     float coral=smax(sheet,pore,.016);
     // A lobed bulb in front, a reef that always lies well beyond the eye.
-    float bloom=1.32+.08*sin(.6*phase)+.14*cos(5.*a)*r/max(R,.2)+.04*lean.z+.08*pSpot;
+    float bloom=1.32+.08*sin(.6*phase)+.10*chExpand+(.14+.04*iChord)*cos(5.*a)*r/max(R,.2)+.04*lean.z+.08*pSpot;
     float beyond=max(4.4,length(eye)+1.65);
     float d=smax(coral,.85*min(R-bloom,beyond-R),.05);
-    d=smax(d,.58-R,.05);
-    float meridian=r*abs(sector(a,10.));
-    float rib=length(vec2(.8*(R-bloom-.02),meridian))-.022-.16*w;
-    float pearl=.8*(R-.25-.03*sin(.9*phase)-.012*cn.x*cn.y*cn.z);
+    d=smax(d,.58-.04*chExpand-R,.05);
+    // Bioluminescent tendril filaments curl smoothly on melody + melodyPitch + uInstPhase.y (Lipschitz-bounded!).
+    float tendrilAng=a+(.22*iMel+.18*pitchP)*sin(1.8*p.y-1.25*uInstPhase.y)+.26*pitchS*p.y+.22*mPh.y;
+    float meridian=r*abs(sector(tendrilAng,10.));
+    float ribLift=.02+.044*iMel*(.5+.5*sin(3.0*R-1.7*uInstPhase.y));
+    float rib=.78*(length(vec2(.8*(R-bloom-ribLift),meridian))-.022-.16*w-.0055*iMel);
+    float pearl=.8*(R-.25-.03*sin(.9*phase)-.020*iSnare-(.012+.012*iHat)*cn.x*cn.y*cn.z);
     float vein=abs(dot(sn,cn.yzx))/28.;
     float seam=min(vein,abs(pore+.004)), kind=0.;
     if(min(rib,pearl)<d){
@@ -481,38 +576,47 @@ vec4 flora(vec4 q,float w){
 }`,
 `
 vec4 synthesis(vec4 q,float w){
+    vec4 mPh=instExcess();
     // Generous sculptural framing (scaled cleanly to sit with breathing room inside dark museum space, never jammed in your face!)
     vec3 p=face(q.xyz,vec2(.8139,.5810))*1.22;
     float pSpot=ptrW.w*exp(-1.0*dot(q.xyz-ptrW.xyz,q.xyz-ptrW.xyz));
     float r=length(p.xz), R=max(length(p),.02), a=az(p.xz);
     float s=max(r/R,.02), c=abs(p.y)/R, polar=az(vec2(r,p.y));
-    // Dipole lines obey R = L sin^2(theta). In log L the shells are evenly
-    // spaced, so one drifting index gives an endless silky outward recursion.
+    // Dipole shells with fine Sanskrit geometric lattice harmonics intensifying on polyphony + chords.
     float slope=R*s/sqrt(s*s+4.*c*c);
-    float hum=(.03+.065*uPanini.y)*sin(6.*polar-.85*phase);
-    float u=(log(R)-2.*log(s)+hum)/.44-.15*phase;
+    float latHarm=sat(.60*iPoly+.60*iChord);
+    float hum=(.03+.065*uPanini.y+.030*iChord+.026*iPoly)*sin(6.*polar-.85*phase-.55*mPh.z);
+    float u=(log(R)-2.*log(s)+hum)/.44-.15*phase-.12*mPh.z;
     float j=floor(u+.5), way=mod(j,2.)*2.-1.;
-    float size=.44*(j+.15*phase);
+    float size=.44*(j+.15*phase+.12*mPh.z);
     // Shells are born and dissolve cleanly within radius <= 1.38 so nothing ever clips the camera.
     float live=smoothstep(-1.05,-.60,size)*(1.-smoothstep(.24,.56,size));
     float gap=.44*(u-j)*slope;
-    float turn=a+way*.14*phase+.55*size+.22*pSpot*way;
-    float fan=flutes(turn,order);
-    float edge=r*(fan-mix(-.12,(1.28-.68*uPanini.w)/order,live)+.06*pSpot);
+    // Concentric harmonic mandala shells rotate independently across uInstPhase.x/y/z/w!
+    float ringIdx=mod(abs(j),4.);
+    float ringPh=ringIdx<.5?mPh.x:(ringIdx<1.5?mPh.y:(ringIdx<2.5?mPh.z:mPh.w));
+    float turn=a+way*(.14*phase+.30*ringPh)+.55*size+.22*pSpot*way;
+    float ordEff=clamp(order+2.4*iPoly+1.6*iChord,3.,24.);
+    float fan=flutes(turn,ordEff);
+    float edge=r*(fan-mix(-.12,(1.28-.68*uPanini.w)/ordEff,live)+.06*pSpot);
     float wing=.80*smax(abs(gap)-.0075-.08*w,edge,.012);
     wing=max(wing,.055+.26*uPanini.w-r);
     wing=min(wing,.44*(.5-abs(u-j))*slope+.03);
     wing=smax(wing,R-1.46,.08);
-    // Three refined astrolabe hoops on silky gimbals, comfortably framed inside radius <= 1.35.
+    // Three concentric astrolabe mandala hoops rotating independently across uInstPhase.x/y/z/w!
     float orb=1.e3, tick=1.;
     for(int i=0;i<3;i++){
-        float k=float(i), reach=1.34-.28*k+.05*pSpot, ang=(.42+.26*k)*phase;
+        float k=float(i), reach=1.34-.28*k+.05*pSpot+.024*iChord;
+        float hPhA=i==0?mPh.x:(i==1?mPh.y:mPh.w);
+        float hPhB=i==0?mPh.z:(i==1?mPh.x:mPh.y);
+        float beadPh=i==0?mPh.y:(i==1?mPh.w:mPh.z);
+        float ang=(.42+.26*k)*phase+.48*beadPh;
         vec3 g=p;
-        g.xy=rot(.5+.9*k+.21*(k-1.)*phase+.28*pSpot)*g.xy;
-        g.yz=rot(.7*k+(.15+.05*k)*phase)*g.yz;
+        g.xy=rot(.5+.9*k+.21*(k-1.)*phase+.32*(k-1.)*hPhA+.28*(1.-abs(k-1.))*mPh.y+.28*pSpot)*g.xy;
+        g.yz=rot(.7*k+(.15+.05*k)*phase+.26*hPhB)*g.yz;
         float rr=length(g.xz);
         float hoop=slab(vec2(rr-reach,g.y),vec2(.0045,.018))-.0035;
-        float bead=length(g-reach*vec3(cos(ang),0.,sin(ang)))-.040;
+        float bead=length(g-reach*vec3(cos(ang),0.,sin(ang)))-.040-.008*iSnare;
         float each=min(hoop,bead);
         if(each<orb){
             orb=each;
@@ -520,13 +624,22 @@ vec4 synthesis(vec4 q,float w){
         }
     }
     float axis=length(vec2(r,max(abs(p.y)-1.08,0.)))-.0075;
-    float hub=min(axis,.8*(R-.14-.007*cos(14.*polar-phase)*cos(8.*a+phase)*min(1.,6.*r)));
+    float hub=min(axis,.8*(R-.14-(.007+.006*iPoly)*cos(14.*polar-phase-.5*mPh.z)*cos(8.*a+phase+.5*mPh.w)*min(1.,6.*r)));
     float orrery=min(orb,hub);
-    // Standing waves run from pole to equator over a geodesic lattice.
-    float ring=R*abs(fract(abs(polar)*11.+.35*phase)-.5)/11.;
-    float rays=r*abs(fract(1.9*fan*order)-.5)/(1.9*order);
-    float arcs=R*abs(fract(7.*polar+.8*fan*order-.22*phase)-.5)/10.;
+    // Standing waves & fine Sanskrit geometric lattice harmonics over a geodesic mandala.
+    float ring=R*abs(fract(abs(polar)*11.+.35*phase+.24*mPh.z)-.5)/11.;
+    float rays=r*abs(fract(1.9*fan*ordEff)-.5)/(1.9*ordEff);
+    float arcs=R*abs(fract(7.*polar+.8*fan*ordEff-.22*phase-.20*mPh.y)-.5)/10.;
     float seam=min(min(ring,arcs)+.0012,min(rays,abs(edge+.010)));
+    if(latHarm>.001){
+        float subRing=R*abs(fract(abs(polar)*22.+.70*phase+.48*mPh.z)-.5)/22.;
+        float subRays=r*abs(fract(3.8*fan*ordEff)-.5)/(3.8*ordEff);
+        seam=min(seam,mix(1.,min(subRing,subRays)+.0008,latHarm));
+    }
+    if(iSnare>.001){
+        float suture=length(vec2(ring,rays));
+        seam=min(seam,mix(1.,.55*suture,sat(iSnare*1.25)));
+    }
     if(orrery<wing) return vec4(orrery/1.22,orb<hub?tick:ring,sat(.5+.3*p.y),1.);
     return vec4(wing/1.22,seam,sat(1.-.6366*abs(polar)),0.);
 }`
@@ -535,42 +648,144 @@ vec4 synthesis(vec4 q,float w){
 // Material response is interpolated at the hit point of the unified field.
 const names = ['cathedral','energybody','glass','lotus','expressionism','flora','synthesis'];
 const materials = [
-`float trim=min(m,1.), pane=step(1.5,m);
+`float trim=min(m,1.), pane=step(1.5,m), stone=1.-max(trim,pane);
  vec3 gold=mix(vec3(1.,.50,.11),accent,.25);
  // The jewel is stained glass, the one cool source the gold answers.
- vec3 stained=mix(secondary,film,.30+.30*t);
+ vec3 stained=mix(secondary,film,.30+.30*t+.22*iChord);
  vec3 leading=mix(gold,mix(secondary,film,.25),.62*trim);
- return coat(mix(.075*primary+gold*(.03+.06*trim),stained*(.10+.18*t),pane),
-             mix(leading,stained,pane),mix(.90,.86,pane),mix(.07+.22*trim,1.,pane),mix(.72+.42*trim,1.35,pane));`,
+ // Choir elevation glow glides smoothly up and down the gothic nave on melody + melodyPitch
+ float choirY=1.35*instPitchSigned();
+ float choirBand=exp2(-3.4*(p.y-choirY)*(p.y-choirY))*iMel;
+ float clerestory=sat(.30+.78*p.y)*(.55+.45*cos(16.*p.y+11.*(p.x-p.z)));
+ float lancetSnare=iSnare*(.65*stone+.85*clerestory);
+ float leadShim=.5+.5*sin(28.*t+3.6*uInstPhase.w+10.*(p.x+p.z));
+ leadShim*=leadShim;
+ float hatFil=iHat*(trim*(1.-pane)+.55*pane)*(.35+.95*leadShim);
+ vec3 baseCol=mix(.075*primary+gold*(.03+.06*trim),stained*(.10+.18*t),pane);
+ baseCol+=mix(gold,stained,.42)*(.16*choirBand)+gold*(.11*lancetSnare)+mix(gold,film,.55)*(.08*hatFil);
+ vec3 edgeCol=mix(leading,stained,pane);
+ edgeCol=mix(edgeCol,mix(vec3(1.,.86,.48),gold,.45),sat(.55*lancetSnare+.45*hatFil));
+ return coat(baseCol,edgeCol,
+             min(1.,mix(.90,.86,pane)+.08*lancetSnare+.07*hatFil),
+             sat(mix(.07+.22*trim,1.,pane)+.14*iChord*trim),
+             mix(.72+.42*trim,1.35,pane)+.85*choirBand+.95*lancetSnare+1.05*hatFil);`,
 `vec3 copper=vec3(1.,.31,.048), blue=vec3(.029,.31,1.);
  vec3 chakra=.53+.47*cos(TAU*(vec3(.0,.667,.333)+.776*t));
  chakra=chakra*chakra+.035;
+ float py=p.y*1.15;
+ float cStem=m>2.5&&m<3.5 ? chakraVoice(floor(t*6.+.5)-3.) : chakraSpan(py);
+ float idaSig=(iBass+.55*iKick)*(.45+.55*sin(6.5*py-2.4*uInstPhase.x));
+ float pingSig=(iMel+.55*iSnare)*(.45+.55*sin(6.5*py-2.6*uInstPhase.y));
+ float ringSig=py>1.12 ? iHat*(.55+.45*sin(14.*p.x+3.2*uInstPhase.w))
+                       : (.60*iChord*(.5+.5*sin(5.*py-1.8*uInstPhase.z))+.55*iMel*(.5+.5*cos(6.*p.x+2.*uInstPhase.y)));
+ float chanBoost=m<.5 ? .55*cStem+.35*iChord :
+                (m<1.5 ? idaSig :
+                (m<2.5 ? pingSig :
+                (m<3.5 ? 1.25*cStem : (.85*ringSig+.55*iHat*step(1.12,py)))));
  vec3 side=m<.5?mix(copper,blue,smoothstep(-.4,.4,p.x)):
            (m<1.5?copper:(m<2.5?blue:(m<3.5?chakra:accent)));
+ vec3 liveCol=m>2.5&&m<3.5 ? mix(chakra,vec3(1.,.94,.80),.28*sat(cStem))
+            : (m>3.5&&py>1.12 ? mix(accent,vec3(1.,.96,.92),.45*sat(iHat)) : mix(side,chakra,.32*sat(chanBoost)));
  float lit=step(.5,m);
- return coat(.05*primary+side*(.03+.30*lit),mix(side,accent,.22*(1.-lit)),.86,.42,.50+1.05*lit);`,
+ return coat(.05*primary+liveCol*(.03+.30*lit+.28*chanBoost),
+             mix(liveCol,accent,.22*(1.-lit)),
+             min(1.,.86+.09*sat(chanBoost)),
+             .42+.14*sat(chanBoost),
+             .50+1.05*lit+1.45*chanBoost);`,
 `float rail=step(1.5,m);
+ float pitchP=instPitch(), pitchS=instPitchSigned();
+ float dichOrder=2.4*t+1.9*fresnel+.90*pitchS+.32*sin(16.*t-2.8*uInstPhase.w+5.*(p.x-p.y));
+ vec3 dichroic=.5+.5*cos(TAU*(dichOrder+vec3(.0,.33,.67)));
+ dichroic*=dichroic;
+ float irid=sat(.72*iHat+.62*pitchP);
  vec3 fibre=mix(mix(accent,secondary,t),film,.50);
- // The rail is polished metal: little transmission, a crisp Fresnel rim.
- vec3 metal=mix(accent,vec3(1.,.95,.86),.25+.55*fresnel);
- return coat(mix(mix(primary,secondary,t)*.13,accent*.07,rail),mix(fibre,metal,rail),
-             mix(.93,1.,rail),mix(1.,.08,rail),mix(.98,.62,rail));`,
+ fibre=mix(fibre,mix(film,dichroic,.65),irid*(.42+.58*sat(3.*fresnel)));
+ // Snare triggers crisp internal crystal prism specular flashes; rail is polished metal.
+ float facet=sat(cos(18.*t+9.*(p.x-p.z))*cos(14.*p.y+11.*p.z));
+ float pf2=facet*facet;
+ float prismFlash=iSnare*pf2*pf2;
+ float snareRim=iSnare*(.28+1.10*fresnel);
+ vec3 metal=mix(accent,vec3(1.,.95,.86),.25+.55*fresnel+.20*iSnare);
+ vec3 baseCol=mix(mix(primary,secondary,t)*.13,accent*.07,rail);
+ baseCol+=dichroic*(.11*irid*(1.-rail))+vec3(1.,.97,.90)*(.22*prismFlash*(1.-.5*rail));
+ vec3 edgeCol=mix(fibre,metal,rail);
+ edgeCol=mix(edgeCol,vec3(1.,.98,.94),sat(.55*prismFlash+.35*snareRim));
+ return coat(baseCol,edgeCol,
+             min(1.,mix(.93,1.,rail)+.06*(iSnare+iHat)),
+             sat(mix(1.,.08,rail)+.18*irid*(1.-rail)),
+             mix(.98,.62,rail)+.85*irid+1.35*prismFlash+.65*snareRim);`,
 `float seed=step(1.5,m);
+ float pitchP=instPitch();
  vec3 petal=mix(primary,secondary,sat(.08+.62*m+.22*t));
  vec3 nectar=mix(accent,vec3(1.,.54,.12),.51);
- return coat(mix(petal*(.09+.20*t*t),nectar*.16,seed),mix(mix(petal,film,.24),mix(nectar,film,.18),seed),
-             mix(.62,.88,seed),mix(.55,.38,seed),mix(.66,1.25,seed));`,
-`vec3 pigment=mix(primary,secondary,smoothstep(-.45,.31,p.y+.1*sin(phase)));
+ float spireHigh=seed*sat(1.8*(p.y-.22))*pitchP;
+ float binduShim=.5+.5*sin(18.*p.y-3.2*uInstPhase.y+9.*(p.x+p.z));
+ vec3 binduCol=mix(nectar,vec3(1.,.93,.76),.48*spireHigh*(.5+.5*binduShim));
+ float glitWave=.5+.5*sin(32.*t-3.8*uInstPhase.w+15.*(p.x-p.z));
+ float glit2=glitWave*glitWave;
+ float veinGlit=(1.-seed)*(iHat*glit2*glit2*(.45+.75*t)+iSnare*(.35+.65*t*t));
+ vec3 baseCol=mix(petal*(.09+.20*t*t),binduCol*.16,seed);
+ baseCol+=mix(nectar,film,.38)*(.09*veinGlit)+binduCol*(.22*spireHigh);
+ vec3 edgeCol=mix(mix(petal,film,.24),mix(binduCol,film,.18+.22*pitchP),seed);
+ edgeCol=mix(edgeCol,vec3(1.,.95,.82),sat(.50*veinGlit+.45*spireHigh));
+ return coat(baseCol,edgeCol,
+             min(1.,mix(.62,.88,seed)+.22*sat(veinGlit)+.10*spireHigh),
+             mix(.55,.38,seed)+.10*iChord*(1.-seed),
+             mix(.66,1.25,seed)+1.35*veinGlit+1.20*spireHigh);`,
+`float strataShift=.12*iChord*sin(uInstPhase.z)-.09*iBass*cos(uInstPhase.x);
+ vec3 pigment=mix(primary,secondary,smoothstep(-.45,.31,p.y+.1*sin(phase)+strataShift));
  pigment=mix(pigment,vec3(.84,.018,.006),.58*step(.5,m));
  pigment=mix(pigment,mix(accent,vec3(.99,.44,.036),.61),.83*step(1.5,m));
  // Obsidian carries no pigment, only a hard sheen and a burning fault.
  float black=step(3.5,m), molten=step(1.5,m)*(1.-black);
  vec3 ember=mix(vec3(1.,.16,.02),accent,.22);
- return coat(mix(pigment*(.16+.24*t),vec3(.006,.0055,.007)*(.6+.8*t),black),
-             mix(mix(pigment,accent,.25),ember,black),
-             mix(.52+.36*molten,.94,black),.06,mix(.58+.30*molten,.95,black));`,
-`return coat(mix(secondary,primary,t)*(.10+.14*t),mix(mix(accent,secondary,.45),film,.16),.56,.40,.60+.45*m);`,
-`return coat(mix(primary,secondary,m)*(.10+.10*t),mix(mix(accent,primary,.40*t),film,.22*(1.-m)),.88,.46*(1.-.75*m),.66+.24*t+.20*m);`
+ float knifeSlash=(.75*iSnare+.55*iMel)*(.35+.65*t);
+ float fieldGlow=(.45*iChord+.35*iBass)*(1.-black);
+ float w1=sin(17.*p.x+6.*sin(5.5*p.y+.38*uInstPhase.w)+10.*p.z);
+ float w2=cos(21.*p.y-7.*cos(4.8*p.x-.44*uInstPhase.w)+8.5*p.z);
+ float drip=sat(1.-6.8*abs(w1*w2));
+ drip*=drip;
+ float dripShim=iHat*drip*(.45+.55*sin(13.*(p.x-p.y)+3.6*uInstPhase.w));
+ vec3 metalDrip=mix(vec3(1.,.88,.62),accent,.32);
+ vec3 baseCol=mix(pigment*(.16+.24*t+.12*fieldGlow),vec3(.006,.0055,.007)*(.6+.8*t),black);
+ baseCol+=mix(ember,pigment,.35)*(.16*knifeSlash*molten)+metalDrip*(.20*dripShim);
+ vec3 edgeCol=mix(mix(pigment,accent,.25),ember,black);
+ edgeCol=mix(edgeCol,metalDrip,sat(.65*dripShim+.35*iSnare*molten));
+ return coat(baseCol,edgeCol,
+             min(1.,mix(.52+.36*molten,.94,black)+.28*sat(dripShim)+.14*iSnare),
+             .06+.08*sat(dripShim),
+             mix(.58+.30*molten,.95,black)+.95*knifeSlash+1.25*dripShim+.35*fieldGlow);`,
+`float pitchP=instPitch();
+ float tendrilWave=m*(iMel+.65*pitchP)*(.45+.55*sin(8.5*p.y-2.6*uInstPhase.y));
+ vec3 sp=sin(25.*p+vec3(1.6,-2.0,1.3)*uInstPhase.w);
+ float twinkle=sat(sp.x*sp.y*sp.z);
+ twinkle*=twinkle*twinkle;
+ float sporeMist=(.5+.5*sin(6.5*p.x-5.2*p.y+5.8*p.z-1.8*uInstPhase.w))*(.5+.5*cos(9.*t+2.4*uInstPhase.w));
+ float bioSpark=iHat*(.90*twinkle+.35*sporeMist)+iSnare*(.65*twinkle+.40*(.4+.6*m));
+ vec3 bioCol=mix(accent,film,.48);
+ vec3 baseCol=mix(secondary,primary,t)*(.10+.14*t+.09*(iChord+.7*iBass)*(1.-m));
+ baseCol+=bioCol*(.18*tendrilWave+.15*bioSpark);
+ vec3 edgeCol=mix(mix(accent,secondary,.45),film,.16+.26*sat(tendrilWave+bioSpark));
+ return coat(baseCol,edgeCol,
+             min(1.,.56+.24*sat(bioSpark+.5*tendrilWave)),
+             .40+.14*sat(iChord+.6*iHat),
+             .60+.45*m+1.15*tendrilWave+1.30*bioSpark);`,
+`float pitchP=instPitch();
+ float latHarm=sat(.55*iPoly+.55*iChord);
+ vec3 giltCol=mix(vec3(1.,.75,.22),accent,.32);
+ float giltWave=.5+.5*sin(20.*t-3.4*uInstPhase.w+9.*(p.x+p.z));
+ float gilt=sat(.68*pitchP+.72*iHat)*(.42+.58*giltWave);
+ float kGrid=sat(cos(15.*p.x+6.*p.y)*cos(15.*p.z-6.*p.y));
+ float k2=kGrid*kGrid;
+ float sutureFlash=iSnare*(k2*k2*(.65+.55*(1.-m))+.45*m);
+ vec3 baseCol=mix(primary,secondary,m)*(.10+.10*t+.07*latHarm);
+ baseCol+=giltCol*(.14*gilt+.22*sutureFlash);
+ vec3 edgeCol=mix(mix(accent,primary,.40*t),film,.22*(1.-m)+.18*latHarm*(1.-m));
+ edgeCol=mix(edgeCol,giltCol,sat(.62*gilt+.48*sutureFlash));
+ return coat(baseCol,edgeCol,
+             min(1.,.88+.09*sat(gilt+sutureFlash)),
+             sat(.46*(1.-.75*m)+.12*latHarm*(1.-m)),
+             .66+.24*t+.20*m+.75*latHarm+1.05*gilt+1.30*sutureFlash);`
 ];
 
 const lighting = `

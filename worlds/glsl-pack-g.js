@@ -22,7 +22,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -46,6 +46,8 @@ float maxc(vec3 c){ return max(c.r, max(c.g, c.b)); }
 float ang(vec2 v){ return atan(v.y, abs(v.x) < 1e-6 ? 1e-6 : v.x); }
 vec4 pulse(){ return clamp(uPulse, 0.0, 1.5); }
 vec4 audio(){ return clamp(uAudio, 0.0, 1.5); }
+vec4 instA(){ return clamp(uInstA, 0.0, 1.2); }
+vec4 instB(){ return clamp(uInstB, 0.0, 1.2); }
 
 float smin(float a, float b, float k){
   float h = max(k - abs(a - b), 0.0) / k;
@@ -249,6 +251,11 @@ void main(){
   float T = 0.47 * uTime + uPanini.z;
   vec4 hit = pulse();
   vec4 au = audio();
+  vec4 iA = instA();
+  vec4 iB = instB();
+  float iKick = iA.x, iBass = iA.y, iSnare = iA.z, iMel = iA.w;
+  float iHat = iB.x, iChord = iB.y, iPoly = iB.w;
+  float iPitch = (clamp(uInstB.z, 0.0, 1.0) - 0.45) * sat((iMel + iChord + iPoly) * 1.35);
   float asp = uSize.x / max(uSize.y, 1.0);
 
   int topo = clamp(int(floor(uVar0.x + 0.5)), 0, 9);
@@ -320,7 +327,8 @@ void main(){
   vec2 site;
   vec3 ch;
   float ed;
-  pods(x, wrapN, jitter, hexO, T, (logMap ? 0.05 : 0.10) * unfold * (1.0 + 0.15 * au.x), cid, site, ch, ed);
+  float podBreath = min(max(0.02, 0.46 - 0.5 * jitter), (logMap ? 0.05 : 0.10) * unfold * (1.0 + 0.15 * au.x + 0.48 * iChord + 0.36 * iPoly + 0.18 * iBass));
+  pods(x, wrapN, jitter, hexO, T, podBreath, cid, site, ch, ed);
 
   // Continuous partitions: the spiral wall of the nautilus and the ribs between the fan ribbons
   if (topo == 7) ed = min(ed, abs(fract(x.x / 3.0 + 0.5) - 0.5) * 3.0);
@@ -358,8 +366,10 @@ void main(){
   // Unfolding travels through each cluster along its own path, at its own wavelength
   float rate = 0.50 + 0.05 * mod(ft * 3.0, 5.0);
   float waves = 3.0 + 1.1 * mod(ft * 2.0, 5.0);
-  float swell = 0.5 + 0.5 * sin(rate * T - waves * sil.y + 1.4 * ch.x);
-  float open = sat(mix(1.0, swell, 0.62 * min(unfold, 1.0)) + 0.8 * cellHover);
+  float swell = 0.5 + 0.5 * sin(rate * T - waves * sil.y + 1.4 * ch.x
+              + 0.72 * iChord * sin(uInstPhase.z * 0.55) + 0.45 * iPoly * cos(uInstPhase.z * 0.35));
+  float budWave = 0.5 + 0.5 * sin(uInstPhase.z * 0.65 - 3.0 * sil.y + ch.x * 2.0);
+  float open = sat(mix(1.0, swell, 0.62 * min(unfold, 1.0)) + 0.8 * cellHover + 0.22 * iChord * budWave + 0.14 * iPoly);
 
   // Pod body
   float inset = 0.042 + 0.070 * (1.0 - open) * (1.0 - open) + 0.10 * (1.0 - vis) - 0.016 * min(cellHover, 1.0);
@@ -384,22 +394,26 @@ void main(){
                  * smoothstep(0.20, 0.55, press01 - 0.25 + 0.3 * ch.x);
 
   // Nested windows: the outer frames follow the pod, the inner ones settle into a small square
-  float win = smoothstep(-0.05, 0.05, ch.z - (1.0 - 0.40 * windows - 0.30 * cellHover));
+  float winCadence = 0.5 + 0.5 * sin(uInstPhase.w * 2.5 + ch.x * TAU * 3.0 + ch.y * 5.0);
+  float win = smoothstep(-0.05, 0.05, ch.z - (1.0 - 0.40 * windows - 0.30 * cellHover - 0.14 * (iSnare + iHat)));
   vec2 lq = abs(rot(0.35 * (ch.x - 0.5)) * lp);
   float wd = smin(pd, 0.25 - max(lq.x, lq.y) + 0.06 * ch.y, 0.06);
   float rf = 7.5 + 3.0 * ch.y;
-  float rc = wd * rf - 0.20 * T * (ch.x > 0.5 ? 1.0 : -1.0);
+  float rc = wd * rf - 0.20 * T * (ch.x > 0.5 ? 1.0 : -1.0) + 0.34 * iPitch;
   float ringFade = 1.0 - smoothstep(0.20, 0.45, cpx * rf);
   float rings = lineAA(abs(fract(rc) - 0.5) / rf, max(0.0095, 0.62 * cpx), cpx) * smoothstep(0.035, 0.085, wd) * ringFade;
   float lantern = smoothstep(0.02, 0.27, wd);
-  float beat = 0.62 + 0.38 * sin(1.7 * T - 8.0 * wd + ch.x * TAU);
+  float beat = 0.62 + 0.38 * sin(1.7 * T - 8.0 * wd + ch.x * TAU) + (0.68 * iSnare + 0.58 * iHat) * winCadence;
 
-  // Parallel arched hatching, broken like quick pen strokes. Hover ripples the arches.
-  float hAng = floor(ch.x * 4.0) * (PI * 0.25) + 0.14 * sin(0.42 * T + ch.y * TAU);
+  // Parallel arched hatching, flowing smoothly on bassline + melody (uInstPhase.x/y).
+  float hAng = floor(ch.x * 4.0) * (PI * 0.25) + 0.14 * sin(0.42 * T + ch.y * TAU)
+             + 0.22 * iMel * sin(uInstPhase.y * 0.55 + ch.z * TAU);
   vec2 hl = rot(hAng) * lp;
-  float bend = (0.34 + 0.45 * cellHover) * (ch.y > 0.5 ? 1.0 : -1.0);
+  float bend = (0.34 + 0.45 * cellHover + 0.32 * iBass * sin(uInstPhase.x * 0.75 + ch.x * TAU)) * (ch.y > 0.5 ? 1.0 : -1.0);
   float freq = hatchFreq * (0.62 + 0.55 * ch.y);
   float hc = (hl.y + bend * hl.x * hl.x) * freq + 0.22 * sin(0.5 * T + ch.z * TAU)
+           + 0.65 * iBass * sin(uInstPhase.x * 0.80 + ch.x * TAU)
+           + 0.52 * iMel * cos(uInstPhase.y * 0.95 + ch.y * TAU)
            + 0.55 * cellHover * sin(7.0 * hl.x - 2.6 * T);
   float hi = floor(hc);
   float seg = h3(ivec3(cid, int(hi) + 55)).x;
@@ -410,7 +424,9 @@ void main(){
   float spine = lineAA(hl.x + 0.05 * sin(5.0 * hl.y + ch.z * TAU), max(0.0060, 0.50 * cpx), cpx)
               * smoothstep(0.050, 0.095, pd) * 0.55 * step(0.45, ch.y);
   float hatch = max(rib, spine);
-  float ripple = pow(sat(0.5 + 0.5 * sin(1.5 * T + hi * 0.8 + ch.x * TAU)), 3.0);
+  float ripple = pow(sat(0.5 + 0.5 * sin(1.5 * T + hi * 0.8 + ch.x * TAU)), 3.0)
+               + 0.58 * iMel * pow(sat(0.5 + 0.5 * sin(uInstPhase.y * 1.9 + hi * 0.7 + ch.z * TAU)), 3.0)
+               + 0.36 * iBass * pow(sat(0.5 + 0.5 * sin(uInstPhase.x * 1.4 - hi * 0.5)), 2.0);
 
   // Colour: a clear sweep across the cluster, broken by single pods, with a few amber ones
   float grad = smoothstep(0.12, 0.88, sat(0.5 + 0.46 * ps.x + 0.30 * ps.y + 0.62 * (ch.x - 0.5)));
@@ -429,29 +445,30 @@ void main(){
     // Velvet void: darker towards the corners, with a breath of colour close to the cluster
     float dp = silhouette(rot(-frame) * (p - piv), topo, T).x;
     vec3 col = cV * (0.42 + 0.58 * exp(-0.75 * dot(p, p)));
-    col += mix(cP, cS, sat(0.5 + 0.4 * p.x)) * 0.016 * exp(-5.0 * max(dp, 0.0)) * (1.0 + 0.8 * au.x);
-    if (topo == 6) col += mix(cA, warm, 0.6) * exp(-75.0 * dot(z, z)) * (0.16 + 0.10 * hit.x);
+    col += mix(cP, cS, sat(0.5 + 0.4 * p.x)) * 0.016 * exp(-5.0 * max(dp, 0.0)) * (1.0 + 0.7 * au.x + 0.90 * iChord + 0.52 * iBass);
+    if (topo == 6) col += mix(cA, warm, 0.6) * exp(-75.0 * dot(z, z)) * (0.16 + 0.10 * hit.x + 0.24 * iChord + 0.14 * iKick);
     col *= 1.0 + 0.05 * grain;
     col *= 1.0 - 0.55 * vis * (1.0 - inside);
 
     // Deep jewel body. Squared hue keeps the fill dark and saturated under the bright lines.
     vec3 deep = hue * hue;
+    vec3 winHue = mix(warm, hue, sat(0.30 - 0.36 * iPitch));
     vec3 body = deep * (0.006 + 0.060 * domeH * diff) * (0.45 + 0.55 * rimShade);
-    body += deep * 0.030 * open * h * (0.6 + 0.8 * uLight + 0.6 * au.x);
+    body += deep * 0.030 * open * h * (0.6 + 0.8 * uLight + 0.5 * au.x + 0.65 * iChord + 0.40 * iPoly);
     body += hue * sheen * 0.045;
-    body = mix(body, body * 0.55 + mix(warm, hue, 0.30) * lantern * lantern * beat * (0.13 + 0.10 * open + 0.10 * hit.y), win);
+    body = mix(body, body * 0.55 + winHue * lantern * lantern * beat * (0.13 + 0.10 * open + 0.08 * hit.y + 0.16 * iSnare + 0.12 * iHat), win);
     body *= 1.0 + 0.9 * cellHover;
     body *= 1.0 + 0.09 * grain;
     col = mix(col, body, inside * shown);
 
     // Neon tube: tight glow, coloured line, and a small white-hot core only where the current passes
-    float power = (0.60 + 0.42 * uLight) * (0.62 + 0.38 * open) * (1.0 + 0.22 * hit.y + 0.16 * au.w + 0.75 * cellHover);
+    float power = (0.60 + 0.42 * uLight) * (0.62 + 0.38 * open) * (1.0 + 0.16 * hit.y + 0.14 * au.w + 0.18 * iChord + 0.75 * cellHover);
     float current = pow(sat(0.5 + 0.5 * sin(1.3 * T - 7.0 * sil.y + 3.0 * ls.x + ch.x * 2.0)), 6.0);
-    float core = lineAA(pd, 0.42 * w1, cpx) * (0.10 + 0.55 * current + 0.30 * hit.z);
+    float core = lineAA(pd, 0.42 * w1, cpx) * (0.10 + 0.55 * current + 0.24 * hit.z + 0.42 * iSnare * winCadence + 0.28 * iHat * winCadence);
     vec3 lines = hue * (0.80 * outline1 + 0.26 * outline2 + 0.10 * exp(-26.0 * abs(pd)));
     lines += mix(hue, cA, 0.55) * core * 0.45;
-    lines += hue * hatch * (1.0 - win) * (0.24 + 0.22 * ripple + 0.16 * hit.z);
-    lines += mix(hue, warm, 0.50) * rings * win * (0.42 + 0.32 * beat + 0.24 * hit.w);
+    lines += hue * hatch * (1.0 - win) * (0.24 + 0.22 * ripple + 0.14 * hit.z);
+    lines += winHue * rings * win * (0.42 + 0.32 * beat + 0.20 * hit.w + 0.42 * iSnare * winCadence + 0.36 * iHat * winCadence);
     col += lines * shown * power;
     color = vec4(velvet(col), 1.0);
   } else {
@@ -591,7 +608,8 @@ bool pinnate(int sp){ return sp == 4 || sp == 5 || sp == 7 || sp == 9; }
 
 // One illustrated leaf. pxl is the pixel size in leaf units, lit the light falling along the leaf plane.
 vec3 paintLeaf(vec2 d, int sp, float sd, float s, float cw, float rho, float seed, float pxl, float lit,
-               float veinDens, float inkW, float wash, float night, vec4 hit, vec4 au){
+               float veinDens, float inkW, float wash, float night, vec4 hit, vec4 au,
+               float layerF, vec4 iA, vec4 iB, float iPitch){
   // Dichotomous tree: each level splits every branch of the previous one.
   float fork = 0.55 + 0.45 * veinDens;
   float g1 = smoothstep(0.16, 0.62, rho), g2 = smoothstep(0.42, 0.84, rho), g3 = smoothstep(0.64, 1.02, rho) * fork;
@@ -632,23 +650,29 @@ vec3 paintLeaf(vec2 d, int sp, float sd, float s, float cw, float rho, float see
   float heart = exp(-7.0 * rho * rho);
   pig *= light * (1.0 + 0.24 * wash * (gran - 0.5) + 0.20 * wash * (bleed - 0.5));
 
+  float iBass = iA.y, iMel = iA.w, iChord = iB.y;
+  float veinWave = 0.5 + 0.5 * sin(uInstPhase.y * 2.1 - rho * (5.5 + 3.0 * iPitch) + seed * TAU);
+  float layerWeight = layerF > 2.5 ? 1.0 : layerF > 1.5 ? 0.42 : 0.18;
+  float veinShimmer = (0.85 * iMel * layerWeight + 0.32 * iChord * (1.0 - step(2.5, layerF)) + 0.18 * iBass * step(layerF, 1.5)) * (0.35 + 0.65 * veinWave);
+
   if (night < 0.5) {
-    pig = mix(pig, vec3(0.80, 0.74, 0.60), 0.26 * heart + 0.10 * puff * bleed);
+    pig = mix(pig, vec3(0.80, 0.74, 0.60), 0.26 * heart + 0.10 * puff * bleed + 0.14 * iChord * (1.0 - abs(layerF - 2.0) * 0.5));
     pig *= mix(vec3(1.0), vec3(0.60, 0.56, 0.62), pool * (0.35 + 0.50 * wash));
     vec3 dark = mix(vec3(0.050, 0.038, 0.055), c1 * 0.16, 0.45);
-    pig = mix(pig, dark, veins * 0.80);
+    vec3 veinInk = mix(dark, mix(cA, cP, 0.35), sat(0.42 * veinShimmer));
+    pig = mix(pig, veinInk, veins * 0.80);
     pig = mix(pig, dark * 0.8, rim * 0.92);
   } else {
     vec3 gem = jewel(pig, 1.25);
-    vec3 body = gem * gem * (0.13 + 0.07 * uLight) + gem * 0.012;
+    vec3 body = gem * gem * (0.13 + 0.07 * uLight + 0.06 * iChord * step(1.5, layerF)) + gem * 0.012;
     body *= mix(1.0, 0.40, pool);
-    body += mix(cA, gem, 0.5) * heart * (0.045 + 0.05 * au.x);
-    vec3 glow = mix(cA, gem, 0.52);
-    float reach = 0.24 + 0.14 * uLight + 0.10 * hit.y + 0.08 * hit.z + 0.08 * au.w;
+    body += mix(cA, gem, 0.5) * heart * (0.045 + 0.05 * au.x + 0.08 * iMel * layerWeight);
+    vec3 glow = mix(cA, gem, sat(0.52 - 0.28 * iPitch));
+    float reach = 0.24 + 0.14 * uLight + 0.08 * hit.y + 0.06 * hit.z + 0.06 * au.w + 0.46 * veinShimmer;
     pig = mix(body, glow * reach * (1.15 - 0.45 * rho), veins * 0.88);
     pig = mix(pig, gem * 0.012, rim * 0.80);
     // A hairline of light just inside the margin separates one leaf from the next
-    pig += glow * 0.085 * lineAA(sd + wu * 3.2, max(wu * 0.6, 0.5 * pxl), pxl);
+    pig += glow * (0.085 + 0.14 * veinShimmer) * lineAA(sd + wu * 3.2, max(wu * 0.6, 0.5 * pxl), pxl);
   }
   return pig;
 }
@@ -670,10 +694,16 @@ float vineX(float y, float fi, float T, float sway, vec3 ptr, float vel){
 
 void vines(vec2 p, float first, float T, float sway, float beadDens, float px, float inkW, float night,
            vec3 ptr, float vel, vec4 hit, vec4 au, inout vec3 col){
+  vec4 iA = instA();
+  vec4 iB = instB();
+  float iBass = iA.y, iSnare = iA.z, iMel = iA.w;
+  float iHat = iB.x, iChord = iB.y;
   for (int i = 0; i < 3; i++) {
     float fi = float(i) + first;
-    float cx = vineX(p.y, fi, T, sway, ptr, vel);
-    float slope = (vineX(p.y + 0.01, fi, T, sway, ptr, vel) - cx) / 0.01;
+    float swayDyn = sway + 0.34 * iBass * (0.5 + 0.5 * sin(uInstPhase.x * 0.55 + fi))
+                  + 0.22 * iChord * (0.5 + 0.5 * cos(uInstPhase.z * 0.48 + fi));
+    float cx = vineX(p.y, fi, T, swayDyn, ptr, vel);
+    float slope = (vineX(p.y + 0.01, fi, T, swayDyn, ptr, vel) - cx) / 0.01;
     float inv = inversesqrt(1.0 + slope * slope);
     float dx = (p.x - cx) * inv;
     if (abs(dx) > 0.22) continue;
@@ -684,7 +714,8 @@ void vines(vec2 p, float first, float T, float sway, float beadDens, float px, f
     col *= 1.0 - (night > 0.5 ? 0.62 : 0.34) * shade;
 
     // Curling tendril that winds around the stem
-    float turn = p.y * 7.0 + fi * 2.7 + 0.25 * T;
+    float turn = p.y * 7.0 + fi * 2.7 + 0.25 * T + 0.42 * iMel * sin(uInstPhase.y * 0.80 + fi)
+               + 0.28 * iHat * sin(uInstPhase.w * 1.40 + fi);
     float tx = dx - 0.052 * sin(turn) * (0.75 + 0.25 * sin(p.y * 1.7 + fi));
     float tw = 0.0052 + 0.0015 * cos(turn);
     float tpx = px * 1.07;
@@ -704,23 +735,27 @@ void vines(vec2 p, float first, float T, float sway, float beadDens, float px, f
       vec3 vc = stem * dif * grainL;
       vc = night > 0.5 ? vc * vc * 0.42 + stem * 0.012 : vc;
       float glint = exp(-22.0 * (q + 0.38) * (q + 0.38));
-      vc += mix(stem, vec3(1.0, 0.92, 0.82), 0.5) * glint * (night > 0.5 ? 0.075 + 0.05 * au.y : 0.10);
+      vc += mix(stem, vec3(1.0, 0.92, 0.82), 0.5) * glint * (night > 0.5 ? 0.075 + 0.04 * au.y + 0.08 * iHat : 0.10);
       vc = mix(vc, stemInk, lineAA(dV, max(0.0026 * inkW, 0.85 * px), px) * 0.92);
       col = mix(col, vc, mask);
     }
     col = mix(col, tCol, tMask * 0.95 * smoothstep(0.0, 0.3, cos(turn)));
 
-    // Pearls: constant pitch and speed per vine; density decides how many there are, not where
+    // Pearls: constant pitch and speed per vine; glide & sparkle along curling vines on hihat + snare
     float pitch = 0.145 + 0.018 * mod(fi, 3.0);
     float run = (0.052 + 0.014 * mod(fi, 3.0)) * T;
     float bi = floor((p.y - run) / pitch);
     vec3 bh = h3(ivec3(int(bi), int(fi) * 17 + 3, 613));
     float grow = smoothstep(0.0, 0.18, beadDens - 0.78 * bh.z);
     if (grow > 0.0) {
+      float beadSpark = 0.5 + 0.5 * sin(uInstPhase.w * 2.8 + bh.z * TAU * 3.0 + bh.x * 7.0);
+      float instGlint = (0.85 * iHat + 0.95 * iSnare) * beadSpark * beadSpark;
+      float glideY = clamp((0.16 * iHat + 0.12 * iSnare) * pitch * sin(uInstPhase.w * 1.35 + bh.x * TAU + fi * 1.3), -0.022, 0.022);
       vec2 bc;
-      bc.y = (bi + 0.5) * pitch + run;
-      bc.x = vineX(bc.y, fi, T, sway, ptr, vel) + (bh.x - 0.5) * 0.050;
-      float br = max((0.0145 + 0.0270 * bh.y * bh.y) * grow * (1.0 + 0.06 * hit.y), 1e-3);
+      bc.y = (bi + 0.5) * pitch + run + glideY;
+      bc.x = vineX(bc.y, fi, T, swayDyn, ptr, vel) + (bh.x - 0.5) * 0.050
+           + 0.016 * (iHat + 0.6 * iSnare) * sin(uInstPhase.w * 1.7 + bh.z * TAU);
+      float br = max((0.0145 + 0.0270 * bh.y * bh.y) * grow * (1.0 + 0.06 * hit.y + 0.10 * iSnare * beadSpark + 0.07 * iHat * beadSpark), 1e-3);
       vec2 b = p - bc;
       float bd = length(b) - br;
       col *= 1.0 - (night > 0.5 ? 0.55 : 0.36) * (1.0 - smoothstep(-0.006, 0.020, length(b - vec2(0.012, -0.016)) - br));
@@ -735,7 +770,7 @@ void vines(vec2 p, float first, float T, float sway, float beadDens, float px, f
                   : mix(cP, vec3(0.86, 0.16, 0.34), 0.50);
         // Nacre shifts hue towards the edge, light gathers opposite the highlight
         vec3 nacre = 0.5 + 0.5 * cos(TAU * (vec3(0.02, 0.35, 0.68) + 0.55 * nz + 0.18 * n.y + bh.x));
-        tint = mix(tint, nacre * maxc(tint), 0.30 * (1.0 - nz) + 0.08);
+        tint = mix(tint, nacre * maxc(tint), 0.30 * (1.0 - nz) + 0.08 + 0.18 * instGlint);
         float through = exp(-2.6 * dot(n - vec2(0.30, -0.38), n - vec2(0.30, -0.38)));
         float body = 0.34 + 0.40 * nz + 0.52 * through;
         float shimmer = 0.0;
@@ -743,14 +778,16 @@ void vines(vec2 p, float first, float T, float sway, float beadDens, float px, f
           float far = length(bc - ptr.xy);
           shimmer = ptr.z * exp(-2.2 * far * far) * (0.5 + 0.5 * sin(15.0 * far - 5.0 * T));
         }
-        vec3 bcCol = night > 0.5 ? tint * tint * body * 0.34 + tint * through * (0.10 + 0.10 * hit.z) : tint * body;
+        vec3 bcCol = night > 0.5
+          ? tint * tint * body * 0.34 + tint * through * (0.10 + 0.08 * hit.z + 0.44 * instGlint)
+          : tint * body + mix(tint, vec3(0.95, 0.92, 0.84), 0.5) * 0.16 * instGlint;
         bcCol *= 1.0 + 0.7 * shimmer;
         float npx = px / br;
         float spec = fillAA(length((n - vec2(-0.34, 0.38)) * vec2(1.0, 1.25)) - 0.17, max(npx, 0.10));
         float bounce = exp(-30.0 * (length(n) - 0.78) * (length(n) - 0.78)) * sat(0.7 * n.x - 0.7 * n.y);
         vec3 white = night > 0.5 ? vec3(0.95, 0.92, 0.86) : vec3(0.80, 0.79, 0.75);
-        bcCol += tint * bounce * (night > 0.5 ? 0.16 : 0.18);
-        bcCol = mix(bcCol, white, spec * (0.88 + 0.12 * sat(shimmer)));
+        bcCol += tint * bounce * (night > 0.5 ? 0.16 + 0.36 * instGlint : 0.18 + 0.12 * instGlint);
+        bcCol = mix(bcCol, white, spec * (0.88 + 0.12 * sat(shimmer + instGlint)));
         bcCol = mix(bcCol, stemInk, lineAA(bd, max(0.0022 * inkW, 0.80 * px), px) * 0.92);
         col = mix(col, bcCol, bm);
       }
@@ -763,6 +800,11 @@ void main(){
   float T = 0.47 * uTime + uPanini.z;
   vec4 hit = pulse();
   vec4 au = audio();
+  vec4 iA = instA();
+  vec4 iB = instB();
+  float iKick = iA.x, iBass = iA.y, iMel = iA.w;
+  float iChord = iB.y, iPoly = iB.w;
+  float iPitch = (clamp(uInstB.z, 0.0, 1.0) - 0.45) * sat((iMel + iChord + iPoly) * 1.35);
   vec2 p = card(screenPlane(uv), 0.0);
   float px = max(0.5 * (length(dFdx(p)) + length(dFdy(p))), 1e-4);
 
@@ -809,7 +851,7 @@ void main(){
   } else {
     vec3 haze = mix(cP, cS, smoothstep(0.30, 0.70, m1));
     col = cV * (0.55 + 0.75 * mott);
-    col += haze * haze * 0.055 * smoothstep(0.34, 0.80, mott) * (1.0 - 0.75 * corner) * (1.0 + 0.5 * au.x);
+    col += haze * haze * 0.055 * smoothstep(0.34, 0.80, mott) * (1.0 - 0.75 * corner) * (1.0 + 0.45 * au.x + 0.52 * iBass + 0.34 * iChord);
     col *= (1.0 - 0.55 * corner) * (1.0 + 0.10 * (m3 - 0.5));
   }
 
@@ -848,6 +890,14 @@ void main(){
         if (h.x < (layer == 3 ? 0.36 : layer == 0 ? 0.30 : 0.13)) continue;
         vec2 c = vec2(id) + 0.22 + 0.56 * vec2(fract(h.x * 13.0), h.y);
         c += (0.05 + 0.035 * sway) * vec2(sin(0.55 * T + h.z * TAU), cos(0.47 * T + h.x * TAU));
+        // Per-depth-plane musical choreography: back = bassline, mid = chords, front = melody
+        if (layer <= 1) {
+          c += 0.072 * iBass * vec2(sin(uInstPhase.x * 0.65 + h.z * TAU), cos(uInstPhase.x * 0.52 + h.x * TAU));
+        } else if (layer == 2) {
+          c += 0.062 * iChord * vec2(sin(uInstPhase.z * 0.58 + h.z * TAU), cos(uInstPhase.z * 0.48 + h.x * TAU));
+        } else {
+          c += 0.056 * iMel * vec2(sin(uInstPhase.y * 0.78 + h.z * TAU), cos(uInstPhase.y * 0.62 + h.x * TAU));
+        }
 
         // Leaves part around the cursor, lean along with its movement and rustle
         float lean = 0.0;
@@ -861,12 +911,18 @@ void main(){
 
         float pick = fract(h.z * 7.3 + h.y * 3.1);
         int sp = (layer < 3 && pick > 0.70) ? guest : lead;
-        float rad = (0.42 + 0.20 * fract(h.z * 5.7)) * (1.0 + 0.025 * au.x);
+        float layerBreath = layer <= 1 ? (0.055 * iBass * sin(uInstPhase.x * 0.72 + h.y * TAU) + 0.020 * iKick)
+                          : layer == 2 ? (0.065 * iChord * sin(uInstPhase.z * 0.65 + h.y * TAU) + 0.030 * iPoly)
+                          : (0.048 * iMel * sin(uInstPhase.y * 0.85 + h.z * TAU) + 0.036 * iPitch);
+        float rad = (0.42 + 0.20 * fract(h.z * 5.7)) * (1.0 + 0.020 * au.x + layerBreath);
         if (sp == 5 || sp == 7 || sp == 9) rad *= 1.10;
         vec2 off = lp - c;
         if (dot(off, off) > 2.1 * rad * rad) continue;
 
-        float angle = (h.y * 2.0 - 1.0) * spread + (0.07 + 0.07 * sway) * sin(0.42 * T + h.x * TAU) + lean;
+        float layerAng = layer <= 1 ? 0.14 * iBass * sin(uInstPhase.x * 0.58 + h.x * TAU)
+                       : layer == 2 ? 0.12 * iChord * sin(uInstPhase.z * 0.52 + h.x * TAU)
+                       : 0.15 * iMel * sin(uInstPhase.y * 0.68 + h.x * TAU) + 0.08 * iPitch;
+        float angle = (h.y * 2.0 - 1.0) * spread + (0.07 + 0.07 * sway) * sin(0.42 * T + h.x * TAU) + lean + layerAng;
         vec2 d = rot(-angle) * off / rad;
         d.x += 0.045 * sin(2.6 * d.y + 0.8 * T + h.z * TAU);
         float seed = fract(h.z + 0.31 * fl);
@@ -889,7 +945,7 @@ void main(){
 
         float mask = fillAA(sd, pxl);
         if (mask > 0.0) {
-          vec3 leaf = paintLeaf(d, sp, sd, s, cw, rho, seed, pxl, along, veinDens, inkW, wash, night, hit, au);
+          vec3 leaf = paintLeaf(d, sp, sd, s, cw, rho, seed, pxl, along, veinDens, inkW, wash, night, hit, au, fl, iA, iB, iPitch);
           if (night < 0.5) leaf = mix(leaf, cV * 0.92, layer == 1 ? 0.36 : layer == 2 ? 0.12 : 0.0);
           else leaf *= layer == 1 ? 0.42 : layer == 2 ? 0.74 : 1.0;
           col = mix(col, leaf, mask);

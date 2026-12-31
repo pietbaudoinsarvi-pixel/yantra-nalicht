@@ -112,6 +112,7 @@ export const WORLDS = [
 ];
 
 const silence = [0, 0, 0, 0];
+const neutralB = [0, 0, 0.45, 0];
 // A pulse may arrive as high as 1.5. Straight up to .7, then a soft shoulder toward
 // 1, so loud hits still differ from each other and no amplitude leaves its bounds.
 const tame = x => x > .7 ? 1 - .3 * Math.exp((.7 - x) / .3) : max(0, x || 0);
@@ -136,6 +137,9 @@ function stage(T, editions, fov, distance) {
     uAudio: { value: new T.Vector4() }, uNeural: { value: new T.Vector4() },
     uControl: { value: new T.Vector4() },
     uPulse: { value: new T.Vector4() }, uSwell: { value: 0 },
+    uInstA: { value: new T.Vector4() },
+    uInstB: { value: new T.Vector4(0, 0, 0.45, 0) },
+    uInstPhase: { value: new T.Vector4() },
     uPointer: { value: new T.Vector4(.5, .5, 0, 0) },
     uPointerVel: { value: new T.Vector4(0, 0, 4, 0) },
   };
@@ -143,6 +147,7 @@ function stage(T, editions, fov, distance) {
   // pulse holds kick, snare, air and drop, for light and color. swell is the kick
   // eased over a few frames, for anything that moves. Neither ever steps a clock.
   const felt = new Float32Array(4), pulse = new Float32Array(4);
+  const instA = new Float32Array(4), instB = new Float32Array([0, 0, 0.45, 0]), instPhase = new Float32Array(4);
   const pointer = new Float32Array([.5, .5, 0, 0]), pointerVel = new Float32Array([0, 0, 4, 0]);
   const p = new Float32Array(8);
   const now = { t: 0, idx: 0, paper: 0, light: .6, resonance: .5, swell: 0 };
@@ -150,10 +155,15 @@ function stage(T, editions, fov, distance) {
 
   function step(s, w, h, dt) {
     const gap = clamp(dt || 0, 0, .1), heard = s.audio || silence, hit = s.pulse || silence;
+    const iA = s.instA || silence, iB = s.instB || neutralB, iP = s.instPhase || silence;
     const quick = primed ? 1 - Math.exp(-gap / .016) : 1;
     for (let i = 0; i < 4; ++i) {
       felt[i] += (clamp(heard[i] || 0, 0, 1.5) - felt[i]) * quick;
       pulse[i] = tame(hit[i]);
+      instA[i] += (clamp(iA[i] || 0, 0, 1.2) - instA[i]) * quick;
+      const aimB = i === 2 ? clamp(Number.isFinite(iB[2]) ? iB[2] : 0.45, 0, 1) : clamp(iB[i] || 0, 0, 1.2);
+      instB[i] += (aimB - instB[i]) * quick;
+      instPhase[i] = iP[i] || 0;
     }
     now.swell += (pulse[0] - now.swell) * (1 - Math.exp(-gap / .032));
     // The clock follows the energy slowly, so its speed never jerks on a beat.
@@ -182,10 +192,14 @@ function stage(T, editions, fov, distance) {
     uniforms.uPhase.value = now.t;
     uniforms.uAudio.value.fromArray(felt);
     uniforms.uPulse.value.fromArray(pulse);
+    uniforms.uInstA.value.fromArray(instA);
+    uniforms.uInstB.value.fromArray(instB);
+    uniforms.uInstPhase.value.fromArray(instPhase);
     uniforms.uSwell.value = now.swell;
     const ptr = s.pointer, ptrV = s.pointerVel;
     if (ptr) {
       for (let i = 0; i < 4; ++i) pointer[i] = ptr[i] || 0;
+      if (pointer[2] < 0) pointer[2] = 0;
     } else {
       pointer[2] = pointer[3] = 0;
     }
@@ -220,7 +234,7 @@ function stage(T, editions, fov, distance) {
     const user = s.yawUser || 0;
     return sway * sin(s.cam[0] - user) + .42 * sin(user);
   }
-  return { scene, camera, background, primary, secondary, accent, uniforms, felt, pulse, pointer, pointerVel, p, now,
+  return { scene, camera, background, primary, secondary, accent, uniforms, felt, pulse, instA, instB, instPhase, pointer, pointerVel, p, now,
     step, orbit, facing };
 }
 
@@ -422,29 +436,33 @@ function rainMaterial(T, uniforms, look) {
     shader.uniforms.uAcc = uniforms.uAcc;
     shader.uniforms.uPaper = uniforms.uPaper;
     shader.uniforms.uPulse = uniforms.uPulse;
+    shader.uniforms.uInstA = uniforms.uInstA;
+    shader.uniforms.uInstB = uniforms.uInstB;
+    shader.uniforms.uInstPhase = uniforms.uInstPhase;
     shader.fragmentShader = `
-      uniform vec4 uRain, uPulse;
+      uniform vec4 uRain, uPulse, uInstA, uInstB, uInstPhase;
       uniform vec3 uAcc;
       uniform float uPaper;
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       ${softboxes}
+      float chordSheen = 1.0 + .32 * uInstB.y;
       if (uRain.x < .5) {
-        // Polished metal lives off the room it hangs in.
-        outgoingLight += room * diffuseColor.rgb * uRain.y
-          + graze * (.10 + .5 * strip) * uAcc * (1.0 + 1.6 * uPulse.y + 1.2 * uPulse.z);
+        // Polished metal lives off the room it hangs in; chords add atmospheric sheen.
+        outgoingLight += room * chordSheen * diffuseColor.rgb * uRain.y
+          + graze * (.10 + .5 * strip) * uAcc * (1.0 + 1.6 * uPulse.y + 1.1 * uInstA.z + 1.2 * uPulse.z + .9 * uInstB.x);
       } else if (uRain.x < 1.5) {
         // Solid glass: a dark heart, bent light from the far side, fire at the edges.
         vec3 bent = refract(-geometryViewDir, normal, .67);
         float through = smoothstep(-.35, .85, bent.y + .5 * bent.x);
         vec3 fire = .5 + .5 * cos(6.2831853 * (vec3(0.0,.33,.67) + 1.1 * bent.x + .6 * normal.y
-          + .22 * uPulse.z));
-        outgoingLight = .35 * outgoingLight + diffuseColor.rgb * (.05 + .40 * through * through)
+          + .22 * uPulse.z + .24 * uInstB.x));
+        outgoingLight = .35 * outgoingLight + diffuseColor.rgb * (.05 + .40 * through * through) * chordSheen
           + fire * mix(diffuseColor.rgb, uAcc, .5) * (.05 + .26 * (1.0 - viewFace))
-            * (1.0 + 1.1 * uPulse.y + 1.6 * uPulse.z)
-          + uAcc * room * (.13 + .75 * graze);
+            * (1.0 + 1.1 * uPulse.y + 1.0 * uInstA.z + 1.6 * uPulse.z + 1.1 * uInstB.x)
+          + uAcc * room * chordSheen * (.13 + .75 * graze);
       } else {
         // Black lacquer on a white wall: the hit is a glint, the disc stays dark.
-        outgoingLight += vec3(.045) * panel + .06 * strip * (1.0 + 2.2 * uPulse.y + 1.2 * uPulse.z);
+        outgoingLight += vec3(.045) * panel + .06 * strip * (1.0 + 2.2 * uPulse.y + 1.3 * uInstA.z + 1.2 * uPulse.z + .9 * uInstB.x);
       }
       ${shoulder}
       #include <opaque_fragment>
@@ -465,22 +483,22 @@ const cableVertex = `
 `;
 const cableFragment = `
   uniform vec3 uPri, uSec, uAcc;
-  uniform vec4 uCable, uPulse;
+  uniform vec4 uCable, uPulse, uInstA, uInstB, uInstPhase;
   uniform float uPhase, uPaper;
   in float vEnd;
   in float vHeight;
   out vec4 fragColor;
   void main() {
-    // Light gathers near the drop, and one slow gleam runs along every cable.
-    // The snare fires the light at the drop, the air widens and brightens the gleam.
+    // Light gathers near the drop, and melodic crystal gleams travel along every thread.
     float gather = vEnd * vEnd * vEnd;
     float crest = .5 + .5 * cos(2.1 * vHeight - .8 * uPhase);
-    float gleam = mix(pow(crest, 14.0), pow(crest, 6.0), .8 * uPulse.z);
-    vec3 night = mix(mix(uSec, uPri, .5), uAcc, clamp(.35 + .5 * gleam + .3 * uPulse.y, 0.0, 1.0));
-    float alpha = uCable.x * (.13 + .55 * gather * (1.0 + 1.1 * uPulse.y)
-      + .30 * gleam * (1.0 + 2.2 * uPulse.z) + .10 * uPulse.w);
+    float melCrest = uInstA.w * pow(.5 + .5 * cos(2.6 * vHeight - 1.1 * uInstPhase.y), 8.0);
+    float gleam = mix(pow(crest, 14.0), pow(crest, 6.0), min(1.0, .8 * uPulse.z + .6 * uInstB.x));
+    vec3 night = mix(mix(uSec, uPri, .5), uAcc, clamp(.35 + .5 * gleam + .45 * melCrest + .3 * uPulse.y + .3 * uInstA.z, 0.0, 1.0));
+    float alpha = uCable.x * (.13 + .55 * gather * (1.0 + 1.1 * uPulse.y + .75 * uInstA.z)
+      + .30 * gleam * (1.0 + 2.2 * uPulse.z + 1.3 * uInstB.x) + .45 * melCrest + .12 * uInstB.y + .10 * uPulse.w);
     vec3 tint = mix(night, uPri, uPaper);
-    float ink = .34 + .22 * uPulse.y + .16 * uPulse.z * gleam;
+    float ink = .34 + .22 * uPulse.y + .16 * uPulse.z * gleam + .14 * melCrest;
     fragColor = linearToOutputTexel(vec4(tint, clamp(mix(alpha, ink, uPaper), 0.0, 1.0)));
   }
 `;
@@ -489,7 +507,7 @@ function suspendedRain(T, options) {
   const shadowMapSize = options?.shadowMapSize ?? 2048;
   const particleScale = clamp(options?.particleScale ?? 1, .25, 1.5);
   const set = stage(T, rains, 30, 9);
-  const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, pointer, pointerVel, p, now, step, orbit, facing } = set;
+  const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, instA, instB, instPhase, pointer, pointerVel, p, now, step, orbit, facing } = set;
   const room = gallery(T, set, shadowMapSize);
   const look = { value: new T.Vector4() };
   const solid = rainMaterial(T, uniforms, look);
@@ -577,6 +595,10 @@ function suspendedRain(T, options) {
     const pActive = pointer[2], pEnergy = pointer[3];
     const pWx = (pointer[0] - .5) * 4.6, pWz = (.5 - pointer[1]) * 3.4, pWy = (pointer[1] - .5) * 2.8;
     const pVx = pointerVel[0], pVy = pointerVel[1], pRip = pointerVel[2];
+    const bass = instA[1], snare = instA[2], mel = instA[3], hat = instB[0], chord = instB[1];
+    const pitchD = (instB[2] - .45) * min(1, mel * 2 + instB[3]);
+    const bPh = instPhase[0], mPh = instPhase[1], cPh = instPhase[2], hPh = instPhase[3];
+    const hasMusic = bass + snare + mel + hat + chord > 1e-4;
 
     for (let i = 0, h = 0, m = 0, c = 0, l = 0; i < n; ++i, h += 4, m += 16, c += 3, l += 6) {
       const h0 = home[h], h1 = home[h + 1], h2 = home[h + 2], h3 = home[h + 3];
@@ -672,6 +694,36 @@ function suspendedRain(T, options) {
         topY = floorY;
         hue = u;
         glow = .8 * (1 - u) ** 2;
+      }
+
+      // Polyphonic strata & depth sheets: bass heavy drops, melody rising threads, hihat mist, chords sheen, snare splash rings.
+      if (hasMusic) {
+        const stratum = i & 3;
+        if (stratum === 0 && bass > 1e-4) {
+          y -= .18 * bass * (.5 + .5 * sin(bPh + h0 * .9));
+          size *= 1 + .14 * bass;
+        } else if (stratum === 1 && mel > 1e-4) {
+          y += .26 * mel * (.42 + 1.15 * pitchD + .35 * sin(1.1 * mPh + 1.4 * h0));
+          glow += .45 * mel;
+        } else if (stratum === 2 && hat > 1e-4) {
+          const mist = .5 + .5 * sin(2.1 * hPh + 2.3 * i);
+          const m4 = mist * mist * mist * mist;
+          y += .10 * hat * sin(2.4 * hPh + 1.7 * i);
+          spin += 1.6 * hat * sin(hPh + i);
+          glow += .75 * hat * m4;
+        } else if (stratum === 3 && chord > 1e-4) {
+          y += .16 * chord * sin(cPh + .8 * x - .7 * z);
+          glow += .30 * chord;
+        }
+        if (snare > 1e-4) {
+          const rad = sqrt(x * x + z * z);
+          const ringC = .5 + .5 * cos(4.2 * rad - 2.2 * hPh);
+          const splashRing = snare * ringC * ringC * ringC * ringC * Math.exp(-.25 * rad);
+          y += .22 * splashRing;
+          nx += x * .18 * splashRing;
+          nz += z * .18 * splashRing;
+          glow += .85 * splashRing;
+        }
       }
 
       // Tactile mouse-hover hydrodynamic wake: droplets lift, part, and shimmer in concentric ripples!
@@ -809,6 +861,9 @@ function origamiMaterial(T, uniforms, look) {
     shader.uniforms.uAcc = uniforms.uAcc;
     shader.uniforms.uPaper = uniforms.uPaper;
     shader.uniforms.uPulse = uniforms.uPulse;
+    shader.uniforms.uInstA = uniforms.uInstA;
+    shader.uniforms.uInstB = uniforms.uInstB;
+    shader.uniforms.uInstPhase = uniforms.uInstPhase;
     shader.uniforms.uPhase = uniforms.uPhase;
     shader.uniforms.uPointer = uniforms.uPointer;
     shader.vertexShader = `
@@ -824,7 +879,7 @@ function origamiMaterial(T, uniforms, look) {
     shader.fragmentShader = `
       varying vec3 vEdge;
       varying vec2 vSheet;
-      uniform vec4 uFold, uPulse, uPointer;
+      uniform vec4 uFold, uPulse, uInstA, uInstB, uInstPhase, uPointer;
       uniform vec3 uSec, uAcc;
       uniform float uPaper, uPhase;
       float speck(vec2 q) {
@@ -866,36 +921,39 @@ function origamiMaterial(T, uniforms, look) {
     `).replace('#include <opaque_fragment>', `
       ${softboxes}
       float foldWave = .5 + .5 * sin(20.0 * vSheet.x - 14.0 * vSheet.y + 1.9 * uPhase);
+      float melPleat = uInstA.w * (.5 + .5 * sin(22.0 * vSheet.x - 16.0 * vSheet.y + 1.6 * uInstPhase.y));
       float microPleat = .5 + .5 * cos(38.0 * vSheet.x + 28.0 * vSheet.y - 2.6 * uPhase);
+      float hatFacet = uInstB.x * pow(.5 + .5 * cos(42.0 * vSheet.x - 31.0 * vSheet.y + 2.4 * uInstPhase.w), 4.0);
       float filigree = foldWave * microPleat;
       float ptrGlow = uPointer.z * exp(-9.0 * dot(vSheet - uPointer.xy, vSheet - uPointer.xy)) * (.35 + .85 * uPointer.w);
       outgoingLight += uAcc * crease * ptrGlow * .42;
       if (uFold.x < .5) {
         #if NUM_DIR_LIGHTS > 0
-          // Light soaks through the sheet and warms its shaded side.
+          // Light soaks through the sheet and warms its shaded side; chords open warm translucency.
           float soak = max(0.0, -dot(normal, directionalLights[0].direction));
-          outgoingLight += diffuseColor.rgb * uAcc * soak * uFold.y * (.85 + .40 * foldWave);
+          outgoingLight += diffuseColor.rgb * uAcc * soak * uFold.y * (.85 + .40 * foldWave + .35 * uInstB.y + .30 * melPleat);
         #endif
         outgoingLight += diffuseColor.rgb * uAcc * uFold.w * (.35 + .65 * vSheet.y) * (.85 + .35 * microPleat);
-        // Sculpted dark-ink crease line + bright folded ridge highlight gives crisp museum relief!
-        outgoingLight *= 1.0 - .22 * crease * (1.0 - .4 * uFold.z) + .14 * crease * foldWave * uFold.z;
+        // Sculpted dark-ink crease line + snare crisp crease-edge highlight snap + delicate hihat facet shimmer!
+        outgoingLight *= 1.0 - .22 * crease * (1.0 - .4 * uFold.z) + (.14 * foldWave + .22 * uInstA.z) * crease * uFold.z;
+        outgoingLight += uAcc * (.06 * hatFacet + .10 * crease * uInstA.z) * (1.0 - .45 * uPaper);
       } else if (uFold.x < 1.5) {
-        outgoingLight += diffuseColor.rgb * room * (1.05 + .25 * foldWave)
-          + uAcc * graze * .24 * (1.0 + 1.6 * uPulse.y + 1.0 * uPulse.w) * (.85 + .35 * filigree);
-        outgoingLight += uAcc * crease * uFold.z * (.08 + .28 * strip + .18 * filigree);
+        outgoingLight += diffuseColor.rgb * room * (1.05 + .25 * foldWave + .25 * uInstB.y)
+          + uAcc * graze * .24 * (1.0 + 1.6 * uPulse.y + 1.1 * uInstA.z + 1.0 * uPulse.w) * (.85 + .35 * filigree + .45 * hatFacet);
+        outgoingLight += uAcc * crease * uFold.z * (.08 + .28 * strip + .18 * filigree + .45 * uInstA.z + .30 * melPleat);
       } else if (uFold.x < 2.5) {
         vec3 film = .5 + .5 * cos(6.2831853 * (vec3(0.0,.33,.67) + .95 * viewFace + .25 * vSheet.y
-          + .18 * foldWave + .20 * uPulse.z));
+          + .18 * foldWave + .20 * uPulse.z + .24 * uInstB.x));
         vec3 smoke = mix(diffuseColor.rgb, uSec, smoothstep(.15, .85, 1.0 - viewFace));
-        outgoingLight += smoke * room * .95 + film * smoke * (.09 + .26 * (1.0 - viewFace))
-            * (1.0 + 1.2 * uPulse.z)
-          + uAcc * graze * .36 * (1.0 + 1.4 * uPulse.y + .8 * uPulse.w)
-          + uAcc * crease * uFold.z * (.08 + .24 * strip + .16 * filigree);
+        outgoingLight += smoke * room * (.95 + .24 * uInstB.y) + film * smoke * (.09 + .26 * (1.0 - viewFace))
+            * (1.0 + 1.2 * uPulse.z + 1.0 * uInstB.x + .5 * hatFacet)
+          + uAcc * graze * .36 * (1.0 + 1.4 * uPulse.y + 1.0 * uInstA.z + .8 * uPulse.w)
+          + uAcc * crease * uFold.z * (.08 + .24 * strip + .16 * filigree + .42 * uInstA.z);
       } else {
         // Obsidian foil is drawn by its reflections, or it would vanish.
-        outgoingLight += (.012 + room * (.08 + .74 * graze)) * vec3(.94,.96,1.0);
-        outgoingLight += uAcc * crease * uFold.z * (.07 + .34 * strip + .38 * graze + .22 * filigree)
-          * (1.0 + .8 * uPulse.y + .8 * uPulse.w);
+        outgoingLight += (.012 + room * (.08 + .74 * graze)) * vec3(.94,.96,1.0) * (1.0 + .22 * uInstB.y + .35 * hatFacet);
+        outgoingLight += uAcc * crease * uFold.z * (.07 + .34 * strip + .38 * graze + .22 * filigree + .48 * uInstA.z)
+          * (1.0 + .8 * uPulse.y + .7 * uInstA.z + .8 * uPulse.w);
       }
       ${shoulder}
       #include <opaque_fragment>
@@ -1004,7 +1062,7 @@ function creasePattern(v) {
 function origamiVault(T, options) {
   const shadowMapSize = options?.shadowMapSize ?? 2048;
   const set = stage(T, foldings, 30, 9);
-  const { scene, camera, primary, uniforms, felt, pulse, pointer, pointerVel, p, now, step, orbit, facing } = set;
+  const { scene, camera, primary, uniforms, felt, pulse, instA, instB, instPhase, pointer, pointerVel, p, now, step, orbit, facing } = set;
   const room = gallery(T, set, shadowMapSize);
   const look = { value: new T.Vector4() };
   const paper = origamiMaterial(T, uniforms, look);
@@ -1051,8 +1109,12 @@ function origamiVault(T, options) {
   function foldSheet(f, t, sector) {
     const { m, n, a, b, nodes } = f;
     const sg = sin(sector), tg = Math.tan(sector);
-    const rest = p[4] + inhale(sin(.72 * t), .38, .38);
-    const tide = (.16 + .32 * p[7]) * (1 + .45 * now.swell);
+    const bass = instA[1], mel = instA[3], hat = instB[0], chord = instB[1];
+    const pitchD = (instB[2] - .45) * min(1, mel * 2 + instB[3]);
+    const bPh = instPhase[0], mPh = instPhase[1], cPh = instPhase[2], hPh = instPhase[3];
+    // Bass deepens structural base folds; chords open vaulted canopy curve.
+    const rest = p[4] + inhale(sin(.72 * t), .38, .38) + .14 * bass * sin(bPh);
+    const tide = (.16 + .32 * p[7]) * (1 + .45 * now.swell + .22 * bass);
     let x = 0, previous = 0;
     for (let pass = 0; pass < 2; ++pass) {
       const middle = .5 * x;
@@ -1071,11 +1133,14 @@ function origamiVault(T, options) {
         const H = a * st * sg, L = a * sqrt(1 - st * st * sg * sg), V = b / den;
         const px = x - middle;
         const archBend = p[6] * (.42 - .20 * px * px)
+          + .16 * chord * (.55 + .45 * sin(cPh)) * (.5 - .15 * px * px)
           + (.12 + .14 * p[7]) * (1 + .45 * now.swell) * sin(1.35 * TAU * ui - 1.05 * t);
         for (let j = 0; j <= n; ++j) {
           const uj = j / n;
           const flap = pointerFlap(ui, uj);
-          const crossWave = .075 * (1 + .65 * now.swell) * sin(2.5 * TAU * uj + 1.65 * t - 2.0 * ui);
+          const melRipple = .095 * mel * (.70 + .80 * pitchD) * sin(3.0 * TAU * ui - 1.6 * mPh + 2.0 * TAU * uj);
+          const hatFlutter = .018 * hat * (((i + j) & 1) ? 1 : -1) * sin(2.5 * hPh + 1.3 * i + j);
+          const crossWave = .075 * (1 + .65 * now.swell) * sin(2.5 * TAU * uj + 1.65 * t - 2.0 * ui) + melRipple + hatFlutter;
           const k = 3 * (j * (m + 1) + i);
           nodes[k] = px + .06 * flap * pointerVel[0];
           nodes[k + 1] = ((j & 1) - .5) * H * (1 + .22 * sin(3.0 * TAU * uj - 2.1 * t + TAU * ui) + .95 * flap) + archBend + crossWave + .22 * flap;
@@ -1086,26 +1151,31 @@ function origamiVault(T, options) {
   }
   function foldVault(f, t, sector) {
     const { m, n, a, b, nodes, section } = f;
-    const baseTheta = p[4] + inhale(sin(.65 * t), .40, .38);
+    const bass = instA[1], mel = instA[3], hat = instB[0], chord = instB[1];
+    const pitchD = (instB[2] - .45) * min(1, mel * 2 + instB[3]);
+    const bPh = instPhase[0], mPh = instPhase[1], cPh = instPhase[2], hPh = instPhase[3];
+    const baseTheta = p[4] + inhale(sin(.65 * t), .40, .38) + .12 * bass * sin(bPh);
     const sg = sin(sector), tg = Math.tan(sector);
     let zCur = NAVE.front;
     for (let j = 0, k = 0; j <= n; ++j) {
       const uj = j / n;
-      // Macro architectural breath rolling down the nave + fine travelling rib-ripple
+      // Macro architectural breath rolling down the nave + vaulted chord canopy opening
       const waveZ = sin(1.4 * TAU * uj - 1.35 * t);
-      const thetaJ = clamp(baseTheta + (.22 + .14 * now.swell) * waveZ, .15, 1.35);
+      const thetaJ = clamp(baseTheta + (.22 + .14 * now.swell) * waveZ + .10 * bass * sin(3.0 * uj + bPh), .15, 1.35);
       const stJ = sin(thetaJ), ctJ = cos(thetaJ);
       const LJ = a * sqrt(1 - stJ * stJ * sg * sg);
       const VJ = .58 * b / sqrt(1 + ctJ * ctJ * tg * tg);
       if (j > 0) zCur -= LJ;
-      const macroScale = 1 + (.08 + .07 * now.swell) * waveZ;
+      const macroScale = 1 + (.08 + .07 * now.swell) * waveZ + .085 * chord * (.60 + .40 * sin(cPh));
       for (let i = 0; i <= m; ++i, k += 3) {
         const ui = i / m;
         const q = 4 * i;
         const micro = sin(3.5 * TAU * ui + 2.4 * t) * cos(2.0 * TAU * uj - 1.1 * t);
+        const melWave = .08 * mel * (.70 + .80 * pitchD) * sin(2.5 * TAU * uj - 1.5 * mPh + TAU * ui);
+        const hatShim = .016 * hat * (((i + j) & 1) ? 1 : -1) * sin(2.2 * hPh + i);
         const flap = pointerFlap(ui, 1 - uj);
         const HJ = a * sin(clamp(thetaJ + .16 * micro + .42 * flap, .12, 1.38)) * sg;
-        const off = ((j & 1) - .5) * HJ * (1 + .28 * micro + .95 * flap) + .055 * (1 + .5 * now.swell) * micro + .16 * flap;
+        const off = ((j & 1) - .5) * HJ * (1 + .28 * micro + .95 * flap) + .055 * (1 + .5 * now.swell) * micro + melWave + hatShim + .16 * flap;
         nodes[k] = section[q] * (macroScale + .10 * flap) + section[q + 2] * off;
         nodes[k + 1] = section[q + 1] * (.96 + .04 * macroScale + .05 * flap) + section[q + 3] * off;
         nodes[k + 2] = zCur + ((i & 1) - .5) * VJ * (1 + .65 * flap);
@@ -1114,20 +1184,25 @@ function origamiVault(T, options) {
   }
   function foldColumn(f, t, floorY) {
     const { m, n, nodes } = f, rest = .86;
+    const bass = instA[1], mel = instA[3], hat = instB[0], chord = instB[1];
+    const pitchD = (instB[2] - .45) * min(1, mel * 2 + instB[3]);
+    const bPh = instPhase[0], mPh = instPhase[1], cPh = instPhase[2], hPh = instPhase[3];
     const lean = 2 * sin(PI / (2 * m)), crease = .0324 + (rest * lean) ** 2;
     let yCur = floorY;
     for (let j = 0, k = 0; j <= n; ++j) {
       const uj = j / n;
       // Travelling Yoshimura harmonic wave climbing continuously up the faceted column
       const wave = sin(1.5 * TAU * uj - 1.45 * t);
-      const h = .18 * (1 + .48 * inhale(wave, .45, -.55));
-      const R = sqrt(max(1e-4, crease - h * h)) / lean;
-      const turn = .22 * t + .28 * sin(TAU * uj - .95 * t);
+      const h = .18 * (1 + .48 * inhale(wave, .45, -.55) + .12 * bass * sin(bPh - 2.0 * uj));
+      const R = sqrt(max(1e-4, crease - h * h)) / lean * (1 + .075 * chord * (.60 + .40 * sin(cPh)));
+      const turn = .22 * t + .28 * sin(TAU * uj - .95 * t) + .18 * mel * (.70 + .75 * pitchD) * sin(2.0 * TAU * uj - 1.4 * mPh);
       for (let i = 0; i <= m; ++i, k += 3) {
         const ui = i / m;
         const angle = (i + .5 * (j & 1)) * TAU / m + turn;
         const flap = pointerFlap(ui, uj);
-        const ripple = 1 + .055 * (1 + .5 * now.swell) * sin(3 * TAU * ui + 2.1 * t - 4 * uj) + .24 * flap;
+        const ripple = 1 + .055 * (1 + .5 * now.swell) * sin(3 * TAU * ui + 2.1 * t - 4 * uj)
+          + .065 * mel * sin(2.5 * TAU * uj - 1.5 * mPh + TAU * ui)
+          + .020 * hat * (((i + j) & 1) ? 1 : -1) * sin(2.4 * hPh + i) + .24 * flap;
         nodes[k] = R * ripple * sin(angle);
         nodes[k + 1] = yCur + .06 * flap * ((j & 1) ? 1 : -1);
         nodes[k + 2] = R * ripple * cos(angle);
@@ -1137,23 +1212,28 @@ function origamiVault(T, options) {
   }
   function foldTowers(f, t, floorY) {
     const { m, n, nodes, towers } = f;
+    const bass = instA[1], mel = instA[3], hat = instB[0], chord = instB[1];
+    const pitchD = (instB[2] - .45) * min(1, mel * 2 + instB[3]);
+    const bPh = instPhase[0], mPh = instPhase[1], cPh = instPhase[2], hPh = instPhase[3];
     for (let tower = 0, k = 0; tower < towers.length; ++tower) {
       const at = towers[tower], R = at[2], h0 = at[3];
       const crease = h0 * h0 + 2 * R * R * (1 - cos(p[4]));
       let twist = .18 * t * (tower % 2 ? -1 : 1), y = floorY;
       for (let j = 0; j <= n; ++j) {
         const uj = j / n;
-        const swayX = .045 * uj * sin(.95 * t + at[4]);
-        const swayZ = .045 * uj * cos(.82 * t + at[4]);
+        const swayX = .045 * uj * sin(.95 * t + at[4]) + .04 * mel * uj * sin(mPh + at[4]);
+        const swayZ = .045 * uj * cos(.82 * t + at[4]) + .04 * chord * uj * cos(cPh + at[4]);
         const flap = pointerFlap(.5 + at[0] * .25, uj);
         for (let i = 0; i <= m; ++i, k += 3) {
           const angle = i * TAU / m + twist + .32 * flap;
-          const rad = R * (1 + .22 * flap);
+          const rad = R * (1 + .075 * chord * (.55 + .45 * sin(cPh + tower))
+            + .025 * hat * (((i + j) & 1) ? 1 : -1) * sin(2.3 * hPh + i) + .22 * flap);
           nodes[k] = at[0] + swayX + rad * sin(angle);
           nodes[k + 1] = y;
           nodes[k + 2] = at[1] + swayZ + rad * cos(angle);
         }
-        const h = h0 * (1 + .52 * inhale(sin(.95 * t - at[4] - (.55 + .9 * p[7]) * j), .22, -.22));
+        const h = h0 * (1 + .52 * inhale(sin(.95 * t - at[4] - (.55 + .9 * p[7]) * j), .22, -.22)
+          + .10 * bass * sin(bPh - .8 * j + at[4]) + .09 * mel * (.7 + .7 * pitchD) * sin(mPh - 1.1 * j));
         twist += Math.acos(clamp(1 - (crease - h * h) / (2 * R * R), -1, 1));
         y += h;
       }
@@ -1161,7 +1241,10 @@ function origamiVault(T, options) {
   }
   function foldSaddle(f, t) {
     const { m, n, nodes, square } = f;
-    const baseTheta = p[4] + inhale(sin(.72 * t), .38, .28);
+    const bass = instA[1], mel = instA[3], hat = instB[0], chord = instB[1];
+    const pitchD = (instB[2] - .45) * min(1, mel * 2 + instB[3]);
+    const bPh = instPhase[0], mPh = instPhase[1], cPh = instPhase[2], hPh = instPhase[3];
+    const baseTheta = p[4] + inhale(sin(.72 * t), .38, .28) + .12 * bass * sin(bPh);
     const width = 1.95 / n;
     const spinA = .26 * t, cs = cos(spinA), sn = sin(spinA);
     for (let j = 0, k = 0; j <= n; ++j) {
@@ -1169,10 +1252,12 @@ function origamiVault(T, options) {
       const wave = sin(1.8 * TAU * uj - 1.4 * t);
       const theta = clamp(baseTheta + (.18 + .12 * now.swell) * wave, .15, 1.30);
       const stepR = width * cos(.72 * theta), H = width * sin(.72 * theta);
-      const lift = 1.15 * p[6] * sin(theta) * (1 + .25 * now.swell) / 1.7;
+      const lift = 1.15 * p[6] * sin(theta) * (1 + .25 * now.swell + .20 * chord * (.55 + .45 * sin(cPh))) / 1.7;
       for (let i = 0; i <= m; ++i, k += 3) {
         const ui = i / m;
-        const micro = .055 * (1 + .5 * now.swell) * sin(4.0 * TAU * ui + 2.2 * t - 3.0 * uj);
+        const micro = .055 * (1 + .5 * now.swell) * sin(4.0 * TAU * ui + 2.2 * t - 3.0 * uj)
+          + .08 * mel * (.70 + .80 * pitchD) * sin(3.0 * TAU * uj - 1.5 * mPh + TAU * ui)
+          + .018 * hat * (((i + j) & 1) ? 1 : -1) * sin(2.5 * hPh + i);
         const rx = square[2 * i] * j * stepR, rz = square[2 * i + 1] * j * stepR;
         const x = rx * cs - rz * sn, z = rx * sn + rz * cs;
         const flap = pointerFlap(.5 + x * .24, .5 - z * .24);
@@ -1226,11 +1311,11 @@ function origamiVault(T, options) {
     paper.color.copy(primary);
     paper.metalness = finish === 0 ? 0 : finish === 1 ? .88 : finish === 2 ? .55 : .35;
     paper.roughness = finish === 0 ? .92 : finish === 1 ? .34 : finish === 2 ? .22 : .28;
-    // Finish, soaked light, crease light, lantern light.
-    look.value.set(finish, .22 + .16 * now.light + .25 * pulse[3],
-      .6 + .5 * now.resonance + .25 * felt[3] + 1.10 * pulse[1] + .60 * pulse[3],
-      idx === 9 ? .20 + .10 * now.light + .05 * felt[1] + .20 * pulse[0] + .16 * pulse[3]
-        : idx === 0 ? .06 + .05 * pulse[0] + .06 * pulse[3] : 0);
+    // Finish, soaked light, crease light (snare crease-edge highlight snaps), lantern light.
+    look.value.set(finish, .22 + .16 * now.light + .14 * instB[1] + .25 * pulse[3],
+      .6 + .5 * now.resonance + .25 * felt[3] + 1.10 * pulse[1] + .95 * instA[2] + .60 * pulse[3],
+      idx === 9 ? .20 + .10 * now.light + .05 * felt[1] + .12 * instA[1] + .20 * pulse[0] + .16 * pulse[3]
+        : idx === 0 ? .06 + .05 * pulse[0] + .06 * instB[1] + .06 * pulse[3] : 0);
     room.floorAt(view[5], view[6], .06 + .05 * now.light);
     if (f.kind === 1) {
       // Enter through the open front, low enough to rake rib after rib.
@@ -1271,10 +1356,12 @@ const seaCommon = `
   uniform vec4 uP, uQ, uAudio, uNeural, uControl, uCount, uShells;
   uniform vec2 uSize;
   uniform vec4 uPulse, uPointer, uPointerVel; // kick, snare, air, drop + cursor hover wake
+  uniform vec4 uInstA, uInstB, uInstPhase; // 6-instrument polyphony
   uniform float uPhase, uSwell;
   const float TAU = 6.28318530718;
   const float GOLD = 2.39996323;
   mat2 spin(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+  float melPitch() { return (uInstB.z - .45) * clamp(uInstA.w * 2.0 + uInstB.w, 0.0, 1.0); }
   float hash(float n) {
     vec3 q = fract(vec3(n) * vec3(.1031,.11369,.13787));
     q += dot(q, q.yzx + 19.19);
@@ -1291,9 +1378,11 @@ const seaVertex = seaCommon + `
     float f = mod(uPhase * (1.28 + .22 * hash(id + 3.0)) + id * GOLD, TAU) - lag;
     return f + .45 * sin(f);
   }
-  // Center and size of each animal.
+  // Center and size of each animal: bell glides smoothly on bassline + chords.
   vec4 animal(float id) {
-    float rise = .07 * sin(beat(id, 1.2));
+    float rise = .07 * sin(beat(id, 1.2))
+      + .11 * uInstA.y * sin(uInstPhase.x + 1.7 * id)
+      + .09 * uInstB.y * cos(.8 * uInstPhase.z + id);
     if (uP.y < 1.5 || uP.x == 3.0) return vec4(0.0, (uP.x == 1.0 ? .22 : .42) + rise, 0.0, 1.0);
     if (uP.y < 2.5) {
       float a = .10 * uPhase + id * 3.14159265 + .5;
@@ -1321,8 +1410,11 @@ const seaVertex = seaCommon + `
   // One sculpted surface of revolution. The threads call it too, so they stay attached.
   vec3 bell(float id, float th, float v, float inner, float lag) {
     float stroke = uQ.y * (1.0 + .10 * uAudio.y) * (.5 + .5 * sin(beat(id, lag)));
-    // A kick squeezes the bell on top of its own stroke; mouse hover ripples the liquid glass margin!
-    stroke += (.40 * uQ.y + .10) * uSwell * exp(-1.1 * lag);
+    // Kick squeezes the bell; bassline pulses muscular propulsion; chords broaden translucency.
+    stroke += (.40 * uQ.y + .10) * uSwell * exp(-1.1 * lag)
+      + .22 * uInstA.y * (.5 + .5 * sin(uInstPhase.x - lag)) * exp(-.6 * lag)
+      - .14 * uInstB.y * (.5 + .5 * cos(uInstPhase.z - .5 * lag)) * exp(-.5 * lag);
+    stroke = clamp(stroke, -.25, 1.25);
     if (uPointer.z > .001) {
       float pAng = atan(uPointer.y - .5, uPointer.x - .5 + 1e-4);
       float nearHem = smoothstep(.18, .95, v) * uPointer.z * (.40 + .85 * uPointer.w);
@@ -1360,10 +1452,11 @@ const seaVertex = seaCommon + `
   vec3 girdle(float u, float v) {
     float x = (u - .5) * 4.7;
     float travel = 1.75 * x - mod(.82 * uPhase, TAU);
-    float swim = 1.0 + uQ.y * (.6 + .10 * uAudio.y) + .18 * uSwell;
+    float swim = 1.0 + uQ.y * (.6 + .10 * uAudio.y) + .18 * uSwell + .16 * uInstA.y + .14 * uInstB.y;
     float lean = 1.05 * sin(.85 * x - mod(.47 * uPhase, TAU)) + .3;
     float width = .29 * pow(max(0.0, sin(3.14159265 * clamp(u, 0.0, 1.0))), .40);
-    vec3 c = vec3(x, .40 * swim * sin(travel), .46 * swim * sin(.9 * x - mod(.33 * uPhase, TAU)));
+    vec3 c = vec3(x, .40 * swim * sin(travel) + .16 * uInstA.w * sin(1.6 * x - uInstPhase.y) * (1.0 + .6 * melPitch()),
+      .46 * swim * sin(.9 * x - mod(.33 * uPhase, TAU)));
     if (uPointer.z > .001) {
       float pu = (uPointer.x - .5) * 4.7;
       float env = exp(-1.4 * (x - pu) * (x - pu)) * uPointer.z * (.45 + .9 * uPointer.w);
@@ -1436,12 +1529,13 @@ const bellFragment = seaFragment + `
     float u = vGrid.x, v = vGrid.y, radius = length(vPolar);
     float angle = atan(vPolar.y, vPolar.x + (radius < 1e-4 ? 1e-4 : 0.0));
     float pair = uP.y > 1.5 && uP.y < 2.5 ? vWho.x : fract(vWho.x * .37);
-    vec3 film = rainbow(1.15 * face + .35 * v + .04 * uPhase + .22 * uPulse.z);
+    vec3 film = rainbow(1.15 * face + .35 * v + .04 * uPhase + .22 * uPulse.z + .22 * melPitch());
     vec3 glass = mix(mix(uPri, uSec, clamp(pair + .25 * v, 0.0, 1.0)), uAcc, .45 * rim);
-    glass = mix(glass, film, min(.92, .55 * uQ.z * (.35 + .65 * rim) + .50 * uPulse.z * rim));
-    float body = (.022 + .50 * rim) * (1.0 + (.70 * uPulse.y + .50 * uPulse.z) * rim), detail = 0.0;
+    glass = mix(glass, film, min(.92, .55 * uQ.z * (.35 + .65 * rim) + (.50 * uPulse.z + .45 * uInstB.x) * rim));
+    float body = (.022 + .50 * rim) * (1.0 + .30 * uInstB.y + (.70 * uPulse.y + .65 * uInstA.z + .50 * uPulse.z + .55 * uInstB.x) * rim), detail = 0.0;
     vec3 detailTint = uAcc;
     vec3 extra = vec3(0.0);
+    float ciliaSpark = uInstB.x * pow(.5 + .5 * sin(24.0 * angle + 2.4 * uInstPhase.w), 5.0) + .85 * uInstA.z;
 
     if (uP.x == 0.0) {
       // Fine radial canals, denser toward the margin.
@@ -1455,7 +1549,7 @@ const bellFragment = seaFragment + `
         float shoe = 1.0 - smoothstep(.020, .055 + px, abs(length(q) - .125));
         detail += .62 * shoe * (1.0 - smoothstep(.055, .115, q.x)) * (1.0 - .5 * vWho.y);
       }
-      detail += .42 * smoothstep(.945, .985, v) * (.65 + .35 * cos(16.0 * angle));
+      detail += .42 * smoothstep(.945, .985, v) * (.65 + .35 * cos(16.0 * angle)) * (1.0 + 1.20 * ciliaSpark);
     } else if (uP.x == 1.0) {
       // Eight rows of comb plates. A wave of color runs along each of them.
       float lane = u * 8.0, row = abs(fract(lane) - .5);
@@ -1464,8 +1558,8 @@ const bellFragment = seaFragment + `
       float plate = mix(.55 + .45 * sin(260.0 * v), .55, smoothstep(.006, .018, slopeG.y));
       float stroke = pow(.5 + .5 * cos(TAU * (2.4 * v - .34 * uPhase) + .4 * floor(lane)), 2.0);
       extra = encoded(mix(uAcc, rainbow(2.2 * v - .30 * uPhase + .06 * floor(lane)
-        + .35 * uPulse.z), .35 + .65 * uQ.z))
-        * comb * plate * (.24 + .76 * stroke) * (1.0 + .80 * uPulse.y + .90 * uPulse.z);
+        + .35 * uPulse.z + .30 * uInstB.x), .35 + .65 * uQ.z))
+        * comb * plate * (.24 + .76 * stroke) * (1.0 + .80 * uPulse.y + .90 * uPulse.z + 1.15 * ciliaSpark);
       detail = .16 * (1.0 - smoothstep(.05, .22, abs(row - .5))) * along
         + .30 * smoothstep(.93, .99, 1.0 - v);
       body *= .85;
@@ -1475,16 +1569,16 @@ const bellFragment = seaFragment + `
       float hem = smoothstep(.86, .95, side) * ends;
       float plate = mix(.6 + .4 * sin(900.0 * u), .6, smoothstep(.0016, .005, slopeG.x));
       float stroke = pow(.5 + .5 * cos(TAU * (5.0 * u - .30 * uPhase)), 2.0);
-      extra = encoded(rainbow(3.0 * u - .22 * uPhase + .2 * v + .35 * uPulse.z)) * hem * plate
-        * (.25 + .75 * stroke) * (1.0 + .80 * uPulse.y + .90 * uPulse.z);
+      extra = encoded(rainbow(3.0 * u - .22 * uPhase + .2 * v + .35 * uPulse.z + .30 * uInstB.x)) * hem * plate
+        * (.25 + .75 * stroke) * (1.0 + .80 * uPulse.y + .90 * uPulse.z + 1.15 * ciliaSpark);
       detail = .26 * (1.0 - smoothstep(.02, .06, side)) * ends;
-      body = (.075 + .42 * rim * (1.0 + .70 * uPulse.y + .50 * uPulse.z)) * ends * (.65 + .35 * film.g);
+      body = (.075 + .42 * rim * (1.0 + .70 * uPulse.y + .50 * uPulse.z + .65 * ciliaSpark)) * ends * (.65 + .35 * film.g);
     } else {
       // Crown: ribs in the flutes, a groove below the dome, a glowing stomach.
       float d = abs(sin(.5 * uP.z * angle)) * 2.0 / uP.z * radius;
       detail = .34 * (1.0 - smoothstep(.5 * px, 1.8 * px + .006, d)) * smoothstep(.35, .70, radius);
       detail += .30 * (1.0 - smoothstep(.010, .030 + px, abs(v - .57)));
-      detail += .34 * smoothstep(.95, .99, v);
+      detail += .34 * smoothstep(.95, .99, v) * (1.0 + 1.15 * ciliaSpark);
       float heart = exp(-9.0 * radius * radius) * vWho.y;
       extra = encoded(mix(uSec, uAcc, .35)) * .42 * heart * (1.0 + .50 * uPulse.x + .80 * uPulse.w);
       body *= 1.10;
@@ -1560,6 +1654,11 @@ const threadVertex = seaVertex + `
         outP = place(id, q + current);
       }
     }
+    // Bioluminescent tentacles undulate expressively on melody + melodyPitch + melPhase.
+    float mp = melPitch();
+    float melAmp = .22 * uInstA.w * s * (1.0 + .55 * mp);
+    float melPh = 1.35 * uInstPhase.y - (4.2 + 2.0 * mp) * s + 2.3 * j;
+    outP += vec3(melAmp * sin(melPh), .10 * uInstA.w * mp * s, melAmp * cos(.85 * melPh));
     return outP;
   }
   void main() {
@@ -1591,13 +1690,16 @@ const threadFragment = seaFragment + `
     float amount;
     if (vThread.x > .5 && vThread.x < 1.5) {
       // A thin veil with bright frilled borders.
+      float melWave = uInstA.w * pow(.5 + .5 * cos(TAU * (1.5 * s - .28 * uInstPhase.y + vThread.y)), 5.0);
       amount = (.30 + .85 * smoothstep(.45, .90, y)) * (1.0 - smoothstep(.92, 1.0, y)) * (1.0 - .75 * s)
-        * (1.0 + .35 * uPulse.x + 1.10 * uPulse.w);
+        * (1.0 + .35 * uPulse.x + .85 * melWave + .45 * uInstB.y + 1.10 * uPulse.w);
     } else {
       float beads = pow(.5 + .5 * cos(TAU * (26.0 * s + vThread.y) - .7 * uPhase), 6.0);
       float gleam = pow(.5 + .5 * cos(TAU * (s - .06 * uPhase + vThread.y)), 10.0);
+      float melPulse = uInstA.w * pow(.5 + .5 * cos(TAU * (2.0 * s - .32 * uInstPhase.y + vThread.y)), 6.0);
+      float cilia = (uInstB.x * pow(.5 + .5 * sin(30.0 * s + 2.2 * uInstPhase.w + 9.0 * vThread.y), 6.0) + .75 * uInstA.z) * beads;
       amount = (1.0 - y * y) * (.55 + (.50 * beads * (.4 + uQ.w) + .70 * gleam)
-        * (1.0 + .60 * uPulse.z + 1.50 * uPulse.w));
+        * (1.0 + .60 * uPulse.z + 1.50 * uPulse.w) + 1.10 * melPulse + 1.35 * cilia);
       if (vThread.x < .5) amount *= pow(1.0 - s, .75);
     }
     fragColor = vec4(encoded(vTint) * soft(amount * vThread.z * exposure()), 1.0);
@@ -1619,7 +1721,7 @@ const zooidVertex = seaVertex + `
     vec3 axis = lead ? vec3(0.0, 1.0, 0.0) : normalize(vec3(cos(turn), swimmer ? .35 : -.25, sin(turn)));
     float w = .5 + .5 * sin(beat(0.0, 11.0 * s));
     float size = lead ? .125 : swimmer ? .115 : .036 + .040 * seed;
-    float squeeze = swimmer && !lead ? 1.0 - .9 * uQ.y * (w + .6 * uSwell) : 1.0;
+    float squeeze = swimmer && !lead ? clamp(1.0 - .9 * uQ.y * (w + .6 * uSwell + .45 * uInstA.y), .25, 1.3) : 1.0;
     vec3 side = normalize(cross(axis, vec3(.13, .21, .97))), front = cross(side, axis);
     float th = position.x * TAU, psi = position.y * (lead ? 2.9 : 1.75);
     vec3 ring = side * cos(th) + front * sin(th);
@@ -1643,7 +1745,7 @@ const zooidFragment = seaFragment + `
     float rim = pow(1.0 - min(face, 1.0), 2.0);
     vec3 tint = mix(vTint, rainbow(1.2 * face + .3 * vRise + .22 * uPulse.z),
       min(.85, .40 * uQ.z + .40 * uPulse.z * rim));
-    float amount = .07 + .56 * rim * (1.0 + .80 * uPulse.y + .40 * uPulse.z) + .20 * smoothstep(.90, 1.0, vRise);
+    float amount = .07 + .56 * rim * (1.0 + .80 * uPulse.y + .75 * uInstA.z + .40 * uPulse.z + .70 * uInstB.x) + .20 * smoothstep(.90, 1.0, vRise);
     fragColor = vec4(encoded(tint) * soft(amount * exposure()), 1.0);
   }
 `;
@@ -1663,7 +1765,8 @@ const strutVertex = seaVertex + `
     // Shells that share spines turn as one; the nested ones pass each other.
     float way = nested ? (shell < .5 ? -1.6 : shell < 1.5 ? 1.0 : -.55) : .7;
     if (shell > 3.5) way = nested ? -.55 : .7;
-    float breath = 1.0 + uQ.y * (1.0 + .10 * uAudio.y) * sin(.9 * uPhase - .8 * min(shell, 3.0));
+    float breath = 1.0 + uQ.y * (1.0 + .10 * uAudio.y) * sin(.9 * uPhase - .8 * min(shell, 3.0))
+      + .045 * uInstA.y * sin(uInstPhase.x - shell) + .045 * uInstB.y * cos(uInstPhase.z + shell);
     breath += uSwell * (shell > 3.5 ? .02 : .065); // The spines nearly fill the frame.
     vec3 a = mix(aFrom, aTo, position.x) * breath, b = mix(aFrom, aTo, position.x + .2) * breath;
     mat2 yaw = spin(.10 * way * uPhase), nod = spin(.35 + .12 * sin(.17 * uPhase) + .05 * uNeural.y);
@@ -1676,10 +1779,10 @@ const strutVertex = seaVertex + `
     vec3 tint = shell > 3.5 ? mix(uPri, uAcc, .35 + .5 * position.x)
       : mix(uPri, uSec, shell < .5 ? .85 : shell < 1.5 ? .60 : .22 + .20 * a.y);
     vTint = mix(mix(tint, uAcc, .35 * depth), rainbow(.5 * a.y + .3 * aStrut.z + .05 * uPhase
-      + .20 * uPulse.z), min(.85, .45 * uQ.z + .35 * uPulse.z));
-    float shimmer = .82 + .30 * sin(.8 * uPhase + 5.0 * a.y + 6.0 * aStrut.z);
+      + .20 * uPulse.z + .22 * melPitch()), min(.85, .45 * uQ.z + .35 * uPulse.z + .35 * uInstB.x));
+    float shimmer = .82 + .30 * sin(.8 * uPhase + 5.0 * a.y + 6.0 * aStrut.z) + .25 * uInstA.w * sin(uInstPhase.y + 4.0 * a.y);
     vPower = show * cover * mix(.20, .92, depth) * shimmer * (shell < 1.5 ? .85 : 1.0)
-      * (1.0 + .70 * uPulse.y + .60 * uPulse.z);
+      * (1.0 + .70 * uPulse.y + .65 * uInstA.z + .60 * uPulse.z + .65 * uInstB.x);
     vRibbon = position.xy;
     gl_Position = show < .5 ? vec4(2.0, 2.0, 2.0, 1.0) : clip;
   }
@@ -1702,17 +1805,19 @@ const snowVertex = seaVertex + `
   void main() {
     float seed = hash(serial + 71.0), fallen = fract(position.y - uPhase * (.006 + .010 * seed));
     vec3 q = vec3(position.x - .5, fallen - .5, position.z - .5) * vec3(8.0, 5.6, 7.0);
-    q.x += .16 * sin(.21 * uPhase + 40.0 * seed);
-    q.z += .16 * cos(.17 * uPhase + 23.0 * seed);
+    q.x += .16 * sin(.21 * uPhase + 40.0 * seed) + .14 * uInstB.x * cos(uInstPhase.w + 25.0 * seed);
+    q.z += .16 * cos(.17 * uPhase + 23.0 * seed) + .14 * uInstB.x * sin(.9 * uInstPhase.w + 19.0 * seed);
     vec4 mv = viewMatrix * vec4(q, 1.0);
     gl_Position = projectionMatrix * mv;
     float px = min(uSize.x, uSize.y) / 1080.0;
-    gl_PointSize = clamp((1.3 + 4.2 * seed * seed * seed) * px * 9.0 / max(.5, -mv.z), 1.2, 8.0);
+    float planktonSpark = uInstB.x * pow(.5 + .5 * sin(2.6 * uInstPhase.w + 45.0 * seed), 5.0)
+      + .85 * uInstA.z * pow(.5 + .5 * cos(1.7 * uInstPhase.w + 31.0 * seed), 4.0);
+    gl_PointSize = clamp((1.3 + 4.2 * seed * seed * seed) * (1.0 + .55 * planktonSpark) * px * 9.0 / max(.5, -mv.z), 1.2, 8.5);
     // Fade in and out at both ends of the fall, so nothing pops.
     float fade = smoothstep(0.0, .12, fallen) * (1.0 - smoothstep(.88, 1.0, fallen));
     float twinkle = .7 + .3 * sin(.6 * uPhase + 60.0 * seed);
-    vFlake = vec4(mix(uPri, uAcc, seed), .30 * fade * twinkle * (.35 + .65 * uControl.x)
-      * (1.0 + 1.20 * uPulse.z));
+    vFlake = vec4(mix(uPri, uAcc, clamp(seed + .5 * planktonSpark, 0.0, 1.0)), .30 * fade * twinkle * (.35 + .65 * uControl.x)
+      * (1.0 + 1.20 * uPulse.z + 1.65 * planktonSpark));
   }
 `;
 const snowFragment = seaFragment + `

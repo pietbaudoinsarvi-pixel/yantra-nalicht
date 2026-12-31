@@ -22,7 +22,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -44,6 +44,8 @@ mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float maxc(vec3 c){ return max(c.r, max(c.g, c.b)); }
 float ang(vec2 v){ return abs(v.x) + abs(v.y) < 1e-6 ? 0.0 : atan(v.y, v.x); }
+vec4 instA(){ return clamp(uInstA, 0.0, 1.2); }
+vec4 instB(){ return clamp(uInstB, 0.0, 1.2); }
 
 uvec3 pcg(uvec3 v){
   v = v * 1664525u + 1013904223u;
@@ -128,12 +130,22 @@ void main(){
   float px = max(0.5 * (length(dFdx(q)) + length(dFdy(q))), 1e-5);
   float jScale = 1.0;
 
-  // 1. Gentle water-surface breeze (surges organically with bass & musical flow)
-  float breeze = (draft + 0.28 * uPulse.x) * (0.145 + 0.085 * uFlow + 0.22 * uPulse.x + 0.14 * uPulse.w);
-  vec2 bPhase = vec2(0.24 * T + 0.5 * uCam.w, -0.19 * T + 0.4 * uNeural.x);
+  // 1. Gentle water-surface breeze (6-instrument polyphonic water currents: bassline swell + melody curl + chords depth + hihat shimmer)
+  vec4 ia = instA();
+  vec4 ib = instB();
+  float iBass = ia.y, iSnare = ia.z, iMel = ia.w, iHat = ib.x, iChord = ib.y, iPoly = ib.w;
+  float melPitchD = (ib.z - 0.45) * sat((iMel + iChord + iPoly) * 1.4);
+  float breeze = (draft + 0.24 * iBass + 0.14 * iChord) * (0.145 + 0.085 * uFlow + 0.18 * iBass + 0.16 * iMel);
+  vec2 bPhase = vec2(0.24 * T + 0.5 * uCam.w + 0.38 * uInstPhase.x, -0.19 * T + 0.4 * uNeural.x + 0.42 * uInstPhase.y);
   q += breeze * vec2(sin(q.y * 1.65 + bPhase.x) + 0.42 * cos(q.x * 1.15 - bPhase.y),
                      cos(q.x * 1.55 + bPhase.y) + 0.42 * sin(q.y * 1.25 + bPhase.x));
-  jScale *= 1.0 + breeze * 1.5;
+  // Delicate hihat & snare bamboo-stylus micro-ripple waves across the water sheet
+  if (iHat + iSnare > 0.02) {
+    float rr = length(q) + 1e-4;
+    float rip = (0.018 * iHat + 0.026 * iSnare) * sin(16.0 * rr - 2.4 * uInstPhase.w) * exp(-0.95 * rr * rr);
+    q += (q / rr) * rip;
+  }
+  jScale *= 1.0 + breeze * 1.5 + 0.25 * (iHat + iSnare);
 
   // 1b. Tactile marbling stylus: sweeping your mouse physically combs & swirls floating ink on water!
   if (uPointer.z > 0.001) {
@@ -157,10 +169,10 @@ void main(){
     jScale *= 1.0 + 1.35 * fall * (0.4 + 0.5 * uPointer.w) + 0.6 * ripEnv;
   }
 
-  // 2. Inverse analytical vortex twist (off-center so concentric rings truly wind into cyclone spirals!)
-  if (abs(swirl) > 0.01 || uPulse.x > 0.04) {
-    float baseSwirl = abs(swirl) > 0.01 ? swirl : 0.42 * uPulse.x * (uNeural.x >= 0.0 ? 1.0 : -1.0);
-    float sAmp = baseSwirl * (0.88 + 0.34 * uFlow + 0.14 * sin(0.22 * T) + 0.48 * uPulse.x + 0.36 * uPulse.w);
+  // 2. Inverse analytical vortex twist (melody & melodyPitch curl the marbled ink plumes smoothly!)
+  if (abs(swirl) > 0.01 || iMel > 0.03 || iBass > 0.04) {
+    float baseSwirl = abs(swirl) > 0.01 ? swirl : (0.36 * iMel + 0.22 * iBass) * (melPitchD >= 0.0 ? 1.0 : -1.0);
+    float sAmp = baseSwirl * (0.88 + 0.34 * uFlow + 0.14 * sin(0.22 * T + 0.35 * uInstPhase.y) + 0.42 * iMel + 0.32 * iChord + 0.45 * melPitchD);
     if (comp == 2 && swirl < 0.0) {
       // Counter Current: twin opposed vortices
       for (int v = 0; v < 2; v++) {
@@ -194,13 +206,13 @@ void main(){
     }
   }
 
-  // 3. Inverse comb raking (smooth C^inf 5-tine superposition: exact area-preserving, zero seams!)
+  // 3. Inverse comb raking (chords & melody comb-rake layered bands smoothly across uInstPhase.z/y!)
   if (combAmp > 0.01) {
-    float cStr = combAmp * (0.58 + 0.24 * sin(0.19 * T + uNeural.y) + 0.14 * uFlow + 0.38 * uPulse.x + 0.28 * uPulse.z);
+    float cStr = combAmp * (0.58 + 0.24 * sin(0.19 * T + uNeural.y + 0.40 * uInstPhase.z) + 0.14 * uFlow + 0.34 * iChord + 0.28 * iMel);
     float span = 2.20;
     float pitch = span / max(tines, 1.0);
     float wTine = max(0.085, 0.38 * pitch);
-    float driftC = 0.09 * sin(0.15 * T);
+    float driftC = 0.09 * sin(0.15 * T + 0.32 * uInstPhase.y);
     // Pass A: horizontal alternating comb strokes
     float kBaseY = floor((q.y + driftC) / pitch + 0.5);
     float dispX = 0.0, slopeX = 0.0;
@@ -239,7 +251,7 @@ void main(){
 
   // 4. Inverse concentric area-preserving ink drops (newest -> oldest)
   // Continuous birth cycle: drop 0 grows smoothly from 0 to full size while the oldest ring settles out.
-  float cycle = 0.34 * T;
+  float cycle = 0.34 * T + 0.26 * uInstPhase.x + 0.12 * uInstPhase.z;
   int epoch = int(floor(cycle));
   float frac = fract(cycle);
   float growFirst = smoothstep(0.0, 1.0, frac);
@@ -430,8 +442,33 @@ void main(){
   gPar = uVar1.w;
   bool antinode = gPar > 1.5;
 
+  // 6-instrument acoustic polyphony: kick, bassline, snare, melody, hihat, chords + melodyPitch
+  vec4 iA = instA();
+  vec4 iB = instB();
+  float iKick = iA.x, iBass = iA.y, iSnare = iA.z, iMel = iA.w;
+  float iHat = iB.x, iChord = iB.y, iPoly = iB.w;
+  float iPitch = (clamp(uInstB.z, 0.0, 1.0) - 0.45) * sat((iMel + iChord + iPoly) * 1.35);
+
+  // melodyPitch and chords smoothly blend nodal wave harmonics (m, n).
+  // On the circular Bessel plate, keep integer azimuthal orders fixed to prevent angle seams.
+  if (gPlate == 0) {
+    gA1 += 0.35 * iPitch + 0.18 * iChord * sin(uInstPhase.z * 0.45);
+    gA2 += 0.42 * iPitch;
+    gB1 += 0.24 * iChord * cos(uInstPhase.z * 0.35);
+    gB2 -= 0.32 * iPitch;
+  } else if (gPlate == 1) {
+    gA2 += 1.35 * iPitch + 0.55 * iChord * sin(uInstPhase.z * 0.45);
+    gB2 += 1.15 * iPitch - 0.45 * iChord * cos(uInstPhase.z * 0.35);
+  } else {
+    gA1 += 0.52 * iPitch;
+    gA2 += 0.28 * iChord * sin(uInstPhase.z * 0.40);
+    gB1 -= 0.38 * iPitch;
+    gB2 += 0.24 * iChord * cos(uInstPhase.z * 0.35);
+  }
+
   // Continuous eigenmode rotation: nodal curves connect and split with zero jumps
-  gTheta = 0.24 * T + 0.55 * sin(uCam.w) + 0.35 * uNeural.x + 0.45 * uAudio.z + 0.35 * uPulse.x;
+  gTheta = 0.24 * T + 0.55 * sin(uCam.w) + 0.35 * uNeural.x + 0.45 * uAudio.z + 0.28 * uPulse.x
+         + 0.55 * iMel * sin(uInstPhase.y * 0.65) + 0.32 * iChord * cos(uInstPhase.z * 0.40) + 0.26 * iBass * sin(uInstPhase.x * 0.35);
 
   vec2 q = card(p, 0.0);
   float px = max(0.5 * (length(dFdx(q)) + length(dFdy(q))), 1e-5);
@@ -446,22 +483,25 @@ void main(){
   float spot = exp(-0.85 * dot(q - vec2(-0.24, 0.28), q - vec2(-0.24, 0.28)));
   vec3 plateCol = mix(cV * 0.72, cV * 1.15 + cS * (0.05 + 0.07 * spot), onPlate);
   plateCol *= 1.0 + 0.04 * brush * onPlate;
-  plateCol = mix(plateCol, mix(cP, cA, 0.35) * (0.45 + 0.4 * uLight), rim * 0.65);
+  plateCol = mix(plateCol, mix(cP, cA, 0.35) * (0.45 + 0.4 * uLight + 0.14 * iBass + 0.12 * iChord), rim * 0.65);
 
   if (onPlate > 0.001) {
+    // Low-order acoustic plate resonance breathes on bassline + uInstPhase.x (rim stays fixed)
+    float plateBreath = 1.0 + 0.048 * iBass * sin(uInstPhase.x * 0.78) + 0.022 * iKick * sin(uInstPhase.x * 1.45);
+    vec2 qb = q * plateBreath;
     // Evaluate field and gradient ONCE per pixel, then linearize across 3x3 grains!
-    float u0 = fieldU(q);
+    float u0 = fieldU(qb);
     float eps = max(px * 0.75, 0.0025);
-    vec2 gu = vec2(fieldU(q + vec2(eps, 0.0)) - u0, fieldU(q + vec2(0.0, eps)) - u0) / eps;
+    vec2 gu = vec2(fieldU(qb + vec2(eps, 0.0)) - u0, fieldU(qb + vec2(0.0, eps)) - u0) * (plateBreath / eps);
     float gMag = sqrt(dot(gu, gu) + 0.14);
 
     // Fine nodal halo on the plate (faint dust residue along the standing wave valley)
     float distNode0 = abs(u0) / gMag;
     float valley0 = antinode
       ? smoothstep(0.08, 0.34, abs(u0))
-      : exp(-distNode0 * distNode0 / (0.0014 + 0.0045 * sandLoad));
-    vec3 dustCol = mix(cP, cA, 0.28);
-    plateCol = mix(plateCol, dustCol * (0.42 + 0.35 * uLight), valley0 * onPlate * 0.28 * sandLoad);
+      : exp(-distNode0 * distNode0 / (0.0014 + 0.0045 * sandLoad + 0.0024 * iChord));
+    vec3 dustCol = mix(cP, cA, 0.28 + 0.18 * iChord);
+    plateCol = mix(plateCol, dustCol * (0.42 + 0.35 * uLight + 0.16 * iPoly), valley0 * onPlate * 0.28 * sandLoad);
 
     // 3x3 crystalline sand grains linearized via u(c) = u0 + dot(gu, c - q)
     // Steady plate-space grain pitch derived from viewport + nominal zoom (no crawl on camera tilt)
@@ -469,7 +509,8 @@ void main(){
     float pitch = max(pxSteady * grainPx * 1.85, 0.0048);
     vec2 gPos = q / pitch;
     ivec2 cell0 = ivec2(floor(gPos));
-    float audioBuzz = 0.18 * uAudio.y + 0.55 * uPulse.x + 0.65 * uPulse.y + 0.38 * uPulse.z;
+    float audioBuzz = 0.18 * uAudio.y + 0.30 * uPulse.x + 0.42 * uPulse.y + 0.26 * uPulse.z
+                    + 0.78 * iSnare + 0.46 * iHat + 0.30 * iBass + 0.18 * iKick;
     float grainSum = 0.0;
     float specSum = 0.0;
     vec3 grainTint = vec3(0.0);
@@ -486,14 +527,16 @@ void main(){
         float dNode = abs(uC) / gMag;
         float settle = antinode
           ? smoothstep(0.06, 0.30, abs(uC))
-          : exp(-dNode * dNode / (0.00055 + 0.0028 * sandLoad + 0.0022 * uPulse.x));
-        // Acoustic jump-scatter: grains on antinodes dance dramatically with kicks & snares
+          : exp(-dNode * dNode / (0.00055 + 0.0028 * sandLoad + 0.0018 * uPulse.x + 0.0018 * iBass + 0.0012 * iChord));
+        // Acoustic jump-scatter: snare & hihat scatter & glitter grains near nodal lines
         float buzz = (1.0 - settle * 0.72) * audioBuzz * 0.62 * pitch;
         cWorld += buzz * vec2(sin(T * 5.0 + h.z * TAU), cos(T * 4.3 + h2.x * TAU));
+        float fineScatter = (0.44 * iSnare + 0.30 * iHat) * (0.42 + 0.58 * (1.0 - settle)) * pitch;
+        cWorld += fineScatter * vec2(sin(uInstPhase.w * 2.2 + h.z * TAU), cos(uInstPhase.w * 1.9 + h2.x * TAU));
 
         float presence = smoothstep(1.0 - sandLoad * 0.92, 1.02 - sandLoad * 0.92, settle * 0.86 + 0.26 * h.z);
         if (presence < 0.02) continue;
-        float rad = pitch * (0.16 + 0.27 * h2.y) * (0.55 + 0.55 * settle) * (0.82 + 0.35 * uResonance + 0.24 * uPulse.x);
+        float rad = pitch * (0.16 + 0.27 * h2.y) * (0.55 + 0.55 * settle) * (0.82 + 0.35 * uResonance + 0.16 * uPulse.x + 0.14 * iMel);
         vec2 dg = q - cWorld;
         float d = length(dg) - rad;
         float cov = fillAA(d, px * 0.95) * presence;
@@ -501,8 +544,10 @@ void main(){
           // Micro-facet normal glint per crystal grain
           vec3 gn = normalize(vec3(dg / max(rad, 1e-4), 0.72));
           vec3 ld = normalize(vec3(-0.45, 0.55, 0.70));
-          float glint = pow(max(dot(gn, ld), 0.0), 10.0) * (0.4 + 0.6 * h2.z);
-          vec3 colG = mix(cP, cA, 0.22 + 0.55 * h2.z + 0.22 * settle + 0.25 * uPulse.z);
+          float glintWave = 0.5 + 0.5 * sin(uInstPhase.w * 3.0 + h2.z * TAU * 3.0 + h.x * 5.0);
+          float sparkle = 1.0 + (0.95 * iHat + 0.72 * iSnare) * (0.35 + 0.65 * glintWave);
+          float glint = pow(max(dot(gn, ld), 0.0), 10.0) * (0.4 + 0.6 * h2.z) * sparkle;
+          vec3 colG = mix(cP, cA, 0.22 + 0.55 * h2.z + 0.22 * settle + 0.20 * uPulse.z + 0.24 * iMel + 0.18 * iHat * glintWave);
           grainTint += colG * cov;
           grainSum += cov;
           specSum += glint * cov;
@@ -512,8 +557,8 @@ void main(){
 
     float gCov = sat(grainSum) * onPlate;
     vec3 sandCol = grainSum > 1e-4 ? (grainTint / grainSum) : cP;
-    sandCol = sandCol * (0.76 + 0.65 * uLight + 0.35 * uPulse.x * (1.0 - isPaper))
-      + mix(cA, vec3(1.0), 0.55) * specSum * (1.0 - isPaper) * (0.45 + 0.85 * uLight + 0.95 * uPulse.y + 0.75 * uPulse.z + 0.85 * uPulse.w);
+    sandCol = sandCol * (0.76 + 0.65 * uLight + (0.20 * uPulse.x + 0.22 * iChord + 0.18 * iMel) * (1.0 - isPaper))
+      + mix(cA, vec3(1.0), 0.55) * specSum * (1.0 - isPaper) * (0.45 + 0.85 * uLight + 0.65 * uPulse.y + 0.55 * uPulse.z + 0.55 * uPulse.w + 0.65 * iSnare + 0.75 * iHat);
     plateCol = mix(plateCol, sandCol, gCov);
   }
 
@@ -568,9 +613,17 @@ void main(){
   int model = clamp(int(floor(uVar0.z + 0.5)), 0, 3);
   int motif = clamp(int(floor(uVar0.w + 0.5)), 0, 4);
   float lineW = max(0.004, uVar1.x);
-  float flightR = clamp(uVar1.y * (0.78 + 0.35 * uFlow + 0.28 * uPulse.x), 0.05, 0.55);
+
+  // 6-instrument hyperbolic polyphony: kick, bassline, snare, melody, hihat, chords + melodyPitch
+  vec4 iA = instA();
+  vec4 iB = instB();
+  float iKick = iA.x, iBass = iA.y, iSnare = iA.z, iMel = iA.w;
+  float iHat = iB.x, iChord = iB.y, iPoly = iB.w;
+  float iPitch = (clamp(uInstB.z, 0.0, 1.0) - 0.45) * sat((iMel + iChord + iPoly) * 1.35);
+
+  float flightR = clamp(uVar1.y * (0.78 + 0.35 * uFlow + 0.18 * uPulse.x) + 0.042 * iBass * sin(uInstPhase.x * 0.68) + 0.018 * iKick, 0.05, 0.58);
   float spinRate = uVar1.z;
-  float wythoff = sat(uVar1.w);
+  float wythoff = sat(uVar1.w + 0.24 * iMel * (0.5 + 0.5 * sin(uInstPhase.y * 0.90)) + 0.22 * iPitch);
   float isPaper = smoothstep(0.14, 0.34, lum(uVarVoid));
 
   float px0 = 2.0 * fit / max(uSize.y, 1.0);
@@ -634,15 +687,19 @@ void main(){
       float hEdge = clamp(dC - rC, 0.05, 0.98);
       float L = max(2.0 * log((1.0 + hEdge) / (1.0 - hEdge)), 0.4);
       float tt = mod(0.24 * T + 0.35 * uCam.x, L) - 0.5 * L;
-      vec2 b = vec2(tanh(0.5 * tt), 0.14 * sin(0.22 * T + uCam.y));
+      float bandShift = 0.08 * iBass * sin(uInstPhase.x * 0.62) + 0.05 * iChord * cos(uInstPhase.z * 0.45);
+      vec2 b = vec2(tanh(0.5 * tt + bandShift), 0.14 * sin(0.22 * T + uCam.y) + 0.09 * iMel * sin(uInstPhase.y * 0.78));
+      b.y = clamp(b.y, -0.35, 0.35);
       vec2 dB = vec2(1.0 + b.x * z.x + b.y * z.y, b.x * z.y - b.y * z.x);
       jScale *= (1.0 - dot(b, b)) / max(dot(dB, dB), 1e-4);
       z = mobius(z, b);
     } else {
       // Smooth endless hyperbolic isometry (closed Mobius orbit, zero reset!)
-      float angOrb = 0.26 * T + uCam.x * 0.45 + 0.15 * uNeural.x;
+      float angOrb = 0.26 * T + uCam.x * 0.45 + 0.15 * uNeural.x
+                   + 0.22 * iBass * sin(uInstPhase.x * 0.42) + 0.20 * iChord * cos(uInstPhase.z * 0.36);
       vec2 a = flightR * vec2(cos(angOrb), sin(angOrb * 0.72 + 0.4));
-      float spin = spinRate * T + 0.4 * uCam.w + 0.25 * uCam.y;
+      float spin = spinRate * T + 0.4 * uCam.w + 0.25 * uCam.y
+                 + 0.30 * iMel * sin(uInstPhase.y * 0.45) + 0.22 * iChord * cos(uInstPhase.z * 0.32) + 0.14 * iBass * sin(uInstPhase.x * 0.38);
       z = rot(spin) * z;
       vec2 denM = vec2(1.0 + a.x * z.x + a.y * z.y, a.x * z.y - a.y * z.x);
       float mobScale = (1.0 - dot(a, a)) / max(dot(denM, denM), 1e-4);
@@ -705,17 +762,18 @@ void main(){
     float dOrigin = length(z);
 
     float par = float(flips & 1);
-    float ringPhase = (model == 2 ? 0.0 : 0.45 * depthAcc) - 0.5 * T + 1.8 * uAudio.z + 1.4 * uPulse.z;
+    float ringPhase = (model == 2 ? 0.0 : 0.45 * depthAcc) - 0.5 * T + 1.8 * uAudio.z + 1.4 * uPulse.z
+                    + 1.10 * iChord * sin(uInstPhase.z * 0.60) + 0.72 * iPitch;
     float ringWave = 0.5 + 0.5 * cos(ringPhase);
-    vec3 tileA = mix(cP, cS, 0.28 + 0.44 * ringWave);
-    vec3 tileB = mix(cV * 1.35 + 0.08 * cS, cS, 0.35 + 0.25 * uResonance + 0.28 * uPulse.x);
+    vec3 tileA = mix(cP, cS, 0.28 + 0.44 * ringWave) * (1.0 + 0.24 * iChord * ringWave);
+    vec3 tileB = mix(cV * 1.35 + 0.08 * cS, cS, 0.35 + 0.25 * uResonance + 0.22 * uPulse.x + 0.22 * iPoly);
     if (isPaper > 0.5) {
-      tileA = mix(cV, cP, 0.14 + 0.08 * uPulse.x);
-      tileB = mix(cV, cS, 0.08 + 0.06 * uPulse.z);
+      tileA = mix(cV, cP, 0.14 + 0.06 * uPulse.x + 0.10 * iChord);
+      tileB = mix(cV, cS, 0.08 + 0.05 * uPulse.z + 0.08 * iPoly);
     }
 
     vec3 surf = mix(tileA, tileB, par);
-    float wLine = lineW * (0.78 + 0.55 * uDensity + 0.35 * uPulse.x);
+    float wLine = lineW * (0.78 + 0.55 * uDensity + 0.24 * uPulse.x + 0.22 * iMel + 0.16 * iChord + 0.12 * iKick);
     float glowAmt = (0.45 * uPulse.y + 0.35 * uPulse.w) * (1.0 - isPaper);
 
     if (motif == 0) {
@@ -767,14 +825,36 @@ void main(){
     surf = mix(surf, meanCol, nyquist);
     if (isPaper < 0.5) {
       surf *= 0.72 + 0.62 * uLight;
-      surf += cA * glowAmt * (0.18 + 0.48 * uResonance + 0.25 * uAudio.w) * (1.0 - nyquist);
+      surf += cA * glowAmt * (0.18 + 0.48 * uResonance + 0.22 * uAudio.w + 0.44 * iMel + 0.30 * iChord) * (1.0 - nyquist);
     }
     col = mix(cV, surf, mask);
   }
 
   // Crisp boundary horizon / astrolabe frame
-  vec3 rimCol = isPaper > 0.5 ? cP * 0.65 : mix(cA, cP, 0.4) * (0.65 + 0.5 * uLight);
+  vec3 rimCol = isPaper > 0.5 ? cP * 0.65 : mix(cA, cP, 0.4) * (0.65 + 0.5 * uLight + 0.28 * iSnare + 0.22 * iHat);
   col = mix(col, rimCol, rimLine * 0.75);
+
+  // Snare & hihat sparkle along boundary-horizon stars
+  float starGate = sat(iSnare * 1.10 + iHat * 0.95);
+  if (starGate > 0.001) {
+    float bd = (model == 0 || model == 3) ? abs(length(p / 0.92) - 1.0)
+             : (model == 1) ? abs(p.y * 1.15 + 0.92)
+             : abs(abs(p.y) - 0.96);
+    if (bd < 0.14) {
+      float ba = (model == 0 || model == 3) ? ang(p) * 10.0 : p.x * 11.0;
+      float bid = floor(ba);
+      float bf = fract(ba) - 0.5;
+      vec3 sh = h3(ivec3(int(bid), model * 19 + 3, 811));
+      float twinkle = 0.5 + 0.5 * sin(uInstPhase.w * 2.8 + sh.x * TAU * 3.0 + sh.y * 5.0);
+      float starD = length(vec2(bf, (bd - 0.032 * sh.y) * 9.0));
+      float spark = exp(-starD * starD * 34.0) * twinkle * starGate * (0.45 + 0.55 * sh.z);
+      if (isPaper > 0.5) {
+        col = mix(col, cP, sat(spark * 0.48));
+      } else {
+        col += mix(cA, vec3(1.0, 0.96, 0.88), 0.45) * spark * 0.95;
+      }
+    }
+  }
 
   if (isPaper > 0.5) {
     ivec2 g = ivec2(floor(uv * uSize));

@@ -102,6 +102,7 @@ export const WORLDS = [
 ];
 
 const silence = [0, 0, 0, 0];
+const neutralB = [0, 0, 0.45, 0];
 // A pulse may arrive as high as 1.5. Straight up to .7, then a soft shoulder toward
 // 1, so loud hits still differ from each other and no amplitude leaves its bounds.
 const tame = x => x > .7 ? 1 - .3 * Math.exp((.7 - x) / .3) : max(0, x || 0);
@@ -125,6 +126,9 @@ function stage(T, editions, fov, distance) {
     uAudio: { value: new T.Vector4() }, uNeural: { value: new T.Vector4() },
     uControl: { value: new T.Vector4() },
     uPulse: { value: new T.Vector4() }, uSwell: { value: 0 },
+    uInstA: { value: new T.Vector4() },
+    uInstB: { value: new T.Vector4(0, 0, 0.45, 0) },
+    uInstPhase: { value: new T.Vector4() },
     uPointer: { value: new T.Vector4(.5, .5, 0, 0) },
     uPointerVel: { value: new T.Vector4(0, 0, 4, 0) },
   };
@@ -132,13 +136,19 @@ function stage(T, editions, fov, distance) {
   // pulse holds kick, snare, air and drop, for light and color. uSwell is the kick
   // eased over a few frames, for anything that moves: matter never jumps.
   const felt = new Float32Array(4), pulse = new Float32Array(4);
+  const instA = new Float32Array(4), instB = new Float32Array([0, 0, 0.45, 0]), instPhase = new Float32Array(4);
   let phase = 0, pace = 0, primed = false;
   function step(s, w, h, dt) {
     const gap = max(0, dt || 0), quick = primed ? 1 - Math.exp(-gap / .016) : 1;
     const heard = s.audio ?? silence, hit = s.pulse ?? silence;
+    const iA = s.instA ?? silence, iB = s.instB ?? neutralB, iP = s.instPhase ?? silence;
     for (let i = 0; i < 4; ++i) {
       felt[i] += (min(1.5, max(0, heard[i] || 0)) - felt[i]) * quick;
       pulse[i] = tame(hit[i]);
+      instA[i] += (min(1.2, max(0, iA[i] || 0)) - instA[i]) * quick;
+      const aimB = i === 2 ? min(1, max(0, Number.isFinite(iB[2]) ? iB[2] : 0.45)) : min(1.2, max(0, iB[i] || 0));
+      instB[i] += (aimB - instB[i]) * quick;
+      instPhase[i] = iP[i] || 0;
     }
     uniforms.uSwell.value += (pulse[0] - uniforms.uSwell.value) * (1 - Math.exp(-gap / .032));
     // The clock follows the energy slowly, so its speed never jerks on a beat.
@@ -154,6 +164,9 @@ function stage(T, editions, fov, distance) {
     uniforms.uPhase.value = phase;
     uniforms.uAudio.value.fromArray(felt);
     uniforms.uPulse.value.fromArray(pulse);
+    uniforms.uInstA.value.fromArray(instA);
+    uniforms.uInstB.value.fromArray(instB);
+    uniforms.uInstPhase.value.fromArray(instPhase);
     if (s.pointer) uniforms.uPointer.value.fromArray(s.pointer);
     else uniforms.uPointer.value.set(.5, .5, 0, 0);
     if (s.pointerVel) uniforms.uPointerVel.value.fromArray(s.pointerVel);
@@ -189,7 +202,7 @@ function stage(T, editions, fov, distance) {
     const user = s.yawUser || 0;
     return (.42 * sin(s.cam[0] - user) + .4 * sin(user)) * cos(pitch);
   }
-  return { scene, camera, primary, secondary, accent, uniforms, felt, pulse, step, orbit, facing };
+  return { scene, camera, primary, secondary, accent, uniforms, felt, pulse, instA, instB, instPhase, step, orbit, facing };
 }
 
 // Sweep a closed, two-segment bevel profile around the aperture. Each ring
@@ -269,6 +282,9 @@ function galleryMaterial(T, uniforms, dress, skin, glass) {
     shader.uniforms.uBrass = uniforms.uSec;
     shader.uniforms.uLantern = uniforms.uAcc;
     shader.uniforms.uPulse = uniforms.uPulse;
+    shader.uniforms.uInstA = uniforms.uInstA;
+    shader.uniforms.uInstB = uniforms.uInstB;
+    shader.uniforms.uInstPhase = uniforms.uInstPhase;
     shader.uniforms.uDress = dress;
     shader.uniforms.uSkin = { value: skin };
     shader.vertexShader = `
@@ -293,10 +309,11 @@ function galleryMaterial(T, uniforms, dress, skin, glass) {
       varying float vFacet;
       varying vec4 vRail;
       varying vec2 vVoice;
-      uniform vec4 uGallery, uPulse, uDress;
+      uniform vec4 uGallery, uPulse, uDress, uInstA, uInstB, uInstPhase;
       uniform vec3 uBrass, uLantern, uSkin;
       uniform float uClock;
       const float TURN = 6.28318530718;
+      float melPitch() { return (uInstB.z - .45) * clamp(uInstA.w * 2.0 + uInstB.w, 0.0, 1.0); }
       // One smooth crest per turn, always positive.
       float ripple(float angle, float focus) { return exp(focus * (cos(angle) - 1.0)); }
       // A line of half width w that never gets thinner than its pixel.
@@ -347,17 +364,20 @@ function galleryMaterial(T, uniforms, dress, skin, glass) {
       float echo = ripple(TURN * (fold - .42 * uClock + voice), 16.0) * exp(-.28 * max(0.0, fold));
       echo *= reveal * (1.0 - smoothstep(.25, .60, fwidth(fold)));
 
-      // A prism in every corner catches the light now and then.
+      // A prism in every corner catches the light crisply on snare + hihat.
       float miter = min(abs(vRail.z), abs(vRail.w));
+      float cornerSpark = 1.35 * uInstA.z + 1.15 * uInstB.x * (.5 + .5 * cos(2.0 * uInstPhase.w + TURN * (voice + 4.0 * lap)));
       float prism = front * exp(-700.0 * miter * miter - 24.0 * band * band)
-        * (.18 + ripple(1.9 * uClock + TURN * (voice + 3.0 * lap), 5.0) + 1.2 * uPulse.z);
+        * (.18 + ripple(1.9 * uClock + TURN * (voice + 3.0 * lap), 5.0) + 1.2 * uPulse.z + cornerSpark);
+      float melShimmer = uInstA.w * ripple(TURN * (2.0 * lap - .30 * uInstPhase.y + voice), 9.0)
+        * (1.0 + .65 * nested);
 
-      float etched = front * (groove * (.20 + 1.25 * outbound + .95 * inbound)
-        + rails * (.10 + .55 * inbound + .25 * standing)
-        + uDress.y * lace * (.060 + .30 * standing * standing + .70 * outbound + .90 * uPulse.z * standing)
-        + .16 * exp(-60.0 * band * band) * (outbound + inbound));
-      float inscribed = (etched + echo * (.17 + .75 * outbound + .45 * uPulse.x) + prism)
-        * uDress.z * (.55 + .70 * uGallery.z) * (1.0 + .25 * nested + .80 * uPulse.w);
+      float etched = front * (groove * (.20 + 1.25 * outbound + .95 * inbound + 1.10 * melShimmer)
+        + rails * (.10 + .55 * inbound + .25 * standing + .55 * uInstB.y)
+        + uDress.y * lace * (.060 + .30 * standing * standing + .70 * outbound + .90 * (uPulse.z + .7 * uInstB.x) * standing)
+        + .16 * exp(-60.0 * band * band) * (outbound + inbound + melShimmer));
+      float inscribed = (etched + echo * (.17 + .75 * outbound + .45 * uPulse.x + .50 * uInstA.y + .45 * uInstB.y) + prism)
+        * uDress.z * (.55 + .70 * uGallery.z) * (1.0 + .25 * nested + .35 * uInstA.w * nested + .80 * uPulse.w);
     `).replace('#include <opaque_fragment>', `
       // A studio at a finite distance: the reflected ray leans with the place on
       // the sculpture, so no flat face ever carries one flat tone. The camera sits
@@ -376,9 +396,9 @@ function galleryMaterial(T, uniforms, dress, skin, glass) {
       float chamber = .040 + .34 * panel * (1.0 + .70 * uPulse.x)
         + .85 * strip * (1.0 + .90 * uPulse.y + .50 * uPulse.w)
         + .20 * blinds * (1.0 + 1.10 * uPulse.z);
-      // Thin film: the hue follows the angle, so it slides whenever a frame turns.
+      // Thin film: the hue follows the angle and shifts subtly with melodyPitch.
       vec3 film = .5 + .5 * cos(TURN * (vec3(0.0,.33,.67) + .55 * ray.x + .38 * ray.y
-        + .75 * facing + .07 * uClock + .21 * voice));
+        + .75 * facing + .07 * uClock + .21 * voice + .24 * melPitch()));
       vec3 tint = mix(vec3(1.0), uSkin / max(.02, max(uSkin.r, max(uSkin.g, uSkin.b))), .62);
       tint = mix(tint, tint * .35 + film * 1.05, uDress.x * (.40 + .60 * graze));
       float fresnel = graze * graze * graze * graze * graze;
@@ -403,7 +423,7 @@ function galleryMaterial(T, uniforms, dress, skin, glass) {
         float exposed = .25 + .75 * smoothstep(.12, .55,
           max(received.r, max(received.g, received.b)) / max(albedo * (1.0 - metalnessFactor), 1e-4));
         outgoingLight += bevelEdge * exposed * (.12 + .75 * rake + .45 * skim)
-          * (1.0 + 1.60 * uPulse.y) * mix(vec3(1.0,.98,.95), tint, .55);
+          * (1.0 + 1.60 * uPulse.y + 1.15 * uInstA.z + .75 * uInstB.x) * mix(vec3(1.0,.98,.95), tint, .55);
       #endif
       // The light in the engraving, a little dispersed where the film is strong.
       vec3 flame = mix(uLantern, uBrass / max(.02, max(uBrass.r, max(uBrass.g, uBrass.b))),
@@ -442,7 +462,7 @@ const garments = [
 ];
 
 function catoptric(T, { shadowMapSize = 2048 } = {}) {
-  const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, step, orbit } = stage(T, sculptures, 0, 10);
+  const { scene, camera, primary, secondary, accent, uniforms, felt, pulse, instA, instB, instPhase, step, orbit } = stage(T, sculptures, 0, 10);
   const key = new T.DirectionalLight(0xfffcf8, 3.15);
   const fill = new T.DirectionalLight(0xb9d7ff, .34);
   const rim = new T.DirectionalLight(0xffffff, .78);
@@ -745,12 +765,16 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
     // Every position follows the integrated phase. The kick only adds its eased
     // swell; sweeping the mouse opens nearby mirror frames like kinetic valves ("klepjes opengaan").
     const tracks = motions[idx], swell = uniforms.uSwell.value;
+    const bass = instA[1], snare = instA[2], mel = instA[3], hat = instB[0], chord = instB[1];
+    const pitchD = (instB[2] - .45) * min(1, mel * 2 + instB[3]);
+    const bPh = instPhase[0], mPh = instPhase[1], cPh = instPhase[2];
     const ptr = s.pointer, ptrV = s.pointerVel;
-    const pAct = ptr ? (ptr[2] || 0) : 0, pEng = ptr ? (ptr[3] || 0) : 0;
+    const pAct = ptr && ptr[2] > 0 ? ptr[2] : 0, pEng = ptr && ptr[3] > 0 ? ptr[3] : 0;
     const pX = ptr ? (ptr[0] - .5) * 4.2 : 0, pY = ptr ? (ptr[1] - .5) * 3.4 : 0;
     const pRip = ptrV ? (ptrV[2] ?? 4) : 4;
     for (let j = 0; j < tracks.length; ++j) {
       const m = tracks[j], angle = t * .95 + m.offset, node = m.node;
+      const isInterior = m.gain === 0 && m.tilt === 0;
       let pOpen = 0;
       if (pAct > .001) {
         const dx = m.origin.x - pX, dy = m.origin.y - pY;
@@ -758,10 +782,19 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
         const ringFade = min(1, pRip / .14) * Math.exp(-1.15 * pRip);
         pOpen = pAct * (.55 + .85 * pEng) * (Math.exp(-.55 * d2) + .55 * Math.exp(-1.8 * (Math.sqrt(d2) - .35 - 1.4 * pRip) ** 2) * ringFade);
       }
-      node.position.copy(m.origin).addScaledVector(m.slide, (p.x * sin(angle) + .26 * pOpen) * m.gain)
-        .addScaledVector(m.fan, sin(.72 * t + m.lag) + .35 * swell + .75 * pOpen);
-      lean.setFromAxisAngle(m.hinge, (p.y * DEG * cos(angle) + .42 * pOpen * m.way) * m.tilt);
-      turn.setFromAxisAngle(m.axis, m.spin * t + m.sway * sin(.62 * t + m.lag) + .10 * m.way * swell + .32 * pOpen * m.way);
+      // Receding architectural frames glide on bassPhase + chordPhase; interior frames hinge on melody + pitch.
+      const bassGlide = .14 * bass * sin(bPh + m.offset);
+      const chordFan = .26 * chord * sin(.7 * cPh + m.lag);
+      const melHinge = .16 * mel * (.55 + .95 * pitchD) * sin(mPh + m.lag);
+      node.position.copy(m.origin).addScaledVector(m.slide, (p.x * sin(angle) + bassGlide + .26 * pOpen) * m.gain)
+        .addScaledVector(m.fan, sin(.72 * t + m.lag) + chordFan + .35 * swell + .75 * pOpen);
+      const hingeAngle = isInterior
+        ? (.14 * mel * (.5 + pitchD) * sin(mPh + m.lag) * m.way)
+        : ((p.y * DEG * cos(angle) + melHinge + .42 * pOpen * m.way) * m.tilt);
+      lean.setFromAxisAngle(m.hinge, hingeAngle);
+      const innerMelTurn = isInterior ? .18 * mel * sin(.8 * mPh + m.lag) * m.way : 0;
+      turn.setFromAxisAngle(m.axis, m.spin * t + m.sway * sin(.62 * t + m.lag)
+        + .10 * m.way * swell + .05 * snare * m.way + innerMelTurn + .32 * pOpen * m.way);
       node.quaternion.copy(m.base).multiply(m.first ? turn : lean).multiply(m.first ? lean : turn);
     }
     root.rotation.set(.12 * sin(.27 * t) + .05 * n[2] - .14 * pAct * (ptr ? ptr[1] - .5 : 0),
@@ -788,12 +821,12 @@ function catoptric(T, { shadowMapSize = 2048 } = {}) {
     key.position.set(8.8 * sin(az), idx === 9 ? 6.1 : 8.2, 8.8 * cos(az));
     key.intensity = (2.15 + 2.65 * s.light) * (.85 + .3 * s.resonance + .07 * a[1])
       * (idx === 0 || idx === 9 ? 1.18 : 1)
-      * (1 + .34 * pulse[0] + .30 * pulse[3]);
+      * (1 + .34 * pulse[0] + .18 * bass + .16 * chord + .30 * pulse[3]);
     fill.intensity = (.17 - .1 * s.resonance) * (1 - .5 * pulse[3]);
     rim.position.set(6 * sin(back), 2, -6 * cos(back));
     rim.color.copy(accent);
     rim.intensity = .22 + .42 * s.light + .2 * a[2] + .26 * min(1, a[3])
-      + .70 * pulse[1] + .35 * pulse[2] + .60 * pulse[3];
+      + .70 * pulse[1] + .75 * snare + .45 * hat + .30 * mel + .35 * pulse[2] + .60 * pulse[3];
     orbit(s, (idx === 8 ? .26 : .636) + s.cam[0] + .11 * sin(.11 * t),
       (idx === 8 ? .09 : .35) + .67 * s.cam[1] + .025 * n[1], extents[idx]);
   }
@@ -819,10 +852,14 @@ const luminous = `
   uniform vec3 uPri, uSec, uAcc;
   uniform vec4 uP, uQ, uAudio, uNeural, uControl;
   uniform vec4 uPulse, uPointer, uPointerVel; // kick, snare, air, drop + mouse hover
+  uniform vec4 uInstA; // kick, bassline, snare, melody
+  uniform vec4 uInstB; // hihat, chords, melodyPitch, polyphony
+  uniform vec4 uInstPhase; // bassPhase, melPhase, chordPhase, hatPhase
   uniform float uPhase, uSwell;
   uniform vec2 uSize;
   const float TAU = 6.28318530718;
   mat2 spin(float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)); }
+  float melPitch() { return (uInstB.z - .45) * clamp(uInstA.w * 2.0 + uInstB.w, 0.0, 1.0); }
 `;
 function lightMaterial(T, uniforms, vertexShader, fragmentShader) {
   return new T.ShaderMaterial({
@@ -849,7 +886,8 @@ const hallVertex = luminous + `
     float way = mod(aEdge.x, 2.0) < .5 ? 1.0 : -1.0;
     // Wide openings close into squares on the way down.
     vec2 room = mix(aHall.xy, vec2(min(aHall.x, aHall.y)), age * age) * exp(log(aHall.w) * age);
-    float angle = way * (1.1 - aHall.w) * age * (.9 + .35 * sin(.5 * uPhase + TAU * aEdge.z) + .25 * uSwell);
+    float angle = way * (1.1 - aHall.w) * age * (.9 + .35 * sin(.5 * uPhase + TAU * aEdge.z) + .25 * uSwell
+      + .22 * uInstA.y * sin(uInstPhase.x + TAU * aEdge.z) + .20 * uInstB.y * cos(uInstPhase.z + TAU * aEdge.z));
     mat2 twist = spin(angle);
     float z = way * aHall.z * age;
     vec4 A = projectionMatrix * modelViewMatrix * vec4(twist * (nook(aEdge.y) * room), z, 1.0);
@@ -864,13 +902,15 @@ const hallVertex = luminous + `
     clip.xy += normal * vLocal.y * 2.0 / uSize * clip.w;
     gl_Position = clip;
 
-    // A wave of light runs down the hall. The kick feeds it, the snare the mouth.
+    // A wave of light runs down the hall. Bass/chords glide, melody shimmers, snare/hihat flash corners.
     float crest = exp(5.0 * (cos(TAU * (1.5 * age - .37 * uPhase + aEdge.z)) - 1.0));
+    float melWave = uInstA.w * exp(6.0 * (cos(TAU * (1.5 * age - .30 * uInstPhase.y + aEdge.z)) - 1.0));
     float power = smoothstep(0.0, .14, age) * (1.0 - smoothstep(.72, 1.0, age));
-    power *= .10 + .30 * crest * (1.0 + 1.10 * uPulse.x)
-      + .30 * uPulse.y * exp(-5.0 * age) + .16 * uPulse.z * step(0.0, way) + .30 * uPulse.w;
+    power *= .10 + .30 * crest * (1.0 + 1.10 * uPulse.x + .45 * uInstB.y) + .36 * melWave
+      + (.30 * uPulse.y + .42 * uInstA.z) * exp(-5.0 * age)
+      + (.16 * uPulse.z + .30 * uInstB.x) * step(0.0, way) + .30 * uPulse.w;
     power *= .55 + .60 * uControl.z;
-    vec3 prism = .5 + .5 * cos(TAU * (.8 * age - .05 * uPhase + aEdge.z + vec3(0.0,.33,.67)));
+    vec3 prism = .5 + .5 * cos(TAU * (.8 * age - .05 * uPhase + aEdge.z + .22 * melPitch() + vec3(0.0,.33,.67)));
     vec3 tint = mix(uAcc, uSec, .20 + .45 * age);
     tint = mix(tint, prism * max(uAcc.r, max(uAcc.g, uAcc.b)), .26);
     vTint = sRGBTransferOETF(vec4(tint, 1.0)).rgb * power;
@@ -916,10 +956,16 @@ const roseVertex = luminous + `
     float echo = layer * (.035 + .043 * (1.0 - uControl.y));
     float shift = echo * sin(.31 * uPhase + layer);
     float r = mix(sin(uPair.x * theta + shift), sin(uPair.z * theta + shift), uMorph);
+    // Outer petal symmetry breathes gently on bassline.
+    r *= 1.0 + .065 * uInstA.y * (.6 + .4 * cos(uPair.x * theta - uInstPhase.x));
     petalReach = abs(r);
-    float lift = uP.w * (1.0 + .07 * uAudio.y + .32 * uSwell); // The kick raises the petals.
+    float mp = melPitch();
+    // Parametric 3D rose petals unfurl and breathe on chords + melody + pitch.
+    float lift = uP.w * (1.0 + .07 * uAudio.y + .32 * uSwell + .26 * uInstB.y + .22 * uInstA.w * (1.0 + .70 * mp));
     float wave = uQ.x * theta + .27 * uPhase + uControl.w + layer * .68;
-    float z = lift * cos(wave);
+    float z = lift * cos(wave)
+      + lift * (.16 * uInstB.y * sin(uPair.x * theta + uInstPhase.z)
+      + .14 * uInstA.w * cos(uQ.x * theta - uInstPhase.y + layer));
     vec2 p = vec2(cos(theta), sin(theta)) * r;
     if (kind == 1.0) {
       z = lift * (1.8 * abs(r) - .8 + .33 * cos(wave));
@@ -1000,10 +1046,10 @@ const roseVertex = luminous + `
     vSpan = vec2(0.0);
     if (head) {
       vec4 clip = projectionMatrix * modelViewMatrix * vec4(tracer(cursor), 1.0);
-      clip.xy += corner * (17.0 * pixels) * (1.0 + .70 * uPulse.y + .40 * uPulse.w) * 2.0 / uSize * clip.w;
+      clip.xy += corner * (17.0 * pixels) * (1.0 + .70 * uPulse.y + .55 * uInstA.z + .35 * uInstB.x + .40 * uPulse.w) * 2.0 / uSize * clip.w;
       gl_Position = clip;
       vTint = sRGBTransferOETF(vec4(mix(uAcc, vec3(1.0), .62), 1.0)).rgb;
-      vPower = 1.0 + .90 * uPulse.y + .40 * uPulse.w;
+      vPower = 1.0 + .90 * uPulse.y + .75 * uInstA.z + .45 * uInstB.x + .40 * uPulse.w;
       vLocal = corner;
       return;
     }
@@ -1057,12 +1103,12 @@ const roseVertex = luminous + `
         // walk itself then turns that band once around the wheel, closing at 360.
         float hue = .62 * closest + .30 * length(span)
           + (spectral ? k / 360.0 : .16 * sin(TAU * k / 360.0))
-          + .06 * uPhase + .08 * uAudio.z + .07 * uNeural.w + .18 * uPulse.z;
+          + .06 * uPhase + .08 * uAudio.z + .07 * uNeural.w + .18 * uPulse.z + .24 * melPitch();
         float sway = .5 + .5 * cos(TAU * hue);
         vec3 body = mix(uPri, uSec, sway);
         vec3 prism = .5 + .5 * cos(TAU * (hue + vec3(0.0,.33,.67)));
         body = mix(body, 1.15 * prism * prism, spectral ? .58 : 0.0);
-        body += (spectral ? .06 : .17) * uAcc * prism * (1.0 + 1.5 * uPulse.z);
+        body += (spectral ? .06 : .17) * uAcc * prism * (1.0 + 1.5 * uPulse.z + .85 * uInstB.x);
 
         if (layer > .5 && uP.x != 4.0) {
           // Ghosts sink from indigo into violet. In the aurora the webs are
@@ -1082,7 +1128,7 @@ const roseVertex = luminous + `
           vTint = mix(mix(body, crystal, .60 * spark), copper, .82 * core);
           vSpark = spark * (1.0 - core);
           vWidth = max(.26, .5 * width * mix(1.0, 1.18, spark) * mix(1.0, .86, core));
-          vPower = .62 * twins * exposure * mix(.80, 1.28 + 1.20 * uPulse.y, spark) * mix(1.0, .62, core);
+          vPower = .62 * twins * exposure * mix(.80, 1.28 + 1.20 * uPulse.y + .75 * uInstA.z + .45 * uInstA.w, spark) * mix(1.0, .62, core);
           if (layer > .5) vPower *= .9;
         }
       }
@@ -1109,18 +1155,22 @@ const roseFragment = `
   flat in float vHead;
   flat in float vSpark;
   flat in float vWalk;
-  uniform vec4 uPulse;
+  uniform vec4 uPulse, uInstA, uInstB, uInstPhase;
   uniform float uPhase;
   out vec4 fragColor;
   void main() {
     float d = abs(vLocal.y), radius = length(vPlane);
-    // One packet of light runs along every chord. Neighbors run a little later,
-    // so together the packets draw larger waves that wander through the rose.
+    // One packet of light runs along every chord; melody ripples star-chords continuously on melPhase.
     float packet = exp(7.0 * (cos(6.28318530718 * (.5 * vSpan.x - .21 * uPhase + 5.0 * vWalk)) - 1.0));
+    float melRipple = uInstA.w * exp(8.0 * (cos(6.28318530718 * (.5 * vSpan.x - .28 * uInstPhase.y + 4.0 * vWalk)) - 1.0));
+    // Nodal jewel vertices near chord endpoints glitter crisply on hihat + snare.
+    float nodeMask = vSpan.y * smoothstep(.72, .98, abs(vSpan.x));
+    float hatGlitter = uInstB.x * pow(.5 + .5 * sin(24.0 * vWalk + 2.6 * uInstPhase.w), 6.0);
+    float snareJewel = uInstA.z * (nodeMask + .65 * vSpark);
     // Star chords fluoresce: a wider halo, and extra light toward the tips.
     float amount = clamp(vWidth + .5 - d, 0.0, min(1.0, 2.0 * vWidth))
-      + (.10 + .07 * vSpark) * (1.0 + .70 * uPulse.y + 1.10 * uPulse.w) * exp(-d*d);
-    amount *= 1.0 + (.26 + .90 * uPulse.y) * vSpark * smoothstep(.62, 1.0, radius);
+      + (.10 + .07 * vSpark) * (1.0 + .70 * uPulse.y + .65 * uInstA.z + .35 * uInstB.y + 1.10 * uPulse.w) * exp(-d*d);
+    amount *= 1.0 + (.26 + .90 * uPulse.y + .75 * uInstA.z) * vSpark * smoothstep(.62, 1.0, radius);
     // Chords crowd toward the axis as 1/r. Thin them there, so the core
     // stays a readable star instead of an additive white hole.
     amount *= mix(.36, 1.0, smoothstep(0.0, .48, radius));
@@ -1128,7 +1178,7 @@ const roseFragment = `
     // the rim of the disc, so the silhouette keeps its color.
     amount *= 1.0 - vSpan.y * (.50 * smoothstep(.94, 1.0, abs(vSpan.x))
       + .28 * smoothstep(.96, 1.0, radius));
-    amount *= 1.0 + vSpan.y * (.62 * packet * (1.0 + .80 * uPulse.z) - .10);
+    amount *= 1.0 + vSpan.y * (.62 * packet * (1.0 + .80 * uPulse.z) + .85 * melRipple + 1.35 * hatGlitter * nodeMask + 1.05 * snareJewel - .10);
     if (vHead > .5) {
       float rr = dot(vLocal, vLocal);
       amount = (.70 * exp(-30.0 * rr) + .28 * exp(-6.0 * rr)) * (1.0 - smoothstep(.7, 1.0, rr));
@@ -1426,6 +1476,7 @@ const dustVertex = luminous + `
       brightness *= (jewels ? .63 : (veil ? .86 : 1.66)) * (.19 + .97 * uControl.x);
     }
     float radial = length(p) / radius;
+    float mp = melPitch();
     if (layer == 3.0 || layer == 4.0) {
       // The nebula thins and pales outward, so the lotus holds the light. The fine
       // lace in front of it keeps its glow up to the rim.
@@ -1433,15 +1484,36 @@ const dustVertex = luminous + `
       tint = mix(tint, uAcc, .20 * outer);
       brightness *= mix(1.0, kind == 0.0 ? .44 : .76, outer);
     }
-    if (layer != 6.0) {
+    if (layer == 6.0) {
+      // Thousands of stardust motes drift independently on hihat + hatPhase.
+      p += .12 * uInstB.x * vec2(cos(uInstPhase.w + 3.0 * phase), sin(1.1 * uInstPhase.w + 2.0 * phase));
+    } else {
       z += dome * (1.0 - radial * radial);
+      // Twelvefold petals separate by inner (melody+pitch), mid (chords), and outer (bassline) rings.
+      if (layer < 1.5 || layer > 8.5) {
+        p *= 1.0 + .085 * uInstA.w * (.70 + .80 * mp);
+        z += .16 * uInstA.w * (.50 + .90 * mp) * (.60 + .40 * cos(petals * theta - uInstPhase.y));
+        brightness *= 1.0 + .42 * uInstA.w;
+      } else if (layer < 2.5 || layer > 6.5) {
+        p *= 1.0 + .075 * uInstB.y * (.65 + .35 * sin(uInstPhase.z + layer));
+        z += .14 * uInstB.y * sin(petals * theta + uInstPhase.z);
+        brightness *= 1.0 + .38 * uInstB.y;
+      } else {
+        p *= 1.0 + .065 * uInstA.y * (.50 + .50 * sin(uInstPhase.x + 3.0 * radial));
+        z += .12 * uInstA.y * cos(harmonic * theta - uInstPhase.x);
+        brightness *= 1.0 + .32 * uInstA.y;
+      }
+      // Snare ripples golden pollen waves radially outward through the lotus.
+      float pollen = uInstA.z * pow(.5 + .5 * cos(TAU * (1.6 * radial - .45 * uInstPhase.w)), 6.0);
+      tint = mix(tint, mix(uAcc, vec3(1.0, .86, .45), .45), .65 * pollen);
+      z += .08 * pollen;
       float wave = sin(17.0 * radial - 3.7 * t);
       // The ripple swells with the energy of the music. A kick opens the petals by a
       // tenth and the outer lace hardly at all, so the flower stays inside its frame.
       p *= 1.0 + (.022 * uAudio.y + .022 * uSwell) * wave
         + uSwell * (.02 + .09 * (1.0 - smoothstep(.45, 1.0, radial)));
       z += (.030 * uAudio.y + .050 * uSwell) * wave;
-      brightness *= 1.0 + .16 * uAudio.w + .32 * uPulse.x + .40 * uPulse.w;
+      brightness *= 1.0 + .16 * uAudio.w + .32 * uPulse.x + .40 * uPulse.w + 1.15 * pollen;
     }
     if (kind == 4.0 && layer > 0.0 && layer != 6.0) {
       p = spin(precession) * p;
@@ -1470,15 +1542,16 @@ const dustVertex = luminous + `
     // A rare, brief glint travels from grain to grain.
     float glint = .5 + .5 * sin(3.1 * phase + uPhase * (.5 + seed));
     twinkle += .9 * pow(glint, 24.0);
-    // The snare and the air set many more grains sparkling at once.
-    twinkle += (1.20 * uPulse.y + 1.60 * uPulse.z) * pow(glint, 8.0);
+    // The snare, air, and hihat set grains sparkling independently on hatPhase.
+    float hatTwinkle = uInstB.x * pow(.5 + .5 * sin(4.7 * phase + 2.4 * uInstPhase.w + 9.0 * seed), 8.0);
+    twinkle += (1.20 * uPulse.y + 1.60 * uPulse.z) * pow(glint, 8.0) + 1.85 * hatTwinkle;
     vJewel = layer == 5.0 && seed > .94 ? 1.0 : 0.0;
     vDefocus = smoothstep(.19, 1.35, abs(-mv.z - (6.5 - dome * .87)));
     float px = min(uSize.x, uSize.y) / 1080.0;
     float grain = layer == 7.0 ? 1.22 : 1.0;
-    float size = grain * aStar.x * (1.02 + .22 * uAudio.y + .22 * uSwell + .16 * uPulse.z)
+    float size = grain * aStar.x * (1.02 + .22 * uAudio.y + .22 * uSwell + .16 * uPulse.z + .32 * hatTwinkle)
       * px * 6.5 / max(.12, -mv.z);
-    float star = vJewel * (1.0 + .90 * uPulse.y + .50 * uPulse.z);
+    float star = vJewel * (1.0 + .90 * uPulse.y + .50 * uPulse.z + .65 * uInstA.z + .55 * uInstB.x);
     gl_PointSize = clamp(size * (1.0 + .5 * vDefocus + 2.2 * star), 1.4, 4.6 + 6.0 * star);
     float exposure = 1.25 * (.49 + .65 * uControl.z) * (.58 + .56 * min(px, 1.0));
     exposure *= 1.0 + vJewel * (.7 + uAudio.z + 2.4 * uPulse.y + 1.4 * uPulse.z) + .08 * uNeural.w;

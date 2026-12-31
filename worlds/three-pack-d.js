@@ -11,6 +11,7 @@ const { abs, sin, cos, sqrt, min, max, floor, round } = Math;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const ease = t => t * t * (3 - 2 * t);
 const silence = [0, 0, 0, 0];
+const neutralB = [0, 0, 0.45, 0];
 const tame = x => (x > 0.7 ? 1 - 0.3 * Math.exp((0.7 - x) / 0.3) : max(0, x || 0));
 
 const V = (index, id, name, subtitle, params, colors) => ({
@@ -151,7 +152,7 @@ const STUDIO_GLSL = `
     vec2 q = (frag - 0.5 * uSize) / max(uSize.y, 1.0) - vec2(0.06, 0.04);
     float pool = exp(-2.1 * dot(q, q));
     vec3 night = uVoid * (0.50 + 0.95 * pool)
-      + (0.022 * uSec + 0.010 * uAcc) * pool * (1.0 + 0.35 * uPulse.x);
+      + (0.022 * uSec + 0.010 * uAcc) * pool * (1.0 + 0.35 * uPulse.x + 0.28 * uInstB.y + 0.20 * uInstA.y);
     vec3 dayAir = uVoid * (0.86 + 0.14 * pool);
     return mix(night, dayAir, uPaper);
   }
@@ -163,7 +164,7 @@ function studioBackdrop(T, uniforms) {
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 1.0, 1.0); }',
     fragmentShader: `
       uniform vec3 uVoid, uSec, uAcc;
-      uniform vec4 uPulse;
+      uniform vec4 uPulse, uInstA, uInstB;
       uniform vec2 uSize;
       uniform float uPaper;
       ${STUDIO_GLSL}
@@ -181,7 +182,7 @@ function studioBackdrop(T, uniforms) {
 function swarmMaterial(T, uniforms) {
   const material = new T.MeshStandardMaterial({ toneMapped: false, roughness: 0.4, metalness: 0 });
   material.onBeforeCompile = shader => {
-    for (const name of ['uLook', 'uVoid', 'uAcc', 'uSec', 'uPaper', 'uPulse', 'uSize', 'uFilm']) {
+    for (const name of ['uLook', 'uVoid', 'uAcc', 'uSec', 'uPaper', 'uPulse', 'uInstA', 'uInstB', 'uSize', 'uFilm']) {
       shader.uniforms[name] = uniforms[name];
     }
     shader.vertexShader = `
@@ -194,7 +195,7 @@ function swarmMaterial(T, uniforms) {
       vSwarmDepth = -mvPosition.z;
     `);
     shader.fragmentShader = `
-      uniform vec4 uLook, uPulse;
+      uniform vec4 uLook, uPulse, uInstA, uInstB;
       uniform vec3 uVoid, uAcc, uSec;
       uniform vec2 uSize;
       uniform float uPaper, uFilm;
@@ -223,8 +224,8 @@ function swarmMaterial(T, uniforms) {
       float under = clamp(-normal.y, 0.0, 1.0);
 
       // A reflected room: warm key softbox, cool strip on the far side, faint overhead dome.
-      vec3 room = vec3(1.0, 0.97, 0.92) * 2.2 * keyBox
-        + mix(vec3(0.76, 0.89, 1.0), uAcc, 0.35) * (1.15 + 0.45 * uPulse.y) * strip
+      vec3 room = vec3(1.0, 0.97, 0.92) * 2.2 * keyBox * (1.0 + 0.16 * uInstB.y)
+        + mix(vec3(0.76, 0.89, 1.0), uAcc, 0.35) * (1.15 + 0.45 * uPulse.y + 0.55 * uInstA.z) * strip
         + mix(vec3(0.15, 0.17, 0.20), vec3(0.60), uPaper) * dome;
       float ceramic = uLook.x < 0.5 ? 0.030 : (uLook.x < 1.5 ? 0.075 : 0.10);
       vec3 f0 = mix(vec3(ceramic), albedo, vFx.z);
@@ -237,7 +238,7 @@ function swarmMaterial(T, uniforms) {
         // Dichroic coating: colour lives in the reflections and at the edges only.
         vec3 film = 0.5 + 0.5 * cos(6.2831853 * (vec3(0.0, 0.33, 0.67) + 0.95 * facing + uFilm + vFx.w));
         outgoingLight += film * mix(albedo, vec3(0.5), 0.25) * crevice
-          * (0.10 + 0.75 * graze + 0.55 * keyBox + 0.30 * strip) * (1.0 + 0.50 * uPulse.z);
+          * (0.10 + 0.75 * graze + 0.55 * keyBox + 0.30 * strip) * (1.0 + 0.50 * uPulse.z + 0.55 * uInstB.x);
       }
 
       // Treble glints and the hover wake light up what already faces a softbox.
@@ -275,6 +276,7 @@ function polyhedralSwarm(T, options) {
     uVoid: { value: background }, uSec: { value: secondary }, uAcc: { value: accent },
     uSize: { value: new T.Vector2(1, 1) }, uFilm: { value: 0 }, uPaper: { value: 0 },
     uPulse: { value: new T.Vector4() }, uLook: { value: new T.Vector4() },
+    uInstA: { value: new T.Vector4() }, uInstB: { value: new T.Vector4(0, 0, 0.45, 0) },
   };
   const mat = swarmMaterial(T, uniforms);
   const backMat = studioBackdrop(T, uniforms);
@@ -347,9 +349,10 @@ function polyhedralSwarm(T, options) {
   });
 
   const felt = new Float32Array(4), pulse = new Float32Array(4);
+  const instA = new Float32Array(4), instB = new Float32Array([0, 0, 0.45, 0]), instPhase = new Float32Array(4);
   const pointer = new Float32Array([0.5, 0.5, 0, 0]), pointerVel = new Float32Array([0, 0, 4, 0]);
   const p = new Float32Array(8);
-  let tPhase = 0, tumble = 0, stir = 0, pace = 0, breath = 0, sway = 0, air = 0, wake = 0, primed = false;
+  let tPhase = 0, tumble = 0, melTumble = 0, stir = 0, pace = 0, breath = 0, sway = 0, air = 0, wake = 0, primed = false;
 
   // Rail table, STRIDE floats per node: centre xyz, width axis xyz, thickness axis xyz,
   // half width, thickness ratio, local solid size.
@@ -480,16 +483,22 @@ function polyhedralSwarm(T, options) {
     node[6] = wide; node[7] = thick; node[8] = size;
   }
 
-  function weaveRails(form, strands, t, curl, mids) {
+  function weaveRails(form, strands, t, curl, mids, bassEnv, chordEnv, melEnv, bPh, cPh, mPh) {
     const wave = curl * (0.045 + 0.075 * mids);
+    const bassWave = curl * 0.14 * bassEnv;
+    const chordWave = curl * 0.12 * chordEnv;
+    const melWave = curl * 0.08 * melEnv;
     for (let s = 0; s < strands; ++s) {
       const base = s * (SEG + 1) * STRIDE, phase = 2.1 * s;
       for (let j = 0, o = base; j <= SEG; ++j, o += STRIDE) {
         const u = j / SEG, w = TAU * u;
         spine(form, s, strands, u, t);
-        rails[o] = node[0] + 0.6 * wave * sin(3 * w + 1.3 * t + phase);
-        rails[o + 1] = node[1] + wave * sin(4 * w - 1.7 * t + phase);
-        rails[o + 2] = node[2] + wave * cos(3 * w + 1.1 * t - phase);
+        rails[o] = node[0] + 0.6 * wave * sin(3 * w + 1.3 * t + phase)
+          + bassWave * sin(2 * w - bPh + phase) + chordWave * cos(w + cPh - 0.6 * phase);
+        rails[o + 1] = node[1] + wave * sin(4 * w - 1.7 * t + phase)
+          + chordWave * sin(2 * w + cPh + phase) + melWave * sin(3 * w - mPh + phase);
+        rails[o + 2] = node[2] + wave * cos(3 * w + 1.1 * t - phase)
+          + bassWave * cos(2 * w - bPh - phase) + melWave * cos(3 * w + mPh - phase);
         rails[o + 3] = node[3]; rails[o + 4] = node[4]; rails[o + 5] = node[5];
         rails[o + 9] = node[6]; rails[o + 10] = node[7]; rails[o + 11] = node[8];
       }
@@ -517,11 +526,20 @@ function polyhedralSwarm(T, options) {
   function update(s, width, height, dt) {
     const gap = clamp(dt || 0, 0, 0.1);
     const heard = s.audio || silence, hit = s.pulse || silence;
+    const iA = s.instA || silence, iB = s.instB || neutralB, iP = s.instPhase || silence;
     const quick = primed ? 1 - Math.exp(-gap / 0.016) : 1;
     for (let i = 0; i < 4; ++i) {
       felt[i] += (clamp(heard[i] || 0, 0, 1.5) - felt[i]) * quick;
       pulse[i] = tame(hit[i]);
+      instA[i] += (clamp(iA[i] || 0, 0, 1.2) - instA[i]) * quick;
+      const aimB = i === 2 ? clamp(Number.isFinite(iB[2]) ? iB[2] : 0.45, 0, 1) : clamp(iB[i] || 0, 0, 1.2);
+      instB[i] += (aimB - instB[i]) * quick;
+      instPhase[i] = iP[i] || 0;
     }
+    const bassEnv = instA[1], snareEnv = instA[2], melEnv = instA[3];
+    const hatEnv = instB[0], chordEnv = instB[1];
+    const pitchD = (instB[2] - 0.45) * min(1, melEnv * 2 + instB[3]);
+    const bPh = instPhase[0], mPh = instPhase[1], cPh = instPhase[2], hPh = instPhase[3];
     // Music only reaches geometry through slow envelopes and through phases that never run back.
     const bass = min(1, 0.55 * felt[0] + 0.60 * pulse[0]);
     breath += (bass - breath) * (1 - Math.exp(-gap / 0.13));
@@ -551,8 +569,12 @@ function polyhedralSwarm(T, options) {
     const flow = s.flow ?? 0.48, light = s.light ?? 0.62, dens = s.density ?? 0.55;
     tPhase += gap * (0.24 + 0.88 * flow + 0.16 * pace);
     tumble += gap * (0.30 + 0.45 * flow + 0.95 * sway);
+    // Monotone snare + melody burst tumble for tetrahedra & medium grains (0 when music is off).
+    melTumble += gap * (2.40 * snareEnv + 1.45 * melEnv);
     uniforms.uFilm.value = (0.07 * tPhase) % 1;
     uniforms.uPulse.value.fromArray(pulse);
+    uniforms.uInstA.value.fromArray(instA);
+    uniforms.uInstB.value.fromArray(instB);
     uniforms.uSize.value.set(max(1, width), max(1, height));
 
     const ptr = s.pointer, ptrV = s.pointerVel;
@@ -568,15 +590,15 @@ function polyhedralSwarm(T, options) {
     const midScale = 0.6 + 0.4 * heroScale;
     const kindScale = KIND_SCALE[clamp(round(v.params[5]), 0, 3)];
     const finish = clamp(round(v.params[6]), 0, 3);
-    // Bass opens the aperture of every ribbon.
-    const aperture = (0.45 + 0.85 * p[7]) * (1 + 0.30 * breath);
+    // Bass and chords open the aperture of every sweeping S-braid ribbon.
+    const aperture = (0.45 + 0.85 * p[7]) * (1 + 0.30 * breath + 0.12 * bassEnv + 0.18 * chordEnv);
 
     uniforms.uLook.value.set(finish, cast[6], 0, 0);
     mat.roughness = ROUGHNESS[finish];
-    key.intensity = (2.3 + 1.1 * light) * (1 - 0.22 * paper) * (1 + (0.12 - 0.06 * paper) * breath);
+    key.intensity = (2.3 + 1.1 * light) * (1 - 0.22 * paper) * (1 + (0.12 - 0.06 * paper) * (breath + 0.5 * chordEnv));
     key.shadow.intensity = 0.88 - 0.30 * paper;
     rim.color.setRGB(0.42 + 0.50 * accent.r, 0.46 + 0.50 * accent.g, 0.50 + 0.50 * accent.b);
-    rim.intensity = (0.9 + 0.9 * light) * (1 - 0.45 * paper) * (1 + 0.55 * pulse[1] + 0.35 * pulse[3]);
+    rim.intensity = (0.9 + 0.9 * light) * (1 - 0.45 * paper) * (1 + 0.55 * pulse[1] + 0.55 * snareEnv + 0.35 * hatEnv + 0.35 * pulse[3]);
     sky.intensity = 0.30 + 0.70 * paper;
     sky.groundColor.setRGB(0.05 + 0.40 * paper, 0.06 + 0.39 * paper, 0.09 + 0.37 * paper);
 
@@ -607,7 +629,7 @@ function polyhedralSwarm(T, options) {
     const ringFade = min(1, pRip / 0.14) * Math.exp(-1.15 * pRip);
     const ringR = 0.25 + 2.4 * pRip;
 
-    weaveRails(form, strands, tPhase, curl, sway);
+    weaveRails(form, strands, tPhase, curl, sway, bassEnv, chordEnv, melEnv, bPh, cPh, mPh);
 
     const pr = primary.r, pg = primary.g, pb = primary.b;
     const sr = secondary.r, sg = secondary.g, sb = secondary.b;
@@ -635,11 +657,14 @@ function polyhedralSwarm(T, options) {
         const thread = seeds[so + 3];
 
         // Heroes are spaced by the golden ratio and share one speed, so those on one strand
-        // never close in on each other. Shards overtake them at their own pace.
+        // never close in on each other. Hero cubes/spheres glide along bass + chords S-braids.
         let strand, u;
         if (hero) {
           strand = (i + kind) % strands;
-          u = ((3 * floor(i / strands) + kind) * 0.6180339887 + 0.37 * strand + 0.040 * stream) % 1;
+          const heroGlide = (kind !== 1)
+            ? 0.025 * bassEnv * sin(bPh + strand) + 0.025 * chordEnv * cos(cPh + i)
+            : 0;
+          u = (((3 * floor(i / strands) + kind) * 0.6180339887 + 0.37 * strand + 0.040 * stream + heroGlide) % 1 + 1) % 1;
         } else {
           strand = min(strands - 1, floor(seeds[so + 1] * strands));
           u = (seeds[so] + (dust ? 0.056 + 0.045 * pick : 0.047 + 0.012 * pick) * stream) % 1;
@@ -693,6 +718,14 @@ function polyhedralSwarm(T, options) {
           over = wide * thick * r * sin(a);
           crevice = hero ? 0.97 : 0.52 + 0.46 * r;
         }
+        // Polyphonic class choreography: micro-shards swirl on hihat+pitch; medium/tetra lift on melody+pitch.
+        if (dust && (hatEnv > 1e-4 || melEnv > 1e-4)) {
+          const swirlA = 1.6 * hPh + 3.0 * phase;
+          across += wide * 0.24 * hatEnv * cos(swirlA);
+          over += wide * (0.22 * hatEnv * sin(swirlA) + 0.18 * melEnv * pitchD);
+        } else if (!dust && (!hero || kind === 1) && melEnv > 1e-4) {
+          over += wide * 0.20 * melEnv * (0.45 + 1.10 * pitchD) * sin(mPh + phase);
+        }
         x += (rails[o + 3] + (rails[n + 3] - rails[o + 3]) * g) * across + hx * over;
         y += (rails[o + 4] + (rails[n + 4] - rails[o + 4]) * g) * across + hy * over;
         z += (rails[o + 5] + (rails[n + 5] - rails[o + 5]) * g) * across + hz * over;
@@ -721,10 +754,15 @@ function polyhedralSwarm(T, options) {
 
         const loose = isLoop(form, strand, strands) ? 1 : ease(min(1, 14 * u)) * ease(min(1, 14 * (1 - u)));
         const grow = min(1, active - i);
-        const size = max(1e-4, seeds[so + 4] * kMul * loose * grow * (1 + 0.20 * hover)
+        const classPulse = hero
+          ? (kind !== 1 ? 1 + 0.10 * bassEnv + 0.08 * chordEnv : 1 + 0.14 * snareEnv + 0.08 * melEnv)
+          : (dust ? 1 + 0.12 * hatEnv : 1 + 0.12 * snareEnv + 0.08 * melEnv);
+        const size = max(1e-4, seeds[so + 4] * kMul * loose * grow * classPulse * (1 + 0.20 * hover)
           * (hero ? heroScale * local : dust ? 1 : midScale * (0.35 + 0.65 * local)));
-        const rx = tumble * seeds[so + 5] + phase + spin;
-        const ry = tumble * seeds[so + 5] * 0.77 + TAU * thread + 0.6 * spin;
+        // Tetrahedra and medium grains tumble crisply on snare + melody via monotone melTumble.
+        const extraSpin = (!dust && (!hero || kind === 1)) ? melTumble * seeds[so + 5] : 0;
+        const rx = tumble * seeds[so + 5] + extraSpin + phase + spin;
+        const ry = tumble * seeds[so + 5] * 0.77 + 0.85 * extraSpin + TAU * thread + 0.6 * spin;
         const cx = cos(rx), sx = sin(rx), cy = cos(ry), sy = sin(ry);
         const side = size * lean, tall = size * stretch;
 
@@ -766,16 +804,23 @@ function polyhedralSwarm(T, options) {
         colArr[ci + 1] = cg * shade;
         colArr[ci + 2] = cb * shade;
 
-        // Treble picks out a few facets at a time, each on its own rhythm.
-        let glint = 0;
+        // Treble, hihat + melodyPitch pick out micro-shards; snare + melody glint tetrahedra & heroes.
+        let glint = 0, hatGlint = 0;
         if (dust || hero) {
           glint = max(0, sin(1.9 * tumble + 5 * phase));
           glint *= glint; glint *= glint; glint *= glint;
         }
+        if (dust && (hatEnv > 1e-4 || snareEnv > 1e-4)) {
+          hatGlint = max(0, sin(2.6 * hPh + 7 * phase));
+          hatGlint *= hatGlint; hatGlint *= hatGlint;
+        }
+        const classGlint = dust
+          ? hatGlint * (1.45 * hatEnv + 0.65 * snareEnv) + 0.28 * melEnv * max(0, 0.5 + pitchD)
+          : ((!hero || kind === 1) ? 0.55 * snareEnv + 0.35 * melEnv : 0.25 * chordEnv);
         fxArr[fi] = crevice;
-        fxArr[fi + 1] = glint * (0.12 + (dust ? 1.25 : 0.45) * air) + 0.75 * hover;
+        fxArr[fi + 1] = glint * (0.12 + (dust ? 1.25 : 0.45) * air) + classGlint + 0.75 * hover;
         fxArr[fi + 2] = metal;
-        fxArr[fi + 3] = 0.18 * thread;
+        fxArr[fi + 3] = 0.18 * thread + 0.32 * pitchD;
       }
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor.needsUpdate = true;

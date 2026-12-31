@@ -26,7 +26,7 @@ in vec2 uv;
 out vec4 color;
 uniform vec2 uSize;
 uniform float uTime, uDensity, uFlow, uResonance, uLight, uPaletteMix;
-uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
+uniform vec4 uCam, uCam4DExtra, uK0, uK1, uAudio, uPulse, uInstA, uInstB, uInstPhase, uPointer, uPointerVel, uNeural, uNeuralExtra, uPanini;
 uniform vec4 uVar0, uVar1;
 uniform vec3 uColVoid, uColPrimary, uColSecondary, uColAccent;
 uniform vec3 uVarVoid, uVarPrimary, uVarSecondary, uVarAccent;
@@ -50,6 +50,11 @@ float maxc(vec3 c){ return max(c.r, max(c.g, c.b)); }
 float cross2(vec2 a, vec2 b){ return a.x * b.y - a.y * b.x; }
 // Bass, snare, air, drop. Bounded amplitudes only: never in the clock, a floor or a hash.
 vec4 pulse(){ return clamp(uPulse, 0.0, 1.5); }
+// 6-instrument polyphony: uInstA=(kick,bass,snare,melody), uInstB=(hihat,chords,melPitch,poly).
+// Strictly zero when uInstA==0 and uInstB.xyw==0 (whether uInstB.z rests at 0.45 or 0.0).
+vec4 instA(){ return clamp(uInstA, 0.0, 1.2); }
+vec4 instB(){ return vec4(clamp(uInstB.xy, 0.0, 1.2), clamp(uInstB.z, 0.0, 1.0), clamp(uInstB.w, 0.0, 1.2)); }
+float instPitch(vec4 ia, vec4 ib){ return (ib.z - 0.45) * smoothstep(0.0, 0.08, ia.w + ib.w); }
 
 uvec3 pcg(uvec3 v){
   v = v * 1664525u + 1013904223u;
@@ -84,6 +89,7 @@ vec3 ink(vec3 y){
   return (b + sqrt(b * b + 0.56 * a * y)) / (2.0 * a);
 }
 vec3 capLum(vec3 c){ return c * min(1.0, 0.8398 / max(lum(c), 1e-4)); }
+vec3 paperCap(vec3 c){ return c * min(1.0, 0.8398 / max(maxc(c), 1e-4)); }
 
 float fillAA(float d, float px){ return sat(0.5 - d / max(px, 1e-6)); }
 // Exact box filtered hairline: the difference of two edge ramps.
@@ -114,9 +120,9 @@ struct Strand { float d; float s; vec2 g; ivec2 a; ivec2 b; int ia; int ib; };
 int gMode, gSeed, gCross;
 ivec2 gN;
 vec2 gFrame;
-float gFlip, gLanes, gDuty, gTube, gHead, gTail, gBreak, gPaper;
+float gFlip, gLanes, gDuty, gTube, gHead, gTail, gBreak, gPaper, gPitch;
 vec3 cL, gSun, gHalf;
-vec4 gHit;
+vec4 gHit, gIA, gIB;
 
 vec3 ramp(float t){
   t = fract(t) * 4.0;
@@ -245,13 +251,14 @@ void lay(Strand k, float pc, float px, float alpha, float gate, inout vec3 col, 
   // Iridescent sheen: a band of light that follows the colour field. Its place belongs to the
   // clock, only its strength to the drop, so it never jumps.
   float band = 0.5 + 0.5 * sin(TAU * (1.6 * hue + 0.10 * rank) - 2.0 * gHead);
-  c *= 1.0 + band * band * (0.75 * gHit.w + 0.22 * gHit.z) * mix(1.0, 0.35, gPaper);
+  c *= 1.0 + band * band * (0.75 * gHit.w + 0.22 * gHit.z + 0.30 * gIB.y + 0.16 * gIB.w) * mix(1.0, 0.30, gPaper);
   // Only the spine has a bright filament along its own axis.
   c *= 1.0 + 0.16 * spine * (1.0 - gPaper) * (1.0 - x * x) * (1.0 - smoothstep(0.25, 0.70, q));
-  c += tube * spe * (0.12 + 0.34 * uLight) * (1.0 - 0.70 * edge);
+  c += tube * spe * (0.12 + 0.34 * uLight) * (1.0 - 0.70 * edge) * (1.0 + 0.55 * gIA.z);
   col = mix(col, c, cov * alpha);
   // The spine carries the signal. The flanks answer half a period later, the borders stay dark.
-  float head = gHead - runPhase(k.s, ea.y, eb.y, pc, k.ia, k.ib);
+  float rPh = runPhase(k.s, ea.y, eb.y, pc, k.ia, k.ib);
+  float head = gHead - rPh;
   float u = fract(head - 0.12 * abs(k.d)), echo = fract(head + 0.5 - 0.10 * rank);
   float signal = 1.45 * spine * smoothstep(0.0, 0.05, u) * exp(-u / gTail)
               + 0.42 * flank * smoothstep(0.0, 0.04, echo) * exp(-echo / (0.55 * gTail));
@@ -259,7 +266,29 @@ void lay(Strand k, float pc, float px, float alpha, float gate, inout vec3 col, 
   float crown = mix(1.0 - x * x, 0.6, smoothstep(0.25, 0.70, q));
   float hot = 1.5 * spine * crown * smoothstep(0.0, 0.015, u) * exp(-u / 0.035);
   vec3 spark = c * signal + mix(c, vec3(maxc(c)), 0.60) * hot;
-  fire = mix(fire, spark * gate, cov * alpha);
+  // Independent 6-instrument conduit currents:
+  // Bassline thick bus currents across all lanes on uInstPhase.x.
+  float bassPh = fract(0.28 * uInstPhase.x - rPh);
+  float busWeight = 0.48 + 0.52 * (1.0 - edge);
+  float bassBus = gIA.y * busWeight * smoothstep(0.0, 0.07, bassPh) * exp(-bassPh / (0.26 + 0.12 * uFlow));
+  // Melody singing lead trails on spine crown with pitch tint via uInstPhase.y.
+  float melTrail = gIA.w * spine * crown * smoothstep(0.0, 0.022, u) * exp(-u / (0.14 + 0.08 * gIA.w));
+  vec3 melCol = mix(c, cL, sat(0.35 + 0.55 * gPitch));
+  // Snare rapid node-junction flashes at cell entries/exits and crossings.
+  float nodeEnd = max(exp(-k.s * k.s * 38.0), exp(-(1.0 - k.s) * (1.0 - k.s) * 38.0));
+  float nodeMid = (k.ia == k.ib ? 1.0 : 0.35) * exp(-(k.s - 0.5) * (k.s - 0.5) * 32.0);
+  float nodeStrobe = 0.45 + 0.55 * sin(2.6 * uInstPhase.w + pc * 19.0 + ea.y * 11.0);
+  float nodeFlash = gIA.z * max(nodeEnd, nodeMid) * nodeStrobe;
+  // Hihat fine micro-circuit glitter along individual lanes (Nyquist guarded by q).
+  float laneSeed = h3(ivec3(int(floor(y)), int(pc * 23.0), gSeed + 109)).x;
+  float hatTick = fract(0.72 * uInstPhase.w + k.s * 3.0 + laneSeed * 7.0);
+  float hatDot = gIB.x * smoothstep(0.0, 0.06, hatTick) * exp(-hatTick / 0.14) * (1.0 - smoothstep(0.28, 0.75, q));
+  // Ambient chord weave glow.
+  float chordGlow = (0.20 * gIB.y + 0.10 * gIB.w) * (0.45 + 0.55 * flank + 0.35 * spine);
+  vec3 instSpark = c * (0.95 * bassBus + chordGlow)
+                 + melCol * (1.35 * melTrail)
+                 + mix(c, vec3(maxc(c)), 0.72) * (1.25 * nodeFlash + 0.95 * hatDot);
+  fire = mix(fire, spark * gate + instSpark * mix(gate, 1.0, 0.55), cov * alpha);
 }
 
 // Lay a strand over what is already there: soft contact shadow, clean casing, then lanes.
@@ -302,8 +331,9 @@ void block(vec2 f, ivec2 id, float px, inout vec3 col, inout vec3 fire){
   if (size > 0.01) {
     float ink0 = dots(f, n, px, size);
     col = mix(col, cA, ink0);
-    // The motifs answer the air band. Each has its own reach, so the board twinkles in depth.
-    fire += cA * ink0 * (0.75 * gHit.z + 0.30 * gHit.w) * (0.35 + 0.65 * r.z);
+    // The motifs answer the air band, hihat glitter and snare flashes. Each has its own reach.
+    float bFlick = 0.5 + 0.5 * sin(2.2 * uInstPhase.w + r.z * 21.0 + float(id.x) * 1.7 + float(id.y) * 2.3);
+    fire += cA * ink0 * (0.75 * gHit.z + 0.30 * gHit.w + 0.68 * gIB.x * bFlick + 0.42 * gIA.z * step(0.55, r.y) + 0.22 * gIB.y) * (0.35 + 0.65 * r.z);
   }
 }
 
@@ -526,13 +556,14 @@ void main(){
   gMode = int(uVar0.x + 0.5);
   gLanes = clamp(floor(uVar0.y + 0.5), 3.0, 7.0);
   gHit = pulse();
-  gDuty = uVar0.z * (1.01 + 0.012 * sin(0.39 * T) + 0.07 * gHit.x);
+  gIA = instA(); gIB = instB(); gPitch = instPitch(gIA, gIB);
+  gDuty = uVar0.z * (1.01 + 0.012 * sin(0.39 * T) + 0.07 * gHit.x + 0.05 * gIA.y);
   gCross = int(uVar0.w + 0.5);
   gBreak = uVar1.y;
   gTube = uVar1.w;
   gSeed = int(uVar1.x * 7.0 + uVar0.y * 13.0 + uVar0.x * 31.0 + uVar1.y * 100.0 + 0.5);
-  gFlip = 0.021 * T + 0.10 * sin(uCam.w);
-  gHead = 0.36 * T;
+  gFlip = 0.021 * T + 0.10 * sin(uCam.w) + 0.012 * uInstPhase.z;
+  gHead = 0.36 * T + 0.18 * uInstPhase.y;
   // The heads keep their own clock. Bass stretches the tail behind them, so the signal seems to race.
   gTail = (0.05 + 0.17 * uFlow) * (1.0 + 0.70 * gHit.x);
   gSun = normalize(vec3(-0.45 + 0.75 * sin(uCam.x), 0.62, 0.72));
@@ -577,8 +608,8 @@ void main(){
   vec3 outc = capLum(ink(col * mix(0.88, 1.06, uLight)));
   outc = min(outc + fire * (0.35 + 1.5 * uResonance) * (1.0 + 0.8 * kick + 0.8 * gHit.x + 1.0 * gHit.y)
     * mix(1.0, 0.45, pol), vec3(2.2));
-  // Light may bloom on a dark ground. On paper the signal stays under the same ceiling as ink.
-  color = vec4(mix(outc, capLum(outc), pol), 1.0);
+  // Light may bloom on a dark ground. On paper the signal stays strictly under the bloom ceiling per channel.
+  color = vec4(mix(outc, paperCap(outc), pol), 1.0);
 }
 `;
 
@@ -717,7 +748,7 @@ float gable(float x){ return abs(x - 1.6 * floor(x / 1.6 + 0.5)); }
 // Real cloth. Warp and weft pass over and under each other, every float is a small round
 // bundle, and a low gallery lamp rakes across them. Silk lies in long satin floats, wool in
 // plain weave, gold is flat metal strip that flashes. sheen returns the added mirror light.
-vec3 cloth(vec3 c, vec2 P, float px, float amt, float T, vec4 hit, out vec3 sheen){
+vec3 cloth(vec3 c, vec2 P, float px, float amt, float T, vec4 hit, vec4 ia, vec4 ib, vec4 iph, out vec3 sheen){
   const float SETT = 92.0;
   float gone = 1.0 - smoothstep(0.30, 0.62, px * SETT);
   sheen = vec3(0.0);
@@ -731,21 +762,29 @@ vec3 cloth(vec3 c, vec2 P, float px, float amt, float T, vec4 hit, out vec3 shee
   // Across a thread it is round, along the thread it only dips under its neighbour.
   float run = satin ? 0.18 : 0.62;
   vec2 bulge = over ? vec2(f.x, run * f.y) : vec2(run * f.x, f.y);
-  // Bass pulls the warp tight: every float stands rounder off the cloth.
-  vec3 n = normalize(vec3(bulge * mix(1.75, 1.25, gold) * (1.0 + 0.55 * hit.x), 1.0));
+  // Bassline pulls horizontal weft tension independently along uInstPhase.x.
+  float weftWave = 0.5 + 0.5 * sin(P.y * 18.0 - 2.1 * iph.x);
+  float tension = 1.0 + 0.55 * hit.x + (over ? 0.22 * ia.y : 0.78 * ia.y * (0.4 + 0.6 * weftWave));
+  vec3 n = normalize(vec3(bulge * mix(1.75, 1.25, gold) * tension, 1.0));
   float az = 2.55 + 0.22 * sin(0.13 * T);
   vec3 lamp = vec3(0.84 * cos(az), 0.84 * sin(az), 0.5426);
   float rake = dot(n, lamp) / lamp.z - 1.0;
   float pit = smoothstep(0.30, 0.50, max(abs(f.x), abs(f.y)));
   float yarn = h3(ivec3(over ? k.x : k.y, over ? 1 : 2, 83)).x - 0.5;
   float power = gone * amt;
-  vec3 y = c * (1.0 + power * (mix(0.30, 0.20, silk) * clamp(rake, -1.0, 1.2) * (1.0 + 0.5 * hit.x) - 0.26 * pit + 0.15 * yarn));
+  vec3 y = c * (1.0 + power * (mix(0.30, 0.20, silk) * clamp(rake, -1.0, 1.2) * (1.0 + 0.5 * hit.x + (over ? 0.15 : 0.50) * ia.y) - 0.26 * pit + 0.15 * yarn));
   float nh = sat(dot(n, normalize(lamp + vec3(0.0, 0.0, 1.0))));
-  float flash = pow(nh, mix(14.0, 46.0, gold));
+  float flash = pow(max(nh, 1e-5), mix(14.0, 46.0, gold));
   sheen = power * flash * (gold * 0.62 * mix(cO, cC, 0.35) + silk * 0.20 * mix(cP, cC, 0.25) + 0.02 * c);
-  // Snare flashes the metal, air splits the glint into colour along the thread.
-  sheen *= 1.0 + 1.7 * hit.y + 0.8 * hit.w
-         + (0.55 * hit.z + 0.30 * hit.w) * (1.0 + cos(TAU * (vec3(0.0, 0.33, 0.67) + 1.7 * P.x - 1.1 * P.y + yarn)));
+  // Snare flashes the gold metal strips & crossings; hihat sparkles metallic brocade threads.
+  float brocadeSel = step(0.68, h3(ivec3(k, 97)).x);
+  float brocadeFlick = 0.5 + 0.5 * sin(2.9 * iph.w + yarn * 18.0 + 11.0 * P.x - 7.0 * P.y);
+  float brocade = brocadeSel * brocadeFlick * brocadeFlick * ib.x;
+  float snareCross = (1.0 - smoothstep(0.08, 0.36, max(abs(f.x), abs(f.y)))) * (0.45 + 0.55 * gold) * ia.z;
+  vec3 prism = 1.0 + cos(TAU * (vec3(0.0, 0.33, 0.67) + 1.7 * P.x - 1.1 * P.y + yarn + 0.12 * iph.w));
+  sheen *= 1.0 + 1.7 * hit.y + 0.8 * hit.w + 1.45 * snareCross
+         + (0.55 * hit.z + 0.30 * hit.w + 0.65 * ib.x) * prism;
+  sheen += power * brocade * mix(cO, cC, 0.45) * 0.42 * prism;
   return max(y, vec3(0.0));
 }
 
@@ -795,6 +834,8 @@ void main(){
   float T = 0.47 * uTime + uPanini.z;
   float kick = smoothstep(0.12, 0.9, uAudio.w);
   vec4 hit = pulse();
+  vec4 ia = instA(), ib = instB();
+  float melPitch = instPitch(ia, ib);
   vec2 p = (uv - 0.5) * vec2(uSize.x / max(uSize.y, 1.0), 1.0) * 2.0;
 
   cN = cV; cO = cS; cC = cA;
@@ -803,7 +844,7 @@ void main(){
 
   int plan = int(uVar0.x + 0.5);
   int n = clamp(int(uVar0.y + 0.5), 3, 12);
-  float shear = uVar0.z, slope = uVar0.w, thick = 2.0 * uVar1.x;
+  float shear = uVar0.z, slope = uVar0.w + 0.14 * ia.w * melPitch, thick = 2.0 * uVar1.x;
   float grainAmt = uVar1.z, glide = uVar1.w;
   gDense = mix(0.15, 0.90, uDensity);
   gHatch = plan == 2 ? 1.0 : 0.0;
@@ -846,11 +887,12 @@ void main(){
   float tri = side * (u - 0.5);
   vec3 cr = h3(ivec3(gi, 3, 17));
 
-  // Neighbouring folds share the same projected height at their seam.
-  float yy = rose ? Y : Y * (1.0 + (0.05 + 0.13 * sin(uCam.x)) * tri);
+  // Neighbouring folds share the same projected height at their seam. Bassline tensions weft smoothly.
+  float weftRipple = 0.022 * ia.y * sin(P.y * 3.8 - 1.4 * uInstPhase.x);
+  float yy = rose ? Y : Y * (1.0 + (0.05 + 0.13 * sin(uCam.x)) * tri) + weftRipple;
 
-  // Diagonal, level or zigzag band.
-  float y0 = 0.10 + 0.12 * sin(uCam.w) + 0.02 * sin(0.3 * T) + 0.03 * uNeural.x;
+  // Diagonal, level or zigzag band. Melody pitch lifts the chevron shuttle band smoothly.
+  float y0 = 0.10 + 0.12 * sin(uCam.w) + 0.02 * sin(0.3 * T) + 0.03 * uNeural.x + 0.075 * melPitch;
   float cx = slope * X, cm = slope * (X - (u - 0.5) * wc), grad = slope;
   if (plan == 0) {
     cx = 1.9 * slope * gable(X);
@@ -872,11 +914,12 @@ void main(){
   // Glide along the seam. Bass tugs neighbouring shafts apart and lets them settle back.
   float wide = smoothstep(0.14, 0.24, wc);
   float slide = glide * (0.08 + 0.11 * uFlow) * (1.0 + 1.6 * glide * glide) * sin(0.5 * T + cr.x * TAU);
-  slide += 0.024 * side * sin(0.29 * T + cr.y * TAU) + 0.032 * hit.x * side * (0.5 + 0.5 * cr.z);
+  slide += 0.024 * side * sin(0.29 * T + cr.y * TAU) + 0.032 * hit.x * side * (0.5 + 0.5 * cr.z)
+         + 0.040 * ia.y * side * sin(1.5 * uInstPhase.x + cr.z * TAU);
 
   float H = mix(0.46, 0.15, uVar1.y);
   float sh = shear * side;
-  float drift = 0.035 * T;
+  float drift = 0.035 * T + 0.09 * uInstPhase.y;
   vec3 c;
   float seam = rose || !(plan == 1 && upper) ? fillAA(du - 0.0062, m.x) : 0.0;
 
@@ -909,8 +952,10 @@ void main(){
     }
     seam = max(seam, fillAA(abs(rad - eye) - 0.0060, px));
   } else if (banded && bd < 0.0) {
+    float shutD = fract((X - Y * 0.8) * 0.65 - 0.30 * uInstPhase.y) - 0.5;
+    float shuttle = exp(-shutD * shutD * 28.0) * ia.w;
     c = friezes(sat(0.5 - v / thick), X + drift, thick, int(kb) * 7 + 101, drift, m);
-    c *= 1.0 + 0.08 * kick + 0.22 * hit.y + 0.18 * hit.w;
+    c *= 1.0 + 0.08 * kick + 0.22 * hit.y + 0.18 * hit.w + 0.36 * shuttle + 0.14 * ib.y;
   } else if (plan == 1 && upper) {
     c = scales(vec2(X, vm - 0.5 * thick), 0.27, T, px);
   } else {
@@ -974,11 +1019,13 @@ void main(){
   float bare = smoothstep(0.06, 0.55, lum(c));
   c *= 1.0 + grainAmt * mix(1.25, 0.80, bare) * (0.085 * tooth + 0.075 * fibre);
   c *= mix(vec3(1.0), vec3(1.028, 1.0, 0.952), grainAmt * bare);
-  // Pigment sits deep in the pile: a touch more chroma, and the lamp falls off across the wall.
-  c = max(mix(vec3(lum(c)), c, 1.12 + 0.26 * hit.z + 0.20 * hit.w), vec3(0.0));
+  // Chords enrich color-band harmonic richness across adjacent shafts and zones.
+  float bandHarm = 0.5 + 0.5 * sin(float(gi) * 0.85 + 0.9 * uInstPhase.z + float(zone) * 1.1);
+  c = max(mix(vec3(lum(c)), c, 1.12 + 0.26 * hit.z + 0.20 * hit.w + (0.34 * ib.y + 0.20 * ib.w) * bandHarm), vec3(0.0));
+  c *= 1.0 + (0.14 * ib.y + 0.08 * ib.w) * (0.4 + 0.6 * bandHarm) * (1.0 - seam);
   c *= mix(0.80, 1.09, smoothstep(-1.7, 1.5, dot(P, vec2(-0.83, 0.56))));
   vec3 sheen;
-  c = cloth(c, P, px, mix(0.62, 1.0, grainAmt), T, hit, sheen);
+  c = cloth(c, P, px, mix(0.62, 1.0, grainAmt), T, hit, ia, ib, uInstPhase, sheen);
   c += sheen * mix(0.6, 1.3, uLight) * (1.0 - 0.7 * seam);
   vec2 fk = P * 62.0, fi = floor(fk);
   vec3 fr = h3(ivec3(ivec2(fi), 77));
@@ -989,7 +1036,7 @@ void main(){
   }
 
   c *= mix(0.86, 1.06, uLight);
-  color = vec4(capLum(ink(c)), 1.0);
+  color = vec4(paperCap(ink(c)), 1.0);
 }
 `;
 
@@ -1001,6 +1048,8 @@ void main(){
 // =====================================================================================
 const WATER = `${PRELUDE}
 float gH, gDep, gFov, gChop, gWind, gClk, gPhase, gSwell, gFine, gK;
+float gBass, gMel, gPitch, gChords, gSnare, gHat, gPoly;
+vec4 gIPh;
 vec2 gOff, gW;
 vec3 gSun;
 
@@ -1025,11 +1074,14 @@ vec2 waves(vec2 x, vec2 foot, int count, out float lost, out float crest, out fl
     float s = gChop * exp(-0.055 * fi);
     if (i == 0) s *= gSwell;
     if (i > 4) s *= gFine;
+    float iScale = i < 3 ? (1.0 + 0.42 * gBass) : (i <= 5 ? (1.0 + 0.36 * gMel) : (1.0 + 0.38 * gHat));
+    float iPhase = i < 3 ? 0.22 * gIPh.x : (i <= 5 ? 0.28 * gIPh.y + 1.8 * gPitch : 0.34 * gIPh.w);
+    s *= iScale;
     if (i < count) {
       float spreadAng = i < 2 ? 0.28 * sin(fi * 3.1 + 0.7) : (0.78 + 0.14 * fi) * sin(fi * 2.39996 + 1.1);
       float a = gWind + spreadAng;
       vec2 D = vec2(cos(a), sin(a));
-      float ph = dot(D, x) * k + sqrt(9.81 * k) * gClk + fi * 2.39996 + gPhase;
+      float ph = dot(D, x) * k + sqrt(9.81 * k) * gClk + iPhase + fi * 2.39996 + gPhase;
       float fp = k * (abs(D.x) * foot.x + abs(D.y) * foot.y);
       float lod = exp(-0.17 * fp * fp);
       float e = exp(sin(ph) - 1.0);
@@ -1044,15 +1096,16 @@ vec2 waves(vec2 x, vec2 foot, int count, out float lost, out float crest, out fl
     }
     k *= 1.46;
   }
-  // Continuous boundary-free acoustic interference ripples riding smoothly over the ocean swell.
+  // Continuous boundary-free acoustic interference ripples driven by melody + melodyPitch.
   if (count >= 9) {
     float rLod = exp(-0.18 * dot(foot, foot) * 110.0);
     for (int m = 0; m < 2; m++) {
       float fm = float(m);
-      vec2 rc = vec2(2.4 * sin(0.21 * gClk + 2.7 * fm), 1.9 * cos(0.17 * gClk - 3.1 * fm));
+      vec2 rc = vec2(2.4 * sin(0.21 * gClk + 0.32 * gIPh.y + 2.7 * fm), 1.9 * cos(0.17 * gClk + 0.26 * gIPh.y - 3.1 * fm));
       vec2 ro = x - rc;
       float rr = length(ro) + 1e-4;
-      float rWave = sin(16.0 * rr - 5.2 * gClk + 2.0 * fm) * exp(-0.42 * rr) * smoothstep(0.0, 0.25, rr) * rLod * gChop * 0.42;
+      float rFreq = 16.0 + 6.5 * gPitch;
+      float rWave = sin(rFreq * rr - 5.2 * gClk - 1.4 * gIPh.y + 2.0 * fm) * exp(-0.42 * rr) * smoothstep(0.0, 0.25, rr) * rLod * gChop * (0.42 + 0.55 * gMel);
       S += (ro / rr) * rWave;
       lace += abs(rWave) * 1.1;
     }
@@ -1069,15 +1122,18 @@ float causticLayer(vec2 p, float t){
   float amp = 0.56;
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    float ph = t * (0.72 + 0.19 * fi) + 1.9 * fi;
+    // Separate caustic spatial octaves by instrument: swell (bass), mid (melody), filigree (hihat).
+    float octPh = i == 0 ? 0.26 * gIPh.x : (i == 1 ? 0.34 * gIPh.y + 1.5 * gPitch : 0.40 * gIPh.w);
+    float octGain = i == 0 ? (1.0 + 0.48 * gBass) : (i == 1 ? (1.0 + 0.50 * gMel) : (1.0 + 0.45 * gHat + 0.28 * gSnare));
+    float ph = t * (0.72 + 0.19 * fi) + octPh + 1.9 * fi;
     vec2 w = q + 0.55 * vec2(sin(dot(q, vec2(0.86, 0.51)) + ph),
                              cos(dot(q, vec2(-0.51, 0.86)) - 0.85 * ph));
     float s0 = sin(dot(w, vec2(1.000,  0.000)) + ph);
     float s1 = sin(dot(w, vec2(-0.500,  0.866)) - 0.8 * ph);
     float s2 = sin(dot(w, vec2(-0.500, -0.866)) + 0.6 * ph);
     float ridge = abs(s0 + s1 + s2) * 0.58;
-    v += amp * exp(-4.4 * ridge);
-    q = m * (q * 1.48) + vec2(1.37, -1.91) + 0.18 * t * vec2(0.55, -0.75);
+    v += amp * octGain * exp(-4.4 * ridge);
+    q = m * (q * 1.48) + vec2(1.37, -1.91) + (0.18 * t + 0.08 * gIPh.y) * vec2(0.55, -0.75);
     amp *= 0.60;
   }
   return v;
@@ -1109,6 +1165,10 @@ void main(){
   float T = 0.47 * uTime + uPanini.z;
   float kick = smoothstep(0.12, 0.9, uAudio.w);
   vec4 hit = pulse();
+  vec4 ia = instA(), ib = instB();
+  gBass = ia.y; gMel = ia.w; gPitch = instPitch(ia, ib);
+  gChords = ib.y; gSnare = ia.z; gHat = ib.x; gPoly = ib.w;
+  gIPh = uInstPhase;
   float asp = uSize.x / max(uSize.y, 1.0);
 
   // The quilt. A tall screen turns a wide layout on its side.
@@ -1237,17 +1297,19 @@ void main(){
     float cR = causticLayer(bed * 0.54 + disp, T * 0.58 + gPhase);
     float cG = causticLayer(bed * 0.54, T * 0.58 + gPhase);
     float cB = causticLayer(bed * 0.54 - disp, T * 0.58 + gPhase);
-    vec3 caustRGB = pow(max(vec3(cR, cG, cB), vec3(0.0)), vec3(2.35));
+    vec3 caustRGB = pow(max(vec3(cR, cG, cB), vec3(1e-5)), vec3(2.35));
     vec3 jewelTint = mix(mix(priN, secN, 0.55), accN, 0.42);
+    vec3 chordHue = 0.5 + 0.5 * cos(TAU * (0.18 * gIPh.z + 0.25 * gPitch + vec3(0.0, 0.33, 0.67)));
+    jewelTint = mix(jewelTint, mix(jewelTint, chordHue, 0.55), sat(0.62 * gChords + 0.24 * gPoly));
     vec3 subCol = mix(jewelTint, white, 0.30) * caustRGB;
-    c += subCol * cVis * (0.42 + 0.42 * crest + 0.38 * hit.x + 0.30 * macroBand);
+    c += subCol * cVis * (0.42 + 0.42 * crest + 0.38 * hit.x + 0.30 * macroBand + 0.55 * gChords + 0.28 * gPoly + 0.40 * gBass + 0.36 * gMel);
   }
 
   // Backlit subsurface scattering through translucent curled wave crests.
-  float sssView = pow(sat(dot(rd, gSun) * 0.5 + 0.5), 2.6);
-  float sssCrest = pow(sat(crest), 2.1) * (1.0 - 0.55 * nv);
+  float sssView = pow(max(sat(dot(rd, gSun) * 0.5 + 0.5), 1e-5), 2.6);
+  float sssCrest = pow(max(sat(crest), 1e-5), 2.1) * (1.0 - 0.55 * nv);
   vec3 sssTint = mix(mix(secN, accN, 0.48), gc, 0.35);
-  c += sssTint * sssView * sssCrest * (0.42 + 0.45 * uResonance + 0.45 * hit.x) * (1.0 - F * 0.6);
+  c += sssTint * sssView * sssCrest * (0.42 + 0.45 * uResonance + 0.45 * hit.x + 0.50 * gChords + 0.25 * gBass) * (1.0 - F * 0.6);
 
   // Fresnel sky reflection + delicate thin-film liquid iridescence on grazing ripples.
   vec3 irid = 0.5 + 0.5 * cos(TAU * (1.45 * (1.0 - nv) + 0.40 * crest + 0.15 * T + vec3(0.0, 0.33, 0.67)));
@@ -1286,10 +1348,10 @@ void main(){
   float E = g * B.w * lit;
   E = E / (1.0 + 0.42 * E);
   E *= mix(0.40, 0.20, night) + 0.74 * smoothstep(0.03, 0.40, E) + 0.52 * smoothstep(0.50, 1.15, E);
-  float Es = sharp * B.w * lit * (0.85 + 0.90 * hit.y + 0.65 * hit.w);
+  float Es = sharp * B.w * lit * (0.85 + 0.90 * hit.y + 0.65 * hit.w + 0.95 * gSnare + 0.45 * gHat);
   Es = Es / (1.0 + 0.55 * Es);
-  vec3 prism = 1.0 + min(0.52 * hit.z + 0.32 * hit.w + 0.18 * macroBand, 0.95)
-             * cos(TAU * (vec3(0.0, 0.33, 0.67) + 0.85 * qg.x + 0.55 * qg.y + 0.12 * T));
+  vec3 prism = 1.0 + min(0.52 * hit.z + 0.32 * hit.w + 0.18 * macroBand + 0.42 * gHat, 0.98)
+             * cos(TAU * (vec3(0.0, 0.33, 0.67) + 0.85 * qg.x + 0.55 * qg.y + 0.12 * T + 0.10 * gIPh.w));
   c += mix(gc, white, 0.52 * sat(E - 0.50)) * E;
   c += mix(gc, white, 0.72) * prism * Es * mix(0.85, 1.35, night);
 
@@ -1297,23 +1359,23 @@ void main(){
   float focus = smoothstep(0.56, 0.86, crest);
   float laceMask = smoothstep(0.32, 0.78, lace) * smoothstep(0.28, 0.72, crest);
   c += mix(gc, priN, 0.38) * (focus * focus * 0.28 + laceMask * 0.22 + ptrWake * 0.22) * (0.25 + 0.75 * B.w)
-     * (1.0 + 0.75 * hit.x + 0.45 * hit.z) * lit * (0.45 + 0.55 * face);
+     * (1.0 + 0.75 * hit.x + 0.45 * hit.z + 0.48 * gMel + 0.35 * gHat) * lit * (0.45 + 0.55 * face);
 
   // Capillary micro-glints: elongated liquid-silver dashes shaped by the local wave slope.
   vec2 gp = ft * tp / (vec2(6.8, 2.1) * max(1.0, uSize.y / 900.0));
   ivec2 gi = ivec2(floor(gp));
   vec3 fa = h3(ivec3(gi, seed + 40 + col * 31 + row * 17));
-  float beat = T * (0.48 + 0.72 * fa.x) + 7.0 * fa.y;
+  float beat = T * (0.48 + 0.72 * fa.x) + 0.45 * gIPh.w + 7.0 * fa.y;
   vec3 fb = h3(ivec3(gi + 4096, int(floor(beat)) + col * 31 + row * 17));
   vec2 gd2 = (fract(gp) - 0.5 - 0.30 * (fb.xy - 0.5)) * vec2(1.45, 2.45);
   float alive = fract(beat);
   alive = 4.0 * alive * (1.0 - alive);
-  float chance = sat((0.68 * E + 0.55 * Es) * mix(0.72, 1.28, uDensity));
+  float chance = sat((0.68 * E + 0.55 * Es) * mix(0.72, 1.28, uDensity) + 0.20 * gHat);
   float micro = smoothstep(1.0 - chance, 1.09 - chance, fb.z) * alive * alive * exp(-3.4 * dot(gd2, gd2));
-  c += mix(gc, white, 0.65) * prism * micro * lit * mix(0.78, 1.52, night) * (1.0 + 0.90 * hit.z);
+  c += mix(gc, white, 0.65) * prism * micro * lit * mix(0.78, 1.52, night) * (1.0 + 0.90 * hit.z + 0.95 * gHat + 0.55 * gSnare);
 
   // Prismatic diffraction diamonds & out-of-focus bokeh rings.
-  float amount = sat(stars * B.y * mix(0.58, 1.38, uDensity) * (1.0 + 0.42 * hit.y + 0.48 * hit.w + 0.18 * macroBand));
+  float amount = sat(stars * B.y * mix(0.58, 1.38, uDensity) * (1.0 + 0.42 * hit.y + 0.48 * hit.w + 0.18 * macroBand + 0.52 * gHat + 0.38 * gSnare));
   if (amount > 0.01) {
     float pitch = clamp(uSize.y * 0.022, 13.0, 27.0);
     vec2 fp = ft * tp;
@@ -1328,13 +1390,13 @@ void main(){
         vec3 a = h3(ivec3(k, tileSeed));
         float on = smoothstep(0.0, 0.10, 0.86 * amount - a.x);
         if (on <= 0.0) continue;
-        float age = T * (0.42 + 0.56 * a.y) + 9.0 * a.z;
+        float age = T * (0.42 + 0.56 * a.y) + 0.36 * gIPh.w + 9.0 * a.z;
         float life = fract(age);
         vec3 b = h3(ivec3(k * 64 + ivec2(tileSeed), int(floor(age))));
         vec2 sp = (vec2(k) + 0.15 + 0.70 * b.xy) * pitch;
         if (sp.x < 0.0 || sp.y < 0.0 || sp.x > tp.x || sp.y > tp.y) continue;
         float rad = min(pitch * mix(0.38, 1.12, b.z * b.z) * (0.64 + 0.62 * uResonance)
-                        * (1.0 + 0.42 * hit.y + 0.38 * hit.w), 1.15 * pitch);
+                        * (1.0 + 0.42 * hit.y + 0.38 * hit.w + 0.32 * gSnare + 0.22 * gHat), 1.15 * pitch);
         rad *= mix(0.76, 1.04, night);
         vec2 d = fp - sp;
         float dd = dot(d, d);
@@ -1367,7 +1429,7 @@ void main(){
           // Subtle anamorphic horizontal lens streak on peak sparkles.
           if (b.z > 0.72) {
             float ana = exp(-3.2 * d.y * d.y) * exp(-0.14 * abs(d.x) / max(rad * 0.18, 1.0)) * fall;
-            armCol += mix(vec3(0.75, 0.90, 1.15), gc, 0.5) * ana * (0.35 + 0.45 * hit.y);
+            armCol += mix(vec3(0.75, 0.90, 1.15), gc, 0.5) * ana * (0.35 + 0.45 * hit.y + 0.80 * gSnare);
           }
         }
         float veil = sat(1.5 * fall - 0.5);
@@ -1424,17 +1486,20 @@ void main(){
   float T = 0.47 * uTime + uPanini.z;
   float kick = smoothstep(0.12, 0.9, uAudio.w);
   vec4 hit = pulse();
-  // Distance between the colour channels of a streak, in cells. Air and drop pull them apart.
-  float split = 0.06 * (1.0 + 0.36 * hit.z + 0.34 * hit.w);
+  vec4 ia = instA(), ib = instB();
+  float melPitch = instPitch(ia, ib);
+  // Distance between the colour channels of a streak, in cells. Air, hihat and drop pull them apart.
+  float split = min(0.06 * (1.0 + 0.36 * hit.z + 0.34 * hit.w + 0.42 * ib.x), 0.14);
   float asp = uSize.x / max(uSize.y, 1.0);
   float fit = max(1.0, uSize.y / max(uSize.x, 1.0)) * uCam.z / 2.65;
   vec2 q = (uv - 0.5) * vec2(asp, 1.0) * 2.0 * fit;
   float px = 2.0 * fit / max(uSize.y, 1.0);
 
   float N = max(floor(uVar0.x + 0.5), 3.0), slant = uVar0.y, dens = uVar0.z;
-  float lotus = sat(uVar1.x * mix(0.70, 1.25, uResonance));
+  float lotus = sat(uVar1.x * mix(0.70, 1.25, uResonance) + 0.22 * ib.y);
   float occ = uVar1.y * mix(0.65, 1.40, uDensity);
   float spiral = uVar1.z, counter = uVar1.w;
+  float spiralDyn = spiral + 0.12 * ia.w * sin(0.8 * uInstPhase.y) + 0.11 * melPitch;
   float sector = TAU / N;
   float reach = mix(0.22, 0.45, sat(uVar0.w)) * mix(0.85, 1.10, sat(uFlow));
   // A straight, unslanted edition becomes a strict lattice. All others scatter a little.
@@ -1444,7 +1509,7 @@ void main(){
   vec3 pearl = mix(vec3(1.0, 1.0, 0.97), cA, 0.28);
   vec2 van = vec2(0.34 * sin(uCam.x), 0.26 * clamp(uCam.y - 0.12, -1.0, 1.0)) + 0.03 * uNeural.xy;
   float rim = 0.56 + 0.10 * sin(0.70 * T) + 0.02 * sin(0.29 * T);
-  float ringAt = mod(0.55 * T, 3.4) - 2.5;
+  float ringAt = mod(0.55 * T + 0.42 * uInstPhase.z, 3.4) - 2.5;
 
   vec3 sum = vec3(0.0);
   for (int i = 0; i < 8; i++) {
@@ -1460,14 +1525,15 @@ void main(){
     if (clear <= 0.0) continue;
     float lr = log(r) + 0.038 * sin(0.41 * T) * exp(-3.0 * r);
     float th = atan(z.y, abs(z.x) < 1e-6 ? 1e-6 : z.x) - 0.5 * PI;
-    float turned = th + spiral * lr + 0.35 * sin(uCam.w) + 0.10 * odd * counter * T;
+    float turned = th + spiralDyn * lr + 0.35 * sin(uCam.w) + 0.10 * odd * counter * T + 0.14 * odd * uInstPhase.y + 0.06 * uInstPhase.z;
     float un = mod(turned + 0.5 * sector, sector) - 0.5 * sector;
     float sgn = un < 0.0 ? -1.0 : 1.0;
     float a = abs(un);
 
-    // Lattice coordinate. The scroll is split into whole cells and a remainder, so the
-    // coordinate stays small and precise after hours while the identities keep counting.
-    float scroll = (0.27 + 0.055 * fi) * T * R, scrollY = slant * scroll;
+    // Lattice coordinate. The scroll rides bassPhase + melPhase monotonically, split into whole
+    // cells and remainder so coordinates stay small and exact after hours.
+    float depthFlow = (0.27 + 0.055 * fi) * T + (0.20 + 0.035 * fi) * uInstPhase.x + (0.12 + 0.025 * fi) * uInstPhase.y;
+    float scroll = depthFlow * R, scrollY = slant * scroll;
     vec2 g = vec2(lr * R - fract(scroll), 0.9 * R * a + slant * lr * R - fract(scrollY));
     vec2 cell = floor(g), f = g - cell - 0.5;
     ivec2 id = ivec2(cell) - ivec2(int(floor(scroll)), int(floor(scrollY)));
@@ -1475,7 +1541,7 @@ void main(){
     // Lotus mask, and clusters of full chevrons that ride outward with the flow.
     float lobe = cos(N * a);
     float petal = mix(1.0, smoothstep(0.0, 0.5, lobe - 0.9 * (r - rim)), lotus);
-    float along = lr - (0.27 + 0.055 * fi) * T;
+    float along = lr - depthFlow;
     float win = smoothstep(-0.10, 0.55, sin(4.3 * along + 2.1 * fi));
     float thr = i % 3 == 0
       ? mix(0.13 * occ * petal, 0.80, petal * win * ordered * sat(1.6 * occ))
@@ -1494,12 +1560,14 @@ void main(){
     // Comet needle, measured in the true metric: slant, fold sign and twist are removed.
     // Its half width is wr (1 - u^2)(.72 + .28 u), which integrates to 1.92 hl wr. The caps
     // keep the needle and its two shifted colour channels inside one cell.
-    float lean = slant + 0.9 * sgn * spiral;
-    float hl = min(reach, min(0.49 - split, 0.38 / max(abs(lean), 0.5) + 0.06 - split));
-    float wr = mix(0.060, 0.034, depth) * (1.0 + 0.20 * hit.y);
+    float lean = slant + 0.9 * sgn * spiralDyn;
+    float hl = max(min(reach, min(0.49 - split, 0.38 / max(abs(lean), 0.5) + 0.06 - split)), 0.02);
+    float wr = mix(0.060, 0.034, depth) * (1.0 + 0.20 * hit.y + 0.18 * ia.z);
     float area = 1.92 * hl * wr * 0.9;
     float blur = smoothstep(0.26, 0.46, pg);
-    float tint = 0.22 * lr + 0.035 * T + 0.30 * uAudio.z + 0.12 * depth * (1.0 + 0.9 * hit.z);
+    float chordRings = 0.5 + 0.5 * cos(7.5 * (lr - 0.16 * uInstPhase.z) + 1.2 * depth);
+    float ringBreath = chordRings * chordRings * chordRings * (0.65 * ib.y + 0.40 * ib.w);
+    float tint = 0.22 * lr + 0.035 * T + 0.30 * uAudio.z + 0.26 * melPitch + 0.12 * chordRings * ib.y + 0.12 * depth * (1.0 + 0.9 * hit.z);
     // Resolved dashes need no area average. Empty cells contribute exactly zero.
     vec3 mean = vec3(0.0);
     if (blur > 0.0) mean = mix(ramp3(tint + 0.17), pearl, sat(0.6 * whites + 0.35 * crystal));
@@ -1511,7 +1579,7 @@ void main(){
       vec3 hc = h3(ivec3(id, i + 47));
       vec2 room = vec2(max(0.48 - split - hl, 0.0), max(0.48 - (hl + split - 0.06) * abs(lean) - 0.9 * wr, 0.0));
       vec2 dg = f - room * (h.yz * 2.0 - 1.0) * (1.0 - strict) * (i % 3 == 0 ? 0.35 : 1.0);
-      vec2 v = vec2(dg.x, (dg.y - slant * dg.x) / 0.9 - sgn * spiral * dg.x);
+      vec2 v = vec2(dg.x, (dg.y - slant * dg.x) / 0.9 - sgn * spiralDyn * dg.x);
       // One box filtered width per channel: blue runs ahead, red trails behind. The filter is
       // exact, so a tip thinner than a pixel grows fainter and never breaks into beads.
       vec3 u3 = clamp((v.x + vec3(split, 0.0, -split)) / hl, vec3(-1.0), vec3(1.0));
@@ -1528,6 +1596,8 @@ void main(){
       vec3 gem = ramp3(tint + 0.36 * hc.y);
       gem = 1.15 * max(mix(vec3(lum(gem)), gem, 1.0 + 0.22 * corridor), vec3(0.0));
       vec3 dash = mix(gem, pearl * mix(0.75, 1.30, uLight), smoothstep(-0.05, 0.05, cut - hc.x));
+      float hatSpark = 1.0 + 1.15 * ib.x * (0.35 + 0.65 * smoothstep(0.45, 0.98, 0.5 + 0.5 * sin(3.6 * uInstPhase.w + hc.y * 19.0 + h.z * 23.0)));
+      dash *= hatSpark;
       c = mix(dash, mean, blur);
       // Outer streaks burn at the head and thin out toward the tail.
       cov *= mix(1.0, 0.40 + 0.60 * smoothstep(-1.1, 0.7, u3.y), 0.85 * outer);
@@ -1538,9 +1608,13 @@ void main(){
     amp *= i % 3 == 0 ? 1.0 : mix(0.74, 1.0, crystal);
     amp = (amp + 1.10 * crystal) * clear;
     float dr = 4.5 * (lr - ringAt);
-    amp *= 1.0 + exp(-dr * dr) * (0.30 * uResonance + 1.0 * kick + 1.0 * hit.y);
-    // The whole stream burns with air and drop, the eye of it with the bass.
-    amp *= 1.0 + 0.38 * hit.z + 0.65 * hit.w + 0.45 * hit.x * inner;
+    float petalAxis = smoothstep(0.45, 0.98, lobe);
+    float melWave = 0.5 + 0.5 * sin(5.5 * along - 1.9 * uInstPhase.y + 3.0 * melPitch);
+    float petalFlare = petalAxis * (0.85 * ia.z * (0.65 + 0.35 * sin(0.5 * N * th + 2.4 * uInstPhase.w)) + 0.72 * ia.w * melWave);
+    amp *= 1.0 + exp(-dr * dr) * (0.30 * uResonance + 1.0 * kick + 1.0 * hit.y + 0.45 * ib.y) + ringBreath + petalFlare;
+    // The whole stream shimmers with air, hihat and drop; the eye responds subtly to bass.
+    float hatOuter = 0.28 * ib.x * (0.5 + 0.5 * sin(2.8 * uInstPhase.w + 14.0 * lr + 1.5 * fi));
+    amp *= 1.0 + 0.38 * hit.z + 0.65 * hit.w + hatOuter + 0.45 * hit.x * inner;
     sum += c * val * amp;
   }
 
@@ -1554,8 +1628,8 @@ void main(){
   vec2 zc = (q - 0.8 * van) / beatS;
   float r0 = max(length(zc), 2e-3);
   float th0 = atan(zc.y, abs(zc.x) < 1e-6 ? 1e-6 : zc.x) - 0.5 * PI + 0.35 * sin(uCam.w);
-  // The stone is rigid. The needles twist with the spiral and meet its points exactly.
-  float tc = th0 + spiral * log(TIP);
+  // The stone is rigid. The needles twist with spiralDyn and meet its points exactly.
+  float tc = th0 + spiralDyn * log(TIP);
   float ks = floor(tc / sector + 0.5), sc = tc - ks * sector, hs = 0.5 * sector;
   vec2 m = r0 * vec2(cos(sc), abs(sin(sc)));
   vec2 notch = vec2(cos(hs), sin(hs));
@@ -1569,24 +1643,25 @@ void main(){
   // One crystalline needle leaves every point, whole at first, then cut into departures.
   float env = 1.0 - smoothstep(0.24, 0.56, r0);
   if (env > 0.0) {
-    float t0 = th0 + spiral * log(r0);
+    float t0 = th0 + spiralDyn * log(r0);
     float s0 = mod(t0 + 0.5 * sector, sector) - 0.5 * sector;
-    float away = abs(s0) * r0 / sqrt(1.0 + spiral * spiral);
+    float away = abs(s0) * r0 / sqrt(1.0 + spiralDyn * spiralDyn);
     float needle = bandAA(away, mix(0.0042, 0.0007, smoothstep(TIP, 0.50, r0)), px);
     float beat = 0.5 * dens, pb = max(beat * px / r0, 1e-4);
-    float cutAt = abs(fract(beat * log(r0) - fract(0.27 * beat * T)) - 0.5);
+    float cutAt = abs(fract(beat * log(r0) - fract(0.27 * beat * T + 0.18 * beat * uInstPhase.y)) - 0.5);
     float lit = mix(sat((0.31 - cutAt) / pb + 0.5), 0.62, smoothstep(0.30, 0.70, pb));
     lit = mix(1.0, lit, smoothstep(TIP, TIP + 0.11, r0));
-    vec3 ice = mix(ramp3(0.035 * T + 0.22 * log(r0) + 0.10), pearl, 0.60);
+    vec3 ice = mix(ramp3(0.035 * T + 0.22 * log(r0) + 0.10 + 0.24 * melPitch), pearl, 0.60);
+    float rayPulse = 1.15 * ia.z + 0.90 * ia.w * (0.5 + 0.5 * sin(6.0 * log(r0) - 2.2 * uInstPhase.y)) + 0.45 * ib.x;
     sum += ice * needle * lit * env * mix(0.70, 1.15, lotus) * (0.95 + 0.50 * uResonance + 0.40 * kick
-         + 0.70 * hit.y + 0.60 * hit.w);
+         + 0.70 * hit.y + 0.60 * hit.w + rayPulse);
   }
   // A corona stands off the stone on every beat.
-  sum += mix(cA, pearl, 0.45) * exp(-22.0 * max(dOut, 0.0)) * (0.10 * hit.x + 0.22 * hit.y + 0.26 * hit.w);
+  sum += mix(cA, pearl, 0.45) * exp(-22.0 * max(dOut, 0.0)) * (0.10 * hit.x + 0.22 * hit.y + 0.26 * hit.w + 0.18 * ib.y + 0.14 * ia.z);
 
   float stone = fillAA(dOut, px);
   if (stone > 0.0) {
-    float hand = sc < 0.0 ? -1.0 : 1.0, lamp = 0.21 * T + 0.5 * uNeural.x;
+    float hand = sc < 0.0 ? -1.0 : 1.0, lamp = 0.21 * T + 0.22 * uInstPhase.z + 0.5 * uNeural.x;
     vec2 crease = normalize(vec2(TIP, 0.0) - kink);
     // Ribs of the cut: table edge, crown crease, valley and outline.
     float dTable = m.x - TABLE, dCrease = cross2(m - kink, crease), dValley = cross2(m, notch);
@@ -1605,7 +1680,7 @@ void main(){
     if (!table) rib = max(rib, max(bandAA(dCrease, 0.0009, px), bandAA(dValley, 0.0009, px)));
     cut = mix(cut, mix(body, pearl, 0.75) * (0.55 + 0.55 * glint), rib);
     sum = mix(sum, cut * mix(0.80, 1.35, uLight)
-      * (1.0 + 0.25 * kick + 0.60 * hit.x + 0.75 * hit.y + 0.60 * hit.w), stone);
+      * (1.0 + 0.25 * kick + 0.60 * hit.x + 0.75 * hit.y + 0.60 * hit.w + 0.72 * ia.z + 0.48 * ib.x), stone);
   }
 
   color = vec4(clamp(cV + sum, vec3(0.0), vec3(2.2)), 1.0);
